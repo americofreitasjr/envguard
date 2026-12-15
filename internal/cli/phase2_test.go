@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -263,9 +265,21 @@ func TestEditSaveChangesAddDelete(t *testing.T) {
 		if !strings.Contains(page, `type="password"`) {
 			t.Error("values are not masked by default")
 		}
-		shown, _ := getPage(t, client, base+"?show=OTHER")
-		if !strings.Contains(shown, `type="text" name="v1" value="value"`) {
-			t.Error("show did not reveal OTHER")
+		// The only script allowed is the embedded one, by hash; no other script source.
+		resp, err := client.Get(base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		csp := resp.Header.Get("Content-Security-Policy")
+		m := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindStringSubmatch(string(body))
+		if m == nil {
+			t.Fatal("editor page has no script")
+		}
+		sum := sha256.Sum256([]byte(m[1]))
+		if !strings.Contains(csp, "script-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") || strings.Count(string(body), "<script") != 1 {
+			t.Errorf("CSP does not pin the editor script: %s", csp)
 		}
 		if code, body := post(t, client, base+"/save", url.Values{"csrf": {"bad"}}); code != http.StatusForbidden {
 			t.Errorf("bad csrf = %d %s", code, body)

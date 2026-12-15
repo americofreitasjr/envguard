@@ -2,47 +2,105 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EnvGuard — editar {{.FileLabel}}</title>
 <style>
-body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
-table { border-collapse: collapse; width: 100%; }
-td, th { padding: .35rem .4rem; border-bottom: 1px solid #ddd; text-align: left; vertical-align: middle; }
-input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; padding: .3rem; }
-.err { background: #fde8e8; border: 1px solid #e0a0a0; padding: .6rem; margin-bottom: 1rem; }
-.note { color: #666; font-size: .9rem; }
-.actions { margin-top: 1rem; display: flex; gap: .6rem; justify-content: flex-end; }
-button { padding: .45rem 1rem; }
+:root { --text:#101828; --muted:#667085; --soft:#98A2B3; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7;
+  --primary:#4F46E5; --primary-bg:#EEF2FF; --danger:#D92D20; --danger-bg:#FEF3F2; --amber:#B54708; --amber-bg:#FFFAEB;
+  --green:#067647; --green-bg:#ECFDF3; --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+* { box-sizing: border-box; }
+body { margin:0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; color:var(--text); background:var(--bg); }
+.card { max-width: 880px; margin: 32px auto; background:#fff; border:1px solid var(--line); border-radius:16px;
+  box-shadow: 0 8px 24px -4px rgba(16,24,40,.08), 0 2px 6px -2px rgba(16,24,40,.04); }
+.head { display:flex; gap:14px; align-items:center; padding:24px 28px 20px; border-bottom:1px solid var(--line); }
+.logo { width:40px; height:40px; border-radius:10px; background:var(--primary-bg); display:grid; place-items:center; flex:none; }
+h1 { font-size:18px; font-weight:600; margin:0; }
+.sub { font: 13px var(--mono); color:var(--muted); }
+.cols, .row { display:grid; grid-template-columns: 260px 1fr 112px 36px; gap:12px; align-items:center; }
+.cols { padding:10px 32px 8px; background:#F9FAFB; font-size:11px; font-weight:600; letter-spacing:.06em; color:var(--muted); }
+.rows { padding: 0 20px; }
+.row { padding:10px 12px; border-bottom:1px solid var(--line); transition: background .15s; }
+.row.changed { background:var(--amber-bg); } .row.new { background:var(--green-bg); } .row.removed { background:var(--danger-bg); }
+input[type=text], input[type=password] { width:100%; height:36px; border:1px solid var(--border); border-radius:8px; padding:0 12px;
+  font: 13px var(--mono); color:var(--text); background:#fff; outline:none; }
+input:focus { border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-bg); }
+input.invalid { border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-bg); }
+.val { position:relative; } .val input { padding-right:44px; }
+.icon { width:36px; height:36px; border:0; border-radius:8px; background:transparent; display:grid; place-items:center; cursor:pointer; color:var(--muted); padding:0; }
+.icon:hover { background:var(--bg); }
+.val .icon { position:absolute; right:4px; top:4px; width:28px; height:28px; }
+.icon.on { background:var(--primary-bg); color:var(--primary); }
+.icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.badge { justify-self:end; font-size:12px; font-weight:500; padding:1px 8px; border-radius:999px; border:1px solid; background:#fff; visibility:hidden; white-space:nowrap; }
+.row.changed .badge, .row.new .badge, .row.removed .badge { visibility:visible; }
+.row.changed .badge { color:var(--amber); } .row.new .badge { color:var(--green); } .row.removed .badge { color:var(--danger); }
+.row.removed .key input { color:var(--danger); text-decoration:line-through; } .row.removed .val input { color:var(--soft); }
+.row.removed .val .icon, .row:not(.removed) .undo, .row.removed .trash { display:none; }
+.undo { color:var(--amber); }
+.add { padding:8px 24px 12px; }
+.btn { font-family:inherit; font-size:14px; font-weight:600; height:40px; padding:0 16px; border-radius:8px; border:1px solid transparent; cursor:pointer; display:inline-flex; align-items:center; gap:8px; }
+.btn.primary { background:var(--primary); color:#fff; box-shadow:0 1px 2px rgba(16,24,40,.05); }
+.btn.primary:disabled { opacity:.45; cursor:default; }
+.btn.secondary { background:#fff; color:var(--text); border-color:var(--border); box-shadow:0 1px 2px rgba(16,24,40,.05); }
+.btn.danger { background:var(--danger); color:#fff; }
+.btn.ghost { background:transparent; color:var(--primary); padding:0 8px; }
+.btn.ghost svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+.foot { display:flex; gap:12px; align-items:center; padding:18px 28px; border-top:1px solid var(--line); background:#FCFCFD; border-radius:0 0 16px 16px; }
+.status { flex:1; font-size:13px; font-weight:500; color:var(--soft); } .status.dirty { color:var(--text); } .status.bad { color:var(--danger); }
+.err { margin:16px 28px 0; padding:10px 14px; border-radius:10px; background:var(--danger-bg); color:var(--danger); }
+dialog { border:0; border-radius:16px; padding:24px 24px 20px; width:420px; box-shadow:0 20px 40px -8px rgba(16,24,40,.25); }
+dialog::backdrop { background:rgba(16,24,40,.45); }
+dialog .ic { width:44px; height:44px; border-radius:999px; background:#FEE4E2; color:var(--danger); display:grid; place-items:center; }
+dialog h2 { font-size:17px; font-weight:600; margin:16px 0 6px; } dialog p { margin:0; color:var(--muted); }
+dialog .actions { display:flex; justify-content:flex-end; gap:12px; margin-top:16px; }
+noscript div { margin:16px 28px; color:var(--danger); }
 </style>
 </head>
 <body>
-<h2>EnvGuard · {{.FileLabel}}</h2>
-<p class="note">Valores mascarados. "Mostrar" revela um valor por vez. Esta página vale para uma edição; salvar ou cancelar encerra tudo.</p>
-{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
-<form method="post" action="{{.Base}}/save" autocomplete="off">
+<form class="card" method="post" action="{{.Base}}/save" autocomplete="off" id="editor">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
-<table>
-<tr><th>Variável</th><th>Valor</th><th></th><th>Remover</th></tr>
+<div class="head">
+<div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
+<div><h1>Editar variáveis</h1><div class="sub">{{.FileLabel}} · {{len .Rows}} variáveis</div></div>
+</div>
+{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+<noscript><div>Esta página precisa de JavaScript para editar.</div></noscript>
+<div class="cols"><span>VARIÁVEL</span><span>VALOR</span></div>
+<div class="rows" id="rows">
 {{range .Rows}}
-<tr>
-<td><input type="hidden" name="o{{.Index}}" value="{{.Key}}"><input type="text" name="k{{.Index}}" value="{{.Key}}" spellcheck="false"></td>
-<td><input type="{{if .Show}}text{{else}}password{{end}}" name="v{{.Index}}" value="{{.Value}}" autocomplete="new-password" spellcheck="false"></td>
-<td>{{if not .Show}}<a href="{{$.Base}}?show={{.Key}}">mostrar</a>{{end}}</td>
-<td><input type="checkbox" name="d{{.Index}}" value="1"></td>
-</tr>
+<div class="row" data-kind="existing">
+<input type="hidden" name="o{{.Index}}" value="{{.Key}}">
+<input type="hidden" name="d{{.Index}}" value="" class="del">
+<div class="key"><input type="text" name="k{{.Index}}" value="{{.Key}}" spellcheck="false" aria-label="Nome"></div>
+<div class="val"><input type="password" name="v{{.Index}}" value="{{.Value}}" autocomplete="new-password" spellcheck="false" aria-label="Valor de {{.Key}}">
+<button type="button" class="icon eye" title="Mostrar valor" aria-label="Mostrar valor"></button></div>
+<span class="badge"></span>
+<span><button type="button" class="icon trash" title="Remover" aria-label="Remover {{.Key}}"></button><button type="button" class="icon undo" title="Desfazer" aria-label="Desfazer remoção"></button></span>
+</div>
 {{end}}
-{{range .NewRows}}
-<tr>
-<td><input type="text" name="nk{{.}}" placeholder="NOVA_VARIAVEL" spellcheck="false"></td>
-<td><input type="password" name="nv{{.}}" autocomplete="new-password" spellcheck="false"></td>
-<td></td><td></td>
-</tr>
-{{end}}
-</table>
-<div class="actions">
-<button type="submit" formaction="{{.Base}}/cancel">Cancelar</button>
-<button type="submit">Salvar</button>
+</div>
+<div class="add"><button type="button" class="btn ghost" id="add"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Adicionar variável</button></div>
+<div class="foot">
+<span class="status" id="status">Nenhuma alteração</span>
+<button type="submit" class="btn secondary" formaction="{{.Base}}/cancel" formnovalidate>Cancelar</button>
+<button type="submit" class="btn primary" id="save" disabled>Salvar</button>
 </div>
 </form>
-<p class="note">"Mostrar" recarrega a página e descarta alterações ainda não salvas.</p>
+<template id="new-row">
+<div class="row new" data-kind="new">
+<div class="key"><input type="text" placeholder="NOVA_VARIAVEL" spellcheck="false" aria-label="Nome" class="nk"></div>
+<div class="val"><input type="password" autocomplete="new-password" spellcheck="false" aria-label="Valor" class="nv">
+<button type="button" class="icon eye" title="Mostrar valor" aria-label="Mostrar valor"></button></div>
+<span class="badge"></span>
+<span><button type="button" class="icon trash" title="Remover" aria-label="Remover linha"></button></span>
+</div>
+</template>
+<dialog id="confirm">
+<div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></div>
+<h2 id="confirm-title">Remover?</h2>
+<p>A variável sai do arquivo quando você salvar. Até lá, dá para desfazer.</p>
+<form method="dialog" class="actions"><button class="btn secondary" value="cancel">Cancelar</button><button class="btn danger" value="ok">Remover</button></form>
+</dialog>
+<script>{{.Script}}</script>
 </body>
 </html>

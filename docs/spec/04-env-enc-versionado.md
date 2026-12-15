@@ -87,16 +87,19 @@ envguard edit  →  navegador: página do pedido  →  login Google  →  editor
 
 ```
 ┌─ EnvGuard · projeto-x · .env.enc ───────────────────────────┐
-│  DB_HOST       [ ••••••••••••  ] [mostrar] [remover]        │
-│  DB_PASSWORD   [ ••••••••••••  ] [mostrar] [remover]        │
-│  API_KEY       [ ••••••••••••  ] [mostrar] [remover]        │
+│  DB_HOST       [ ••••••••••••  👁 ]              [🗑]        │
+│  DB_PASSWORD   [ ••••••••••••  👁 ]  alterada    [🗑]        │
+│  API_KEY       [ ••••••••••••     ]  será removida [↺]      │
 │  [+ nova variável]                                          │
 │                                     [Cancelar]  [Salvar]    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- **Tecnologia:** um HTML com CSS e JS puro, embutido no binário. Sem framework e sem recurso externo.
-- **Valores mascarados por padrão.** "Mostrar" revela um de cada vez.
+- **Tecnologia:** um HTML com CSS e JS puro, embutido no binário. Sem framework e sem recurso externo. Desenho validado no Figma ("EnvGuard — Editor (validação)").
+- **Política de segurança da página (CSP):** só roda o script embutido, liberado pelo seu hash SHA-256 (`script-src 'sha256-…'`). Nada de script inline extra, handlers em atributos, imagens ou conexões (`default-src 'none'`). O formulário só envia para a própria página. A página de aprovação continua sem nenhum script.
+- **Valores mascarados por padrão.** O olho mostra e esconde um valor por vez, sem recarregar a página.
+- **Remover pede confirmação.** A linha fica marcada como "será removida" e pode ser desfeita até salvar.
+- **Adicionar variável** cria uma linha sob demanda (até 200 por edição). O rodapé resume as alterações; "Salvar" fica desativado sem alterações ou com nome vazio, inválido ou repetido. O servidor repete essas validações.
 - **Salvar:** a CLI cifra só os valores alterados ou novos, preserva a ordem e os comentários, grava o `.env.enc` e encerra o servidor. Nenhum `.env` é criado.
 - **Sessão:** a página vale para uma edição; fechar ou salvar encerra tudo.
 

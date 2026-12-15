@@ -5,8 +5,10 @@ package editor
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -30,8 +32,8 @@ var ErrCancelled = errors.New("edição cancelada")
 // ErrExpired is returned when the editor stays open longer than the timeout.
 var ErrExpired = errors.New("edição expirou sem salvar")
 
-// NewRows is the number of empty rows offered for new variables.
-const NewRows = 3
+// MaxNewRows limits how many new variables one save can add (matches MAX_NEW in editor.js).
+const MaxNewRows = 200
 
 // Changes lists variable names only; never values.
 type Changes struct {
@@ -57,22 +59,34 @@ type Session struct {
 //go:embed editor.html
 var pageHTML string
 
+//go:embed editor.js
+var pageJS string
+
 var pageTmpl = template.Must(template.New("editor").Parse(pageHTML))
+
+// scriptCSP allows only the embedded editor script, by hash (no inline handlers, no external code).
+var scriptCSP = func() string {
+	sum := sha256.Sum256([]byte(pageJS))
+	return "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'sha256-" +
+		base64.StdEncoding.EncodeToString(sum[:]) + "'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+}()
+
+// ScriptCSP returns the Content-Security-Policy of the editor page (for tests).
+func ScriptCSP() string { return scriptCSP }
 
 type row struct {
 	Index int
 	Key   string
 	Value string
-	Show  bool
 }
 
 type pageData struct {
 	FileLabel string
 	Rows      []row
-	NewRows   []int
 	Csrf      string
 	Base      string
 	Error     string
+	Script    template.JS
 }
 
 func randomHex(n int) (string, error) {
@@ -118,10 +132,10 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			h(w, r)
 		}
 	}
-	closeWith := func(w http.ResponseWriter, title, msg string, err error) {
+	closeWith := func(w http.ResponseWriter, p resultPage, err error) {
 		closed = true
 		timer.Stop()
-		writeResult(w, title, msg)
+		writeResult(w, p)
 		s.finish(err)
 	}
 
@@ -130,7 +144,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		s.render(w, base, r.URL.Query().Get("show"), "", http.StatusOK)
+		s.render(w, base, "", http.StatusOK)
 	}))
 	mount("/save", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
@@ -138,24 +152,25 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		}
 		data, ch, err := s.apply(r)
 		if err != nil {
-			s.render(w, base, "", err.Error(), http.StatusBadRequest)
+			s.render(w, base, err.Error(), http.StatusBadRequest)
 			return
 		}
 		if ch.Empty() {
-			closeWith(w, "Nada alterado", "Nenhuma alteração. Pode fechar esta aba.", nil)
+			closeWith(w, resultPage{Kind: "info", Title: "Nada alterado", Message: "Nenhuma alteração. Pode fechar esta aba."}, nil)
 			return
 		}
 		if err := s.Save(data, ch); err != nil {
-			closeWith(w, "Erro", "Não foi salvo: "+err.Error(), err)
+			closeWith(w, resultPage{Kind: "error", Title: "Não foi salvo", Message: "Não foi salvo: " + err.Error()}, err)
 			return
 		}
-		closeWith(w, "Salvo", "Alterações salvas no "+s.FileLabel+". Pode fechar esta aba.", nil)
+		closeWith(w, resultPage{Kind: "ok", Title: "Alterações salvas no " + s.FileLabel,
+			Message: "Pode fechar esta aba. O terminal mostra o mesmo resumo, só com nomes.", Changes: ch}, nil)
 	}))
 	mount("/cancel", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
 			return
 		}
-		closeWith(w, "Cancelado", "Edição cancelada. Nada foi alterado.", ErrCancelled)
+		closeWith(w, resultPage{Kind: "info", Title: "Edição cancelada", Message: "Nada foi alterado. Pode fechar esta aba."}, ErrCancelled)
 	}))
 	return base, s.done, nil
 }
@@ -177,14 +192,12 @@ func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (s *Session) render(w http.ResponseWriter, base, show, errMsg string, status int) {
-	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg}
+func (s *Session) render(w http.ResponseWriter, base, errMsg string, status int) {
+	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg, Script: template.JS(pageJS)}
 	for i, l := range s.File.Vars() {
-		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key], Show: show != "" && show == l.Key})
+		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key]})
 	}
-	for j := 0; j < NewRows; j++ {
-		data.NewRows = append(data.NewRows, j)
-	}
+	w.Header().Set("Content-Security-Policy", scriptCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = pageTmpl.Execute(w, data)
@@ -229,10 +242,13 @@ func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
 			ch.Changed = append(ch.Changed, key)
 		}
 	}
-	for j := 0; j < NewRows; j++ {
+	for j := 0; j < MaxNewRows; j++ {
 		idx := strconv.Itoa(j)
 		key := strings.TrimSpace(r.PostFormValue("nk" + idx))
 		if key == "" {
+			if r.PostFormValue("nv"+idx) != "" {
+				return nil, ch, errors.New("uma variável nova está sem nome")
+			}
 			continue
 		}
 		if present[key] {
@@ -260,9 +276,34 @@ func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
 	return f.MarshalEnc(), ch, nil
 }
 
-func writeResult(w http.ResponseWriter, title, msg string) {
+type resultPage struct {
+	Kind    string // ok, info, error
+	Title   string
+	Message string
+	Changes Changes
+}
+
+var resultTmpl = template.Must(template.New("result").Parse(`<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard — {{.Title}}</title>
+<style>
+body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}
+.card{max-width:520px;margin:72px auto;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}
+.top{padding:32px 32px 24px;text-align:center}
+.ic{width:52px;height:52px;border-radius:999px;margin:0 auto 14px;display:grid;place-items:center;font-size:24px;font-weight:700}
+.ok .ic{background:#DCFAE6;color:#067647}.info .ic{background:#EEF2FF;color:#4F46E5}.error .ic{background:#FEE4E2;color:#D92D20}
+h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
+.sum{border-top:1px solid #EAECF0;padding:18px 32px 28px;display:grid;grid-template-columns:8px 80px 1fr;gap:10px 12px;align-items:center}
+.dot{width:8px;height:8px;border-radius:999px}.k{color:#667085;font-size:13px}.v{font:500 13px ui-monospace,"JetBrains Mono",Consolas,monospace}
+</style></head><body><div class="card {{.Kind}}"><div class="top"><div class="ic">{{if eq .Kind "ok"}}✓{{else if eq .Kind "error"}}!{{else}}i{{end}}</div>
+<h1>{{.Title}}</h1><p>{{.Message}}</p></div>
+{{if not .Changes.Empty}}<div class="sum">
+{{range .Changes.Changed}}<span class="dot" style="background:#B54708"></span><span class="k">Alterada</span><span class="v">{{.}}</span>{{end}}
+{{range .Changes.Added}}<span class="dot" style="background:#067647"></span><span class="k">Nova</span><span class="v">{{.}}</span>{{end}}
+{{range .Changes.Removed}}<span class="dot" style="background:#D92D20"></span><span class="k">Removida</span><span class="v">{{.}}</span>{{end}}
+</div>{{end}}</div></body></html>`))
+
+func writeResult(w http.ResponseWriter, p resultPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintf(w, "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>%s</title></head><body><h2>%s</h2><p>%s</p></body></html>",
-		template.HTMLEscapeString(title), template.HTMLEscapeString(title), template.HTMLEscapeString(msg))
+	_ = resultTmpl.Execute(w, p)
 }

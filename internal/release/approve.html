@@ -5,44 +5,61 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EnvGuard — aprovação</title>
 <style>
-body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a1a; background:#f6f8fa; }
-.wrap { max-width: 900px; margin: 0 auto; background:#fff; border:1px solid #d0d7de; border-radius:8px; padding:2rem; }
-h1 { font-size:1.5rem; margin-top:0; }
-code { background:#f0f3f6; padding:0.1rem 0.35rem; border-radius:4px; font-size:0.9em; }
-ul.args { list-style:none; padding-left:0; }
-ul.args li { margin:0.3rem 0; }
-.warn { background:#fff8c5; border:1px solid #d4a72c; padding:0.75rem 1rem; border-radius:6px; margin:1rem 0; }
-table { border-collapse: collapse; width:100%; }
-td,th { text-align:left; padding:0.4rem 0.6rem; border-bottom:1px solid #eaeef2; vertical-align:top; }
-button { font: inherit; padding:0.6rem 1.2rem; border-radius:6px; cursor:pointer; border:1px solid #d0d7de; background:#f6f8fa; }
-button.approve { background:#1f883d; color:#fff; border-color:#1f883d; }
-.actions { display:flex; gap:1rem; margin-top:2rem; }
+:root { --text:#101828; --muted:#667085; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --primary:#4F46E5; --primary-bg:#EEF2FF;
+  --warn:#B54708; --warn-bg:#FFFAEB; --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+* { box-sizing: border-box; }
+body { margin:0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; color:var(--text); background:var(--bg); }
+.card { max-width: 620px; margin: 48px auto; background:#fff; border:1px solid var(--line); border-radius:16px;
+  box-shadow: 0 8px 24px -4px rgba(16,24,40,.08), 0 2px 6px -2px rgba(16,24,40,.04); }
+.head { display:flex; gap:14px; align-items:center; padding:24px 28px 20px; border-bottom:1px solid var(--line); }
+.logo { width:40px; height:40px; border-radius:10px; background:var(--primary-bg); display:grid; place-items:center; flex:none; }
+h1 { font-size:18px; font-weight:600; margin:0; }
+.sub { font-size:13px; color:var(--muted); }
+.cmd { margin:20px 28px 0; padding:12px 14px; border-radius:10px; background:#101828; color:#F2F4F7; font: 13px/1.6 var(--mono); word-break:break-all; }
+.cmd span + span::before { content:" "; }
+dl { display:grid; grid-template-columns: 150px 1fr; gap:8px 12px; margin:0; padding:20px 28px 8px; }
+dt { color:var(--muted); font-size:13px; }
+dd { margin:0; font: 500 13px var(--mono); word-break:break-all; }
+dd em { font-family: system-ui, sans-serif; font-weight:400; color:var(--muted); }
+.list { margin:0; padding:0; list-style:none; }
+.warn { margin:12px 28px 0; padding:10px 14px; border-radius:10px; background:var(--warn-bg); color:var(--warn); font-size:13px; }
+.warn code { font: 500 12px var(--mono); }
+.hint { margin:16px 28px 0; padding:10px 14px; border-radius:10px; background:var(--primary-bg); color:#3730A3; font-size:13px; }
+details { margin:12px 28px 0; color:var(--muted); font-size:12px; } details code { font: 11px var(--mono); word-break:break-all; }
+.foot { display:flex; gap:12px; justify-content:flex-end; padding:18px 28px; margin-top:20px; border-top:1px solid var(--line); background:#FCFCFD; border-radius:0 0 16px 16px; }
+form { margin:0; }
+.btn { font-family:inherit; font-size:14px; font-weight:600; height:40px; padding:0 16px; border-radius:8px; border:1px solid var(--border); background:#fff; color:var(--text); cursor:pointer; box-shadow:0 1px 2px rgba(16,24,40,.05); }
+.btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
 </style>
 </head>
 <body>
-<div class="wrap">
-<h1>EnvGuard — aprovação</h1>
-<p>Um comando pediu acesso a variáveis de ambiente protegidas.</p>
-<table>
-<tr><th>Operação</th><td>{{.Op}}</td></tr>
-<tr><th>Projeto</th><td>{{.ProjectRoot}}</td></tr>
-<tr><th>Git remote</th><td>{{.GitRemote}}</td></tr>
-<tr><th>Arquivo</th><td><code>{{.File}}</code></td></tr>
-{{if .Files}}<tr><th>Arquivos afetados ({{len .Files}})</th><td><ul class="args">{{range .Files}}<li><code>{{visible .Path}}</code></li>{{end}}</ul></td></tr>{{end}}
-<tr><th>Comando</th><td><ul class="args">{{range .Argv}}<li><code>{{visible .}}</code></li>{{end}}</ul></td></tr>
-<tr><th>Diretório</th><td>{{.Cwd}}</td></tr>
-<tr><th>Host / usuário</th><td>{{.HostUser}}</td></tr>
-<tr><th>Origem</th><td>{{range .Origin}}<code>{{visible .}}</code> {{end}}<em>heurística, não confiável</em></td></tr>
-<tr><th>Git HEAD</th><td><code>{{.GitHead}}</code></td></tr>
-<tr><th>Git sujo</th><td>{{if .GitDirty}}sim{{else}}não{{end}}{{if .DirtyFiles}}: {{range .DirtyFiles}}<code>{{visible .}}</code> {{end}}{{end}}</td></tr>
-<tr><th>.env.enc não commitado</th><td>{{if .EncUncommitted}}sim{{else}}não{{end}}</td></tr>
-{{if .ChangedVars}}<tr><th>Variáveis alteradas</th><td><div class="warn">Variáveis alteradas desde o último commit:<ul>{{range .ChangedVars}}<li><code>{{visible .}}</code></li>{{end}}</ul></div></td></tr>{{end}}
-{{if .PlainEnvPresent}}<tr><th>Aviso</th><td><div class="warn">Existe um <code>.env</code> em texto puro no projeto.</div></td></tr>{{end}}
-<tr><th>Hash do pedido</th><td><code>{{.RequestHash}}</code></td></tr>
-</table>
-<div class="actions">
-<form method="post" action="/a/{{.PathID}}/deny"><input type="hidden" name="csrf" value="{{.Csrf}}"><button type="submit">Negar</button></form>
-<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="approve" type="submit">Aprovar</button></form>
+<div class="card">
+<div class="head">
+<div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
+<div><h1>{{if eq .Op "edit"}}Pedido para editar segredos{{else if eq .Op "run"}}Pedido para usar segredos{{else}}Pedido para recifrar segredos{{end}}</h1>
+<div class="sub">Aprovado por você, a cada operação</div></div>
+</div>
+{{if .Argv}}<div class="cmd">{{range .Argv}}<span>{{visible .}}</span>{{end}}</div>{{end}}
+<dl>
+<dt>Operação</dt><dd>{{.Op}}</dd>
+<dt>Arquivo</dt><dd>{{.File}}</dd>
+{{if .Files}}<dt>Arquivos ({{len .Files}})</dt><dd><ul class="list">{{range .Files}}<li>{{visible .Path}}</li>{{end}}</ul></dd>{{end}}
+<dt>Diretório</dt><dd>{{.Cwd}}</dd>
+<dt>Projeto</dt><dd>{{.ProjectRoot}}</dd>
+{{if .GitRemote}}<dt>Git remote</dt><dd>{{.GitRemote}}</dd>{{end}}
+<dt>Git</dt><dd>{{if .GitDirty}}sujo{{else}}limpo{{end}}{{if .GitHead}} · {{.GitHead}}{{end}}</dd>
+<dt>Host / usuário</dt><dd>{{.HostUser}}</dd>
+<dt>Origem</dt><dd>{{range .Origin}}{{visible .}} {{end}}<em>(heurística, não confiável)</em></dd>
+</dl>
+{{if .GitDirty}}<div class="warn">Há alterações não commitadas no projeto{{if .DirtyFiles}}: {{range .DirtyFiles}}<code>{{visible .}}</code> {{end}}{{end}}. Confira antes de autorizar.</div>{{end}}
+{{if .EncUncommitted}}<div class="warn">O .env.enc tem alterações não commitadas.</div>{{end}}
+{{if .ChangedVars}}<div class="warn">Variáveis alteradas desde o último commit: {{range .ChangedVars}}<code>{{visible .}}</code> {{end}}</div>{{end}}
+{{if .PlainEnvPresent}}<div class="warn">Existe um <code>.env</code> em texto puro no projeto.</div>{{end}}
+<div class="hint">Se você não pediu isto no terminal, clique em Negar.</div>
+<details><summary>Hash do pedido</summary><code>{{.RequestHash}}</code></details>
+<div class="foot">
+<form method="post" action="/a/{{.PathID}}/deny"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
+<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>
 </div>
 </div>
 </body>

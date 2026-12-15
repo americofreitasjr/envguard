@@ -451,6 +451,9 @@ func buildCSP(origin string) string {
 func writeResultPage(w http.ResponseWriter, status int, title, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	io.WriteString(w, "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>"+
-		template.HTMLEscapeString(title)+"</title></head><body>"+template.HTMLEscapeString(message)+"</body></html>")
+	io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard — `+
+		template.HTMLEscapeString(title)+`</title><style>body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}`+
+		`.card{max-width:520px;margin:72px auto;padding:32px;text-align:center;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}`+
+		`h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}</style></head><body><div class="card"><h1>`+
+		template.HTMLEscapeString(title)+"</h1><p>"+template.HTMLEscapeString(message)+"</p></div></body></html>")
 }
