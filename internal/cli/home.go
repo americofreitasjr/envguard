@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
@@ -105,5 +106,25 @@ func (a *App) homeStatus() homepage.Status {
 	st.Window = formatWindow(cfg.ReauthWindowSec)
 	st.RecoveryRecipient = cfg.RecoveryRecipient
 	st.DeviceRecipient = dev.Recipient()
+	if st.RecoveryRecipient != "" {
+		st.RecoveryFile = findRecoveryFile()
+	}
 	return st
+}
+
+// findRecoveryFile looks for a recovery key the setup left on this computer:
+// Downloads first (where the setup writes it), then the home folder (older
+// versions). Only names are checked; the file is never read.
+func findRecoveryFile() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	for _, dir := range []string{filepath.Join(home, "Downloads"), home} {
+		matches, _ := filepath.Glob(filepath.Join(dir, "recuperacao-envguard*.txt"))
+		if len(matches) > 0 {
+			return matches[0]
+		}
+	}
+	return ""
 }

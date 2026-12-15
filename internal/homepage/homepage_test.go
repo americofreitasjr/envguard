@@ -102,7 +102,7 @@ func TestHomeIndex(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 
-	for _, p := range []string{"", "/projetos", "/recuperacao", "/configuracao", "/auditoria"} {
+	for _, p := range []string{"", "/projetos", "/configuracao", "/auditoria"} {
 		body, h := do(t, http.MethodGet, u+p, http.StatusOK)
 		if strings.Contains(body, canary) || strings.Contains(body, "envguard:v1:") {
 			t.Fatalf("%s mostra valor ou cifra", p)
@@ -161,7 +161,7 @@ func TestHomeWritesNothing(t *testing.T) {
 	s, dir, _ := setup(t)
 	before := snapshot(t, dir)
 	u, stop := serve(t, s)
-	for _, p := range []string{"", "/projetos?pasta=" + url.QueryEscape(dir), "/recuperacao", "/configuracao", "/auditoria"} {
+	for _, p := range []string{"", "/projetos?pasta=" + url.QueryEscape(dir), "/configuracao", "/auditoria"} {
 		do(t, http.MethodGet, u+p, http.StatusOK)
 	}
 	stop()
@@ -501,5 +501,46 @@ func TestHomeVaultAccess(t *testing.T) {
 	}
 	if g := grants(); len(g) != 1 || g[0] != other {
 		t.Fatalf("acesso não pedido: %v", g)
+	}
+}
+
+// doc 06 §13.2-15: pending items first, "Tudo certo" when nothing is left,
+// the recovery key still on disk is pending, and the closing warning is there.
+func TestHomeChecklist(t *testing.T) {
+	s, _, _ := setup(t)
+	base := s.Status
+	s.Status = func() Status {
+		st := base()
+		st.RecoveryRecipient = "age1recuperacao"
+		st.RecoveryFile = "/home/x/Downloads/recuperacao-envguard.txt"
+		return st
+	}
+	s.Vault = func([]string) VaultView { return VaultView{Exists: true, Remote: "git@github.com:x/cofre.git"} }
+	u, stop := serve(t, s)
+	body, _ := do(t, "GET", u, 200)
+	stop()
+	pend := strings.Index(body, "Tire a chave de recuperação deste computador")
+	done := strings.Index(body, "Cofre com cópia no repositório privado")
+	if pend < 0 || done < 0 || pend > done {
+		t.Fatalf("pendência deveria vir antes do que está feito (%d, %d)", pend, done)
+	}
+	for _, want := range []string{"1 pendente(s)", "A home encerra em 2 minutos", "A home foi encerrada"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Início sem %q", want)
+		}
+	}
+	if strings.Contains(body, "Tudo certo") {
+		t.Error("Tudo certo com pendência")
+	}
+
+	s.Status = func() Status { st := base(); st.RecoveryRecipient = "age1recuperacao"; return st }
+	u, stop = serve(t, s)
+	body, _ = do(t, "GET", u, 200)
+	stop()
+	if !strings.Contains(body, "Tudo certo") || strings.Contains(body, "pendente(s)") {
+		t.Error("sem pendências, o Início deveria dizer Tudo certo")
+	}
+	if strings.Contains(body, "/recuperacao\"") {
+		t.Error("menu ainda aponta para a página Recuperação")
 	}
 }

@@ -1,6 +1,6 @@
 # 06 — Experiência de uso: avaliação e plano
 
-> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2.
+> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2.
 
 ## 1. Por que este documento
 
@@ -81,7 +81,7 @@ Severidade: **A** impede ou confunde a tarefa principal; **M** gera dúvida ou p
 
 | Sev | Achado | Proposta |
 |---|---|---|
-| M | 6 itens no menu, um deles "Recuperação e recipients". | Menu: **Início, Projetos, Cofre, Auditoria, Configuração**. Recuperação e computadores com acesso viram seções de Configuração. |
+| M | 6 itens no menu, um deles "Recuperação e recipients". | Menu: **Início, Projetos, Cofre, Auditoria, Configuração**. A recuperação vira seção de Configuração; os computadores com acesso ficam no Cofre (J4). |
 | M | O Início mostra selos como "fecha o X5" e "log --verify". | Trocar por uma **lista de verificação** com o próximo passo: computador configurado · chave de recuperação fora do computador · cofre com remote · auditoria íntegra. Cada item pendente tem um botão. |
 | B | A home fecha em 30 minutos e pede Ctrl+C; quem abriu pelo atalho não entende quando a página para de responder. | Aviso visível 2 minutos antes e página "A home foi encerrada; rode envguard home para abrir de novo" (ver decisão §7-3). |
 
@@ -106,6 +106,8 @@ Severidade: **A** impede ou confunde a tarefa principal; **M** gera dúvida ou p
 | projeto sem repositório git | entrada `local/<nome>` |
 | escolher a pasta do projeto | ligar |
 | cifrar de novo | recifrar |
+| exportar | baixar cópia, exportação |
+| proteger um projeto | init, encrypt (no texto para o usuário) |
 | arquivo da chave de recuperação | identidade age |
 | login ou código | autenticação completa (no texto para o usuário) |
 
@@ -230,4 +232,51 @@ Antes da opção 2, uma **lista de verificação** que bloqueia o botão até se
 7. **Quando verificar atualização.** (a) só no clique; (b) também ao abrir a home, sem guardar estado. A consulta revela ao GitHub o IP e que você usa o EnvGuard. Recomendação: (b), com o aviso na página e uma opção para desligar na configuração.
 8. **Hook tolerante sem o programa.** Quando o `envguard` não existe, o hook avisa e deixa o commit seguir, em vez de falhar. Recomendação: sim; a proteção do hook depende do programa instalado de qualquer forma.
 9. **Ordem.** Recomendação: F1 (feita) → F2 com a redução do console e o README → F3 (telas no Figma, com modais e as páginas de atualização e desinstalação) → F4 (jornadas, atualização assinada e desinstalação).
+   *Ajustada pelo autor em 15/12/2026: o Figma vem primeiro, com todas as telas de F2, F3 e F4 numa página "Experiência de uso (doc 06)" do arquivo do editor. Depois da aprovação das telas: redução do console, home e páginas, atualização assinada e desinstalação. O README fica por último, com os comandos finais e imagens das telas aprovadas.*
+
+## 13. Reavaliação funcional das telas (15/12/2026)
+
+Antes da avaliação do autor, as telas do Figma foram conferidas jornada por jornada: o ciclo fecha? a ação respeita a segurança? que estado ficou sem desenho? Cada achado passou por três regras de **simplicidade**: um estado só aparece quando se aplica; toda escolha já vem com o padrão seguro marcado; caso raro se resolve com um campo, não com uma tela nova. Aprovado pelo autor em 15/12/2026.
+
+### 13.1 Decisão 10: "Proteger um projeto" no lugar do `init` e do `encrypt`
+
+Com o cofre central, o `init` só dependia do terminal para saber a pasta. A home passa a ter um fluxo único, **Proteger um projeto**: escolher a pasta, ver o que será feito (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e confirmar. O mesmo fluxo cobre o projeto novo (o antigo `init`), as variáveis novas coladas num `.env` (o antigo `encrypt`) e o `.env` em texto puro achado num projeto (o "Como resolver" vira **Proteger**). Sem `.env`, oferece começar do `.env.example`. Não pede aprovação: cifrar não revela nada (igual ao `init` de hoje).
+
+`envguard init` continua como **atalho**: abre a home nesse fluxo, com a pasta atual escolhida. Há uma implementação só. O `encrypt` sai (decisão 5). O hook passa a ser instalado pelo Proteger; `check` e `hook` ficam no console porque quem os usa é o git e a CI.
+
+Caminho comum resultante: instalar → `envguard` (configurar em 2 passos) → **Proteger um projeto** → `envguard run --` nos scripts.
+
+### 13.2 Achados e o que fazer
+
+**Segurança**
+
+1. **Dar acesso pode ser usado pelo agente**: ele abre a home, cola a chave dele e dispara a aprovação. A aprovação de dar acesso mostra a chave com o final em destaque ("Confira o final da chave: …a7k3") e diz "Só autorize se você acabou de colar a chave do seu outro computador". O nome digitado não vale como prova.
+2. **A recuperação expõe a chave de recuperação** (o pendrive ligado a um computador novo). O fluxo de recuperar tem a caixa **"Trocar a chave de recuperação" já marcada** e termina mostrando os computadores com acesso, com o perdido em destaque para **Tirar acesso**.
+3. **O que pede aprovação fica explícito.** Pedem login ou código: dar e tirar acesso, repositório do cofre, método, contas, intervalo sem novo código, atualização, desinstalação, exportação. Não pedem: sincronizar, escolher a pasta, procurar projetos, proteger um projeto, criar cofre, verificar atualização ao abrir a home.
+
+**Jornadas que não fechavam**
+
+4. **Proteger um projeto novo**: decisão 10.
+5. **Tirar um projeto do EnvGuard** (projeto encerrado): **Remover do cofre**, com aprovação e "Exportar antes".
+6. **`.env` em texto puro**: botão **Proteger** (decisão 10).
+7. **Exportar**: botão **Exportar…** em Projetos abre um modal para escolher arquivos e formato (cifrado com senha, padrão; ou texto puro).
+8. **Nome deste computador**: vem preenchido com o nome do host no último passo do setup; muda só quem quiser. Chaves antigas sem nome aparecem como "Sem nome · age1…", com **Dar nome**.
+9. **Trocar o método de aprovação**: modal que confirma com o método atual e cadastra o novo.
+10. **Atualização**: a home reabre sozinha na versão nova e diz qual executável atualizou (Windows ou WSL). O executável anterior fica guardado; voltar atrás é manual e está na documentação, sem botão.
+11. **Desinstalar**: caixa "Tirar o acesso deste computador do cofre" (marcada em "Tudo deste computador") e uma tela final antes de a página sair do ar.
+
+**Estados que faltavam**
+
+12. Home encerrada: aviso 2 minutos antes e página de encerramento (decisão 3).
+13. Cofre: conflito, sem rede ou envio falhou, e sem cofre (atualizou de versão anterior).
+14. Projetos: "alterado fora do EnvGuard", "modelo antigo" (com **Mover para o cofre**) e acesso parcial.
+15. Início: item "este computador ainda não lê o cofre", pendências primeiro e o estado **Tudo certo**.
+16. Aprovação: login Google; dentro do intervalo sem novo código (só o clique); textos de exportação e de mudança de configuração.
+17. Configuração: contas (modo Google) e Event Log do Windows (estado e comando para copiar).
+
+**Decisões pequenas**
+
+18. **Chave de recuperação ainda no disco**, sem estado novo: o setup grava sempre no mesmo lugar (`Downloads/recuperacao-envguard.txt`) e a home confere se o arquivo ainda está lá.
+19. **Duas homes**: `envguard` com a home aberta abre a mesma aba, sem subir outro servidor.
+20. **Vocabulário**: "Exportar" é o único nome do fluxo de baixar valores (entra no glossário do §4).
 

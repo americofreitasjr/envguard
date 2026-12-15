@@ -62,6 +62,26 @@ details summary { cursor:pointer; color:var(--primary); font-size:12px; font-wei
 td.ck { width:36px; } td.ck input { accent-color:var(--primary); width:16px; height:16px; }
 .empty { padding:32px; text-align:center; color:var(--muted); }
 dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:0; } dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all; }
+.check { background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px 24px; margin-bottom:24px; max-width:960px; }
+.check .head { display:flex; align-items:center; gap:12px; padding:12px 0; }
+.item { display:flex; align-items:center; gap:14px; padding:14px 0; border-top:1px solid var(--line); }
+.item .mk { width:24px; height:24px; flex:none; border-radius:999px; display:grid; place-items:center; font-size:13px; font-weight:600; }
+.item .mk.ok { background:var(--primary-bg); color:var(--primary); } .item .mk.todo { background:var(--warn-bg); color:var(--warn); } .item .mk.bad { background:var(--bad-bg); color:var(--bad); }
+.item .tx { flex:1; min-width:0; } .item .tx b { font-weight:600; } .item .tx div { color:var(--muted); font-size:13px; word-break:break-word; }
+.item.done .tx b { font-weight:500; color:#344054; }
+@keyframes appear { to { visibility:visible; } }
+.toast { position:fixed; left:50%; transform:translateX(-50%); bottom:32px; background:#101828; color:#fff; padding:12px 20px; border-radius:12px; font-size:13px; visibility:hidden; animation:appear 0s linear forwards; z-index:20; }
+.ended { position:fixed; inset:0; background:var(--bg); display:grid; place-items:center; visibility:hidden; animation:appear 0s linear forwards; z-index:30; }
+.ended .card { max-width:480px; text-align:center; align-items:center; }
+.modal { display:none; position:fixed; inset:0; background:rgba(16,24,40,.45); z-index:10; overflow:auto; }
+.modal:target, .modal.open { display:grid; place-items:center; padding:24px; }
+.modal .box { background:#fff; border-radius:14px; width:min(600px, 100%); padding:24px 28px; display:flex; flex-direction:column; gap:16px; box-shadow:0 12px 32px rgba(16,24,40,.18); }
+.modal .top { display:flex; gap:12px; align-items:flex-start; } .modal .top div { flex:1; } .modal .top p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+.modal .x { color:var(--muted); text-decoration:none; font-size:18px; line-height:1; }
+.modal .actions { display:flex; gap:12px; justify-content:flex-end; align-items:center; } .modal .actions .grow { color:var(--muted); font-size:12px; }
+.modal label.opt { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:12px 14px; cursor:pointer; }
+.modal input[type=text], .modal input[type=password] { font:inherit; font-size:13px; height:40px; padding:0 12px; border:1px solid var(--border); border-radius:8px; width:100%; }
+.btn.danger { background:var(--bad); border-color:var(--bad); color:#fff; } .btn.ghost { border-color:transparent; background:transparent; color:var(--primary); }
 </style>
 </head>
 <body>
@@ -69,34 +89,20 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
 {{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "cofre") (eq $.Page "ligar"))}} class="on"{{end}}>{{.Label}}</a>{{end}}
-<div class="foot">127.0.0.1 · encerra às {{.Expires}}<br>Ctrl+C no terminal fecha a home</div>
+<div class="foot">127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal encerra a home</div>
 </aside>
 <main>
 {{if eq .Page "inicio"}}
 <h1>Início</h1>
-<p class="sub">Estado desta máquina e atalhos. Nada aqui libera segredos: editar, exportar e mudar a configuração passam pela aprovação de sempre.</p>
-{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard setup</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
-<div class="strip">
-<div class="kv"><div class="k">Método de aprovação</div><div class="v">{{if .Status.Configured}}{{.Status.Method}}{{if .Status.TOTP}} <span class="tag ok">o agente não consegue aprovar</span>{{end}}{{else}}—{{end}}</div></div>
-<div class="kv"><div class="k">Reautenticar depois de</div><div class="v">{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</div></div>
-<div class="kv"><div class="k">Chave de recuperação</div><div class="v">{{if .Status.RecoveryRecipient}}Criada <span class="tag ok">ok</span>{{else}}Não criada <span class="tag warn">pendente</span>{{end}}</div></div>
-<div class="kv"><div class="k">Auditoria</div><div class="v">{{if .VerifyOK}}{{.VerifyMsg}} <span class="tag ok">íntegra</span>{{else}}<span class="tag bad">{{.VerifyMsg}}</span>{{end}}</div></div>
-</div>
+<p class="sub">O que falta para os seus segredos ficarem seguros neste computador. Nada aqui libera valores.</p>
+<div class="check">
+<div class="head"><h2 class="grow">{{if .Pending}}Para ficar seguro{{else}}Segurança deste computador{{end}}</h2>{{if .Pending}}<span class="tag warn">{{.Pending}} pendente(s)</span>{{else}}<span class="tag ok">tudo certo</span>{{end}}</div>
+{{if not .Pending}}<div class="item"><span class="mk ok">✓</span><div class="tx"><b>Tudo certo</b><div>Nada pendente. Os itens abaixo continuam sendo conferidos a cada abertura.</div></div></div>{{end}}
+{{range .Checklist}}<div class="item{{if .Done}} done{{end}}"><span class="mk {{if .Done}}ok{{else if .Bad}}bad{{else}}todo{{end}}">{{if .Done}}✓{{else}}!{{end}}</span><div class="tx"><b>{{.Title}}</b>{{if .Text}}<div>{{.Text}}</div>{{end}}</div>{{if .Link}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.Link}}">{{.Label}}</a>{{end}}</div>
+{{end}}</div>
 <div class="cards">
-<div class="card"><h2>Projetos</h2><p>Pastas com .env.enc, vindas da auditoria e das pastas que você varrer. Só nomes e estados, nunca valores.</p>
-<div class="meta">{{.Projects}} projetos · {{.Files}} arquivos</div>
-{{if .WithWarning}}<div class="tags"><span class="tag warn">{{.WithWarning}} com aviso</span>{{if .PlainEnv}}<span class="tag bad">{{.PlainEnv}} com .env em texto puro</span>{{end}}</div>{{end}}
-<a class="btn primary" href="{{.Base}}/projetos">Abrir índice</a></div>
-<div class="card"><h2>Auditoria</h2><p>Cada pedido, aprovado ou negado, com busca e filtros. O mesmo conteúdo do envguard log --web.</p>
-{{if .LastEvent}}<div class="meta">último: {{.LastEvent}}</div>{{end}}
-<a class="btn" href="{{.Base}}/auditoria">Abrir auditoria</a></div>
-<div class="card"><h2>Recuperação e acesso</h2><p>Chave de recuperação e computadores que conseguem abrir cada arquivo. Dar ou tirar acesso cifra os arquivos de novo e pede aprovação.</p>
-<a class="btn" href="{{.Base}}/recuperacao">Ver acesso</a></div>
-<div class="card"><h2>Configuração</h2><p>Método de aprovação, contas permitidas e a janela sem reautenticação. Mudar a janela pede autenticação completa.</p>
-<a class="btn" href="{{.Base}}/configuracao">Ver configuração</a></div>
-<div class="card"><h2>Só no terminal</h2><p>O setup é feito uma vez fora do agente de IA, e o Event Log exige administrador.</p>
-<pre>envguard setup
-envguard eventlog install   # Windows, admin</pre></div>
+<div class="card"><h2>Projetos</h2><p>{{.Projects}} projetos · {{.Files}} arquivos{{if .WithWarning}} · {{.WithWarning}} com aviso{{end}}</p><a class="btn" href="{{.Base}}/projetos">Abrir projetos</a></div>
+<div class="card"><h2>Auditoria</h2><p>{{if .LastEvent}}Último: {{.LastEvent}}{{else}}Sem eventos ainda.{{end}}</p><a class="btn" href="{{.Base}}/auditoria">Abrir auditoria</a></div>
 </div>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
 
@@ -249,43 +255,34 @@ envguard eventlog install   # Windows, admin</pre></div>
 </form>
 </div>
 
-{{else if eq .Page "recuperacao"}}
-<h1>Recuperação e acesso</h1>
-<p class="sub">Quem consegue decifrar cada arquivo. Só chaves públicas aparecem aqui.</p>
-<div class="strip">
-<div class="kv"><div class="k">Este computador</div><div class="v mono">{{if .Status.DeviceRecipient}}{{.Status.DeviceRecipient}}{{else}}—{{end}}</div></div>
-<div class="kv"><div class="k">Chave de recuperação</div><div class="v mono">{{if .Status.RecoveryRecipient}}{{.Status.RecoveryRecipient}}{{else}}não criada{{end}}</div></div>
-</div>
-{{if .MissingRecovery}}<div class="alert">{{.MissingRecovery}} arquivo(s) não estão cifrados para a chave de recuperação. Para incluir: <code>envguard recipients add {{.Status.RecoveryRecipient}} --all &lt;pasta&gt;</code></div>{{end}}
-<table>
-<thead><tr><th>PROJETO</th><th>ARQUIVO</th><th>CHAVES COM ACESSO</th><th>ESTE COMPUTADOR</th><th>RECUPERAÇÃO</th></tr></thead>
-<tbody>
-{{range .Rows}}<tr><td><div class="name">{{.Name}}</div><div class="path">{{.Root}}</div></td><td class="mono">{{.Rel}}</td><td>{{.Recips}}</td>
-<td>{{if .Device}}<span class="tag ok">sim</span>{{else}}<span class="tag warn">não</span>{{end}}</td>
-<td>{{if .Recovery}}<span class="tag ok">sim</span>{{else}}<span class="tag warn">não</span>{{end}}</td></tr>
-{{else}}<tr><td colspan="5" class="empty">Nenhum .env.enc conhecido ainda.</td></tr>{{end}}
-</tbody>
-</table>
-<p class="note">Dar ou tirar acesso cifra os arquivos de novo e pede aprovação: <code>envguard recipients add|remove age1… --all &lt;pasta&gt;</code>. Nova chave de recuperação: <code>envguard recovery create --out &lt;arquivo&gt;</code>.</p>
-
 {{else if eq .Page "configuracao"}}
 <h1>Configuração</h1>
-<p class="sub">Somente leitura. Mudanças são feitas no terminal e as que afetam a segurança pedem autenticação completa.</p>
-{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard setup</code>.{{end}}</div>{{end}}
+<p class="sub">O que muda quem pode liberar os segredos pede o código do app ou o login. O resto muda na hora.</p>
+{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
 <div class="card">
+<h2>Aprovação</h2>
 <dl>
-<dt>Método de aprovação</dt><dd>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}</dd>
+<dt>Método</dt><dd>{{if .Status.Configured}}{{.Status.Method}}{{if .Status.TOTP}} <span class="tag ok">mais seguro</span>{{end}}{{else}}—{{end}}</dd>
 {{if .Status.Emails}}<dt>Contas permitidas</dt><dd>{{join .Status.Emails ", "}}</dd>{{end}}
-<dt>Reautenticar depois de</dt><dd>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</dd>
-<dt>Chave de recuperação</dt><dd class="mono">{{if .Status.RecoveryRecipient}}{{.Status.RecoveryRecipient}}{{else}}não criada{{end}}</dd>
+<dt>Sem novo código por</dt><dd>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</dd>
+</dl>
+</div>
+<div class="card" id="recuperacao">
+<h2>Recuperação</h2>
+<dl>
+<dt>Chave de recuperação</dt><dd>{{if .Status.RecoveryRecipient}}criada{{if .Status.RecoveryFile}} <span class="tag warn">ainda neste computador</span>{{else}} <span class="tag ok">fora deste computador</span>{{end}}{{else}}<span class="tag warn">não criada</span>{{end}}</dd>
+{{if .Status.RecoveryFile}}<dt>Arquivo</dt><dd class="mono">{{.Status.RecoveryFile}}</dd>{{end}}
 {{if .Status.DeviceRecipient}}<dt>Chave deste computador</dt><dd><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador"><div class="path">Pública, não é segredo. Cole no outro computador para dar acesso a este.</div></dd>{{end}}
 <dt>Arquivo de configuração</dt><dd class="mono">{{.Status.DevicePath}}</dd>
 </dl>
-<pre>envguard config reauth 15m   # muda a janela; pede autenticação completa
-</pre>
+{{if .MissingRecovery}}<div class="alert">{{.MissingRecovery}} arquivo(s) não abrem com a chave de recuperação.</div>{{end}}
 </div>
 {{end}}
 </main>
 </div>
+<div class="toast" style="animation-delay:{{.WarnIn}}s" role="status">A home encerra em 2 minutos. Termine o que estiver fazendo; para continuar depois, rode envguard.</div>
+<div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>A home foi encerrada</h2><p>Ela fica aberta por 30 minutos, para não deixar uma página local no ar.</p><pre>envguard</pre><p>Rode no terminal para abrir de novo.</p></div></div>
 </body>
 </html>

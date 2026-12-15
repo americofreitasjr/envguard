@@ -44,6 +44,7 @@ type Status struct {
 	DeviceRecipient   string
 	RecoveryRecipient string
 	DevicePath        string
+	RecoveryFile      string // the recovery key file still on this computer, if found
 }
 
 // VaultView is the vault page (doc 05 §6): names and states, never values.
@@ -126,6 +127,14 @@ type row struct {
 	Selected bool
 }
 
+// checkItem is one line of the Início checklist.
+type checkItem struct {
+	Done        bool
+	Bad         bool // pending and serious (red)
+	Title, Text string
+	Link, Label string
+}
+
 type pageData struct {
 	Page    string
 	Title   string
@@ -152,9 +161,15 @@ type pageData struct {
 	Notes   []string
 	Total   int
 
-	// Recuperação
+	// Início: what is left to do, pending first
+	Checklist []checkItem
+	Pending   int
+
+	// Configuração
 	MissingRecovery int
-	MissingDevice   int
+
+	// seconds until the closing warning and the end of the home (CSS, no script)
+	WarnIn, EndIn int
 
 	// Cofre
 	Vault      VaultView
@@ -202,7 +217,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	logSrv := &logpage.Server{Path: s.AuditPath, Summary: s.Summary, HomeURL: base}
 	mux.HandleFunc(base+"/auditoria", logSrv.Handler(host, base+"/auditoria"))
-	for _, p := range []string{"", "/projetos", "/cofre", "/recuperacao", "/configuracao"} {
+	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao"} {
 		page := p
 		mux.HandleFunc(base+page, func(w http.ResponseWriter, r *http.Request) {
 			logpage.SetHeaders(w)
@@ -480,10 +495,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			{"projetos", "Projetos", base + "/projetos"},
 			{"cofre", "Cofre", base + "/cofre"},
 			{"auditoria", "Auditoria", base + "/auditoria"},
-			{"recuperacao", "Recuperação e acesso", base + "/recuperacao"},
 			{"configuracao", "Configuração", base + "/configuracao"},
 		},
 	}
+	left := int(time.Until(s.expires).Seconds())
+	d.EndIn = max(left, 0)
+	d.WarnIn = max(left-120, 0)
 	switch page {
 	case "":
 		d.Page, d.Title = "inicio", "Início"
@@ -509,6 +526,17 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				}
 			}
 		}
+		var vault *VaultView
+		if s.Vault != nil && st.Configured {
+			v := s.Vault(append([]string(nil), s.Scan...))
+			vault = &v
+		}
+		d.Checklist = checklist(base, st, vault, &d)
+		for _, it := range d.Checklist {
+			if !it.Done {
+				d.Pending++
+			}
+		}
 	case "/projetos":
 		d.Page, d.Title = "projetos", "Projetos"
 		q := r.URL.Query()
@@ -527,23 +555,6 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				continue
 			}
 			d.Rows = append(d.Rows, rw)
-		}
-	case "/recuperacao":
-		d.Page, d.Title = "recuperacao", "Recuperação e acesso"
-		list, notes, _ := s.index(st, "")
-		d.Notes = notes
-		s.summarize(&d, list)
-		for _, p := range list {
-			if p.Missing || p.Problem != "" {
-				continue
-			}
-			if st.RecoveryRecipient != "" && !p.Recovery {
-				d.MissingRecovery++
-			}
-			if st.DeviceRecipient != "" && !p.Device {
-				d.MissingDevice++
-			}
-			d.Rows = append(d.Rows, toRow(p))
 		}
 	case "/cofre":
 		d.Page, d.Title = "cofre", "Cofre"
@@ -574,6 +585,14 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	case "/configuracao":
 		d.Page, d.Title = "configuracao", "Configuração"
+		if st.RecoveryRecipient != "" {
+			list, _, _ := s.index(st, "")
+			for _, p := range list {
+				if !p.Missing && p.Problem == "" && !p.Recovery {
+					d.MissingRecovery++
+				}
+			}
+		}
 	}
 	if s.Vault == nil {
 		nav := d.Nav[:0]
@@ -585,6 +604,62 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Nav = nav
 	}
 	return d
+}
+
+// checklist is the Início list: what keeps the secrets safe on this computer.
+// Pending items come first; an item only appears when it applies.
+func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
+	var pend, done []checkItem
+	add := func(it checkItem) {
+		if it.Done {
+			done = append(done, it)
+		} else {
+			pend = append(pend, it)
+		}
+	}
+	if !st.Configured {
+		text := "Rode envguard num terminal fora do agente de IA. A configuração abre no navegador."
+		if st.Error != "" {
+			text = "Não foi possível ler a configuração: " + st.Error
+		}
+		return []checkItem{{Bad: true, Title: "Configure este computador", Text: text}}
+	}
+	add(checkItem{Done: true, Title: "Computador configurado", Text: "Aprovação por " + st.Method + "."})
+	switch {
+	case st.RecoveryRecipient == "":
+		add(checkItem{Title: "Crie a chave de recuperação", Text: "Sem ela, perder este computador é perder os segredos.",
+			Link: base + "/configuracao#recuperacao", Label: "Criar"})
+	case st.RecoveryFile != "":
+		add(checkItem{Title: "Tire a chave de recuperação deste computador",
+			Text: "Ela ainda está em " + st.RecoveryFile + ". Copie para um pendrive ou gerenciador de senhas e apague daqui."})
+	default:
+		add(checkItem{Done: true, Title: "Chave de recuperação fora deste computador"})
+	}
+	if v != nil {
+		switch {
+		case !v.Exists:
+			add(checkItem{Title: "Crie o cofre", Text: "É onde ficam as cópias cifradas dos seus .env.", Link: base + "/cofre", Label: "Abrir o cofre"})
+		case v.Remote == "":
+			add(checkItem{Title: "Conecte um repositório privado ao cofre", Text: "Ele guarda a cópia cifrada fora deste computador e leva os segredos ao outro computador.",
+				Link: base + "/cofre#conectar", Label: "Conectar"})
+		default:
+			add(checkItem{Done: true, Title: "Cofre com cópia no repositório privado"})
+		}
+		if v.NoAccess > 0 {
+			add(checkItem{Bad: true, Title: fmt.Sprintf("Este computador ainda não lê %d arquivo(s) do cofre", v.NoAccess),
+				Text: "Dê acesso a ele a partir do computador que já lê o cofre.", Link: base + "/cofre", Label: "Como resolver"})
+		}
+	}
+	if d.PlainEnv > 0 {
+		add(checkItem{Bad: true, Title: fmt.Sprintf("%d .env em texto puro", d.PlainEnv), Text: "Um agente de IA consegue ler esses arquivos.",
+			Link: base + "/projetos?filtro=aviso", Label: "Proteger"})
+	}
+	if d.VerifyOK {
+		add(checkItem{Done: true, Title: "Auditoria íntegra", Text: d.VerifyMsg + "."})
+	} else {
+		add(checkItem{Bad: true, Title: "A auditoria foi alterada", Text: d.VerifyMsg, Link: base + "/auditoria", Label: "Ver"})
+	}
+	return append(pend, done...)
 }
 
 func (s *Server) summarize(d *pageData, list []projects.Project) {
