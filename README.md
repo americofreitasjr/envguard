@@ -124,7 +124,7 @@ A análise completa está no [modelo de ameaças](docs/spec/01-viabilidade-e-ame
 
 ### Ataques que funcionam, de propósito
 
-Um agente que **decida** contornar a ferramenta, com os seus privilégios de usuário, consegue fazer o seguinte. É o limite assumido do MVP (testes X1–X5 em [`03`](docs/spec/03-aceitacao-e-roadmap.md)):
+Um agente que **decida** contornar a ferramenta, com os seus privilégios de usuário, consegue fazer o seguinte. É o limite assumido do MVP (testes X1–X6 em [`03`](docs/spec/03-aceitacao-e-roadmap.md)):
 
 | # | Ataque | Resultado |
 |---|---|---|
@@ -133,6 +133,7 @@ Um agente que **decida** contornar a ferramenta, com os seus privilégios de usu
 | X3 | Depois de um `run` aprovado, ler o ambiente do processo filho | Funciona |
 | X4 | Alterar o código do projeto para enviar as variáveis para fora e esperar o próximo `run` aprovado | Funciona; o único aviso é "Git sujo" na página de aprovação |
 | X5 | Com automação do navegador, clicar em "Autorizar" e escolher a conta Google já logada | Funciona com o Google, que não exige senha de novo. **Não funciona com o app autenticador:** o código está no seu celular |
+| X6 | Com a janela sem reautenticação ligada (`envguard config reauth`), aumentá-la no arquivo do dispositivo ou forjar uma autenticação recente na auditoria | Funciona, no mesmo nível de X1/X2. Dentro da janela, o X5 também volta a funcionar com o app autenticador. Com a janela em 0 (padrão), nada muda |
 
 O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGuard sem que você veja e aprove aquele momento**, e que tudo fica registrado. A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 
@@ -156,6 +157,10 @@ envguard edit
 
 envguard check          # usado pelo hook de pre-commit e no CI
 envguard log --verify   # confere a integridade da auditoria
+envguard log --web      # auditoria numa página do navegador, com busca e filtros
+
+# por quanto tempo, depois de um login ou código, run e edit pedem só o clique
+envguard config reauth 15m    # padrão 0: autenticação a cada solicitação
 
 # chave de recuperação offline e novas máquinas
 envguard recovery create --out recuperacao.txt
@@ -185,6 +190,71 @@ Todas as versões estão em [Releases](https://github.com/americofreitasjr/envgu
 - **Binários sem assinatura:** o macOS e o SmartScreen do Windows podem pedir confirmação na primeira execução (no macOS: `xattr -d com.apple.quarantine envguard`).
 - **Origem verificável:** cada binário tem um atestado de que foi compilado pelo GitHub Actions a partir da tag publicada: `gh attestation verify envguard-linux-amd64 --repo americofreitasjr/envguard`.
 - **Do código-fonte:** `go build -o bin/envguard ./cmd/envguard` (Go 1.26 ou mais novo).
+
+## Desinstalação
+
+**Antes de tudo, tenha os valores em outro lugar.** Sem o EnvGuard (o arquivo do dispositivo ou a chave de recuperação), o `.env.enc` não pode mais ser lido. Copie os valores para onde eles vão ficar, por exemplo abrindo `envguard edit` em cada projeto.
+
+**1. Em cada projeto**
+
+- Tire o `envguard run --` dos scripts do `package.json` (ou de onde mais você usou).
+- Remova o hook de pre-commit, se for o do EnvGuard:
+
+  ```bash
+  h="$(git rev-parse --git-path hooks)/pre-commit"; grep -q '# envguard-hook' "$h" && rm "$h"
+  ```
+
+  No PowerShell:
+
+  ```powershell
+  $h = Join-Path (git rev-parse --git-path hooks) 'pre-commit'; if (Select-String -Quiet '# envguard-hook' $h) { Remove-Item $h }
+  ```
+
+- Se ninguém mais usa o `.env.enc`, apague-o do repositório (`git rm .env.enc`). Mantenha o `.env` no `.gitignore`.
+
+**2. Na máquina**
+
+Linux, WSL e macOS:
+
+```bash
+rm -f ~/.local/bin/envguard
+```
+
+Linux e WSL:
+
+```bash
+rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/envguard" "${XDG_STATE_HOME:-$HOME/.local/state}/envguard"
+```
+
+macOS:
+
+```bash
+rm -rf ~/Library/Application\ Support/envguard ~/Library/Logs/envguard
+```
+
+Windows (PowerShell):
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'Programs\envguard'
+Remove-Item -Recurse -Force $dir, (Join-Path $env:APPDATA 'envguard'), (Join-Path $env:LOCALAPPDATA 'envguard') -ErrorAction SilentlyContinue
+$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+$raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+$key.SetValue('Path', (($raw -split ';' | Where-Object { $_ -and $_ -ne $dir }) -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+$key.Close()
+```
+
+Se você rodou `envguard eventlog install`, remova também a fonte do Event Log, num PowerShell como administrador:
+
+```powershell
+[System.Diagnostics.EventLog]::DeleteEventSource('EnvGuard')
+```
+
+Os comandos acima apagam o executável, o arquivo do dispositivo (a chave) e a auditoria. Se quiser guardar o histórico, copie antes a pasta da auditoria. Se você instalou com `ENVGUARD_INSTALL_DIR` ou usou `ENVGUARD_DEVICE`/`ENVGUARD_AUDIT`, troque os caminhos pelos seus.
+
+**3. O que fica com você**
+
+- A chave de recuperação (por exemplo, `recuperacao-envguard.txt` no pendrive): ela abre os `.env.enc` antigos. Destrua-a quando não precisar mais deles.
+- O acesso do login Google: em [Conta Google → Apps de terceiros](https://myaccount.google.com/connections), remova o EnvGuard. Ele só via o seu e-mail.
 
 ## Validação
 
