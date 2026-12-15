@@ -165,7 +165,7 @@ projeto, um .env.enc antigo continua valendo e tem precedência.
   move     leva o .env.enc do projeto para o cofre e pergunta se pode tirá-lo do projeto
   link     liga uma entrada local/<nome> (projeto sem remote) a uma pasta desta máquina
 
-O endereço do remote fica no arquivo do dispositivo e é passado ao git a cada
+O endereço do remote fica na configuração deste computador e é passado ao git a cada
 vez; trocar o remote no .git/config do cofre não desvia o envio. As credenciais
 são as do seu git (chave SSH, credential helper).
 `,

@@ -238,6 +238,10 @@ func (a *App) vaultStatus() int {
 	repo := a.vaultRepo(dev)
 	st := repo.Status()
 	fmt.Fprintf(out, "Cofre:          %s\n", st.Dir)
+	if !st.Exists && dev == nil {
+		fmt.Fprintln(out, "                ainda não criado. Comece configurando este computador: envguard setup")
+		return 0
+	}
 	if !st.Exists {
 		fmt.Fprintln(out, "                ainda não criado: o envguard init cria; para usar o cofre de outro computador, envguard vault remote <url>")
 		return 0
@@ -435,7 +439,7 @@ func (a *App) authorizeConfig(dev *keystore.Device, argv []string, change func()
 	}
 	fields := change()
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
-		fmt.Fprintf(stderr, "erro ao gravar o dispositivo: %v\n", err)
+		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1
 	}
 	if err := log.Append("config", req.ID, fields); err != nil {
@@ -466,7 +470,7 @@ func (a *App) vaultClone(url string) int {
 	files := (&vault.Repo{Dir: repo.Dir}).Files()
 	fmt.Fprintf(out, "Cofre clonado em %s (%d arquivos).\n", repo.Dir, len(files))
 	if dev.Config.VaultRemote != url {
-		fmt.Fprintln(out, "Gravando o remote neste dispositivo (pede aprovação).")
+		fmt.Fprintln(out, "Gravando o remote neste computador (pede aprovação).")
 		if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
 			before := dev.Config.VaultRemote
 			dev.Config.VaultRemote = url
@@ -520,7 +524,7 @@ func (a *App) vaultMove(args []string) int {
 	}
 	data, err := os.ReadFile(src)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", name, err)
+		fmt.Fprintf(stderr, "erro: %s\n", readErr(name, err))
 		return 1
 	}
 	vt, ok := a.vaultTarget(src)

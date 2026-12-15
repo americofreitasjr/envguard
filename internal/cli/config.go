@@ -116,7 +116,7 @@ func (a *App) setReauthWindow(sec int) int {
 	before := dev.Config.ReauthWindowSec
 	dev.Config.ReauthWindowSec = sec
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
-		fmt.Fprintf(stderr, "erro ao gravar o dispositivo: %v\n", err)
+		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1
 	}
 	if err := log.Append("config", req.ID, map[string]any{"reauth_window_sec": sec, "previous_reauth_window_sec": before}); err != nil {
@@ -125,7 +125,7 @@ func (a *App) setReauthWindow(sec int) int {
 	fmt.Fprintf(stdout, "Reautenticar depois de: %s\n", formatWindow(sec))
 	if sec > 0 {
 		fmt.Fprintln(stdout, "Dentro desse intervalo após um login ou código, run e edit pedem só o clique em Autorizar.")
-		fmt.Fprintln(stdout, "Com o app autenticador, isso reabre o residual X5: um agente que controle o navegador pode clicar.")
+		fmt.Fprintln(stdout, "Atenção: nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar sem o código do app.")
 	}
 	return 0
 }

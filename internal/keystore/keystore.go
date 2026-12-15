@@ -119,7 +119,7 @@ func write(path string, d *Device) error {
 	}
 	wrapped, err := wrap(data)
 	if err != nil {
-		return fmt.Errorf("falha ao proteger o arquivo do dispositivo: %w", err)
+		return fmt.Errorf("falha ao proteger o arquivo de configuração deste computador: %w", err)
 	}
 	tmp, err := os.CreateTemp(dir, ".envguard-device-*.tmp")
 	if err != nil {
@@ -161,17 +161,17 @@ func Load(path string) (*Device, error) {
 	}
 	unwrapped, err := unwrap(data)
 	if err != nil {
-		return nil, fmt.Errorf("falha ao abrir o arquivo do dispositivo: %w", err)
+		return nil, fmt.Errorf("falha ao abrir o arquivo de configuração deste computador: %w", err)
 	}
 	var d Device
 	if err := json.Unmarshal(unwrapped, &d); err != nil {
-		return nil, errors.New("arquivo do dispositivo corrompido")
+		return nil, errors.New("arquivo de configuração deste computador corrompido")
 	}
 	if d.Version != 1 {
-		return nil, errors.New("versão do arquivo do dispositivo não suportada")
+		return nil, errors.New("versão do arquivo de configuração deste computador não suportada")
 	}
 	if _, err := age.ParseX25519Identity(d.Identity); err != nil {
-		return nil, errors.New("identidade age inválida no arquivo do dispositivo")
+		return nil, errors.New("identidade age inválida no arquivo de configuração deste computador")
 	}
 	d.Config.applyDefaults()
 	return &d, nil

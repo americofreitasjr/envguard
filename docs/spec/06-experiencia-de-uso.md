@@ -1,0 +1,233 @@
+# 06 — Experiência de uso: avaliação e plano
+
+> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2.
+
+## 1. Por que este documento
+
+As funções entraram uma a uma, cada uma pensada a partir da segurança: setup, init, cofre, remote, recipients, recuperação, janela, exportação. Todas fazem sentido isoladas. Juntas, porém, a ferramenta mostra ao usuário o **modelo interno** (chaves age, recipients, repositório git do cofre, entrada `local/<nome>`, residual X5) em vez das **tarefas** dele: proteger um projeto, rodar o app, usar outro computador, recuperar após uma perda.
+
+Este documento avalia a experiência no console e na web, jornada por jornada, e propõe um plano em fases. O objetivo é que o EnvGuard não nasça com fama de complexo. A segurança não pode piorar: toda melhoria abaixo mantém a aprovação por operação e as regras do CLAUDE.md.
+
+Método: leitura da ajuda (`internal/cli/help.go`), de todas as mensagens da CLI, das telas `homepage.html`, `setup.html`, `approve.html`, do README, e execução dos comandos num computador não configurado.
+
+## 2. Diagnóstico geral
+
+| # | Problema | Onde aparece |
+|---|---|---|
+| D1 | **Conceitos demais antes do primeiro uso.** Para rodar o primeiro `npm run dev`, a pessoa decide: método de aprovação, janela de reautenticação, cofre novo ou existente, endereço do remote, chave de recuperação e onde guardá-la. | setup, README |
+| D2 | **Vocabulário interno na interface.** "recipients", "recifrar", "identidade age", "entrada do cofre", "residual X5", "spike S7", "auth_time", "heurística", "hash do pedido". | CLI, home, aprovação |
+| D3 | **Vocabulário inconsistente.** dispositivo / computador / máquina; remote / repositório privado; "execute" / "rode"; "erro: uso:" / "erro: use:". | todas as mensagens |
+| D4 | **Dois modelos convivem.** `.env.enc` no projeto (doc 04) e no cofre (doc 05), com precedência do projeto, `--no-cofre`, `vault move`, aviso de "duas versões". Para quem começa agora, o modelo antigo só confunde. | init, aprovação, home |
+| D5 | **Web e console sem divisão clara.** Algumas páginas agem (Cofre), outras só mostram e mandam ao terminal (Recuperação, Configuração), sem critério visível. | home |
+| D6 | **Jornadas importantes não têm caminho.** "Perdi o computador", "trocar o método de aprovação", "adicionar outro e-mail" e "tirar um computador" não têm fluxo próprio; dependem de combinar comandos. | CLI, home |
+| D7 | **Falta o "onde estou e o que falta".** Não há um comando ou tela que diga o estado e o próximo passo. `envguard` sem argumentos só mostra a ajuda, mesmo num computador sem setup. | CLI, home |
+
+## 3. Achados por jornada
+
+Severidade: **A** impede ou confunde a tarefa principal; **M** gera dúvida ou passo a mais; **B** acabamento.
+
+### J1. Instalar e configurar o primeiro computador
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| A | O passo 1 do setup junta três decisões: método de aprovação, janela de reautenticação e cofre (novo/existente + URL). A janela é escolhida antes de a pessoa entender o que é aprovar. | Passo 1 só com o método. Janela fica 0 por padrão e sai do setup (muda-se depois em Configuração). Cofre vira um passo próprio, com "novo" pré-selecionado e a URL só ao escolher "já tenho". |
+| A | O setup recusa um computador já configurado. A home (Configuração) diz `envguard setup # refaz a configuração`, o que é falso. | Corrigir o texto já. Depois, permitir mudar método e contas por `config`/home (J6). |
+| M | As mensagens do setup por terminal citam "spike S7", "auth_time" e "residual X5" (`cli.go` ~264). | Trocar por uma frase: "A aprovação vale pelo clique na página local. Não deixe automação de navegador do agente no perfil logado no Google." |
+| M | A chave de recuperação é gravada num caminho e a pessoa precisa movê-la. Não há confirmação de que fez isso, e a home continua mostrando "Registrada" mesmo com o arquivo ainda no disco. | Na tela final e na home: "A chave ainda está em <caminho>" enquanto o arquivo existir (só checagem de existência, sem ler). |
+| B | "Passo 1 de 4" conta passos que não aparecem para todos (contas só no Google). | Contar só os passos do caminho escolhido. |
+
+### J2. Proteger um projeto (`init`)
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| M | O resultado mistura o que foi feito com avisos (hook, .gitignore, cofre sem remote, sem recuperação) e às vezes não fecha com o próximo passo. | Saída padrão de 3 blocos: **Feito** (lista curta), **Atenção** (no máximo 2 avisos, por prioridade), **Próximo passo** (um comando: `envguard run -- <seu comando>`). |
+| M | `--no-cofre`, `--recipient` e `encrypt` aparecem na ajuda como se fossem do dia a dia. | Mover para "avançado" (§5, F2). |
+| B | `envguard vault` num computador sem setup diz que "o envguard init cria", mas o init falha sem setup. | Mensagens condicionais ao estado: sem setup, todo comando aponta primeiro para `envguard setup`. |
+
+### J3. Uso diário (`run`, `edit`, aprovação)
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| A | A página de aprovação é vista várias vezes por dia e lista 9 campos com o mesmo peso: operação, diretório, projeto, git remote, git, host/usuário, origem "(heurística, não confiável)", hash. A pergunta real — *foi você que pediu isto, neste projeto?* — se perde. | Hierarquia: título com a pergunta, o **comando** grande, o **projeto** (nome + pasta) e, se houver, **um** alerta de risco em destaque. O resto vai para "Detalhes do pedido" recolhido. Alertas de risco (arquivo alterado fora do EnvGuard, comando inesperado) nunca ficam recolhidos. |
+| M | "Operação: run" repete o título; "Origem" com "(heurística, não confiável)" gera desconfiança sem dizer o que fazer. | Remover a linha "Operação"; "Origem" vai para os detalhes, com a frase "Quem pediu, segundo o sistema (pode ser imitado)". |
+| B | O terminal mostra só a URL. Quem não vê o navegador abrir não sabe que precisa ir lá. | "Aguardando sua aprovação no navegador… (abra: <url>)", e ao final "Aprovado." ou "Negado." numa linha. |
+
+### J4. Cofre e remote
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| A | A página Cofre tem até 8 blocos ao mesmo tempo (sem acesso, configurar, sem remote, conectar, estado, varrer, tabela, dar acesso) e notas longas. | A página passa a ter **um estado principal por vez**, na ordem: (1) não há cofre → escolher; (2) este computador não lê → passos de acesso; (3) conflito → escolher lado; (4) sem remote → conectar; (5) normal → estado, tabela e ações secundárias. As notas explicativas vão para um "Como funciona" recolhido. |
+| M | Projetos e Cofre têm tabelas parecidas (arquivo, pasta, estado) com colunas diferentes. A pessoa não sabe qual abrir. | Projetos = "meus projetos" (uso, aviso, editar, exportar). Cofre = sincronização, remote e computadores com acesso. A coluna "Pasta nesta máquina" do Cofre passa a ser um estado na tabela de Projetos ("pasta não encontrada → procurar"). |
+| M | "Entrada do cofre", "ligar", `local/<nome>` são termos internos. | "Projeto sem repositório git" e "Escolher a pasta deste projeto". |
+
+### J5. Segundo computador e perda do computador
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| A | **Perdi o computador** não tem fluxo: é preciso saber encadear `setup` → `vault clone` → `recipients add <minha chave> --cofre --identity <arquivo>` → `vault sync`. É a jornada em que a pessoa está mais nervosa. | Opção no passo do cofre do setup: **"Recuperar com a chave de recuperação"** (URL do remote + arquivo da chave). O setup clona, dá acesso a este computador usando a chave de recuperação (com aprovação) e lembra de tirar o computador perdido. Comando equivalente: `envguard recovery restore`. |
+| M | Os computadores com acesso aparecem só como chaves `age1…`. Para tirar um computador perdido, a pessoa precisa saber qual chave é qual. | Mostrar "Computadores com acesso" com um nome legível (ver decisão §7-2) e botão "Tirar acesso", que pede aprovação. |
+| M | Dar acesso pela home funciona, mas a outra ponta mostra o comando `recipients add` como caminho principal em alguns textos (setup concluído, card "Já tenho um cofre"). | Todos os textos apontam primeiro para "no outro computador: envguard home → Cofre → Dar acesso a outro computador"; o comando fica como alternativa. |
+| B | O card "Dar acesso" diz que a chave aparece em "Configuração", mas a página Configuração não mostra a chave deste computador. | Mostrar a chave pública em Configuração (com botão copiar) e corrigir o texto. |
+
+### J6. Configuração e manutenção
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| A | Não dá para trocar Google → app autenticador, adicionar um e-mail ou rever a janela sem apagar o dispositivo. | `envguard config` vira o lugar das mudanças (método, contas, janela, remote), todas com autenticação completa; a página Configuração da home ganha os mesmos botões. |
+| M | A página Recuperação e recipients só manda comandos `--all <pasta>`, que dependem de saber onde estão os projetos. Com o cofre, `--cofre` resolve tudo. | Botão "Incluir a chave de recuperação em todos os arquivos" (pede aprovação); `--all` some dos textos. |
+| M | `recipients list` fora de um projeto devolve erro do Go em inglês (`open .env.enc: no such file or directory`). | Erros de arquivo sempre traduzidos e com o próximo passo. |
+
+### J7. Home: navegação e permanência
+
+| Sev | Achado | Proposta |
+|---|---|---|
+| M | 6 itens no menu, um deles "Recuperação e recipients". | Menu: **Início, Projetos, Cofre, Auditoria, Configuração**. Recuperação e computadores com acesso viram seções de Configuração. |
+| M | O Início mostra selos como "fecha o X5" e "log --verify". | Trocar por uma **lista de verificação** com o próximo passo: computador configurado · chave de recuperação fora do computador · cofre com remote · auditoria íntegra. Cada item pendente tem um botão. |
+| B | A home fecha em 30 minutos e pede Ctrl+C; quem abriu pelo atalho não entende quando a página para de responder. | Aviso visível 2 minutos antes e página "A home foi encerrada; rode envguard home para abrir de novo" (ver decisão §7-3). |
+
+## 4. Princípios para as próximas telas e mensagens
+
+1. **Tarefa antes de conceito.** Títulos e botões dizem o que a pessoa quer fazer ("Usar outro computador"), não o mecanismo ("Adicionar recipient").
+2. **Um vocabulário.** Glossário abaixo, usado igual na CLI, na web e no README. Códigos da spec (X5, S7, R7, G2) nunca aparecem na interface.
+3. **Uma ação principal por tela**, com o botão primário único.
+4. **Toda mensagem de erro diz o que aconteceu e o que fazer**, em uma linha, com o comando ou o botão. Formato: `erro: <o que houve>. <o que fazer>: <comando>`.
+5. **Paridade web/console.** Toda tarefa do dia a dia pode ser feita nos dois. Onde a web não age (setup inicial, Event Log), ela mostra o comando com botão de copiar e diz por quê.
+6. **Divulgação progressiva.** Detalhes técnicos ficam recolhidos; alertas de risco nunca.
+7. **Sempre um próximo passo.** Toda saída de sucesso termina com o que fazer a seguir, quando houver.
+
+### Glossário proposto
+
+| Usar | Em vez de |
+|---|---|
+| computador | dispositivo, máquina |
+| computadores com acesso | recipients, destinatários |
+| chave deste computador | chave pública age, recipient do dispositivo |
+| repositório privado do cofre | remote (no texto corrido; "remote" fica nos comandos) |
+| projeto sem repositório git | entrada `local/<nome>` |
+| escolher a pasta do projeto | ligar |
+| cifrar de novo | recifrar |
+| arquivo da chave de recuperação | identidade age |
+| login ou código | autenticação completa (no texto para o usuário) |
+
+## 5. Plano em fases
+
+Cada fase é entregável sozinha e mantém os testes existentes. Telas novas passam antes pelo Figma (arquivo do editor, página nova), como nas fases anteriores.
+
+### F1 — Correções e linguagem (rápido, sem mudança de comportamento)
+
+- Corrigir textos falsos: "envguard setup refaz a configuração"; "a chave aparece em Configuração" (e mostrar a chave lá); `vault` sem setup.
+- Tirar X5, S7, `auth_time`, "heurística" e "hash" da interface; aplicar o glossário em CLI, home, setup, aprovação e README.
+- Padronizar erros (princípio 4): uma passada em todas as mensagens de `internal/cli`, traduzindo erros do sistema de arquivos e do git.
+- Teste: um teste de mensagens que falha se a saída da CLI ou dos templates contiver `X5`, `S7`, `recipient` (fora de `recipients` como nome de comando) ou erros em inglês conhecidos.
+
+### F2 — Orientação: "onde estou e o que falta"
+
+- `envguard` sem argumentos abre a home (decisão 5). Sem setup, abre o setup.
+- Console reduzido ao essencial (decisão 5): ajuda só com os comandos que ficam; os retirados avisam e apontam para a home por duas versões, e depois saem.
+- Início da home com a lista de verificação (J7) e menu com 5 itens.
+- Saída do `init` e do `run` no formato Feito / Atenção / Próximo passo (J2, J3).
+
+### F3 — Telas que ficam no caminho
+
+- Página de aprovação com hierarquia nova (J3). É a tela mais vista e a que mais pesa na percepção de complexidade.
+- Página Cofre por estados (J4) e separação Projetos × Cofre.
+- Setup com passos separados e janela fora do primeiro passo (J1).
+- Modais na home onde hoje há troca de página (§8).
+
+### F4 — Jornadas que faltam
+
+- **Recuperar após perda** no setup e em `envguard recovery restore` (J5).
+- **Computadores com acesso** com nome e "Tirar acesso" (J5), conforme a decisão §7-2.
+- **Mudar a configuração** sem refazer o setup: método, contas, janela, remote (J6).
+- Incluir a chave de recuperação em todos os arquivos com um botão (J6).
+
+### F5 — Validação com pessoas
+
+- Roteiro com 5 tarefas, cronometradas, com 3 a 5 desenvolvedores que nunca usaram o EnvGuard, só com credenciais fictícias: (1) instalar e configurar; (2) proteger um projeto Node e rodar `npm run start:dev`; (3) mudar um valor; (4) usar um segundo computador; (5) simular a perda do primeiro computador.
+- Critério proposto para sair do beta (somar ao doc 03 §5): as tarefas 1–3 sem ajuda em até 10 minutos no total; as tarefas 4–5 só com a home e o README, sem perguntar ao autor.
+
+## 6. O que não muda
+
+- A aprovação por operação, a autenticação completa para configuração e exportação, e nenhuma sessão persistida.
+- Nenhum valor de segredo em saída, log ou tela fora do editor e da exportação pedida no navegador.
+- Nenhuma dependência nova. As melhorias são de texto, template e fluxo de comandos existentes.
+
+## 7. Decisões para o autor
+
+1. **Aposentar o modelo do `.env.enc` no projeto para quem começa agora?** Proposta: `--no-cofre` e `vault move` continuam funcionando, mas saem da ajuda principal e da home (só aparecem quando há um `.env.enc` no projeto). O aviso "duas versões" continua.
+2. **Nome dos computadores.** Para "Computadores com acesso" mostrar "Notebook do trabalho" em vez de `age1…`, é preciso guardar um nome por chave. Opções: (a) um arquivo `computadores.json` no próprio cofre (sem segredo, sincronizado, alterado só com aprovação), o que é um estado novo; (b) só o nome do host, mostrado quando a chave é deste computador, sem estado novo, e as outras chaves continuam como `age1…` com os 8 primeiros caracteres. Recomendação: (a), porque a jornada "perdi o computador" depende de saber qual chave tirar.
+3. **Home que expira em 30 minutos.** Manter (é o que limita a exposição da página local) e melhorar o aviso, ou aumentar quando aberta pelo atalho do Windows. Recomendação: manter 30 minutos com aviso e página de encerramento.
+4. **`envguard` sem argumentos mostrando o estado.** Ler o dispositivo para mostrar o estado não pede aprovação nem decifra nada. Recomendação: sim. *Substituída pela decisão 5: sem argumentos, abre a home.*
+5. **A home como único lugar de configuração** (pedido do autor, aprovado em 15/12/2026). O console fica com o que precisa de terminal: `envguard` (abre a home ou o setup), `run`, `init` (depende da pasta atual; passa a juntar variáveis num arquivo existente, no lugar do `encrypt`), `edit`, `check` e `hook` (git e CI), `eventlog` (pede administrador no Windows), `version` e `help`. Saem do console, ficando só na home: `setup` com opções, `config`, `recipients`, `recovery`, `vault`, `log` e `encrypt`. O código das operações continua (a home já chama as mesmas funções), então os testes continuam valendo; só a entrada pelo terminal some. Cada comando retirado funciona por duas versões com um aviso que aponta a página da home, e depois sai. O setup por terminal com cliente OAuth próprio (`--client-file`, para quem compila do código-fonte) passa para a página do setup, que aceita o caminho do JSON. A página continua servida pela CLI em `127.0.0.1`: um app instalável (PWA) reabriria a decisão "sem app desktop nem daemon" do doc 02 e fica para depois.
+
+Com as decisões, a ordem sugerida é F1 → F2 → F3 → F4, com F5 rodando sobre o resultado de F3.
+
+## 8. Modais na home
+
+Pedido do autor: hoje algumas ações levam a outra página e voltam pelo botão Voltar ("Ligar a uma pasta", por exemplo). Um modal mantém a pessoa no contexto da tabela e é um padrão familiar.
+
+**Onde usar.** Ações curtas com um formulário ou uma confirmação: escolher a pasta de um projeto, dar acesso a outro computador, tirar acesso, conectar o repositório do cofre, varrer uma pasta, incluir a chave de recuperação em todos os arquivos, escolher o lado num conflito, e confirmar ações que mudam algo (mover para o cofre).
+
+**Onde não usar.**
+- **Aprovação:** continua numa aba própria, servida pelo processo que pediu. Ela é a fronteira de segurança: a home nunca a exibe dentro de si (a CSP já proíbe moldura, `frame-ancestors 'none'`).
+- **Editor e exportação:** páginas próprias, com aprovação própria.
+- **Setup:** é um passo a passo, e cada passo já ocupa a tela.
+- **Tabelas e auditoria:** conteúdo longo fica na página.
+
+**Como, sem script.** A home não roda JavaScript (CSP `default-src 'none'`, sem `script-src`), e isso deve continuar. O modal usa o seletor CSS `:target`: o botão é um link `#dar-acesso`, o modal é um bloco com esse id que fica visível só quando é o alvo, e fechar é um link `#` (o botão Voltar do navegador também fecha). O formulário dentro do modal envia normalmente; o resultado volta à mesma página com a mensagem. Os modais com dados que dependem de uma busca (pastas encontradas na varredura) abrem pelo endereço com parâmetros, `?entrada=…#ligar`, e a página já vem com o modal aberto.
+
+**Acessibilidade.** Título do modal como `h2` com `id` ligado por `aria-labelledby`, `role="dialog"`, o primeiro campo com `autofocus` quando o modal vem aberto do servidor, e um link "Cancelar" visível. Sem script, o foco não fica preso no modal; é aceitável para formulários curtos.
+
+**Primeiros candidatos.** "Ligar a uma pasta" (hoje uma página), "Dar acesso a outro computador" e "Conectar repositório" (hoje cartões grandes no meio da página Cofre). Tirar esses cartões da página é também o que permite a página Cofre por estados (J4).
+
+## 9. README
+
+**Problema.** O README tem 363 linhas e mistura públicos: quem quer entender o que é, quem quer instalar, quem compila do código-fonte, quem quer o modelo de ameaças. No GitHub, a pessoa precisa rolar por pré-release, cliente OAuth próprio, tabela de ataques, lista de 16 comandos e 70 linhas de desinstalação manual antes de achar o que procura.
+
+**Proposta.** O README responde só a três perguntas, em até ~120 linhas: *o que é*, *como começo*, *é seguro?*
+
+1. **O que é** — uma frase, uma imagem ou o vídeo curto, e três tópicos (o agente não lê o `.env`; cada uso é aprovado por você; os valores ficam cifrados num cofre seu).
+2. **Começar em 3 passos** — instalar (um comando por sistema), `envguard` (abre a configuração no navegador), `envguard init` e `envguard run -- npm run dev`. Exemplo de `package.json` em 6 linhas.
+3. **Como funciona** — cinco tópicos e uma figura do fluxo pedido → aprovação → comando.
+4. **O que protege e o que não protege** — cinco linhas, com link para o detalhe.
+5. **Links** — guia de uso, instalação e desinstalação, segurança, Node.js, contribuir, licença.
+
+O resto vai para `docs/`, cada arquivo para um público: `docs/uso.md` (dia a dia, cofre, outro computador, exportação), `docs/instalacao.md` (manual, pré-lançamento, cliente OAuth próprio, código-fonte, desinstalação manual), `docs/seguranca.md` (tabela de ataques X1–X7 e garantias; os códigos da spec ficam aqui, não no README), e o `docs/node.md` que já existe.
+
+Regras: o glossário do §4 vale para o README; cada bloco de comando tem no máximo 3 linhas; nada de `<details>` no caminho principal. O README é reescrito **depois** da redução do console (decisão 5), porque a lista de comandos muda.
+
+## 10. Atualização pela home
+
+**Pedido do autor.** Verificar e instalar uma versão nova com um clique, de forma visual.
+
+**Proposta.**
+- **Verificar:** a página Configuração mostra a versão instalada e o botão **Verificar atualização**. A consulta vai ao GitHub (lista de releases) só quando a pessoa clica ou ao abrir a home (decisão 7). Uma versão de teste (com hífen) segue as versões de teste; uma estável, só as estáveis.
+- **Atualizar:** botão **Atualizar para vX.Y.Z**, que pede **login ou código** (como mudar a configuração: troca o programa que protege os segredos). A home baixa o binário do sistema, confere o hash no `SHA256SUMS` e a **assinatura** (decisão 6), troca o executável e mostra "Atualizado. Feche e abra a home de novo". O executável anterior fica como `envguard.old` para voltar atrás.
+- **Windows:** o executável em uso não pode ser apagado; ele é renomeado para `envguard.old.exe` e o novo é gravado no lugar. No WSL e no Windows há dois binários; cada home atualiza o seu e diz qual é.
+- **Onde a home não pode gravar** (pasta sem permissão, instalado por gerenciador de pacotes no futuro): mostra o comando de instalação para copiar.
+- **Nada em segundo plano:** sem serviço, sem tarefa agendada (doc 02).
+
+**Segurança.** Hoje o instalador confere o hash, mas o `SHA256SUMS` vem do mesmo release que o binário: protege contra arquivo corrompido, não contra um release adulterado. Um agente local já pode trocar o binário (doc 01 §0, capacidades do agente), então a atualização não abre risco local novo; o risco novo é a **rede**: quem controlar o release ou a conexão entrega um binário que lê todos os segredos na próxima aprovação. Por isso a atualização automática só deve aceitar um binário **assinado** com uma chave do projeto cuja parte pública vai embutida no binário em uso (Ed25519 da biblioteca padrão do Go, sem dependência nova e sem criptografia própria). Isso precisa entrar no doc 01 (novo risco) e no doc 03 (testes: assinatura inválida recusada, hash divergente recusado, versão mais antiga recusada).
+
+## 11. Desinstalação pela home
+
+**Pedido do autor.** Desinstalar sem copiar 70 linhas de comandos.
+
+**Proposta.** Página Configuração → **Desinstalar**, com duas opções:
+
+1. **Remover só o programa.** Apaga o executável e os atalhos; mantém a chave deste computador, o cofre e a auditoria. Reinstalar continua de onde parou.
+2. **Remover tudo deste computador.** Também apaga a configuração (a chave), o cofre local, as ligações e a auditoria.
+
+Antes da opção 2, uma **lista de verificação** que bloqueia o botão até ser lida: chave de recuperação fora do computador; cofre com repositório privado em dia (ou exportação feita); outro computador com acesso, se houver. Ela oferece **Exportar antes** (fluxo de exportação existente) e **Tirar o acesso deste computador do cofre** (a chave sai dos arquivos). A opção 2 pede login ou código e a digitação de "remover".
+
+**Projetos.** A home lista os projetos conhecidos que ainda usam o EnvGuard e diz o que fazer em cada um: tirar o `envguard run --` dos scripts (a home não edita o `package.json`), e remover o hook de pre-commit do EnvGuard (botão, porque sem o programa o hook faria todo commit falhar). Proposta complementar: o hook passa a avisar e deixar o commit seguir quando o `envguard` não existe mais.
+
+**Limites.** O Event Log do Windows pede administrador e fica como comando para copiar. O repositório remoto do cofre e o acesso do Google são apagados pela pessoa, com os links. No Windows, o executável em uso é apagado depois que a home fecha (um comando agendado para o fim do processo). O README mantém só o caminho manual curto, em `docs/instalacao.md`.
+
+## 12. Decisões novas para o autor
+
+6. **Assinar os releases** com uma chave Ed25519 do projeto (secret do GitHub Actions; a pública embutida no binário). Sem assinatura, a atualização pela home fica só em "verificar e mostrar o comando". Recomendação: assinar; é o que torna o botão Atualizar seguro.
+7. **Quando verificar atualização.** (a) só no clique; (b) também ao abrir a home, sem guardar estado. A consulta revela ao GitHub o IP e que você usa o EnvGuard. Recomendação: (b), com o aviso na página e uma opção para desligar na configuração.
+8. **Hook tolerante sem o programa.** Quando o `envguard` não existe, o hook avisa e deixa o commit seguir, em vez de falhar. Recomendação: sim; a proteção do hook depende do programa instalado de qualquer forma.
+9. **Ordem.** Recomendação: F1 (feita) → F2 com a redução do console e o README → F3 (telas no Figma, com modais e as páginas de atualização e desinstalação) → F4 (jornadas, atualização assinada e desinstalação).
+

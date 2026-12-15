@@ -22,11 +22,11 @@ func (a *App) setupWeb() int {
 	stderr, stdout := a.stderr(), a.stdout()
 	path := a.devicePath()
 	if path == "" {
-		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo do dispositivo")
+		fmt.Fprintln(stderr, "erro: não foi possível achar a pasta de configuração deste computador")
 		return 1
 	}
 	if _, err := os.Stat(path); err == nil {
-		fmt.Fprintf(stderr, "erro: dispositivo já configurado em %s\n", path)
+		fmt.Fprintf(stderr, "erro: este computador já está configurado (%s)\n", path)
 		fmt.Fprintln(stderr, "Para o cofre local: envguard vault remote <url> (cria ou traz o cofre) ou a página Cofre de envguard home.")
 		return 1
 	}
@@ -87,7 +87,7 @@ func (a *App) setupWeb() int {
 		},
 		CreateRecovery: func() (string, error) {
 			if dev == nil {
-				return "", errors.New("dispositivo ainda não salvo")
+				return "", errors.New("a configuração deste computador ainda não foi salva")
 			}
 			p, err := recoveryPath()
 			if err != nil {
@@ -111,7 +111,7 @@ func (a *App) setupWeb() int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "Dispositivo configurado em %s\n", path)
-	fmt.Fprintf(stdout, "Chave pública deste dispositivo: %s\n", res.PublicKey)
+	fmt.Fprintf(stdout, "Chave deste computador (pública, não é segredo): %s\n", res.PublicKey)
 	switch {
 	case res.VaultError != "":
 		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)

@@ -103,7 +103,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <form method="post" action="{{.Base}}/totp" id="totp"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <label class="lbl" for="code">Código do app</label>
 <input class="code" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="000000"></form>
-<div class="note">A chave do app fica só neste computador, no arquivo protegido do dispositivo. Nome da conta no app: EnvGuard.</div>
+<div class="note">A chave do app fica só neste computador, no arquivo protegido de configuração. Nome da conta no app: EnvGuard.</div>
 <div class="foot">
 <form method="post" action="{{.Base}}/back"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
 <span class="grow"></span><button class="btn primary" type="submit" form="totp">Verificar código</button>

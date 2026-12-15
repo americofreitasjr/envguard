@@ -86,7 +86,7 @@ var typeLabels = map[string]string{
 	"encrypt":          "cifrado",
 	"init":             "init",
 	"recovery_created": "recuperação criada",
-	"reencrypted":      "recifrado",
+	"reencrypted":      "cifrado de novo",
 }
 
 func typeClass(t string) string {

@@ -40,11 +40,11 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	}
 	path := a.devicePath()
 	if path == "" {
-		return "", errors.New("não foi possível determinar o arquivo do dispositivo")
+		return "", errors.New("não foi possível achar a pasta de configuração deste computador")
 	}
 	dev, err := keystore.Load(path)
 	if err != nil {
-		return "", fmt.Errorf("dispositivo: %w", err)
+		return "", fmt.Errorf("configuração deste computador: %w", err)
 	}
 	id, err := dev.AgeIdentity()
 	if err != nil {

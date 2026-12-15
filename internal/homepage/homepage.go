@@ -480,7 +480,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			{"projetos", "Projetos", base + "/projetos"},
 			{"cofre", "Cofre", base + "/cofre"},
 			{"auditoria", "Auditoria", base + "/auditoria"},
-			{"recuperacao", "Recuperação e recipients", base + "/recuperacao"},
+			{"recuperacao", "Recuperação e acesso", base + "/recuperacao"},
 			{"configuracao", "Configuração", base + "/configuracao"},
 		},
 	}
@@ -529,7 +529,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			d.Rows = append(d.Rows, rw)
 		}
 	case "/recuperacao":
-		d.Page, d.Title = "recuperacao", "Recuperação e recipients"
+		d.Page, d.Title = "recuperacao", "Recuperação e acesso"
 		list, notes, _ := s.index(st, "")
 		d.Notes = notes
 		s.summarize(&d, list)

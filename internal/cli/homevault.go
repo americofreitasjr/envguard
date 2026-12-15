@@ -304,7 +304,7 @@ func (a *App) captured(fn func(*App) int) (string, int) {
 func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error) {
 	dev := h.device()
 	if dev == nil {
-		return "", nil, errors.New("dispositivo não configurado")
+		return "", nil, errors.New("este computador ainda não foi configurado: rode envguard setup")
 	}
 	repo := h.a.vaultRepo(dev)
 	res, err := repo.SyncPrefer(context.Background(), prefer)

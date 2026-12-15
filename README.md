@@ -60,7 +60,7 @@ envguard setup
 Abre uma página no navegador. Você escolhe como vai aprovar cada uso dos segredos:
 
 - **Login Google do EnvGuard** (recomendado): um clique. O login só confirma quem aprova e não acessa mais nada da conta ([privacidade](https://americofreitasjr.github.io/envguard/privacidade/)).
-- **App autenticador** (mais seguro): código de 6 dígitos do Google Authenticator, Microsoft Authenticator, 1Password etc. Não precisa de conta Google, e um agente com automação de navegador não consegue aprovar sozinho (fecha o X5).
+- **App autenticador** (mais seguro): código de 6 dígitos do Google Authenticator, Microsoft Authenticator, 1Password etc. Não precisa de conta Google, e um agente com automação de navegador não consegue aprovar sozinho.
 
 A mesma página cria a chave de recuperação e mostra só onde ela foi gravada. Leve o arquivo para fora da máquina e apague-o daqui.
 

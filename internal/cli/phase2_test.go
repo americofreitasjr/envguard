@@ -115,7 +115,7 @@ func TestRecoveryCreateAndInitIncludesIt(t *testing.T) {
 	}
 	out.Reset()
 	mustRun(t, app, 0, "recipients", "list")
-	if !strings.Contains(out.String(), "(este dispositivo)") || !strings.Contains(out.String(), "(recuperação)") {
+	if !strings.Contains(out.String(), "(este computador)") || !strings.Contains(out.String(), "(recuperação)") {
 		t.Fatalf("list output: %q", out.String())
 	}
 	assertNoCanaryInAudit(t, app, canary)
@@ -371,7 +371,7 @@ func TestSetupGoogleAllowsMissingAuthTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !dev.Config.AllowMissingAuthTime || !strings.Contains(out.String(), "X5") {
+	if !dev.Config.AllowMissingAuthTime || !strings.Contains(out.String(), "perfil logado no Google") {
 		t.Fatal("Google setup did not enable allow_missing_auth_time with a warning")
 	}
 }

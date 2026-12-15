@@ -75,12 +75,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if eq .Page "inicio"}}
 <h1>Início</h1>
 <p class="sub">Estado desta máquina e atalhos. Nada aqui libera segredos: editar, exportar e mudar a configuração passam pela aprovação de sempre.</p>
-{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler o dispositivo: {{.Status.Error}}{{else}}Esta máquina ainda não foi configurada. Rode <code>envguard setup</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
+{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard setup</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
 <div class="strip">
-<div class="kv"><div class="k">Método de aprovação</div><div class="v">{{if .Status.Configured}}{{.Status.Method}}{{if .Status.TOTP}} <span class="tag ok">fecha o X5</span>{{end}}{{else}}—{{end}}</div></div>
+<div class="kv"><div class="k">Método de aprovação</div><div class="v">{{if .Status.Configured}}{{.Status.Method}}{{if .Status.TOTP}} <span class="tag ok">o agente não consegue aprovar</span>{{end}}{{else}}—{{end}}</div></div>
 <div class="kv"><div class="k">Reautenticar depois de</div><div class="v">{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</div></div>
-<div class="kv"><div class="k">Chave de recuperação</div><div class="v">{{if .Status.RecoveryRecipient}}Registrada <span class="tag ok">no dispositivo</span>{{else}}Não criada <span class="tag warn">recovery create</span>{{end}}</div></div>
-<div class="kv"><div class="k">Auditoria</div><div class="v">{{if .VerifyOK}}{{.VerifyMsg}} <span class="tag ok">log --verify</span>{{else}}<span class="tag bad">{{.VerifyMsg}}</span>{{end}}</div></div>
+<div class="kv"><div class="k">Chave de recuperação</div><div class="v">{{if .Status.RecoveryRecipient}}Criada <span class="tag ok">ok</span>{{else}}Não criada <span class="tag warn">pendente</span>{{end}}</div></div>
+<div class="kv"><div class="k">Auditoria</div><div class="v">{{if .VerifyOK}}{{.VerifyMsg}} <span class="tag ok">íntegra</span>{{else}}<span class="tag bad">{{.VerifyMsg}}</span>{{end}}</div></div>
 </div>
 <div class="cards">
 <div class="card"><h2>Projetos</h2><p>Pastas com .env.enc, vindas da auditoria e das pastas que você varrer. Só nomes e estados, nunca valores.</p>
@@ -90,8 +90,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="card"><h2>Auditoria</h2><p>Cada pedido, aprovado ou negado, com busca e filtros. O mesmo conteúdo do envguard log --web.</p>
 {{if .LastEvent}}<div class="meta">último: {{.LastEvent}}</div>{{end}}
 <a class="btn" href="{{.Base}}/auditoria">Abrir auditoria</a></div>
-<div class="card"><h2>Recuperação e recipients</h2><p>Chave de recuperação e chaves que conseguem decifrar cada arquivo. Adicionar ou remover recifra os arquivos e pede aprovação.</p>
-<a class="btn" href="{{.Base}}/recuperacao">Ver recipients</a></div>
+<div class="card"><h2>Recuperação e acesso</h2><p>Chave de recuperação e computadores que conseguem abrir cada arquivo. Dar ou tirar acesso cifra os arquivos de novo e pede aprovação.</p>
+<a class="btn" href="{{.Base}}/recuperacao">Ver acesso</a></div>
 <div class="card"><h2>Configuração</h2><p>Método de aprovação, contas permitidas e a janela sem reautenticação. Mudar a janela pede autenticação completa.</p>
 <a class="btn" href="{{.Base}}/configuracao">Ver configuração</a></div>
 <div class="card"><h2>Só no terminal</h2><p>O setup é feito uma vez fora do agente de IA, e o Event Log exige administrador.</p>
@@ -191,7 +191,7 @@ envguard eventlog install   # Windows, admin</pre></div>
 <input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="width:420px;font-family:var(--mono)" aria-label="Endereço do repositório">
 <button class="btn primary" type="submit">Testar e conectar</button></form>
 <p>· O EnvGuard usa as credenciais do seu git (chave SSH, credential helper). Nenhum token é pedido nem guardado.<br>
-· O endereço fica no arquivo deste dispositivo, protegido junto com a chave. Trocar o remote no .git/config não desvia o push.<br>
+· O endereço fica na configuração deste computador, protegida junto com a chave. Trocar o remote no .git/config não desvia o push.<br>
 · Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis. Os valores continuam cifrados.<br>
 · Conectar pede login ou código, como toda mudança de configuração.</p>
 </div>{{end}}
@@ -221,7 +221,7 @@ envguard eventlog install   # Windows, admin</pre></div>
 <p class="note">“Alterado fora do EnvGuard”: o arquivo do cofre não bate com o último commit. O commit automático não inclui essa mudança, e a próxima aprovação mostra as variáveis alteradas em vermelho. “Mover para o cofre” copia o arquivo, faz o commit no cofre e tira o arquivo do projeto com <code>git rm</code>; faça o commit no projeto depois. A pasta vem do remote git dos projetos conhecidos (auditoria e pastas varridas); projetos sem remote são ligados à mão.</p>
 {{if .Vault.Readable}}<div class="card" style="max-width:820px;margin-top:24px" id="acesso">
 <h2>Dar acesso a outro computador</h2>
-<p>Para outro computador seu ler o cofre, cole aqui a chave pública dele. Ela aparece na página Cofre ou em Configuração da home daquele computador, e começa com <code>age1</code>.</p>
+<p>Para outro computador seu ler o cofre, cole aqui a chave pública dele. Ela aparece em Configuração na home daquele computador, e começa com <code>age1</code>.</p>
 <form method="post" action="{{.Base}}/cofre/acesso" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <input class="keybox" type="text" name="chave" placeholder="age1…" aria-label="Chave pública do outro computador">
 <button class="btn primary" type="submit">Dar acesso</button></form>
@@ -250,15 +250,15 @@ envguard eventlog install   # Windows, admin</pre></div>
 </div>
 
 {{else if eq .Page "recuperacao"}}
-<h1>Recuperação e recipients</h1>
+<h1>Recuperação e acesso</h1>
 <p class="sub">Quem consegue decifrar cada arquivo. Só chaves públicas aparecem aqui.</p>
 <div class="strip">
-<div class="kv"><div class="k">Este dispositivo</div><div class="v mono">{{if .Status.DeviceRecipient}}{{.Status.DeviceRecipient}}{{else}}—{{end}}</div></div>
+<div class="kv"><div class="k">Este computador</div><div class="v mono">{{if .Status.DeviceRecipient}}{{.Status.DeviceRecipient}}{{else}}—{{end}}</div></div>
 <div class="kv"><div class="k">Chave de recuperação</div><div class="v mono">{{if .Status.RecoveryRecipient}}{{.Status.RecoveryRecipient}}{{else}}não criada{{end}}</div></div>
 </div>
 {{if .MissingRecovery}}<div class="alert">{{.MissingRecovery}} arquivo(s) não estão cifrados para a chave de recuperação. Para incluir: <code>envguard recipients add {{.Status.RecoveryRecipient}} --all &lt;pasta&gt;</code></div>{{end}}
 <table>
-<thead><tr><th>PROJETO</th><th>ARQUIVO</th><th>RECIPIENTS</th><th>ESTE DISPOSITIVO</th><th>RECUPERAÇÃO</th></tr></thead>
+<thead><tr><th>PROJETO</th><th>ARQUIVO</th><th>CHAVES COM ACESSO</th><th>ESTE COMPUTADOR</th><th>RECUPERAÇÃO</th></tr></thead>
 <tbody>
 {{range .Rows}}<tr><td><div class="name">{{.Name}}</div><div class="path">{{.Root}}</div></td><td class="mono">{{.Rel}}</td><td>{{.Recips}}</td>
 <td>{{if .Device}}<span class="tag ok">sim</span>{{else}}<span class="tag warn">não</span>{{end}}</td>
@@ -266,22 +266,23 @@ envguard eventlog install   # Windows, admin</pre></div>
 {{else}}<tr><td colspan="5" class="empty">Nenhum .env.enc conhecido ainda.</td></tr>{{end}}
 </tbody>
 </table>
-<p class="note">Adicionar ou remover uma chave recifra os arquivos e pede aprovação: <code>envguard recipients add|remove age1… --all &lt;pasta&gt;</code>. Nova chave de recuperação: <code>envguard recovery create --out &lt;arquivo&gt;</code>.</p>
+<p class="note">Dar ou tirar acesso cifra os arquivos de novo e pede aprovação: <code>envguard recipients add|remove age1… --all &lt;pasta&gt;</code>. Nova chave de recuperação: <code>envguard recovery create --out &lt;arquivo&gt;</code>.</p>
 
 {{else if eq .Page "configuracao"}}
 <h1>Configuração</h1>
 <p class="sub">Somente leitura. Mudanças são feitas no terminal e as que afetam a segurança pedem autenticação completa.</p>
-{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler o dispositivo: {{.Status.Error}}{{else}}Esta máquina ainda não foi configurada. Rode <code>envguard setup</code>.{{end}}</div>{{end}}
+{{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard setup</code>.{{end}}</div>{{end}}
 <div class="card">
 <dl>
 <dt>Método de aprovação</dt><dd>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}</dd>
 {{if .Status.Emails}}<dt>Contas permitidas</dt><dd>{{join .Status.Emails ", "}}</dd>{{end}}
 <dt>Reautenticar depois de</dt><dd>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</dd>
 <dt>Chave de recuperação</dt><dd class="mono">{{if .Status.RecoveryRecipient}}{{.Status.RecoveryRecipient}}{{else}}não criada{{end}}</dd>
-<dt>Arquivo do dispositivo</dt><dd class="mono">{{.Status.DevicePath}}</dd>
+{{if .Status.DeviceRecipient}}<dt>Chave deste computador</dt><dd><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador"><div class="path">Pública, não é segredo. Cole no outro computador para dar acesso a este.</div></dd>{{end}}
+<dt>Arquivo de configuração</dt><dd class="mono">{{.Status.DevicePath}}</dd>
 </dl>
 <pre>envguard config reauth 15m   # muda a janela; pede autenticação completa
-envguard setup               # refaz a configuração</pre>
+</pre>
 </div>
 {{end}}
 </main>

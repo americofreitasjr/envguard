@@ -188,15 +188,15 @@ func (a *App) Main(args []string) int {
 func (a *App) loadDevice() *keystore.Device {
 	path := a.devicePath()
 	if path == "" {
-		fmt.Fprintln(a.stderr(), "erro: não foi possível determinar o arquivo do dispositivo")
+		fmt.Fprintln(a.stderr(), "erro: não foi possível achar a pasta de configuração deste computador")
 		return nil
 	}
 	dev, err := keystore.Load(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			fmt.Fprintln(a.stderr(), "erro: dispositivo não configurado; execute: envguard setup")
+			fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado. Comece com: envguard setup")
 		} else {
-			fmt.Fprintf(a.stderr(), "erro ao carregar dispositivo: %v\n", err)
+			fmt.Fprintf(a.stderr(), "erro: não foi possível abrir a configuração deste computador (%v)\n", err)
 		}
 		return nil
 	}
@@ -261,9 +261,8 @@ func (a *App) cmdSetup(args []string) int {
 	if *issuer == googleIssuer && !*allowMissing {
 		// Spike S7: Google ignores max_age=0 and omits auth_time; without this every run is denied.
 		*allowMissing = true
-		fmt.Fprintln(stderr, "aviso: o Google não exige senha de novo nem informa auth_time (spike S7).")
-		fmt.Fprintln(stderr, "aviso: a aprovação vale pelo clique na página local; o login confirma a conta.")
-		fmt.Fprintln(stderr, "aviso: não deixe automação de navegador do agente no perfil logado no Google (residual X5).")
+		fmt.Fprintln(stderr, "aviso: com o Google, quem aprova é o clique na página local; o login só confirma a conta.")
+		fmt.Fprintln(stderr, "aviso: não deixe uma automação de navegador do agente usar o perfil logado no Google.")
 	}
 	cfg := keystore.Config{
 		Issuer:               *issuer,
@@ -275,26 +274,26 @@ func (a *App) cmdSetup(args []string) int {
 	}
 	dev, err := keystore.New(cfg)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao criar dispositivo: %v\n", err)
+		fmt.Fprintf(stderr, "erro ao criar a configuração deste computador: %v\n", err)
 		return 1
 	}
 	path := a.devicePath()
 	if path == "" {
-		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo do dispositivo")
+		fmt.Fprintln(stderr, "erro: não foi possível achar a pasta de configuração deste computador")
 		return 1
 	}
 	err = keystore.Save(path, dev)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			fmt.Fprintf(stderr, "erro: dispositivo já configurado em %s\n", path)
+			fmt.Fprintf(stderr, "erro: este computador já está configurado (%s)\n", path)
 			fmt.Fprintln(stderr, "Para o cofre local: envguard vault remote <url> (cria ou traz o cofre) ou a página Cofre de envguard home.")
 			return 1
 		}
-		fmt.Fprintf(stderr, "erro ao salvar dispositivo: %v\n", err)
+		fmt.Fprintf(stderr, "erro ao salvar a configuração deste computador: %v\n", err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "Dispositivo configurado em %s\n", path)
-	fmt.Fprintf(stdout, "Chave pública deste dispositivo: %s\n", dev.Recipient())
+	fmt.Fprintf(stdout, "Chave deste computador (pública, não é segredo): %s\n", dev.Recipient())
 	fmt.Fprintln(stderr, "aviso: execute o setup fora do agente de IA")
 	return 0
 }
@@ -382,7 +381,7 @@ func (a *App) cmdInit(args []string) int {
 	}
 	data, err := os.ReadFile(source)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", source, err)
+		fmt.Fprintf(stderr, "erro: %s\n", readErr(source, err))
 		return 1
 	}
 	plain, err := envfile.ParsePlain(data)
@@ -395,7 +394,7 @@ func (a *App) cmdInit(args []string) int {
 	if dev.Config.RecoveryRecipient != "" {
 		base = append(base, dev.Config.RecoveryRecipient)
 	} else {
-		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este dispositivo, perde os segredos. Execute: envguard recovery create --out <arquivo>")
+		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie com: envguard recovery create --out <arquivo>")
 	}
 	recipStrs := dedupeStrings(append(base, recipients...))
 	ageRecips, err := envfile.ParseRecipients(recipStrs)
@@ -514,7 +513,7 @@ func (a *App) cmdEncrypt(args []string) int {
 
 	encData, err := os.ReadFile(target)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", target, err)
+		fmt.Fprintf(stderr, "erro: %s\n", readErr(target, err))
 		return 1
 	}
 	enc, err := envfile.ParseEnc(encData)
@@ -524,7 +523,7 @@ func (a *App) cmdEncrypt(args []string) int {
 	}
 	plainData, err := os.ReadFile(arquivo)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", arquivo, err)
+		fmt.Fprintf(stderr, "erro: %s\n", readErr(arquivo, err))
 		return 1
 	}
 	plain, err := envfile.ParsePlain(plainData)
@@ -585,7 +584,7 @@ func (a *App) cmdRun(args []string) int {
 		}
 	}
 	if idx < 0 {
-		fmt.Fprintln(stderr, "erro: use: envguard run [-f .env.enc] -- <comando> [argumentos...]")
+		fmt.Fprintln(stderr, "erro: uso: envguard run [-f .env.enc] -- <comando> [argumentos...]")
 		return 2
 	}
 	pre := args[:idx]
@@ -621,7 +620,7 @@ func (a *App) cmdRun(args []string) int {
 
 	data, err := os.ReadFile(*file)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", *file, err)
+		fmt.Fprintf(stderr, "erro: %s\n", readErr(*file, err))
 		return 1
 	}
 	encFile, err := envfile.ParseEnc(data)
@@ -630,7 +629,7 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); re-criptografe com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); cifre de novo com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 
@@ -701,7 +700,7 @@ func (a *App) cmdRun(args []string) int {
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
 		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": "valores sem cifra", "keys": plainKeys})
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); re-criptografe com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); cifre de novo com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 	id, err := dev.AgeIdentity()

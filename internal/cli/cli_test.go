@@ -109,7 +109,7 @@ func TestSetupCreatesDeviceAndSecondFails(t *testing.T) {
 	}
 	out.Reset()
 	mustRun(t, app, 1, "setup", "--client-id", "cid", "--client-secret", "secret", "--email", "dev@example.com")
-	if !strings.Contains(out.String(), "dispositivo já configurado") {
+	if !strings.Contains(out.String(), "computador já está configurado") {
 		t.Fatalf("saída não contém erro de dispositivo existente: %q", out.String())
 	}
 }

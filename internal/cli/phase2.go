@@ -156,7 +156,7 @@ func (a *App) editFile(path, origin string) int {
 	file := &target.Path
 	data, err := os.ReadFile(*file)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", *file, err)
+		fmt.Fprintf(stderr, "erro: %s\n", readErr(*file, err))
 		return 1
 	}
 	enc, err := envfile.ParseEnc(data)
@@ -165,7 +165,7 @@ func (a *App) editFile(path, origin string) int {
 		return 1
 	}
 	if keys := enc.PlainKeys(); len(keys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); execute antes: envguard encrypt\n", *file, strings.Join(keys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); cifre antes com: envguard encrypt\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
 	recips, err := envfile.ParseRecipients(enc.Recipients)
@@ -294,7 +294,7 @@ func listOrNone(s []string) string {
 
 func (a *App) cmdRecipients(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(a.stderr(), "erro: use: envguard recipients list|add|remove")
+		fmt.Fprintln(a.stderr(), "erro: uso: envguard recipients list|add|remove")
 		return 2
 	}
 	switch args[0] {
@@ -319,7 +319,7 @@ func (a *App) recipientsList(args []string) int {
 	}
 	data, err := os.ReadFile(*file)
 	if err != nil {
-		fmt.Fprintf(a.stderr(), "erro ao ler %s: %v\n", *file, err)
+		fmt.Fprintf(a.stderr(), "erro: %s\n", readErr(*file, err))
 		return 1
 	}
 	enc, err := envfile.ParseEnc(data)
@@ -335,7 +335,7 @@ func (a *App) recipientsList(args []string) int {
 		label := ""
 		switch r {
 		case self:
-			label = "  (este dispositivo)"
+			label = "  (este computador)"
 		case recovery:
 			label = "  (recuperação)"
 		}
@@ -404,7 +404,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 	// Accept flags both before and after the public key.
 	rest := fset.Args()
 	if len(rest) == 0 {
-		fmt.Fprintf(stderr, "erro: use: envguard recipients %s <age1...> [-f arquivo | --all diretório] [--identity arquivo]\n", action)
+		fmt.Fprintf(stderr, "erro: uso: envguard recipients %s <age1...> [-f arquivo | --all diretório] [--identity arquivo]\n", action)
 		return 2
 	}
 	pub := rest[0]
@@ -459,7 +459,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 	for _, p := range files {
 		data, err := os.ReadFile(p)
 		if err != nil {
-			fmt.Fprintf(stderr, "erro ao ler %s: %v\n", p, err)
+			fmt.Fprintf(stderr, "erro: %s\n", readErr(p, err))
 			return 1
 		}
 		enc, err := envfile.ParseEnc(data)
@@ -575,7 +575,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 			fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", pl.path, err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "%s: recifrado (%d recipients)\n", pl.path, len(pl.newList))
+		fmt.Fprintf(stdout, "%s: cifrado de novo (%d chaves com acesso)\n", pl.path, len(pl.newList))
 	}
 	a.commitVault(dev, "recipients-"+action, paths...)
 	return 0
@@ -586,17 +586,17 @@ func (a *App) recipientsChange(action string, args []string) int {
 func (a *App) cmdRecovery(args []string) int {
 	stderr, stdout := a.stderr(), a.stdout()
 	if len(args) == 0 || args[0] != "create" {
-		fmt.Fprintln(stderr, "erro: use: envguard recovery create --out <arquivo>")
+		fmt.Fprintln(stderr, "erro: uso: envguard recovery create --out <arquivo>")
 		return 2
 	}
 	fset := a.flagSet("recovery create")
 	out := fset.String("out", "", "onde gravar a chave de recuperação (leve para fora da máquina depois)")
-	force := fset.Bool("force", false, "substitui a chave de recuperação já registrada neste dispositivo")
+	force := fset.Bool("force", false, "substitui a chave de recuperação já registrada neste computador")
 	if err := fset.Parse(args[1:]); err != nil {
 		return 2
 	}
 	if *out == "" || fset.NArg() > 0 {
-		fmt.Fprintln(stderr, "erro: use: envguard recovery create --out <arquivo>")
+		fmt.Fprintln(stderr, "erro: uso: envguard recovery create --out <arquivo>")
 		return 2
 	}
 	dev := a.loadDevice()
@@ -604,7 +604,7 @@ func (a *App) cmdRecovery(args []string) int {
 		return 1
 	}
 	if dev.Config.RecoveryRecipient != "" && !*force {
-		fmt.Fprintf(stderr, "erro: este dispositivo já tem chave de recuperação (%s); use --force para substituir\n", dev.Config.RecoveryRecipient)
+		fmt.Fprintf(stderr, "erro: este computador já tem chave de recuperação (%s); use --force para substituir\n", dev.Config.RecoveryRecipient)
 		return 1
 	}
 	pub, err := a.writeRecovery(dev, *out)
@@ -647,7 +647,7 @@ func (a *App) writeRecovery(dev *keystore.Device, path string) (string, error) {
 	dev.Config.RecoveryRecipient = pub
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		os.Remove(path)
-		return "", fmt.Errorf("atualizar o dispositivo: %w", err)
+		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
 	}
 	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub})
 	return pub, nil
@@ -657,7 +657,7 @@ func (a *App) writeRecovery(dev *keystore.Device, path string) (string, error) {
 
 func (a *App) cmdEventlog(args []string) int {
 	if len(args) != 1 || args[0] != "install" {
-		fmt.Fprintln(a.stderr(), "erro: use: envguard eventlog install (como administrador, no Windows)")
+		fmt.Fprintln(a.stderr(), "erro: uso: envguard eventlog install (como administrador, no Windows)")
 		return 2
 	}
 	if !audit.EventLogSupported {

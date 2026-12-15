@@ -173,7 +173,7 @@ func TestWebSetupRefusesExistingDevice(t *testing.T) {
 	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	app.OpenBrowser = func(string) error { t.Fatal("não deveria abrir o navegador"); return nil }
 	mustRun(t, app, 1, "setup")
-	if !strings.Contains(out.String(), "já configurado") {
+	if !strings.Contains(out.String(), "já está configurado") {
 		t.Fatal("mensagem de dispositivo existente ausente")
 	}
 }

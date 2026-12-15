@@ -43,7 +43,7 @@ form { margin:0; }
 <div class="card">
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>{{if eq .Op "edit"}}Pedido para editar segredos{{else if eq .Op "run"}}Pedido para usar segredos{{else if eq .Op "config"}}Pedido para mudar a configuração{{else if or (eq .Op "export") (eq .Op "export_all")}}Pedido para exportar segredos{{else}}Pedido para recifrar segredos{{end}}</h1>
+<div><h1>{{if eq .Op "edit"}}Pedido para editar segredos{{else if eq .Op "run"}}Pedido para usar segredos{{else if eq .Op "config"}}Pedido para mudar a configuração{{else if or (eq .Op "export") (eq .Op "export_all")}}Pedido para exportar segredos{{else}}Pedido para mudar quem tem acesso{{end}}</h1>
 <div class="sub">Aprovado por você, a cada operação</div></div>
 </div>
 {{if .Argv}}<div class="cmd">{{range .Argv}}<span>{{visible .}}</span>{{end}}</div>{{end}}
@@ -56,7 +56,7 @@ form { margin:0; }
 {{if .GitRemote}}<dt>Git remote</dt><dd>{{.GitRemote}}</dd>{{end}}
 <dt>Git</dt><dd>{{if .GitDirty}}sujo{{else}}limpo{{end}}{{if .GitHead}} · {{.GitHead}}{{end}}</dd>
 <dt>Host / usuário</dt><dd>{{.HostUser}}</dd>
-<dt>Origem</dt><dd>{{range .Origin}}{{visible .}} {{end}}<em>(heurística, não confiável)</em></dd>
+<dt>Quem pediu</dt><dd>{{range .Origin}}{{visible .}} {{end}}<em>(informado pelo sistema; pode ser imitado)</em></dd>
 </dl>
 {{if .GitDirty}}<div class="warn">Há alterações não commitadas no projeto{{if .DirtyFiles}}: {{range .DirtyFiles}}<code>{{visible .}}</code> {{end}}{{end}}. Confira antes de autorizar.</div>{{end}}
 {{if .Vault}}{{if .EncUncommitted}}<div class="danger">O arquivo do cofre foi alterado fora do EnvGuard{{if .ChangedVars}}. Variáveis alteradas: {{range .ChangedVars}}<code>{{visible .}}</code> {{end}}{{end}}. Se não foi você, clique em Negar.</div>{{end}}{{else}}
@@ -67,7 +67,7 @@ form { margin:0; }
 {{if or (eq .Op "export") (eq .Op "export_all")}}<div class="warn">Este pedido entrega os valores de {{if .Files}}todos os {{len .Files}} arquivos acima{{else}}todas as variáveis do arquivo{{end}} de uma vez, para baixar. Depois de autorizar, você escolhe o formato: cifrado com senha ou texto puro. Se não foi você que pediu, clique em Negar.</div>{{end}}
 <div class="hint">Se você não pediu isto no terminal, clique em Negar.</div>
 {{if .Confirm}}<div class="warn">Sem autenticação: você já se autenticou há pouco, e a janela sem reautenticação vai até {{.WindowUntil}}. Confira o pedido; se não foi você que pediu, clique em Negar.</div>{{end}}
-<details><summary>Hash do pedido</summary><code>{{.RequestHash}}</code></details>
+<details><summary>Identificador do pedido (o mesmo da auditoria)</summary><code>{{.RequestHash}}</code></details>
 {{if .TOTP}}
 <form method="post" action="/a/{{.PathID}}/approve" id="approve">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
