@@ -8,7 +8,7 @@
 
 Proteção para arquivos `.env` contra agentes de IA. Os segredos ficam cifrados no repositório (`.env.enc`), e **cada vez** que um processo precisa deles você aprova no navegador. Tudo fica registrado.
 
-> **Status: beta.** O MVP (Fases 1 e 2) está completo e os fluxos com o login Google e com o app autenticador foram testados de ponta a ponta. Já pode usar com suas credenciais; como é beta, **guarde a chave de recuperação fora do computador** (`envguard recovery create`) e mantenha uma cópia dos segredos em outro lugar, como o cofre do provedor ou um gerenciador de senhas.
+> **Beta.** Guarde a chave de recuperação fora do computador e uma cópia dos segredos em outro lugar.
 
 **▶ Passo a passo em 80 s** (instalar, configurar, cifrar e rodar com Node), narrado e legendado em português:
 
