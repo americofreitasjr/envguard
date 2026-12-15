@@ -137,7 +137,7 @@ func (h *homeVault) removeEntry(entry string) {
 		fmt.Fprintf(stderr, "EnvGuard: %s não está no cofre.\n", entry)
 		return
 	}
-	if code := a.authorizeNoFile("vault-remove", []string{"vault", "remove", entry}, func() (map[string]any, error) {
+	if code := a.authorizeNoFile("vault-remove", "vault", []string{"vault", "remove", entry}, func() (map[string]any, error) {
 		for _, f := range files {
 			if err := os.Remove(filepath.Join(repo.Dir, filepath.FromSlash(f))); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return nil, err
@@ -155,7 +155,7 @@ func (h *homeVault) removeEntry(entry string) {
 
 // authorizeNoFile asks for a full authentication (like a configuration change)
 // and then runs fn, recording the result in the audit.
-func (a *App) authorizeNoFile(op string, argv []string, fn func() (map[string]any, error)) int {
+func (a *App) authorizeNoFile(op, event string, argv []string, fn func() (map[string]any, error)) int {
 	stderr := a.stderr()
 	dev := a.loadDevice()
 	if dev == nil {
@@ -182,7 +182,7 @@ func (a *App) authorizeNoFile(op string, argv []string, fn func() (map[string]an
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
-	if err := log.Append("vault", req.ID, fields); err != nil {
+	if err := log.Append(event, req.ID, fields); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 	return 0

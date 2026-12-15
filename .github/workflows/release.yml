@@ -51,6 +51,10 @@ jobs:
           # do código para não acionar o secret scanning e poder ser trocado sem commit.
           OAUTH_CLIENT_ID: ${{ secrets.ENVGUARD_GOOGLE_CLIENT_ID }}
           OAUTH_CLIENT_SECRET: ${{ secrets.ENVGUARD_GOOGLE_CLIENT_SECRET }}
+          # Chave Ed25519 dos releases (doc 06 §10): a pública vai embutida no binário
+          # para a atualização pela home conferir a assinatura do SHA256SUMS.
+          RELEASE_PUBLIC_KEY: ${{ vars.ENVGUARD_RELEASE_PUBLIC_KEY }}
+          ENVGUARD_RELEASE_SIGNING_KEY: ${{ secrets.ENVGUARD_RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -60,6 +64,13 @@ jobs:
             oauth="-X $pkg.DefaultClientID=$OAUTH_CLIENT_ID -X $pkg.DefaultClientSecret=$OAUTH_CLIENT_SECRET"
           else
             echo "::warning::secrets ENVGUARD_GOOGLE_CLIENT_ID/SECRET ausentes: binários sem login oficial"
+          fi
+          sign=""
+          if [ -n "$RELEASE_PUBLIC_KEY" ] && [ -n "$ENVGUARD_RELEASE_SIGNING_KEY" ]; then
+            oauth="$oauth -X github.com/americofreitasjr/envguard/internal/update.PublicKey=$RELEASE_PUBLIC_KEY"
+            sign=1
+          else
+            echo "::warning::chave de assinatura ausente: a atualização pela home só mostra o comando do instalador"
           fi
           mkdir -p dist
           for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
@@ -71,6 +82,9 @@ jobs:
           done
           cp scripts/install.sh scripts/install.ps1 dist/
           (cd dist && sha256sum envguard-* install.sh install.ps1 > SHA256SUMS)
+          if [ -n "$sign" ]; then
+            go run ./cmd/releasesign sign "$version" dist/SHA256SUMS > dist/SHA256SUMS.sig
+          fi
           cat dist/SHA256SUMS
           ./dist/envguard-linux-amd64 version
 

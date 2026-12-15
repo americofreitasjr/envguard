@@ -306,6 +306,18 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .MissingRecovery}}<div class="crow"><div class="grow alert" style="margin:0">{{.MissingRecovery}} arquivo(s) não abrem com a chave de recuperação.</div>{{if .CanConfig}}<form method="post" action="{{.Base}}/config/incluir-recuperacao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Incluir em todos</button></form>{{end}}</div>{{end}}
 {{if .Status.DeviceRecipient}}<div class="crow"><div class="grow"><b>Chave deste computador</b><div>Pública, não é segredo. Cole no outro computador para dar acesso a este.</div><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador" style="margin-bottom:0"></div></div>{{end}}
 </section>
+{{with .Update}}<section id="versao"><h2>Versão</h2>
+<div class="crow"><div class="grow"><b>EnvGuard {{.Current}}</b><div>Executável do {{.Which}}.{{if .Checking}} Verificando…{{else if .Error}} Não foi possível verificar: {{.Error}}{{else if .Latest}} A versão <b>{{.Latest}}</b> está disponível.{{else if .Checked}} Esta é a versão mais nova.{{end}}</div></div>
+{{if and .Latest .CanInstall}}<a class="btn primary" href="#atualizar">Atualizar para {{.Latest}}</a>{{else}}<form method="post" action="{{$.Base}}/atualizacao/verificar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Verificar atualização</button></form>{{end}}</div>
+{{if and .Latest (not .CanInstall)}}<div class="crow"><div class="grow"><b>Para atualizar</b><div>Esta versão não confere assinatura sozinha. Rode num terminal fora do agente de IA:</div><pre>{{.Command}}</pre></div></div>{{end}}
+<div class="crow"><div class="grow"><b>Verificar ao abrir a home</b><div>A consulta vai ao GitHub e revela a ele o seu IP e que você usa o EnvGuard. Nada é guardado.</div></div>
+<form method="post" action="{{$.Base}}/atualizacao/ao-abrir"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="ligar" value="{{if .CheckOnOpen}}0{{else}}1{{end}}"><button class="btn ghost" type="submit">{{if .CheckOnOpen}}Desligar{{else}}Ligar{{end}}</button></form></div>
+</section>
+{{if and .Latest .CanInstall}}<div class="modal" id="atualizar" role="dialog" aria-labelledby="atualizar-t"><div class="box">
+<div class="top"><div><h2 id="atualizar-t">Atualizar para {{.Latest}}</h2><p>Troca o programa que protege os segredos, então pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6"><li>Baixa o executável do {{.Which}} e confere o hash e a <b>assinatura</b> do EnvGuard. Sem assinatura válida, nada é trocado.</li><li>A versão atual fica guardada como <span class="mono">envguard.old</span> (voltar atrás: veja a documentação).</li><li>A home fecha e reabre sozinha na versão nova.{{if eq .Which "WSL" "Windows"}} O outro executável (Windows ou WSL) se atualiza pela home dele.{{end}}</li></ul>
+<form method="post" action="{{$.Base}}/atualizacao/instalar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Atualizar</button></form>
+</div></div>{{end}}{{end}}
 {{if .Status.Windows}}<section><h2>Windows</h2>
 <div class="crow"><div class="grow"><b>Cópia da auditoria no Visualizador de Eventos</b><div>Opcional. Rode num terminal como administrador:</div></div><pre>envguard eventlog install</pre></div>
 </section>{{end}}

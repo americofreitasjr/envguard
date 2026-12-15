@@ -185,6 +185,19 @@ func (a *App) Main(args []string) int {
 	}
 }
 
+// loadDeviceQuiet loads the device without printing anything; nil if absent.
+func (a *App) loadDeviceQuiet() *keystore.Device {
+	path := a.devicePath()
+	if path == "" {
+		return nil
+	}
+	dev, err := keystore.Load(path)
+	if err != nil {
+		return nil
+	}
+	return dev
+}
+
 func (a *App) loadDevice() *keystore.Device {
 	path := a.devicePath()
 	if path == "" {

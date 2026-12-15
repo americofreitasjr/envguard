@@ -134,6 +134,11 @@ func subject(req *request.Request) string {
 		return "Abrir o cofre neste computador com a chave de recuperação"
 	case "vault-remove":
 		return "Remover um projeto do cofre"
+	case "update":
+		if len(req.Argv) > 1 {
+			return "Atualizar o EnvGuard para " + req.Argv[1]
+		}
+		return "Atualizar o EnvGuard"
 	}
 	return "Mudar quem tem acesso"
 }

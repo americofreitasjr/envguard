@@ -50,6 +50,19 @@ type Status struct {
 	Windows           bool // running on Windows: the Event Log row applies
 }
 
+// UpdateView is the "Versão" card of Configuração.
+type UpdateView struct {
+	Current     string
+	Latest      string // newer version found, if any
+	Checking    bool
+	Checked     bool
+	Error       string
+	CanInstall  bool   // this binary verifies signed releases
+	Command     string // installer one-liner for Latest
+	Which       string // Windows, WSL, Linux or macOS
+	CheckOnOpen bool
+}
+
 // WindowChoice is one option of "sem novo código por".
 type WindowChoice struct {
 	Sec   int
@@ -127,7 +140,13 @@ type Server struct {
 	ProtectPlan func(dir string) (ProtectPlan, error)
 	Protect     func(dir string) (string, error)
 	// Configuração: each one asks for the code or the login in a new tab.
-	SetWindow       func(sec int)
+	SetWindow     func(sec int)
+	Update        func() UpdateView
+	UpdateCheck   func()
+	UpdateInstall func()
+	UpdateAuto    func(on bool) error
+	// Stop closes the home (after an update, so that the new version reopens it).
+	Stop            <-chan struct{}
 	NewRecovery     func() (string, error)
 	IncludeRecovery func()
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
@@ -213,6 +232,7 @@ type pageData struct {
 	MissingRecovery int
 
 	Windows   []WindowChoice
+	Update    *UpdateView
 	CanConfig bool
 
 	// seconds until the closing warning and the end of the home (CSS, no script)
@@ -441,6 +461,35 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return "A aprovação abriu numa nova aba. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.start(s.IncludeRecovery)
 	}))
+	mux.HandleFunc(base+"/atualizacao/verificar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.UpdateCheck == nil {
+			return "", errNotFound
+		}
+		go s.UpdateCheck()
+		return "Verificando. Recarregue a página em alguns segundos.", nil
+	}))
+	mux.HandleFunc(base+"/atualizacao/instalar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.UpdateInstall == nil || s.Update == nil {
+			return "", errNotFound
+		}
+		if u := s.Update(); !u.CanInstall || u.Latest == "" {
+			return "", errNotFound
+		}
+		return "Baixando e conferindo a assinatura. Depois, a aprovação abre numa nova aba; a home reabre sozinha na versão nova.", s.start(s.UpdateInstall)
+	}))
+	mux.HandleFunc(base+"/atualizacao/ao-abrir", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.UpdateAuto == nil {
+			return "", errNotFound
+		}
+		on := r.PostFormValue("ligar") == "1"
+		if err := s.UpdateAuto(on); err != nil {
+			return "", err
+		}
+		if on {
+			return "A home vai verificar atualização ao abrir.", nil
+		}
+		return "A home não vai mais verificar atualização ao abrir.", nil
+	}))
 	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Edit == nil {
 			return "", errNotFound
@@ -471,6 +520,7 @@ func (s *Server) Run(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 	case <-time.After(timeout):
+	case <-s.Stop:
 	}
 	return nil
 }
@@ -707,6 +757,10 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices
 		d.CanConfig = st.Configured && s.SetWindow != nil
+		if s.Update != nil {
+			u := s.Update()
+			d.Update = &u
+		}
 		if st.RecoveryRecipient != "" {
 			list, _, _ := s.index(st, "")
 			for _, p := range list {

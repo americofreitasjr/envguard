@@ -680,3 +680,66 @@ func TestHomeConfigInterval(t *testing.T) {
 	}
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 1 && got[0] == 900 })
 }
+
+// Atualização: verify needs the token; install only when a signed newer
+// version is known; the toggle changes the check on open.
+func TestHomeUpdate(t *testing.T) {
+	s, _, _ := setup(t)
+	view := UpdateView{Current: "0.3.0-rc.1", Which: "WSL", CheckOnOpen: true}
+	var mu sync.Mutex
+	installs, checks := 0, 0
+	auto := true
+	s.Update = func() UpdateView { mu.Lock(); defer mu.Unlock(); v := view; v.CheckOnOpen = auto; return v }
+	s.UpdateCheck = func() { mu.Lock(); checks++; mu.Unlock() }
+	s.UpdateInstall = func() { mu.Lock(); installs++; mu.Unlock() }
+	s.UpdateAuto = func(on bool) error { mu.Lock(); auto = on; mu.Unlock(); return nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, "EnvGuard 0.3.0-rc.1") || !strings.Contains(body, "Verificar atualização") || strings.Contains(body, `id="atualizar"`) {
+		t.Fatal("cartão de versão inesperado")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	post := func(path string, form url.Values, want int) {
+		t.Helper()
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("POST %s = %d, esperado %d", path, resp.StatusCode, want)
+		}
+	}
+	post("/atualizacao/instalar", url.Values{"csrf": {csrf}}, http.StatusNotFound)
+	post("/atualizacao/verificar", url.Values{}, http.StatusForbidden)
+	post("/atualizacao/verificar", url.Values{"csrf": {csrf}}, http.StatusOK)
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return checks == 1 })
+
+	mu.Lock()
+	view.Latest, view.Command = "0.3.0", "curl -fsSL https://example.test/install.sh | sh"
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, "curl -fsSL") || strings.Contains(body, `id="atualizar"`) {
+		t.Fatal("sem chave de verificação, deveria mostrar só o comando")
+	}
+	post("/atualizacao/instalar", url.Values{"csrf": {csrf}}, http.StatusNotFound)
+
+	mu.Lock()
+	view.CanInstall = true
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, `id="atualizar"`) || !strings.Contains(body, "Atualizar para 0.3.0") {
+		t.Fatal("botão Atualizar ausente")
+	}
+	post("/atualizacao/instalar", url.Values{"csrf": {csrf}}, http.StatusOK)
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return installs == 1 })
+
+	post("/atualizacao/ao-abrir", url.Values{"csrf": {csrf}, "ligar": {"0"}}, http.StatusOK)
+	mu.Lock()
+	off := !auto
+	mu.Unlock()
+	if !off {
+		t.Fatal("não desligou a verificação ao abrir")
+	}
+}

@@ -43,6 +43,8 @@ type Config struct {
 	// kept here, not only in the vault's .git/config, and passed to git
 	// explicitly, so changing .git/config does not redirect pushes (R23).
 	VaultRemote string `json:"vault_remote,omitempty"`
+	// NoUpdateCheck turns off the update check when the home opens (doc 06 §10).
+	NoUpdateCheck bool `json:"no_update_check,omitempty"`
 }
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

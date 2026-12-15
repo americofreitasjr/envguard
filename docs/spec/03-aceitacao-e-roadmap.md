@@ -148,6 +148,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T60 | Máquina nova: `vault clone`, `recipients add --cofre --identity <recuperação>`, `run`; a máquina antiga sincroniza | A nova lê o projeto; a antiga recebe a chave nova |
 | T61 | `vault move` com "não" e depois com "sim" | Copia e commita no cofre nos dois casos; só tira do projeto depois da confirmação; então o cofre passa a valer |
 | T62 | Varredura de canário no cofre, nos arquivos do `.git` e no `git log -p` | 0 valores; mensagens de commit só com operação e caminho |
+| T63 | Atualização pela home com o `SHA256SUMS` assinado por outra chave, ou com a assinatura válida de outra versão | Recusada ("assinatura inválida"); o executável não muda (R26) |
+| T64 | Atualização com o hash do binário diferente do `SHA256SUMS` assinado | Recusada; o executável não muda (R26) |
+| T65 | Atualização para versão igual ou mais antiga que a instalada; binário sem chave embutida | Recusada; sem chave, a home mostra só o comando do instalador (R26) |
 
 ## 4. Spikes antes do código
 

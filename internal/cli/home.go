@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -46,6 +47,8 @@ func (a *App) cmdHome(args []string) int {
 	}
 	hv := &homeVault{a: a}
 	hv.startSync()
+	hu := newHomeUpdate(a)
+	hu.checkOnOpen()
 	srv := &homepage.Server{
 		Vault:           hv.view,
 		VaultSync:       hv.sync,
@@ -61,6 +64,11 @@ func (a *App) cmdHome(args []string) int {
 		LinkCandidates:  hv.linkCandidates,
 		ProtectPlan:     a.protectPlan,
 		SetWindow:       a.setWindowFromHome,
+		Update:          hu.view,
+		UpdateCheck:     hu.check,
+		UpdateInstall:   hu.install,
+		UpdateAuto:      hu.setCheckOnOpen,
+		Stop:            hu.done,
 		NewRecovery:     a.newRecoveryKey,
 		IncludeRecovery: a.includeRecovery,
 		Protect:         a.protect,
@@ -84,6 +92,30 @@ func (a *App) cmdHome(args []string) int {
 	}
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	select {
+	case <-hu.done:
+		return a.reopenHome(args)
+	default:
+	}
+	return 0
+}
+
+// reopenHome starts the updated executable's home in this terminal.
+func (a *App) reopenHome(args []string) int {
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(a.stderr(), "EnvGuard: atualizado. Abra a home de novo: envguard home")
+		return 0
+	}
+	cmd := exec.Command(exe, append([]string{"home"}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return ee.ExitCode()
+		}
+		fmt.Fprintf(a.stderr(), "EnvGuard: atualizado, mas a home nova não abriu (%v). Rode: envguard home\n", err)
 		return 1
 	}
 	return 0
