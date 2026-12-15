@@ -270,7 +270,16 @@ func New(op, file string, argv []string) (*Request, error) {
 	}
 	r.DirtyFiles = dirty
 
-	rel, err := filepath.Rel(root, absFile)
+	// git returns the real path (/private/var on macOS, long names on
+	// Windows); resolve links on both sides before comparing.
+	realRoot, realFile := root, absFile
+	if p, err := filepath.EvalSymlinks(root); err == nil {
+		realRoot = p
+	}
+	if p, err := filepath.EvalSymlinks(absFile); err == nil {
+		realFile = p
+	}
+	rel, err := filepath.Rel(realRoot, realFile)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return r, nil
 	}

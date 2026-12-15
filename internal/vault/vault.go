@@ -227,18 +227,25 @@ func (l Links) EntryFor(dir string) (entry, folder string) {
 	return entry, folder
 }
 
+// canon is the absolute, link-resolved, lowercased-on-Windows form of p, for
+// comparing paths.
 func canon(p string) string {
+	p = realPath(p)
+	if runtime.GOOS == "windows" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
+// realPath is the absolute, link-resolved form of p, keeping its case.
+func realPath(p string) string {
 	if abs, err := filepath.Abs(p); err == nil {
 		p = abs
 	}
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		p = r
 	}
-	p = filepath.Clean(p)
-	if runtime.GOOS == "windows" {
-		p = strings.ToLower(p)
-	}
-	return p
+	return filepath.Clean(p)
 }
 
 // ---------------------------------------------------------------- repository
@@ -260,7 +267,9 @@ func (r *Repo) Contains(path string) (string, bool) {
 	if r.Dir == "" {
 		return "", false
 	}
-	root, p := canon(r.Dir), canon(path)
+	// filepath.Rel ignores case on Windows and keeps the case of p, which
+	// goes into commit messages and the request.
+	root, p := realPath(r.Dir), realPath(path)
 	rel, err := filepath.Rel(root, p)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", false
