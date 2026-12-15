@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +51,13 @@ type Result struct {
 	// failed (the device is saved anyway).
 	VaultFiles int
 	VaultError string
+	// Name is this computer's name in the list of computers with access.
+	Name string
+	// RecoverWith is the recovery key chosen in "Perdi meu computador"; the CLI
+	// opens the vault with it after the setup (with approval). Rotate replaces
+	// the recovery key in the same step.
+	RecoverWith string
+	Rotate      bool
 }
 
 // ReauthChoice is one option of the "reautenticar depois de" field.
@@ -102,6 +108,10 @@ type Server struct {
 	// holds (doc 05 §7). Nil TestVault hides the vault choice.
 	TestVault    func(remote string) error
 	PrepareVault func(remote string) (int, error)
+	// CheckRecovery validates the recovery key file of "Perdi meu computador".
+	CheckRecovery func(path string) error
+	// Hostname prefills the computer's name.
+	Hostname string
 }
 
 type state string
@@ -110,6 +120,7 @@ const (
 	stChoose   state = "choose"
 	stAccounts state = "accounts"
 	stTOTP     state = "totp"
+	stVault    state = "vault"
 	stRecovery state = "recovery"
 	stDone     state = "done"
 )
@@ -126,12 +137,12 @@ type pageData struct {
 	RecoveryPath  string
 	Result        Result
 	MethodLabel   string
-	ReauthChoices []ReauthChoice
-	ReauthSec     int
-	ReauthLabel   string
 	VaultChoice   bool
 	VaultURL      string
-	VaultExisting bool
+	VaultMode     string
+	RecoverPath   string
+	Rotate        bool
+	Name          string
 }
 
 type session struct {
@@ -144,6 +155,10 @@ type session struct {
 	result   Result
 	reauth   int    // chosen reauthentication window, seconds
 	vaultURL string // remote of an existing vault, if chosen
+	pending  *keystore.Config
+	mode     string // novo, existente, perdi
+	recover  string
+	rotate   bool
 	loginKey string // nonce + state of the login in progress
 	verifier string
 	finished bool
@@ -251,9 +266,15 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			Emails: append([]string(nil), sess.emails...),
 			Error:  sess.errMsg, Notice: sess.notice,
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
-			ReauthChoices: ReauthChoices, ReauthSec: sess.reauth,
-			ReauthLabel: reauthLabel(sess.result.ReauthWindowSec),
-			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultExisting: sess.vaultURL != "",
+			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
+			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
+			Name: sess.result.Name,
+		}
+		if d.VaultMode == "" {
+			d.VaultMode = "novo"
+		}
+		if d.Name == "" {
+			d.Name = s.Hostname
 		}
 		sess.errMsg, sess.notice = "", ""
 		if sess.result.Method == keystore.MethodTOTP {
@@ -318,31 +339,6 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		sec, err := 0, error(nil)
-		if v := r.PostFormValue("reauth"); v != "" { // absent: 0, the safest value
-			sec, err = strconv.Atoi(v)
-		}
-		if err != nil || reauthLabel(sec) == "" {
-			sess.errMsg = "Escolha um intervalo de reautenticação da lista."
-			back(w, r)
-			return
-		}
-		sess.reauth = sec
-		sess.vaultURL = ""
-		if s.TestVault != nil && r.PostFormValue("cofre") == "existente" {
-			u := strings.TrimSpace(r.PostFormValue("cofre_url"))
-			if u == "" {
-				sess.errMsg = "Informe o endereço do remote do seu cofre, ou escolha começar um cofre novo."
-				back(w, r)
-				return
-			}
-			if err := s.TestVault(u); err != nil {
-				sess.errMsg = "Não foi possível acessar o cofre: " + err.Error()
-				back(w, r)
-				return
-			}
-			sess.vaultURL = u
-		}
 		switch r.PostFormValue("method") {
 		case "totp":
 			sess.state = stTOTP
@@ -380,26 +376,27 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		back(w, r)
 	})
 	handlePost("back", func(w http.ResponseWriter, r *http.Request) {
-		if sess.state == stAccounts || sess.state == stTOTP {
-			sess.state, sess.emails = stChoose, nil
+		if sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault {
+			sess.state, sess.emails, sess.pending = stChoose, nil, nil
 		}
 		back(w, r)
 	})
 	handlePost("cancel", func(w http.ResponseWriter, r *http.Request) {
-		if sess.state == stChoose || sess.state == stAccounts || sess.state == stTOTP {
+		if sess.state == stChoose || sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault {
 			finish(errCanceled)
 			writeSimple(w, "Configuração cancelada", "Nada foi salvo. Pode fechar esta aba.")
 			return
 		}
 		back(w, r)
 	})
-	save := func(cfg keystore.Config) bool {
+	commit := func(cfg keystore.Config) {
 		cfg.VaultRemote = sess.vaultURL
 		pub, err := s.Save(cfg)
 		if err != nil {
 			sess.errMsg = "Não foi possível salvar: " + err.Error()
-			return false
+			return
 		}
+		sess.pending = nil
 		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec, VaultRemote: sess.vaultURL}
 		if s.PrepareVault != nil {
 			n, err := s.PrepareVault(sess.vaultURL)
@@ -408,9 +405,68 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				sess.result.VaultError = err.Error()
 			}
 		}
+		if sess.mode == "perdi" {
+			sess.result.RecoverWith, sess.result.Rotate = sess.recover, sess.rotate
+		} else if p, err := s.CreateRecovery(); err != nil {
+			sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
+		} else {
+			sess.result.RecoveryPath = p
+		}
 		sess.state = stRecovery
-		return true
 	}
+	// enrolled follows the approval method: step 2 (the secrets) when the vault
+	// choice is offered; the device is saved only there.
+	save := func(cfg keystore.Config) {
+		if s.TestVault != nil {
+			sess.pending, sess.state = &cfg, stVault
+			return
+		}
+		commit(cfg)
+	}
+	handlePost("vault", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state != stVault || sess.pending == nil {
+			back(w, r)
+			return
+		}
+		mode := r.PostFormValue("cofre")
+		sess.mode, sess.vaultURL, sess.recover = mode, "", ""
+		sess.rotate = r.PostFormValue("trocar") == "1"
+		switch mode {
+		case "novo":
+		case "existente", "perdi":
+			u := strings.TrimSpace(r.PostFormValue("cofre_url"))
+			sess.vaultURL = u
+			if u == "" {
+				sess.errMsg = "Informe o endereço do repositório do seu cofre."
+				back(w, r)
+				return
+			}
+			if err := s.TestVault(u); err != nil {
+				sess.errMsg = "Não foi possível acessar o cofre: " + err.Error()
+				back(w, r)
+				return
+			}
+			if mode == "perdi" {
+				sess.recover = strings.TrimSpace(r.PostFormValue("recuperacao"))
+				if sess.recover == "" || s.CheckRecovery == nil {
+					sess.errMsg = "Informe onde está a chave de recuperação (por exemplo, no pendrive)."
+					back(w, r)
+					return
+				}
+				if err := s.CheckRecovery(sess.recover); err != nil {
+					sess.errMsg = err.Error()
+					back(w, r)
+					return
+				}
+			}
+		default:
+			sess.errMsg = "Escolha uma das opções."
+			back(w, r)
+			return
+		}
+		commit(*sess.pending)
+		back(w, r)
+	})
 	handlePost("accounts", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state == stAccounts && len(sess.emails) > 0 {
 			save(keystore.Config{
@@ -444,19 +500,17 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		switch r.PostFormValue("action") {
-		case "create":
-			if sess.result.RecoveryPath == "" {
-				p, err := s.CreateRecovery()
-				if err != nil {
-					sess.errMsg = "Não foi possível criar a chave: " + err.Error()
-				} else {
-					sess.result.RecoveryPath = p
-				}
+		if r.PostFormValue("action") == "create" && sess.result.RecoveryPath == "" && sess.result.RecoverWith == "" {
+			if p, err := s.CreateRecovery(); err != nil {
+				sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
+			} else {
+				sess.result.RecoveryPath = p
 			}
-		default: // "skip" or "finish"
-			sess.state = stDone
+			back(w, r)
+			return
 		}
+		sess.result.Name = strings.TrimSpace(r.PostFormValue("nome"))
+		sess.state = stDone
 		back(w, r)
 	})
 

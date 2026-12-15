@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -455,6 +456,44 @@ func (a *App) recipientsChange(action string, args []string) int {
 		files = found
 	}
 
+	var id age.Identity
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	if *identity != "" {
+		var err error
+		if id, err = loadIdentityFile(*identity); err != nil {
+			fmt.Fprintf(stderr, "erro em --identity: %v\n", err)
+			return 1
+		}
+	}
+	return a.reencrypt(dev, id, "recipients-"+action, []string{"recipients", action, pub}, files,
+		map[string]any{"action": action, "recipient": pub},
+		func(cur []string) []string {
+			has := false
+			var out []string
+			for _, r := range cur {
+				if r == pub {
+					has = true
+					if action == "remove" {
+						continue
+					}
+				}
+				out = append(out, r)
+			}
+			if action == "add" && !has {
+				out = append(out, pub)
+			}
+			return out
+		})
+}
+
+// reencrypt changes the keys of files with one approval: edit gives the new key
+// list for each file (the same list means nothing to do). id decrypts; nil means
+// this computer's key. Everything is re-encrypted in memory before writing.
+func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, files []string, auditFields map[string]any, edit func([]string) []string) int {
+	stderr, stdout := a.stderr(), a.stdout()
 	var plans []recipientPlan
 	for _, p := range files {
 		data, err := os.ReadFile(p)
@@ -467,26 +506,13 @@ func (a *App) recipientsChange(action string, args []string) int {
 			fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", p, err)
 			return 1
 		}
-		has := false
-		var newList []string
-		for _, r := range enc.Recipients {
-			if r == pub {
-				has = true
-				if action == "remove" {
-					continue
-				}
-			}
-			newList = append(newList, r)
-		}
-		if action == "add" && !has {
-			newList = append(newList, pub)
-		}
-		if (action == "add" && has) || (action == "remove" && !has) {
+		newList := edit(enc.Recipients)
+		if slices.Equal(newList, enc.Recipients) {
 			fmt.Fprintf(stdout, "%s: nada a fazer\n", p)
 			continue
 		}
 		if len(newList) == 0 {
-			fmt.Fprintf(stderr, "erro: %s ficaria sem nenhum recipient\n", p)
+			fmt.Fprintf(stderr, "erro: %s ficaria sem nenhuma chave com acesso\n", p)
 			return 1
 		}
 		plans = append(plans, recipientPlan{path: p, data: data, newList: newList})
@@ -495,19 +521,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 		fmt.Fprintln(stdout, "Nenhum arquivo para alterar.")
 		return 0
 	}
-
-	dev := a.loadDevice()
-	if dev == nil {
-		return 1
-	}
-	var id age.Identity
-	if *identity != "" {
-		var err error
-		if id, err = loadIdentityFile(*identity); err != nil {
-			fmt.Fprintf(stderr, "erro em --identity: %v\n", err)
-			return 1
-		}
-	} else {
+	if id == nil {
 		x, err := dev.AgeIdentity()
 		if err != nil {
 			fmt.Fprintf(stderr, "erro ao carregar identidade: %v\n", err)
@@ -520,7 +534,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 	for i, pl := range plans {
 		paths[i] = pl.path
 	}
-	req, err := request.NewBatch("recipients-"+action, paths, []string{"recipients", action, pub})
+	req, err := request.NewBatch(op, paths, argv)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
@@ -545,7 +559,6 @@ func (a *App) recipientsChange(action string, args []string) int {
 		return auditFailed(stderr, err)
 	}
 
-	// Re-encrypt everything in memory first; write only if all files succeed.
 	outputs := make([][]byte, len(plans))
 	for i, pl := range plans {
 		cur, err := os.ReadFile(pl.path)
@@ -561,12 +574,16 @@ func (a *App) recipientsChange(action string, args []string) int {
 		}
 		if err := enc.Reencrypt(id, pl.newList); err != nil {
 			_ = log.Append("error", req.ID, map[string]any{"error": "não foi possível decifrar", "file": pl.path})
-			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta identidade (%v); nada foi gravado\n", pl.path, err)
+			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta chave (%v); nada foi gravado\n", pl.path, err)
 			return 1
 		}
 		outputs[i] = enc.MarshalEnc()
 	}
-	if err := log.Append("reencrypted", req.ID, map[string]any{"action": action, "recipient": pub, "files": paths}); err != nil {
+	fields := map[string]any{"files": paths}
+	for k, v := range auditFields {
+		fields[k] = v
+	}
+	if err := log.Append("reencrypted", req.ID, fields); err != nil {
 		return auditFailed(stderr, err)
 	}
 	for i, pl := range plans {
@@ -577,7 +594,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 		}
 		fmt.Fprintf(stdout, "%s: cifrado de novo (%d chaves com acesso)\n", pl.path, len(pl.newList))
 	}
-	a.commitVault(dev, "recipients-"+action, paths...)
+	a.commitVault(dev, op, paths...)
 	return 0
 }
 

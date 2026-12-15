@@ -130,6 +130,8 @@ func subject(req *request.Request) string {
 		return "Dar acesso ao cofre para outro computador"
 	case "recipients-remove":
 		return "Tirar o acesso de um computador"
+	case "recipients-recover":
+		return "Abrir o cofre neste computador com a chave de recuperação"
 	case "vault-remove":
 		return "Remover um projeto do cofre"
 	}

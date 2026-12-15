@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -87,8 +88,8 @@ func TestWebSetupTOTPThenRun(t *testing.T) {
 			secret = strings.ReplaceAll(m[1], " ", "")
 			code, _ := totp.Code(secret, now)
 			b.post(u, "totp", url.Values{"code": {code}})
-			b.post(u, "recovery", url.Values{"action": {"create"}})
-			b.post(u, "recovery", url.Values{"action": {"finish"}})
+			b.post(u, "vault", url.Values{"cofre": {"novo"}})
+			b.post(u, "recovery", url.Values{"action": {"finish"}, "nome": {"Notebook de teste"}})
 		}()
 		return nil
 	}
@@ -101,6 +102,11 @@ func TestWebSetupTOTPThenRun(t *testing.T) {
 	}
 	if dev.Config.Method != keystore.MethodTOTP || dev.Config.TOTPSecret != secret || dev.Config.RecoveryRecipient == "" {
 		t.Fatalf("dispositivo inesperado: method=%s recovery=%q", dev.Config.Method, dev.Config.RecoveryRecipient)
+	}
+	if _, err := exec.LookPath("git"); err == nil {
+		if n := loadComputerNames(app.VaultPath)[dev.Recipient()]; n != "Notebook de teste" {
+			t.Fatalf("nome do computador no cofre = %q", n)
+		}
 	}
 	rec := filepath.Join(tmp, "recuperacao-envguard.txt")
 	if info, err := os.Stat(rec); err != nil || (info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/') {

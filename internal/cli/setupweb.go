@@ -37,12 +37,14 @@ func (a *App) setupWeb() int {
 	host, _ := os.Hostname()
 	var dev *keystore.Device
 	srv := &setup.Server{
-		ClientID:     DefaultClientID,
-		ClientSecret: DefaultClientSecret,
-		OpenBrowser:  open,
-		Out:          stderr,
-		Now:          a.Now,
-		Account:      host,
+		ClientID:      DefaultClientID,
+		ClientSecret:  DefaultClientSecret,
+		OpenBrowser:   open,
+		Out:           stderr,
+		Now:           a.Now,
+		Account:       host,
+		Hostname:      host,
+		CheckRecovery: checkRecoveryFile,
 		Save: func(cfg keystore.Config) (string, error) {
 			d, err := keystore.New(cfg)
 			if err != nil {
@@ -110,31 +112,38 @@ func (a *App) setupWeb() int {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Dispositivo configurado em %s\n", path)
+	fmt.Fprintf(stdout, "Computador configurado (%s).\n", path)
 	fmt.Fprintf(stdout, "Chave deste computador (pública, não é segredo): %s\n", res.PublicKey)
+	if dev != nil && res.Name != "" {
+		if repo := a.vaultRepo(dev); repo.Exists() {
+			a.setComputerName(repo, dev.Recipient(), res.Name)
+		}
+	}
 	switch {
 	case res.VaultError != "":
 		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)
+	case res.RecoverWith != "":
+		return a.recoverVault(res.RecoverWith, res.Rotate)
 	case res.VaultRemote != "":
-		fmt.Fprintf(stdout, "Cofre clonado de %s (%d arquivos).\n", res.VaultRemote, res.VaultFiles)
-		if dev != nil {
-			a.printAccessHint(dev, make([]string, res.VaultFiles))
-		}
+		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, home → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
 	}
 	if res.RecoveryPath != "" {
-		fmt.Fprintf(stdout, "Chave de recuperação gravada em %s\n", res.RecoveryPath)
-		fmt.Fprintln(stderr, "aviso: leve a chave de recuperação para fora da máquina e apague-a daqui")
-	} else {
-		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; crie com: envguard recovery create --out <arquivo>")
+		fmt.Fprintf(stdout, "Chave de recuperação em %s: copie para fora deste computador e apague daqui.\n", res.RecoveryPath)
 	}
+	fmt.Fprintln(stdout, "Próximo passo: envguard (abre a home; lá, Proteger um projeto).")
 	return 0
 }
 
-// recoveryPath picks a new file in the home directory, never an existing one.
+// recoveryPath picks a new file in Downloads (or the home folder when there is
+// none), never an existing one. The home checks there whether it is still on
+// this computer (doc 06 §13.2-18).
 func recoveryPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
+	}
+	if info, err := os.Stat(filepath.Join(home, "Downloads")); err == nil && info.IsDir() {
+		home = filepath.Join(home, "Downloads")
 	}
 	for i := 1; i < 100; i++ {
 		name := "recuperacao-envguard.txt"

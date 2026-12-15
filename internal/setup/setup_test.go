@@ -119,7 +119,7 @@ func (h *harness) post(action string, form url.Values) (int, string) {
 	if form.Get("csrf") == "" {
 		m := csrfRE.FindStringSubmatch(h.get())
 		if m == nil {
-			h.t.Fatal("csrf não encontrado")
+			h.t.Fatal("csrf não encontrado: " + h.get())
 		}
 		form.Set("csrf", m[1])
 	}
@@ -159,18 +159,15 @@ func run(t *testing.T, srv *Server, flow func(h *harness)) (*Result, error) {
 func TestTOTPFlow(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	var secret string
-	res, err := run(t, &Server{Now: func() time.Time { return now }, Account: "pc"}, func(h *harness) {
+	res, err := run(t, &Server{Now: func() time.Time { return now }, Account: "pc", Hostname: "pc-casa"}, func(h *harness) {
 		page := h.get()
 		if !strings.Contains(page, `value="google"`) || !strings.Contains(page, "disabled") {
 			t.Error("Google deveria aparecer desabilitado sem o cliente oficial")
 		}
-		if !strings.Contains(page, `name="reauth"`) || !strings.Contains(page, `<option value="0" selected>A cada solicitação (0)</option>`) || !strings.Contains(page, "Com 0, o login ou o código é pedido a cada solicitação") {
-			t.Error("campo de reautenticação ausente ou sem o padrão 0")
+		if strings.Contains(page, `name="reauth"`) || strings.Contains(page, `name="cofre"`) {
+			t.Error("o passo 1 deveria ter só o método (doc 06 J1)")
 		}
-		if _, p := h.post("choose", url.Values{"method": {"totp"}, "reauth": {"7"}}); !strings.Contains(p, "Escolha um intervalo") {
-			t.Error("intervalo fora da lista foi aceito")
-		}
-		h.post("choose", url.Values{"method": {"totp"}, "reauth": {"900"}})
+		h.post("choose", url.Values{"method": {"totp"}})
 		page = h.get()
 		if !strings.Contains(page, `<svg class="qr"`) {
 			t.Error("QR ausente")
@@ -184,17 +181,15 @@ func TestTOTPFlow(t *testing.T) {
 			t.Error("código errado não avisou")
 		}
 		code, _ := totp.Code(secret, now)
-		if _, p := h.post("totp", url.Values{"code": {code}}); !strings.Contains(p, "Chave de recuperação") {
-			t.Error("não avançou para a recuperação")
+		_, p := h.post("totp", url.Values{"code": {code}})
+		if !strings.Contains(p, "Último passo") || !strings.Contains(p, "recuperacao-envguard.txt") || !strings.Contains(p, `value="pc-casa"`) {
+			t.Error("passo 3 sem a chave criada ou sem o nome do computador preenchido")
 		}
-		if _, p := h.post("recovery", url.Values{"action": {"create"}}); !strings.Contains(p, "recuperacao-envguard.txt") {
-			t.Error("caminho da recuperação ausente")
-		}
-		if _, p := h.post("recovery", url.Values{"action": {"finish"}}); !strings.Contains(p, "Este computador está configurado") || !strings.Contains(p, "15 minutos") {
-			t.Error("página final ausente ou sem a janela escolhida")
+		if _, p := h.post("recovery", url.Values{"action": {"finish"}, "nome": {"Notebook do trabalho"}}); !strings.Contains(p, "Este computador está configurado") || !strings.Contains(p, "Notebook do trabalho") {
+			t.Error("página final ausente ou sem o nome")
 		}
 	})
-	if err != nil || res.Method != keystore.MethodTOTP || res.RecoveryPath == "" || res.PublicKey != "age1pub" || res.ReauthWindowSec != 900 {
+	if err != nil || res.Method != keystore.MethodTOTP || res.RecoveryPath == "" || res.PublicKey != "age1pub" || res.ReauthWindowSec != 0 || res.Name != "Notebook do trabalho" {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
@@ -211,9 +206,9 @@ func TestTOTPSavedSecretMatchesPage(t *testing.T) {
 		code, _ := totp.Code(shown, now)
 		h.post("totp", url.Values{"code": {code}})
 		saved = h.saved
-		h.post("recovery", url.Values{"action": {"skip"}})
+		h.post("recovery", url.Values{"action": {"finish"}})
 	})
-	if err != nil || res.RecoveryPath != "" || saved == nil || saved.TOTPSecret != shown || saved.Method != keystore.MethodTOTP {
+	if err != nil || saved == nil || saved.TOTPSecret != shown || saved.Method != keystore.MethodTOTP {
 		t.Fatalf("res=%+v err=%v saved=%+v", res, err, saved)
 	}
 }
@@ -236,7 +231,7 @@ func TestGoogleFlowTwoAccounts(t *testing.T) {
 		h.post("remove", url.Values{"email": {"c@example.com"}})
 		h.post("accounts", nil)
 		saved = h.saved
-		h.post("recovery", url.Values{"action": {"skip"}})
+		h.post("recovery", url.Values{"action": {"finish"}})
 	})
 	if err != nil || res.Method != keystore.MethodOIDC {
 		t.Fatalf("res=%+v err=%v", res, err)
@@ -304,25 +299,25 @@ func TestExistingVault(t *testing.T) {
 		PrepareVault: func(remote string) (int, error) { prepared = append(prepared, remote); return 6, nil },
 	}
 	res, err := run(t, srv, func(h *harness) {
-		page := h.get()
-		if !strings.Contains(page, "Já tenho um cofre") || !strings.Contains(page, `value="novo" checked`) {
-			t.Error("escolha do cofre ausente ou sem o padrão 'novo'")
-		}
-		if _, p := h.post("choose", url.Values{"method": {"totp"}, "cofre": {"existente"}}); !strings.Contains(p, "Informe o endereço") {
-			t.Error("aceitou cofre existente sem endereço")
-		}
-		if _, p := h.post("choose", url.Values{"method": {"totp"}, "cofre": {"existente"}, "cofre_url": {"git@x:y/z.git"}}); !strings.Contains(p, "Não foi possível acessar o cofre") {
-			t.Error("endereço inválido não avisou")
-		}
-		h.post("choose", url.Values{"method": {"totp"}, "cofre": {"existente"}, "cofre_url": {"git@github.com:voce/envguard-cofre.git"}})
+		h.post("choose", url.Values{"method": {"totp"}})
 		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
 		if m == nil {
 			t.Fatal("chave manual ausente")
 		}
 		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
-		h.post("totp", url.Values{"code": {code}})
-		_, p := h.post("recovery", url.Values{"action": {"skip"}})
-		if !strings.Contains(p, "clonado de git@github.com:voce/envguard-cofre.git (6 arquivos)") || !strings.Contains(p, "envguard recipients add age1pub --cofre") {
+		_, page := h.post("totp", url.Values{"code": {code}})
+		if !strings.Contains(page, "Seus segredos") || !strings.Contains(page, `value="novo" checked`) || h.saved != nil {
+			t.Error("passo 2 ausente, sem o padrão 'novo', ou salvou antes da escolha")
+		}
+		if _, p := h.post("vault", url.Values{"cofre": {"existente"}}); !strings.Contains(p, "Informe o endereço") {
+			t.Error("aceitou cofre existente sem endereço")
+		}
+		if _, p := h.post("vault", url.Values{"cofre": {"existente"}, "cofre_url": {"git@x:y/z.git"}}); !strings.Contains(p, "Não foi possível acessar o cofre") {
+			t.Error("endereço inválido não avisou")
+		}
+		h.post("vault", url.Values{"cofre": {"existente"}, "cofre_url": {"git@github.com:voce/envguard-cofre.git"}})
+		_, p := h.post("recovery", url.Values{"action": {"finish"}})
+		if !strings.Contains(p, "trazido de git@github.com:voce/envguard-cofre.git (6 arquivos)") || !strings.Contains(p, "Dar acesso a outro computador") {
 			t.Error("página final sem o cofre ou sem as instruções de acesso")
 		}
 	})
@@ -331,5 +326,45 @@ func TestExistingVault(t *testing.T) {
 	}
 	if len(prepared) != 1 || prepared[0] != res.VaultRemote {
 		t.Fatalf("PrepareVault = %v", prepared)
+	}
+}
+
+// Perdi meu computador (doc 06 J5): the recovery key is checked before anything
+// is saved, no new recovery key is created in the setup, and rotation comes
+// checked by default (§13.2-2).
+func TestLostComputer(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	srv := &Server{Now: func() time.Time { return now },
+		TestVault:    func(string) error { return nil },
+		PrepareVault: func(string) (int, error) { return 3, nil },
+		CheckRecovery: func(p string) error {
+			if p != "/media/pendrive/recuperacao-envguard.txt" {
+				return errors.New("não foi possível ler a chave de recuperação")
+			}
+			return nil
+		},
+	}
+	created := 0
+	res, err := run(t, srv, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+		_, page := h.post("totp", url.Values{"code": {code}})
+		if !strings.Contains(page, `name="trocar" value="1" checked`) {
+			t.Error("trocar a chave de recuperação deveria vir marcado")
+		}
+		u := "git@github.com:voce/envguard-cofre.git"
+		if _, p := h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}}); !strings.Contains(p, "Informe onde está a chave") {
+			t.Error("aceitou sem a chave de recuperação")
+		}
+		if _, p := h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {"/tmp/x"}}); !strings.Contains(p, "não foi possível ler") || h.saved != nil {
+			t.Error("chave inválida aceita ou configuração salva antes")
+		}
+		h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {"/media/pendrive/recuperacao-envguard.txt"}, "trocar": {"1"}})
+		h.post("recovery", url.Values{"action": {"finish"}})
+	})
+	_ = created
+	if err != nil || res.RecoverWith != "/media/pendrive/recuperacao-envguard.txt" || !res.Rotate || res.RecoveryPath != "" {
+		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
