@@ -7,6 +7,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 - Especificação aprovada em `docs/spec/00` a `04`. O doc `04` substitui o layout e os comandos do `02`.
 - Fases 1 e 2 implementadas em `cmd/` e `internal/` (edit, recipients, recovery, Event Log, CI). S7 concluído: o Google não força reautenticação com sessão ativa (esperado); o plano B é o modelo (aprovação = clique na página local, login = identidade) e o residual X5 está no doc 01 §10.3. Pendente: testes manuais com o agente (T22–T24) e o Event Log testado como administrador.
 - Publicado como **beta** (15/12/2026): o README, o site e os termos liberam o uso com credenciais reais, com chave de recuperação e cópia dos segredos fora do computador. O critério do doc 03 §5 ainda está aberto e define a saída do beta. A regra de agentes abaixo (só credenciais fictícias) não muda.
+- Doc 05 aprovado em 15/12/2026 (cofre local, usuário único); telas no Figma antes do código (C12). Até a implementação, o código segue o doc 04.
 - Build e testes: `go build ./cmd/envguard`, `go test ./...` (veja CONTRIBUTING.md).
 
 ## Decisões já tomadas (não reabrir sem o autor)
@@ -16,7 +17,8 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 - Arquitetura: um único binário de CLI, sem app desktop, daemon, servidor ou banco (`02`).
 - Stack: Go, `filippo.io/age`, `golang.org/x/oauth2`, `github.com/coreos/go-oidc/v3`, `golang.org/x/sys`, `rsc.io/qr` (QR do app autenticador, `01` §10.6). Nenhuma outra dependência sem justificativa.
 - Plataformas: Windows e WSL2 no MVP; macOS com o mesmo binário (chave em arquivo `0600`).
-- Formato: `.env.enc` versionado, cifra por valor, recipients no cabeçalho; o `.env` em texto puro é removido após o `init`/`encrypt` e nunca versionado (`04`).
+- Formato: cifra por valor, recipients no cabeçalho; o `.env` em texto puro é removido após o `init`/`encrypt` e nunca versionado (`04`).
+- Cofre local (`05`, aprovado em 15/12/2026): usuário único, sem compartilhar com outras pessoas. O `.env.enc` fica num cofre do usuário que é um repositório git (commit automático, push se houver remote privado; URL do remote no arquivo do dispositivo). O `.env.enc` no projeto vale só por compatibilidade, com precedência. Único estado novo: `ligacoes.json` por máquina, para projetos sem remote.
 - Dispositivo: um único arquivo com a chave age + config OIDC, embrulhado (DPAPI/`0600`). Auditoria em JSONL, sem outra base de dados (`04` §3).
 - Janela sem reautenticação (`01` §10.7): opcional, padrão 0; dispensa só o login/código em `run` e `edit`, nunca o clique por operação; calculada da auditoria, sem estado novo. `recipients` e `config` sempre autenticam.
 - Home e exportação (`01` §10.8, `04` §4.2, aprovadas em 15/12/2026; telas na página "Home, índice e exportação" do Figma "EnvGuard — Editor (validação)"): `envguard home` com índice de projetos derivado da auditoria e de varredura explícita, sem estado novo e sem valores na tabela. Exportação (zip pelo índice ou um arquivo pelo editor) com formato escolhido na hora: cifrado com senha (padrão) ou texto puro; sempre autenticação completa, nunca pela janela. PWA no Windows é só expectativa futura, não decisão.

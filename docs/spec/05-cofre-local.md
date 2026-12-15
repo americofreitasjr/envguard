@@ -1,0 +1,190 @@
+# 05 — Revisão: cofre local, usuário único
+
+> Status: **aprovada em 2026-12-15** (C1–C12 aceitas conforme a recomendação). **Substitui** o local do `.env.enc` definido no doc 04 (§1 itens 1–2, §3) e o modelo de recipients compartilhados. O formato do arquivo (doc 04 §2) não muda.
+
+## 1. O que muda e por quê
+
+Pedido do autor (15/12/2026):
+1. **O EnvGuard é de usuário único.** Compartilhar segredos com outras pessoas enfraquece a proposta: o modelo de ameaça é o agente de IA na *sua* máquina, com os *seus* privilégios (doc 01 §0). Times precisam de um gerenciador de segredos com servidor, fora do escopo.
+2. **O repositório do projeto deixa de ser o lugar do `.env.enc`.** Ele passa a morar num **cofre local**, uma pasta do usuário criada no `setup`.
+3. **O cofre é um repositório git**, com remote privado opcional. O EnvGuard faz o commit de cada alteração e o push quando há remote, por uma tela própria.
+4. **Numa máquina nova**, você informa o remote, o cofre é clonado e os projetos são religados às pastas locais.
+
+```
+antes (04):  projeto/.env.enc          (versionado no repositório do projeto)
+depois (05): <cofre>/github.com/voce/api/.env.enc   (versionado no repositório do cofre)
+             projeto/.env.enc          (opcional, compatibilidade)
+```
+
+**O que melhora:**
+- Nada do EnvGuard vai para o repositório do projeto: nem nomes de variáveis, nem recipients, nem cifra no histórico (que, se a chave vazar um dia, fica decifrável para sempre).
+- Funciona em repositórios que não são seus (cliente, código aberto), onde não dá para commitar um `.env.enc`.
+- O cofre é o índice: a home lista o cofre, sem depender só da auditoria e de varredura.
+- O mesmo usuário em várias máquinas (Windows e WSL, notebook) sincroniza por um único repositório privado.
+
+**Precedente:** o `pass` (password-store) usa o mesmo modelo há anos: um arquivo cifrado por segredo, num repositório git, commit a cada alteração e sincronização por remote privado.
+
+## 2. Onde fica o cofre
+
+| Sistema | Padrão |
+|---|---|
+| Windows | `%LOCALAPPDATA%\envguard\cofre` |
+| Linux / WSL | `${XDG_DATA_HOME:-~/.local/share}/envguard/cofre` |
+| macOS | `~/Library/Application Support/envguard/cofre` |
+
+`ENVGUARD_VAULT` troca o local, como `ENVGUARD_DEVICE` e `ENVGUARD_AUDIT`. O Windows e o WSL têm **cada um o seu clone** do cofre, sincronizados pelo remote. Apontar o WSL para o cofre do Windows (`/mnt/c/...`) não é suportado: perde o `0600`, é lento e mistura dois dispositivos num mesmo diretório de trabalho.
+
+## 3. Identidade de um projeto no cofre
+
+Cada arquivo do cofre tem um caminho derivado do projeto, igual em qualquer máquina:
+
+```
+<cofre>/<host>/<dono>/<repo>/<caminho no projeto>.enc
+<cofre>/github.com/americofreitasjr/envguard/.env.enc
+<cofre>/github.com/americofreitasjr/envguard/api/.env.staging.enc
+<cofre>/local/<nome>/.env.enc          (projeto sem remote)
+```
+
+- **Com remote:** o `origin` do projeto, normalizado: sem esquema, usuário e `.git`; `git@host:dono/repo` vira `host/dono/repo`; host em minúsculas. Clones em pastas diferentes (Windows `C:\src\api`, WSL `~/src/api`) caem na mesma entrada.
+- **Sem remote:** `local/<nome>`, com o nome escolhido no `init` (padrão: nome da pasta). A ligação com a pasta é guardada por máquina (§7).
+- O caminho dentro do projeto é relativo à raiz do git, com links resolvidos dos dois lados (como `projects.RelPath`).
+
+## 4. Qual arquivo vale
+
+Para `run`, `edit`, `encrypt`, `recipients` e `check` num projeto:
+
+1. Se existe `.env.enc` **no projeto**, ele vale (compatibilidade com o doc 04).
+2. Senão, vale o arquivo do cofre correspondente (§3).
+3. Se existem os dois, o `check` e a página de aprovação avisam: "há duas versões; use `envguard vault move` para ficar só com o cofre".
+
+O `init` passa a gravar **no cofre** por padrão. Quem quiser o modelo do doc 04 usa `init --no-cofre` (C4).
+
+## 5. Git do cofre
+
+O cofre é um repositório git criado no `setup` (`git init`). O EnvGuard chama o `git` instalado; nenhuma dependência nova.
+
+**Commit automático.** Toda operação que grava no cofre (`init`, `encrypt`, salvar no `edit`, `recipients add/remove`, `vault move`) termina com:
+- `git add -- <arquivos que a própria operação gravou>` (nunca `git add -A`);
+- `git commit -m "<operação> <host/dono/repo>/<caminho>"`. A mensagem tem só a operação e o caminho, **nunca valores nem nomes de variáveis**.
+- `run` não grava, então não commita.
+
+**Mudança feita fora do EnvGuard (adulteração).** Antes de cada operação, o EnvGuard confere se o arquivo do cofre está igual ao último commit. Se não estiver (alguém ou algum agente editou o arquivo), a página de aprovação mostra em vermelho "o arquivo do cofre foi alterado fora do EnvGuard" com as variáveis alteradas, e o commit automático **não** inclui essa alteração. Isso substitui o aviso do doc 04 (R15), que vinha do git do projeto.
+
+**Remote.** Opcional e privado. A URL fica **no arquivo do dispositivo** (embrulhado, como a config OIDC), não só no `.git/config` do cofre: o EnvGuard sempre passa a URL explicitamente (`git push <url> HEAD`, `git fetch <url>`). Assim, um agente que troque o remote no `.git/config` não desvia o push nem o pull. Mudar o remote é uma operação de `config` e **sempre autentica** (doc 01 §10.7).
+
+**Credenciais.** As do próprio git (credential helper, chave SSH, `gh auth`). O EnvGuard não pede, não guarda e não repassa token nenhum.
+
+**Push.** Depois de cada commit, se houver remote, com tempo limite curto. Se falhar (sem rede, sem permissão), a operação **não falha**: a tela mostra "N alterações não enviadas" e o próximo commit tenta de novo.
+
+**Pull.** Não acontece a cada `run` (lento, e quebraria sem rede). Acontece:
+- ao abrir a home e no botão **Sincronizar**;
+- antes de um `edit` (para não editar uma versão velha).
+
+Estratégia: `fetch`; se der para avançar direto, avança; se as duas máquinas commitaram, rebase. Como o formato tem um valor por linha, mudanças em variáveis diferentes se juntam sozinhas. **Se a mesma variável mudou nas duas máquinas, o EnvGuard aborta o rebase, não resolve sozinho** e mostra quais arquivos e variáveis estão em conflito; você escolhe pelo editor qual valor fica.
+
+## 6. Tela "Cofre" na home
+
+Nova página da home (doc 04 §4.2), sem valores:
+- local do cofre, último commit, alterações não enviadas, se está atrás do remote;
+- **Conectar remote:** campo da URL, botão que testa (`git ls-remote`) e grava (pede autenticação, como todo `config`);
+- **Sincronizar:** pull + push;
+- aviso permanente quando **não há remote**: "se perder este computador, perde os arquivos do cofre; a chave de recuperação sozinha não basta".
+- lista de entradas do cofre e a pasta ligada a cada uma nesta máquina (§7).
+
+## 7. Máquina nova e ligação de projetos
+
+1. `envguard setup` (método de aprovação, como hoje). Na mesma página: **"Já tenho um cofre"** → URL do remote → clone.
+2. **Dar acesso ao dispositivo novo.** Os arquivos do cofre ainda não estão cifrados para a chave nova. A tela mostra a chave pública e duas saídas:
+   - numa máquina que já lê: `envguard recipients add <chave> --cofre` (cifra de novo todo o cofre, um commit, push);
+   - sem outra máquina: o mesmo comando aqui, com `--identity recuperacao.txt`.
+3. **Ligar projetos.** A home varre as pastas que você indicar e liga cada projeto cujo remote bate com uma entrada do cofre: **sem estado novo**, a ligação é recalculada a cada varredura.
+4. Projetos `local/<nome>` (sem remote) precisam de ligação manual: escolher a pasta na home. Essa ligação é **estado local por máquina**, num arquivo pequeno ao lado da auditoria (`ligacoes.json`: entrada → pasta). Não tem segredo. É a única exceção à regra "home sem estado novo" (C7).
+
+## 8. Migração do doc 04
+
+`envguard vault move [arquivo]` (ou o botão na home):
+1. copia o `.env.enc` do projeto para o cofre e faz o commit no cofre;
+2. pergunta se pode tirar o `.env.enc` do projeto (`git rm`), deixando você commitar no projeto;
+3. lembra que o arquivo continua no **histórico** do repositório do projeto: se o repositório não é só seu, trate como exposto (rotacione os segredos quando puder).
+
+Sem migração, nada quebra: o `.env.enc` do projeto continua valendo (§4).
+
+## 9. O que fica em cada lugar
+
+| Onde | O quê |
+|---|---|
+| Projeto | Nada do EnvGuard (ou o `.env.enc` antigo, por compatibilidade). O `.env` continua no `.gitignore` e não existe no disco |
+| Cofre (repositório git do usuário) | Os `.env.enc`, no formato do doc 04 §2: nomes legíveis, valores cifrados, recipients = **seus dispositivos + chave de recuperação** |
+| Remote do cofre (privado) | O mesmo conteúdo do cofre |
+| Dispositivo: arquivo único embrulhado | Chave age + config de aprovação + **URL do remote do cofre** |
+| Dispositivo: auditoria | `audit.jsonl` (+ Event Log), como hoje |
+| Dispositivo: ligações | `ligacoes.json`, só para projetos sem remote (§7) |
+
+## 10. Comandos novos e alterados
+
+| Comando | Autentica | O que faz |
+|---|---|---|
+| `envguard init [arquivo]` | Não | Cifra para o **cofre** (§3) e faz o commit; `--no-cofre` grava no projeto (modelo do doc 04) |
+| `envguard vault status` | Não | Local, remote, último commit, pendências, conflito |
+| `envguard vault sync` | Não | Pull + push (§5) |
+| `envguard vault remote <url>` | **Sim** | Grava a URL no dispositivo |
+| `envguard vault clone <url>` | Não | Máquina nova: clona o cofre (o `setup` também oferece) |
+| `envguard vault move [arquivo]` | Não | Migra um `.env.enc` do projeto para o cofre (§8) |
+| `envguard recipients add/remove --cofre` | Sim | Aplica a todo o cofre (substitui `--all <dir>` no caso comum) |
+| `run`, `edit`, `encrypt`, `check` | como hoje | Resolvem o arquivo pela §4 |
+
+## 11. Riscos novos e alterados
+
+| # | Risco | Mitigação | Residual |
+|---|---|---|---|
+| R15 (alterado) | Substituição de valor no arquivo cifrado | Aviso de "alterado fora do EnvGuard" a partir do git do cofre; o commit automático não inclui alterações de fora (§5) | Uma troca que o agente **commite** no cofre passa sem aviso, como no doc 04. Evolução: MAC do arquivo |
+| R16 (reavaliado) | Metadados: nomes de variáveis | Saem do repositório do projeto | Ficam no remote privado do cofre (R21) |
+| R21 (novo) | **O remote do cofre revela metadados:** quais projetos e clientes você tem (pelos caminhos), nomes de variáveis, quando mudaram | Remote privado; aviso na tela de conectar | Quem tiver acesso ao remote vê a lista; os valores continuam cifrados |
+| R22 (novo) | **Perder o cofre:** sem remote, perder a máquina leva os arquivos junto | Aviso permanente na home; o `setup` oferece conectar um remote | Sem remote, a chave de recuperação sozinha não recupera nada |
+| R23 (novo) | **Desvio do remote:** o agente troca o remote no `.git/config` para puxar valores dele ou empurrar para um repositório dele | A URL vale a do arquivo do dispositivo e é passada explicitamente; mudar exige autenticação (§5) | O agente pode rodar `git push` por conta própria para outro lugar: entrega só cifra (R1) |
+| R24 (novo) | Conflito de sincronização sobrescreve um valor | Rebase abortado em conflito; nunca resolve sozinho (§5) | Você escolhe o valor errado no editor |
+| R25 (novo) | Ligação manual aponta a entrada errada para uma pasta (projeto sem remote) | A aprovação mostra a entrada do cofre e a pasta | Erro humano na ligação |
+
+O compartilhamento entre pessoas sai do escopo: o `--recipient` e o `recipients add` continuam funcionando (são o mecanismo dos seus próprios dispositivos), mas a documentação não orienta a dar acesso a outras pessoas.
+
+## 12. Testes novos (doc 03)
+
+- T54: `init` sem `.env.enc` no projeto grava no cofre no caminho da §3 (remote SSH e HTTPS normalizados para a mesma entrada) e faz um commit cuja mensagem não contém nomes nem valores.
+- T55: `run` e `edit` num projeto sem `.env.enc` usam o arquivo do cofre; com os dois, vale o do projeto e há aviso.
+- T56: arquivo do cofre alterado fora do EnvGuard: a aprovação mostra o aviso e as variáveis; o commit seguinte não inclui a alteração.
+- T57: com remote, cada commit faz push; push que falha não falha a operação e aparece como pendente.
+- T58: remote trocado no `.git/config`: push e pull continuam indo para a URL do dispositivo.
+- T59: duas máquinas mudam variáveis diferentes: o sync junta; mudam a mesma: aborta e aponta o conflito, sem alterar nada.
+- T60: máquina nova: clone, `recipients add --cofre` numa máquina antiga, sync; a nova lê. Com `--identity` da recuperação, sem máquina antiga.
+- T61: `vault move` copia, commita no cofre e só remove do projeto com confirmação.
+- T62: varredura de canário (T1) também no cofre, no `.git` do cofre e nas mensagens de commit.
+
+## 13. Decisões (todas aceitas conforme a recomendação)
+
+| | Decisão | Decidido |
+|---|---|---|
+| C1 | Usuário único; compartilhar entre pessoas fora do escopo | **Sim** |
+| C2 | `.env.enc` no cofre local por padrão | **Sim** |
+| C3 | Cofre é repositório git, remote privado opcional | **Sim** |
+| C4 | `.env.enc` no projeto continua valendo (compatibilidade) e tem precedência; `init --no-cofre` mantém o modelo antigo | **Sim** |
+| C5 | Identidade do projeto = remote normalizado + caminho; sem remote, `local/<nome>` | **Sim** |
+| C6 | Commit automático só dos arquivos da operação; push automático se houver remote | **Sim** |
+| C7 | `ligacoes.json` por máquina só para projetos sem remote (exceção à regra "home sem estado novo") | **Sim** |
+| C8 | URL do remote no arquivo do dispositivo, passada explicitamente; mudar autentica | **Sim** |
+| C9 | Pull na home, no Sincronizar e antes do `edit`; nunca no `run` | **Sim** |
+| C10 | Conflito na mesma variável: abortar e mostrar, nunca resolver sozinho | **Sim** |
+| C11 | Windows e WSL com clones próprios do cofre, sincronizados pelo remote | **Sim** |
+| C12 | Telas (home "Cofre", setup "Já tenho um cofre", ligação de projetos) validadas no Figma antes do código | **Sim** |
+
+## 14. Impacto nos documentos anteriores
+
+| Documento | Item | Passa a ser |
+|---|---|---|
+| 00/01 | Escopo | Usuário único (C1) |
+| 01 | R15, R16 | §11 deste doc; novos R21–R25 |
+| 02 | Arquitetura "um binário" | Mantida: o git do cofre é o `git` instalado, chamado pela CLI |
+| 04 | §1 itens 1–2, §3 (`.env.enc` versionado no projeto) | Cofre (§2–§4, §9); projeto vira compatibilidade |
+| 04 | §4.2 home | Ganha a página "Cofre" e a ligação de projetos |
+| 03 | T1 | Inclui o cofre e o `.git` dele (T62) |
+| CLAUDE.md | Decisão "Formato: `.env.enc` versionado" | "`.env.enc` no cofre local (repositório git do usuário); no projeto só por compatibilidade" |
+| README e site | "versionado no repositório", guia "mais de uma pessoa" | Cofre local; guia só para os seus dispositivos |

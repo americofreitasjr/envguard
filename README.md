@@ -193,7 +193,7 @@ envguard config reauth 15m    # padrão 0: autenticação a cada solicitação
 
 # chave de recuperação offline e novas máquinas
 envguard recovery create --out recuperacao.txt
-envguard recipients add age1... --all ~/source
+envguard recipients add age1... --all ~/source   # outro computador seu: veja abaixo
 
 # Windows, uma vez, como administrador: cópia da auditoria no Event Log
 envguard eventlog install
@@ -214,6 +214,26 @@ Cada exportação abre uma aprovação própria, **sempre com login ou código**
 A CLI monta o arquivo na memória e o entrega uma única vez ao navegador; nada é gravado por ela. A auditoria registra o formato, os arquivos e os nomes das variáveis, nunca os valores nem a senha. Com o login Google, um agente com automação de navegador consegue pedir e aprovar uma exportação (X7); com o app autenticador, não.
 
 Rode `envguard` sem argumentos para ver todos os comandos, e `envguard help <comando>` (ou `envguard <comando> --help`) para as opções de cada um.
+
+### Mais de um computador
+
+O EnvGuard é de uso pessoal: cada instalação sua é um dispositivo com a própria chave, por exemplo o Windows e o WSL da mesma máquina, ou o seu notebook. A chave privada nunca sai do dispositivo (no Windows, protegida pelo DPAPI; no Linux, WSL e macOS, num arquivo `0600`). Um `.env.enc` pode ser lido por todas as chaves públicas do cabeçalho dele. Para um dispositivo novo ler, inclua a chave pública dele:
+
+**1. No dispositivo novo**, rode `envguard setup`. No fim ele mostra `Chave pública deste dispositivo: age1…`, que também aparece na home (`envguard home` → Configuração). A chave pública não é segredo.
+
+**2. Num dispositivo que já lê os arquivos**, inclua a chave e cifre de novo:
+
+```bash
+envguard recipients add age1...chave-nova --all ~/source
+```
+
+O comando pede aprovação e regrava, de uma vez, todos os `.env.enc` da pasta com a chave nova no cabeçalho. Cada valor é cifrado para a lista de chaves, então todo arquivo muda.
+
+**3. Faça commit** dos `.env.enc` alterados.
+
+- **Nenhum dispositivo consegue ler mais** (o computador antigo se perdeu): use a chave de recuperação, com `--identity recuperacao.txt` no passo 2.
+- **Tirar um dispositivo** (vendeu o computador): `envguard recipients remove age1... --all ~/source` e commit. Ele deixa de ler as próximas versões; os valores que já passaram por ele podem ter sido copiados, então troque as credenciais na origem.
+- **Não copie a chave privada** de um dispositivo para outro: ela sairia da proteção, você não conseguiria revogar só uma das cópias, e a auditoria não distinguiria qual máquina usou os segredos.
 
 ## Instalação manual
 
@@ -313,6 +333,7 @@ Quer conferir as garantias na sua máquina? Siga o [roteiro de validação](docs
 | [02 — Arquitetura e stack](docs/spec/02-arquitetura-e-stack.md) | Componentes, comandos, stack (Go + age + OIDC), decisões P1–P8 |
 | [03 — Aceitação e roadmap](docs/spec/03-aceitacao-e-roadmap.md) | Critérios de aceitação, testes de segurança, fases e evoluções |
 | [04 — `.env.enc` versionado](docs/spec/04-env-enc-versionado.md) | `.env.enc` versionado como cofre, cifra por valor, editor visual (substitui partes do 01 e do 02) |
+| [05 — Cofre local](docs/spec/05-cofre-local.md) | **Aprovado, em implementação:** usuário único, `.env.enc` num cofre local (repositório git do usuário, remote privado opcional) em vez do repositório do projeto |
 
 ## Contribuindo
 
