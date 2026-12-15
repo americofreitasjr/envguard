@@ -54,6 +54,8 @@ dialog .ic { width:44px; height:44px; border-radius:999px; background:#FEE4E2; c
 dialog h2 { font-size:17px; font-weight:600; margin:16px 0 6px; } dialog p { margin:0; color:var(--muted); }
 dialog .actions { display:flex; justify-content:flex-end; gap:12px; margin-top:16px; }
 noscript div { margin:16px 28px; color:var(--danger); }
+.info { margin:16px 28px 0; padding:10px 14px; border-radius:10px; background:var(--primary-bg); color:var(--primary); }
+.export { max-width:880px; margin:-16px auto 32px; display:flex; gap:12px; align-items:center; justify-content:flex-end; font-size:13px; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -64,6 +66,7 @@ noscript div { margin:16px 28px; color:var(--danger); }
 <div><h1>Editar variáveis</h1><div class="sub">{{.FileLabel}} · {{len .Rows}} variáveis</div></div>
 </div>
 {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+{{if .Info}}<div class="info">{{.Info}}</div>{{end}}
 <noscript><div>Esta página precisa de JavaScript para editar.</div></noscript>
 <div class="cols"><span>VARIÁVEL</span><span>VALOR</span></div>
 <div class="rows" id="rows">
@@ -86,6 +89,7 @@ noscript div { margin:16px 28px; color:var(--danger); }
 <button type="submit" class="btn primary" id="save" disabled>Salvar</button>
 </div>
 </form>
+{{if .CanExport}}<form class="export" method="post" action="{{.Base}}/exportar"><input type="hidden" name="csrf" value="{{.Csrf}}"><span>Baixar os valores salvos deste arquivo (aprovação separada; cifrado com senha ou texto puro)</span><button type="submit" class="btn secondary">Baixar…</button></form>{{end}}
 <template id="new-row">
 <div class="row new" data-kind="new">
 <div class="key"><input type="text" placeholder="NOVA_VARIAVEL" spellcheck="false" aria-label="Nome" class="nk"></div>

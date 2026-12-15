@@ -2,7 +2,10 @@
 #   irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex
 # Variaveis opcionais: $env:ENVGUARD_VERSION (ex.: v0.1.2; padrao: ultima) e
 # $env:ENVGUARD_INSTALL_DIR (padrao: %LOCALAPPDATA%\Programs\envguard) e
-# $env:ENVGUARD_NO_MODIFY_PATH=1 (nao mexe no PATH). Nao exige administrador.
+# $env:ENVGUARD_NO_MODIFY_PATH=1 (nao mexe no PATH),
+# $env:ENVGUARD_NO_SHORTCUT=1 (nao cria o atalho da home no Menu Iniciar) e
+# $env:ENVGUARD_DESKTOP_SHORTCUT=1 (cria tambem o atalho na area de trabalho).
+# Nao exige administrador.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -59,6 +62,30 @@ if (-not $env:ENVGUARD_NO_MODIFY_PATH) {
   $key.Close()
 }
 if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
+
+# Atalho "EnvGuard" para a home (envguard home). Sem icone na bandeja: a home nao
+# e um processo residente. A janela abre minimizada; fechar encerra a home.
+if (-not $env:ENVGUARD_NO_SHORTCUT) {
+  try {
+    $title = 'EnvGuard - feche para encerrar'
+    $places = @([Environment]::GetFolderPath('Programs'))
+    if ($env:ENVGUARD_DESKTOP_SHORTCUT) { $places += [Environment]::GetFolderPath('Desktop') }
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($place in $places) {
+      $lnk = $shell.CreateShortcut((Join-Path $place 'EnvGuard.lnk'))
+      $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
+      $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home'
+      $lnk.WorkingDirectory = $env:USERPROFILE
+      $lnk.WindowStyle = 7
+      $lnk.IconLocation = "$target,0"
+      $lnk.Description = 'Home do EnvGuard no navegador (indice de projetos, auditoria, configuracao)'
+      $lnk.Save()
+      Write-Host "Atalho criado: $(Join-Path $place 'EnvGuard.lnk')"
+    }
+  } catch {
+    Write-Host "Aviso: nao foi possivel criar o atalho: $($_.Exception.Message)"
+  }
+}
 
 & $target version
 Write-Host ''

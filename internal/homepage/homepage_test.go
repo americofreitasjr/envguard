@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -188,7 +189,14 @@ func TestHomeCloses(t *testing.T) {
 	stop()
 	if c, err := net.DialTimeout("tcp", parsed.Host, time.Second); err == nil {
 		c.Close()
-		t.Fatal("porta continua aberta depois de encerrar")
+		// The port may already belong to another test running in parallel; it only
+		// fails if the home itself still answers.
+		if resp, err := http.Get(u); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				t.Fatal("home continua no ar depois de encerrar")
+			}
+		}
 	}
 
 	s2, _, _ := setup(t)
@@ -218,5 +226,87 @@ func TestShellQuote(t *testing.T) {
 		if got := shellQuote(in); got != want {
 			t.Errorf("shellQuote(%q) = %q, esperado %q", in, got, want)
 		}
+	}
+}
+
+var csrfRe = regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`)
+
+// T47: home actions need anti-CSRF, accept only .env.enc files, run one at a time
+// and never decrypt in the home itself.
+func TestHomeActions(t *testing.T) {
+	s, dir, other := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	release := make(chan struct{})
+	got := make(chan []string, 2)
+	s.Export = func(files []string) { got <- files; <-release }
+	edited := make(chan string, 1)
+	s.Edit = func(file string) { edited <- file }
+	u, stop := serve(t, s)
+	defer stop()
+	defer close(release)
+
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	m := csrfRe.FindStringSubmatch(body)
+	if m == nil || !strings.Contains(body, `name="f" value="`+enc+`"`) {
+		t.Fatal("index without csrf or checkboxes")
+	}
+	csrf := m[1]
+	postForm := func(path string, form url.Values, want int) string {
+		t.Helper()
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("POST %s = %d, esperado %d: %s", path, resp.StatusCode, want, b)
+		}
+		if strings.Contains(string(b), canary) {
+			t.Fatalf("POST %s mostra valor", path)
+		}
+		return string(b)
+	}
+	postForm("/exportar", url.Values{"f": {enc}}, http.StatusForbidden)
+	postForm("/exportar", url.Values{"csrf": {"0" + csrf[1:]}, "f": {enc}}, http.StatusForbidden)
+	do(t, http.MethodGet, u+"/exportar", http.StatusMethodNotAllowed)
+	postForm("/exportar", url.Values{"csrf": {csrf}}, http.StatusBadRequest)
+	postForm("/exportar", url.Values{"csrf": {csrf}, "f": {"relativo/.env.enc"}}, http.StatusBadRequest)
+	postForm("/exportar", url.Values{"csrf": {csrf}, "f": {filepath.Join(dir, "audit.jsonl")}}, http.StatusBadRequest)
+	link := filepath.Join(dir, "link.env.enc")
+	if os.Symlink(enc, link) == nil {
+		postForm("/exportar", url.Values{"csrf": {csrf}, "f": {link}}, http.StatusBadRequest)
+	}
+
+	if b := postForm("/exportar", url.Values{"csrf": {csrf}, "f": {enc, other, enc}}, http.StatusOK); !strings.Contains(b, "nova aba") {
+		t.Fatal("no notice after starting the export")
+	}
+	select {
+	case files := <-got:
+		if len(files) != 2 || files[0] != enc || files[1] != other {
+			t.Fatalf("files = %v", files)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("export not started")
+	}
+	// One action at a time while the approval is open.
+	if b := postForm("/editar", url.Values{"csrf": {csrf}, "editar": {enc}}, http.StatusBadRequest); !strings.Contains(b, "outra operação") {
+		t.Fatal("second action accepted while the first is open")
+	}
+	release <- struct{}{}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		resp, _ := http.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("action still busy after the export ended")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if f := <-edited; f != enc {
+		t.Fatalf("edit file = %s", f)
 	}
 }

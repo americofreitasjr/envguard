@@ -50,6 +50,11 @@ details summary { cursor:pointer; color:var(--primary); font-size:12px; font-wei
 .names { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; } .names span { font:12px var(--mono); padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
 .note { font-size:12px; color:var(--soft); margin-top:12px; }
 .alert { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid #FEDF89; background:var(--warn-bg); color:var(--warn); }
+.ok-msg { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid #99F6E4; background:var(--primary-bg); color:var(--primary); }
+.err-msg { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid #FECDCA; background:var(--bad-bg); color:var(--bad); }
+.selbar { position:sticky; bottom:16px; display:flex; gap:12px; align-items:center; margin-top:16px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 20px; box-shadow:0 -4px 16px -4px rgba(16,24,40,.1); }
+.selbar .grow { color:var(--muted); font-size:13px; }
+td.ck { width:36px; } td.ck input { accent-color:var(--primary); width:16px; height:16px; }
 .empty { padding:32px; text-align:center; color:var(--muted); }
 dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:0; } dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all; }
 </style>
@@ -101,19 +106,26 @@ envguard eventlog install   # Windows, admin</pre></div>
 <input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para varrer">
 <button class="btn" type="submit">Buscar e varrer</button>
 </form>
+{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+<form method="post" action="{{.Base}}/exportar">
+<input type="hidden" name="csrf" value="{{.Csrf}}">
 <table>
-<thead><tr><th>PROJETO</th><th>ARQUIVO</th><th>REMOTE</th><th>VARIÁVEIS</th><th>ESTADO</th><th>ÚLTIMO USO</th></tr></thead>
+<thead><tr>{{if .CanExport}}<th></th>{{end}}<th>PROJETO</th><th>ARQUIVO</th><th>REMOTE</th><th>VARIÁVEIS</th><th>ESTADO</th><th>ÚLTIMO USO</th></tr></thead>
 <tbody>
 {{range .Rows}}<tr{{if .Missing}} class="missing"{{end}}>
+{{if $.CanExport}}<td class="ck">{{if and (not .Missing) (not .Problem) (not .PlainValues)}}<input type="checkbox" name="f" value="{{.File}}" aria-label="Exportar {{.Name}} {{.Rel}}">{{end}}</td>{{end}}
 <td><div class="name">{{.Name}}</div><div class="path">{{.Root}}</div></td>
 <td class="mono">{{.Rel}}</td>
 <td class="mono">{{if .Remote}}{{.Remote}}{{else if .NotGit}}fora do git{{else}}sem remote{{end}}</td>
-<td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div>{{if .EditCmd}}<div class="path">Para editar ou ver os valores (pede aprovação):</div><pre>{{.EditCmd}}</pre>{{end}}</details>{{else}}—{{end}}</td>
+<td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div>{{if .EditCmd}}{{if $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}" formaction="{{$.Base}}/editar">Abrir no editor</button>{{else}}<div class="path">Para editar ou ver os valores (pede aprovação):</div><pre>{{.EditCmd}}</pre>{{end}}{{end}}</details>{{else}}—{{end}}</td>
 <td><div class="tags">{{range .Warn}}<span class="tag {{if or (eq . ".env em texto puro") (eq . "valor sem cifra") (eq . "ignorado pelo git")}}bad{{else if eq . "não encontrado"}}neutral{{else}}warn{{end}}">{{.}}</span>{{else}}<span class="tag ok">ok</span>{{end}}</div></td>
 <td class="path">{{.Last}}</td>
-</tr>{{else}}<tr><td colspan="6" class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum .env.enc conhecido ainda. Varra uma pasta (por exemplo ~/source) ou rode envguard init num projeto.{{end}}</td></tr>{{end}}
+</tr>{{else}}<tr><td colspan="7" class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum .env.enc conhecido ainda. Varra uma pasta (por exemplo ~/source) ou rode envguard init num projeto.{{end}}</td></tr>{{end}}
 </tbody>
 </table>
+{{if .CanExport}}<div class="selbar"><span class="grow">Marque os arquivos e baixe um zip organizado por projeto. A aprovação abre numa nova aba, sempre com autenticação completa; depois você escolhe: cifrado com senha ou texto puro.</span><button class="btn primary" type="submit">Baixar zip…</button></div>{{end}}
+</form>
 <p class="note">{{len .Rows}} de {{.Total}} arquivos.{{if .Scanned}} Pastas varridas agora: {{join .Scanned ", "}}.{{end}} “não encontrado”: o caminho veio da auditoria, mas o arquivo não existe mais. Nada é lido além do cabeçalho e dos nomes de cada .env.enc.</p>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
 

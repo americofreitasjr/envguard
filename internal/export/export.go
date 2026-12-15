@@ -1,0 +1,332 @@
+// Package export serves the export page that follows an approved export request
+// (doc 01 §10.8). The user picks the format: a zip encrypted with a passphrase
+// (age scrypt, the default) or plain text. The file is built in memory and sent
+// once as the HTTP response; nothing is written to disk by the CLI.
+package export
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"html/template"
+	"io"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"filippo.io/age"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/release"
+)
+
+// Formats recorded in the audit.
+const (
+	FormatEncrypted = "cifrado"
+	FormatPlain     = "texto_puro"
+)
+
+// MinPassphrase is the shortest passphrase accepted for the encrypted format.
+const MinPassphrase = 10
+
+// ErrCancelled is returned when the user cancels on the export page.
+var ErrCancelled = errors.New("exportação cancelada")
+
+// ErrExpired is returned when the page stays open longer than the timeout.
+var ErrExpired = errors.New("exportação expirou sem baixar")
+
+// Item is one decrypted file. Values live only in memory.
+type Item struct {
+	ZipPath string // path inside the zip, e.g. "api/.env.staging"
+	Source  string // the .env.enc it came from (shown on the page)
+	Values  []envfile.KV
+}
+
+type Session struct {
+	Items []Item
+	// Single exports one file without a zip (from the editor).
+	Single  bool
+	Timeout time.Duration // 0 => 10 minutes
+	Now     func() time.Time
+	// Done records the export before any byte is sent; an error aborts it.
+	Done func(format, filename string) error
+	// scryptWorkFactor overrides the age default (tests only).
+	scryptWorkFactor int
+
+	csrf string
+	once sync.Once
+	done chan error
+}
+
+//go:embed export.html
+var pageHTML string
+
+var pageTmpl = template.Must(template.New("export").Parse(pageHTML))
+
+// CSP of the export page: no script.
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+type fileRow struct {
+	ZipPath, Source string
+	Count           int
+}
+
+type pageData struct {
+	Base   string
+	Csrf   string
+	Files  []fileRow
+	Single bool
+	Error  string
+	Plain  bool // plain text selected when the page is shown again after an error
+	Min    int
+}
+
+func (s *Session) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Session) finish(err error) { s.once.Do(func() { s.done <- err }) }
+
+// Continue implements release.Continuation.
+func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.Mount, base string) (string, <-chan error, error) {
+	if len(s.Items) == 0 {
+		return "", nil, errors.New("nada para exportar")
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", nil, err
+	}
+	s.csrf = hex.EncodeToString(b)
+	s.done = make(chan error, 1)
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	timer := time.AfterFunc(timeout, func() { s.finish(ErrExpired) })
+	go func() {
+		<-ctx.Done()
+		s.finish(ctx.Err())
+	}()
+
+	var mu sync.Mutex
+	closed := false
+	guard := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if closed {
+				http.Error(w, "exportação encerrada", http.StatusGone)
+				return
+			}
+			h(w, r)
+		}
+	}
+	mount("", guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		s.render(w, base, "", false, http.StatusOK)
+	}))
+	mount("/baixar", guard(func(w http.ResponseWriter, r *http.Request) {
+		if !s.checkPost(w, r) {
+			return
+		}
+		format := r.PostFormValue("formato")
+		var data []byte
+		var name string
+		var err error
+		switch format {
+		case FormatEncrypted:
+			pw, pw2 := r.PostFormValue("senha"), r.PostFormValue("senha2")
+			switch {
+			case len([]rune(pw)) < MinPassphrase:
+				s.render(w, base, "A senha precisa ter pelo menos 10 caracteres.", false, http.StatusBadRequest)
+				return
+			case pw != pw2:
+				s.render(w, base, "As duas senhas não são iguais.", false, http.StatusBadRequest)
+				return
+			}
+			data, name, err = s.encrypted(pw)
+		case FormatPlain:
+			if r.PostFormValue("entendo") != "sim" {
+				s.render(w, base, "Para baixar em texto puro, marque a confirmação do alerta.", true, http.StatusBadRequest)
+				return
+			}
+			data, name, err = s.plain()
+		default:
+			s.render(w, base, "Escolha o formato.", false, http.StatusBadRequest)
+			return
+		}
+		if err == nil && s.Done != nil {
+			err = s.Done(format, name)
+		}
+		closed = true
+		timer.Stop()
+		if err != nil {
+			http.Error(w, "Não foi possível exportar: "+err.Error(), http.StatusInternalServerError)
+			s.finish(err)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", contentType(name))
+		h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
+		h.Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+		s.finish(nil)
+	}))
+	mount("/cancelar", guard(func(w http.ResponseWriter, r *http.Request) {
+		if !s.checkPost(w, r) {
+			return
+		}
+		closed = true
+		timer.Stop()
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title><body style="font:14px system-ui;padding:48px;text-align:center">Exportação cancelada. Nada foi baixado. Pode fechar esta aba.</body></html>`)
+		s.finish(ErrCancelled)
+	}))
+	return base, s.done, nil
+}
+
+func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return false
+	}
+	if err := r.ParseForm(); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return false
+	}
+	got := r.PostFormValue("csrf")
+	if len(got) != len(s.csrf) || subtle.ConstantTimeCompare([]byte(got), []byte(s.csrf)) != 1 {
+		w.WriteHeader(http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func (s *Session) render(w http.ResponseWriter, base, errMsg string, plain bool, status int) {
+	d := pageData{Base: base, Csrf: s.csrf, Single: s.Single, Error: errMsg, Plain: plain, Min: MinPassphrase}
+	for _, it := range s.Items {
+		d.Files = append(d.Files, fileRow{ZipPath: it.ZipPath, Source: it.Source, Count: len(it.Values)})
+	}
+	w.Header().Set("Content-Security-Policy", CSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_ = pageTmpl.Execute(w, d)
+}
+
+// payload is the plain content: one dotenv for Single, otherwise a zip.
+func (s *Session) payload() ([]byte, error) {
+	if s.Single {
+		return envfile.FormatPlain(s.Items[0].Values), nil
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	used := map[string]bool{}
+	mod := s.now()
+	for _, it := range s.Items {
+		name := uniqueName(it.ZipPath, used)
+		fw, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: mod})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := fw.Write(envfile.FormatPlain(it.Values)); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (s *Session) baseName() string {
+	if s.Single {
+		// "api/.env.staging" -> "api.env.staging"; never a bare ".env".
+		p := strings.ReplaceAll(path.Clean(s.Items[0].ZipPath), "/", "")
+		if strings.HasPrefix(p, ".") {
+			p = "projeto" + p
+		}
+		return p
+	}
+	return "envguard-export-" + s.now().Format("20060102-1504") + ".zip"
+}
+
+func (s *Session) plain() ([]byte, string, error) {
+	data, err := s.payload()
+	if err != nil {
+		return nil, "", err
+	}
+	name := s.baseName()
+	if s.Single {
+		name += ".txt"
+	}
+	return data, name, nil
+}
+
+func (s *Session) encrypted(passphrase string) ([]byte, string, error) {
+	data, err := s.payload()
+	if err != nil {
+		return nil, "", err
+	}
+	rcp, err := age.NewScryptRecipient(passphrase)
+	if err != nil {
+		return nil, "", err
+	}
+	if s.scryptWorkFactor > 0 {
+		rcp.SetWorkFactor(s.scryptWorkFactor)
+	}
+	var out bytes.Buffer
+	wc, err := age.Encrypt(&out, rcp)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := wc.Write(data); err != nil {
+		return nil, "", err
+	}
+	if err := wc.Close(); err != nil {
+		return nil, "", err
+	}
+	return out.Bytes(), s.baseName() + ".age", nil
+}
+
+// uniqueName keeps zip entries distinct when two projects share a name.
+func uniqueName(name string, used map[string]bool) string {
+	name = path.Clean(strings.TrimLeft(strings.ReplaceAll(name, "\\", "/"), "/"))
+	if name == "." || strings.HasPrefix(name, "..") {
+		name = "arquivo.env"
+	}
+	cand := name
+	for i := 2; used[cand]; i++ {
+		dir, file := path.Split(name)
+		cand = strings.TrimSuffix(dir, "/") + "-" + strconv.Itoa(i) + "/" + file
+		if dir == "" {
+			cand = strconv.Itoa(i) + "-" + file
+		}
+	}
+	used[cand] = true
+	return cand
+}
+
+func contentType(name string) string {
+	switch {
+	case strings.HasSuffix(name, ".zip"):
+		return "application/zip"
+	case strings.HasSuffix(name, ".txt"):
+		return "text/plain; charset=utf-8"
+	}
+	return "application/octet-stream"
+}

@@ -47,7 +47,7 @@
 <div class="card">
 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
 <h3>Tudo registrado</h3>
-<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard log --web</code> mostra tudo no navegador.</p>
+<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard log --web</code> mostra tudo no navegador, e <code>envguard home</code> reúne o índice dos seus projetos, a auditoria e a configuração.</p>
 </div>
 </div>
 </div>
@@ -117,9 +117,9 @@ aprovação no navegador…</code></pre>
 <p class="sub">O agente roda com os seus privilégios. Barreiras que só atrapalham você não param quem decide contornar a ferramenta. O EnvGuard escolhe dar visibilidade com pouco atrito.</p>
 <div class="limits">
 <div class="lim yes"><h3>Protege contra</h3><ul><li>Agente que lê o <code>.env</code> por erro</li><li>Prompt injection que tenta rodar comandos com os segredos</li><li>Segredos em texto puro no Git, em logs ou arquivos temporários</li><li>Reaproveitar uma autorização para outra operação</li></ul></div>
-<div class="lim"><h3>Não protege contra</h3><ul><li>Agente que extrai de propósito a chave local (X1, X2)</li><li>O que o processo autorizado faz com os segredos</li><li>Código alterado para vazar no próximo <code>run</code> aprovado</li></ul></div>
+<div class="lim"><h3>Não protege contra</h3><ul><li>Agente que extrai de propósito a chave local (X1, X2)</li><li>O que o processo autorizado faz com os segredos</li><li>Código alterado para vazar no próximo <code>run</code> aprovado</li><li>A cópia em texto puro que você exportar</li></ul></div>
 </div>
-<p><a class="more" href="https://github.com/americofreitasjr/envguard#ataques-que-funcionam-de-propósito">Ataques X1–X6 e modelo de ameaças no README →</a></p>
+<p><a class="more" href="https://github.com/americofreitasjr/envguard#ataques-que-funcionam-de-propósito">Ataques X1–X7 e modelo de ameaças no README →</a></p>
 </div>
 </section>
 

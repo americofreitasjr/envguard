@@ -50,6 +50,9 @@ type Session struct {
 	Timeout   time.Duration // 0 => 10 minutes
 	// Save receives the new .env.enc content; it must check the file was not changed meanwhile.
 	Save func(data []byte, ch Changes) error
+	// Export, when set, starts a separate export request for this file (doc 01
+	// §10.8). It must return at once: the approval opens in a new tab.
+	Export func() error
 
 	csrf string
 	once sync.Once
@@ -86,6 +89,8 @@ type pageData struct {
 	Csrf      string
 	Base      string
 	Error     string
+	Info      string
+	CanExport bool
 	Script    template.JS
 }
 
@@ -146,6 +151,20 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		}
 		s.render(w, base, "", http.StatusOK)
 	}))
+	mount("/exportar", guard(func(w http.ResponseWriter, r *http.Request) {
+		if s.Export == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if !s.checkPost(w, r) {
+			return
+		}
+		if err := s.Export(); err != nil {
+			s.render(w, base, err.Error(), http.StatusConflict)
+			return
+		}
+		s.renderInfo(w, base, "A aprovação da exportação abriu numa nova aba. Aprovar a edição não aprova a exportação: ela pede autenticação de novo.")
+	}))
 	mount("/save", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
 			return
@@ -192,8 +211,16 @@ func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+func (s *Session) renderInfo(w http.ResponseWriter, base, info string) {
+	s.renderData(w, base, "", info, http.StatusOK)
+}
+
 func (s *Session) render(w http.ResponseWriter, base, errMsg string, status int) {
-	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg, Script: template.JS(pageJS)}
+	s.renderData(w, base, errMsg, "", status)
+}
+
+func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, status int) {
+	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS)}
 	for i, l := range s.File.Vars() {
 		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key]})
 	}

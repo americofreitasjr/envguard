@@ -175,10 +175,16 @@ Opções:
 	"home": `Uso:
   envguard home [--scan <pasta>]...
 
-Abre a home do EnvGuard numa página local, só de leitura: estado deste computador,
-índice dos projetos com .env.enc, auditoria, recuperação, recipients e configuração.
-O índice vem da auditoria e das pastas varridas; é montado a cada abertura e mostra
-só nomes e estados, nunca valores. Nada é decifrado pela home.
+Abre a home do EnvGuard numa página local: estado deste computador, índice dos
+projetos com .env.enc, auditoria, recuperação, recipients e configuração. O índice
+vem da auditoria e das pastas varridas; é montado a cada abertura e mostra só nomes
+e estados, nunca valores. Nada é decifrado pela home: "Abrir no editor" e "Baixar
+zip…" abrem uma aprovação própria. A exportação sempre pede login ou código e deixa
+escolher o formato: cifrado com senha (padrão) ou texto puro.
+
+No Windows, o instalador cria o atalho "EnvGuard" no Menu Iniciar, que roda este
+comando numa janela minimizada (fechar a janela encerra a home). O atalho usa o
+EnvGuard do Windows: vê a auditoria e os projetos do lado Windows, não os do WSL.
 
 Opções:
   --scan <pasta>    procura arquivos .env.enc nessa pasta (pode repetir); a página

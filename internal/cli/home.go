@@ -11,8 +11,8 @@ import (
 	"github.com/americofreitasjr/envguard/internal/release"
 )
 
-// cmdHome serves the local home page (doc 04 §4.2). It is read-only and never
-// decrypts; actions that need a release are shown as the command to run.
+// cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
+// editing and exporting start their own request, approved in a new tab.
 func (a *App) cmdHome(args []string) int {
 	stderr := a.stderr()
 	fs := a.flagSet("home")
@@ -49,6 +49,17 @@ func (a *App) cmdHome(args []string) int {
 		OpenBrowser: open,
 		Out:         stderr,
 		Summary:     shortField,
+		Export: func(files []string) {
+			msg, err := a.exportFiles(ctx, opExportAll, files, "envguard home")
+			if err != nil {
+				fmt.Fprintf(stderr, "exportação: %v\n", err)
+				return
+			}
+			fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)
+		},
+		Edit: func(file string) {
+			_ = a.editFile(file, "envguard home")
+		},
 	}
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)

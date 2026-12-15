@@ -135,6 +135,7 @@ O requisito "aplicação desktop para visualizar e editar" é atendido pela **p�
 | libsodium | Exigiria definir formato próprio; o age já é o formato |
 | Keychain (macOS) no MVP | Exige cgo ou chamar `security`; não muda a proteção contra o agente (A2/A3). Fica para a evolução |
 | Daemon/broker | Sem gesto de hardware, ele não acrescenta barreira; só complexidade (§9.5 do doc 01) |
+| Ícone na bandeja do Windows | Exigiria um processo residente (o app desktop/daemon descartado acima), uma dependência nova e um alvo sempre ligado. No lugar, o instalador do Windows cria um atalho "EnvGuard" no Menu Iniciar (e, se pedido, na área de trabalho) que roda `envguard home` e termina com a home (decidido em 15/12/2026) |
 
 ## 7. Decisões antes de implementar (todas aceitas conforme a recomendação)
 

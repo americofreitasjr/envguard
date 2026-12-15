@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"filippo.io/age"
 
@@ -113,7 +115,7 @@ func auditFailed(w interface{ Write([]byte) (int, error) }, err error) int {
 // ---------------------------------------------------------------- edit
 
 func (a *App) cmdEdit(args []string) int {
-	stderr, stdout := a.stderr(), a.stdout()
+	stderr := a.stderr()
 	fset := a.flagSet("edit")
 	file := fset.String("f", ".env.enc", "arquivo .env.enc")
 	if err := fset.Parse(args); err != nil {
@@ -126,6 +128,14 @@ func (a *App) cmdEdit(args []string) int {
 	if fset.NArg() == 1 {
 		*file = fset.Arg(0)
 	}
+	return a.editFile(*file, "")
+}
+
+// editFile runs the edit flow for one file; origin, when set, is shown first in
+// the heuristic origin (e.g. "envguard home").
+func (a *App) editFile(path, origin string) int {
+	stderr, stdout := a.stderr(), a.stdout()
+	file := &path
 	dev := a.loadDevice()
 	if dev == nil {
 		return 1
@@ -159,6 +169,15 @@ func (a *App) cmdEdit(args []string) int {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
 	}
+	if origin != "" {
+		req.Origin = append([]string{origin}, req.Origin...)
+	}
+	absFile, _ := filepath.Abs(*file)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	var exports sync.WaitGroup
+	var exportBusy atomic.Bool
+	defer exports.Wait() // an export opened from the editor finishes before we exit
 	if req.FileSHA256 != sha256Hex(data) {
 		fmt.Fprintln(stderr, "erro: o arquivo mudou enquanto o pedido era preparado; tente de novo")
 		return 1
@@ -187,6 +206,23 @@ func (a *App) cmdEdit(args []string) int {
 			values[kv.Key] = kv.Value
 		}
 		s := &editor.Session{
+			Export: func() error {
+				if !exportBusy.CompareAndSwap(false, true) {
+					return errors.New("já existe uma exportação aberta para este arquivo")
+				}
+				exports.Add(1)
+				go func() {
+					defer exports.Done()
+					defer exportBusy.Store(false)
+					msg, err := a.exportFiles(ctx, opExport, []string{absFile}, "envguard edit")
+					if err != nil {
+						fmt.Fprintf(stderr, "exportação: %v\n", err)
+						return
+					}
+					fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)
+				}()
+				return nil
+			},
 			FileLabel: filepath.Base(*file),
 			File:      enc,
 			Values:    values,
@@ -212,8 +248,6 @@ func (a *App) cmdEdit(args []string) int {
 		return s.Continue(ctx, g, mount, base)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	_, err = a.editReleaser(dev.Config, cont).Release(ctx, req)
 	if errors.Is(err, editor.ErrCancelled) {
 		_ = log.Append("cancelled", req.ID, nil)

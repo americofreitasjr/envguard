@@ -50,8 +50,11 @@ type App struct {
 	Releaser   func(cfg keystore.Config) release.Releaser
 	// EditReleaser builds the releaser for `edit`; nil => OIDC with the editor continuation.
 	EditReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
-	Exec         func(argv, env []string) (int, error)
-	Getwd        func() (string, error)
+	// ExportReleaser builds the releaser for exports; nil => the configured method,
+	// always with full authentication.
+	ExportReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
+	Exec           func(argv, env []string) (int, error)
+	Getwd          func() (string, error)
 	// OpenBrowser and Now are used by the setup page; nil means the defaults.
 	OpenBrowser func(url string) error
 	Now         func() time.Time

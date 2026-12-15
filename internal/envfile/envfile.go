@@ -257,6 +257,20 @@ func (f *File) MarshalEnc() []byte {
 	return []byte(b.String())
 }
 
+// FormatPlain writes KEY=value lines, quoting values that need it. Used only by
+// the export the user asks for in the browser (doc 01 §10.8); never written to disk
+// by the CLI.
+func FormatPlain(kvs []KV) []byte {
+	var b strings.Builder
+	for _, kv := range kvs {
+		b.WriteString(kv.Key)
+		b.WriteByte('=')
+		b.WriteString(quote(kv.Value))
+		b.WriteByte('\n')
+	}
+	return []byte(b.String())
+}
+
 func quote(v string) string {
 	if safeValueRegex.MatchString(v) {
 		return v

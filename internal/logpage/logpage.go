@@ -136,6 +136,7 @@ func (s *Server) Run(ctx context.Context) error {
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = server.Shutdown(c)
 		cancel()
+		_ = l.Close() // Serve may not have started yet; then Shutdown leaves l open
 	}()
 
 	fmt.Fprintf(out, "EnvGuard: auditoria no navegador: %s\n", url)

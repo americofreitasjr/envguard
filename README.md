@@ -32,7 +32,7 @@ Windows (PowerShell, sem administrador):
 irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex
 ```
 
-O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). Prefere ver antes de rodar? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1) e leia. Outras opções em [Instalação manual](#instalação-manual).
+O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). No Windows, ele também cria o atalho **EnvGuard** no Menu Iniciar, que abre a home (`envguard home`); para criá-lo também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`, e para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. O atalho abre uma janela minimizada; fechá-la encerra a home. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano. Prefere ver antes de rodar? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1) e leia. Outras opções em [Instalação manual](#instalação-manual).
 
 **2. Configure a máquina (uma vez, fora do agente de IA)**
 
@@ -113,6 +113,7 @@ O EnvGuard não tenta impedir o agente de usar os segredos. Barreiras que só at
 3. A CLI decifra o `.env.enc` só na memória, entrega as variáveis ao processo e registra a operação.
 4. Nada fica para trás: nem sessão, nem token, nem arquivo em texto puro. O próximo comando pede aprovação de novo.
 5. `envguard log --web` mostra no navegador cada pedido, aprovado ou negado, com busca e filtros.
+6. `envguard home` abre a home no navegador: o índice dos projetos inicializados (sem valores), a auditoria, a recuperação e a configuração. Pelo índice você também exporta segredos (veja [Exportação](#exportação)). No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. Ele usa o EnvGuard do Windows: mostra a auditoria e os projetos do lado Windows, não os do WSL (no WSL, rode `envguard home` no terminal do WSL).
 
 O mesmo binário roda em Windows, WSL2/Linux e macOS. A criptografia usa [age](https://age-encryption.org).
 
@@ -123,13 +124,14 @@ O mesmo binário roda em Windows, WSL2/Linux e macOS. A criptografia usa [age](h
 | Agente que lê o `.env` por erro | Agente que extrai deliberadamente a chave local (será resolvido na evolução com KMS ou hardware) |
 | Agente manipulado por prompt injection que tenta rodar comandos com os segredos | O que o processo autorizado faz com os segredos depois de recebê-los |
 | Segredos em texto puro no Git, na nuvem, em logs ou arquivos temporários | Leitura do ambiente de um processo em execução pelo mesmo usuário |
+| Exportação sem você ver: cada uma pede autenticação completa e fica na auditoria | A cópia em texto puro que você exportar, depois de baixada |
 | Reaproveitar uma autorização para outra operação | Código do projeto alterado para vazar segredos no próximo `run` aprovado |
 
 A análise completa está no [modelo de ameaças](docs/spec/01-viabilidade-e-ameacas.md).
 
 ### Ataques que funcionam, de propósito
 
-Um agente que **decida** contornar a ferramenta, com os seus privilégios de usuário, consegue fazer o seguinte. É o limite assumido do MVP (testes X1–X6 em [`03`](docs/spec/03-aceitacao-e-roadmap.md)):
+Um agente que **decida** contornar a ferramenta, com os seus privilégios de usuário, consegue fazer o seguinte. É o limite assumido do MVP (testes X1–X7 em [`03`](docs/spec/03-aceitacao-e-roadmap.md)):
 
 | # | Ataque | Resultado |
 |---|---|---|
@@ -139,6 +141,7 @@ Um agente que **decida** contornar a ferramenta, com os seus privilégios de usu
 | X4 | Alterar o código do projeto para enviar as variáveis para fora e esperar o próximo `run` aprovado | Funciona; o único aviso é "Git sujo" na página de aprovação |
 | X5 | Com automação do navegador, clicar em "Autorizar" e escolher a conta Google já logada | Funciona com o Google, que não exige senha de novo. **Não funciona com o app autenticador:** o código está no seu celular |
 | X6 | Com a janela sem reautenticação ligada (`envguard config reauth`), aumentá-la no arquivo do dispositivo ou forjar uma autenticação recente na auditoria | Funciona, no mesmo nível de X1/X2. Dentro da janela, o X5 também volta a funcionar com o app autenticador. Com a janela em 0 (padrão), nada muda |
+| X7 | Com automação do navegador, pedir uma exportação na home e aprová-la com a conta Google já logada, escolhendo texto puro | Funciona com o Google, como o X5, e deixa um arquivo legível em Downloads, registrado na auditoria (`exported`). **Não funciona com o app autenticador.** A janela sem reautenticação nunca vale para exportação |
 
 O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGuard sem que você veja e aprove aquele momento**, e que tudo fica registrado. A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 
@@ -160,6 +163,9 @@ envguard run -- npm run dev
 # editor visual no navegador, após aprovação
 envguard edit
 
+# home: índice de projetos, auditoria, recuperação, configuração e exportação
+envguard home --scan ~/source
+
 envguard check          # usado pelo hook de pre-commit e no CI
 envguard log --verify   # confere a integridade da auditoria
 envguard log --web      # auditoria numa página do navegador, com busca e filtros
@@ -174,6 +180,20 @@ envguard recipients add age1... --all ~/source
 # Windows, uma vez, como administrador: cópia da auditoria no Event Log
 envguard eventlog install
 ```
+
+### Exportação
+
+Para levar segredos a outra máquina ou guardar uma cópia, exporte pelo navegador:
+
+- **Vários projetos:** em `envguard home`, marque os arquivos no índice e clique em **Baixar zip…**. O zip tem uma pasta por projeto.
+- **Um arquivo:** no editor (`envguard edit`), clique em **Baixar…**.
+
+Cada exportação abre uma aprovação própria, **sempre com login ou código**, mesmo dentro da janela sem reautenticação. Depois de autorizar, você escolhe o formato:
+
+- **Cifrado com senha (padrão):** arquivo `.age` cifrado com a senha que você digita duas vezes. Abre com `age -d arquivo.zip.age > arquivo.zip`.
+- **Texto puro:** exige marcar o alerta de segurança. O arquivo baixado é legível por qualquer programa do seu usuário; apague-o assim que terminar.
+
+A CLI monta o arquivo na memória e o entrega uma única vez ao navegador; nada é gravado por ela. A auditoria registra o formato, os arquivos e os nomes das variáveis, nunca os valores nem a senha. Com o login Google, um agente com automação de navegador consegue pedir e aprovar uma exportação (X7); com o app autenticador, não.
 
 Rode `envguard` sem argumentos para ver todos os comandos, e `envguard help <comando>` (ou `envguard <comando> --help`) para as opções de cada um.
 
@@ -246,6 +266,7 @@ $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
 $raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
 $key.SetValue('Path', (($raw -split ';' | Where-Object { $_ -and $_ -ne $dir }) -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
 $key.Close()
+Remove-Item -Force (Join-Path ([Environment]::GetFolderPath('Programs')) 'EnvGuard.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'EnvGuard.lnk') -ErrorAction SilentlyContinue
 ```
 
 Se você rodou `envguard eventlog install`, remova também a fonte do Event Log, num PowerShell como administrador:
