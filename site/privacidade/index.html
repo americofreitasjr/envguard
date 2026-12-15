@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Política de privacidade — EnvGuard</title>
+<meta name="description" content="EnvGuard protege arquivos .env contra agentes de IA: segredos cifrados no repositório e aprovação no navegador a cada uso.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0F766E">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header><a class="brand" href="../"><img src="../logo.svg" alt="">EnvGuard</a><nav><a href="../privacidade/">Privacidade</a><a href="../termos/">Termos</a><a href="https://github.com/americofreitasjr/envguard">GitHub</a></nav></header>
+<main>
+<h1>Política de privacidade</h1>
+<p>O EnvGuard é uma ferramenta de linha de comando de código aberto que roda só no seu computador. Esta política vale para o login Google usado pelos binários oficiais.</p>
+<h2>O que o EnvGuard acessa</h2>
+<p>Na aprovação de cada pedido, o EnvGuard abre o login do Google com os escopos <code>openid</code> e <code>email</code>. O Google devolve ao seu próprio computador, no endereço <code>127.0.0.1</code>, um token com o seu e-mail e um identificador da conta. O EnvGuard usa esses dados uma única vez, para conferir que quem aprovou é uma das contas que você autorizou no <code>envguard setup</code>.</p>
+<h2>O que o EnvGuard não faz</h2>
+<ul>
+<li>Não envia dados para servidores do projeto ou de terceiros. Não existe servidor do EnvGuard.</li>
+<li>Não guarda tokens, sessões nem cookies do Google. Os tokens são descartados após cada aprovação.</li>
+<li>Não lê sua caixa de e-mail, contatos, arquivos ou qualquer outro dado da conta Google.</li>
+<li>Não coleta telemetria nem estatísticas de uso.</li>
+</ul>
+<h2>O que fica no seu computador</h2>
+<p>A auditoria local (<code>audit.jsonl</code> e, no Windows, o Event Log) registra o e-mail que aprovou cada pedido. Esses arquivos são seus, ficam só na sua máquina e você pode apagá-los quando quiser.</p>
+<h2>Revogar o acesso</h2>
+<p>Você pode remover o acesso do EnvGuard à sua conta a qualquer momento em <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</p>
+<h2>Contato</h2>
+<p>Dúvidas: abra uma <a href="https://github.com/americofreitasjr/envguard/issues">issue</a>. Questões de segurança: siga o <a href="https://github.com/americofreitasjr/envguard/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+</main>
+<footer>EnvGuard · código aberto sob <a href="https://github.com/americofreitasjr/envguard/blob/main/LICENSE">Apache-2.0</a> · <a href="https://github.com/americofreitasjr/envguard/issues">contato</a></footer>
+</body>
+</html>

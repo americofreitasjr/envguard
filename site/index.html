@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EnvGuard — segredos do .env protegidos de agentes de IA</title>
+<meta name="description" content="EnvGuard protege arquivos .env contra agentes de IA: segredos cifrados no repositório e aprovação no navegador a cada uso.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0F766E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href=""><img src="logo.svg" alt="">EnvGuard</a><nav><a href="privacidade/">Privacidade</a><a href="termos/">Termos</a><a href="https://github.com/americofreitasjr/envguard">GitHub</a></nav></header>
+<main>
+<div class="hero"><img src="logo.svg" alt=""><h1>Seus segredos, liberados só quando você aprova</h1></div>
+<p class="lead">O EnvGuard protege arquivos <code>.env</code> contra agentes de IA. Os segredos ficam cifrados no repositório (<code>.env.enc</code>) e, cada vez que um processo precisa deles, você aprova no navegador. Tudo fica registrado.</p>
+<p class="note"><strong>Em validação.</strong> Ainda não use com credenciais reais.</p>
+
+<h2>Instalar</h2>
+<p>Linux, WSL ou macOS:</p>
+<pre><code>curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh</code></pre>
+<p>Windows (PowerShell):</p>
+<pre><code>irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex</code></pre>
+
+<h2>Usar</h2>
+<pre><code>envguard setup --email voce@gmail.com   # uma vez por máquina, fora do agente de IA
+envguard init                           # cifra o .env em .env.enc
+envguard run -- npm run dev             # aprova no navegador e roda com os segredos</code></pre>
+
+<h2>Como funciona</h2>
+<ol>
+<li><code>envguard run</code> abre uma página local com o pedido: comando, diretório, projeto e estado do Git.</li>
+<li>Você clica em <strong>Autorizar</strong> e entra com o Google. O login confirma que é você e fica amarrado àquele pedido.</li>
+<li>Os segredos são decifrados só na memória, entregues ao processo, e a operação é registrada.</li>
+<li>Não fica sessão, token nem arquivo em texto puro. O próximo comando pede aprovação de novo.</li>
+</ol>
+<p>Limites, modelo de ameaças e documentação completa no <a href="https://github.com/americofreitasjr/envguard#readme">repositório</a>.</p>
+</main>
+<footer>EnvGuard · código aberto sob <a href="https://github.com/americofreitasjr/envguard/blob/main/LICENSE">Apache-2.0</a> · <a href="https://github.com/americofreitasjr/envguard/issues">contato</a></footer>
+</body>
+</html>

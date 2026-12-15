@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="96" alt="EnvGuard"></p>
+
 # EnvGuard
 
 [![CI](https://github.com/americofreitasjr/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/americofreitasjr/envguard/actions/workflows/ci.yml)
@@ -33,7 +35,7 @@ envguard setup --email voce@gmail.com
 envguard recovery create --out recuperacao.txt   # guarde fora da máquina e apague o arquivo
 ```
 
-O `--email` define quais contas Google podem aprovar (repita para mais de uma). Os binários do release já trazem o login Google do EnvGuard: ele só confirma quem aprova e não acessa mais nada da conta ([privacidade](PRIVACY.md)).
+O `--email` define quais contas Google podem aprovar (repita para mais de uma). Os binários do release já trazem o login Google do EnvGuard: ele só confirma quem aprova e não acessa mais nada da conta ([privacidade](https://americofreitasjr.github.io/envguard/privacidade/)).
 
 <details>
 <summary>Usar o seu próprio cliente OAuth (opcional; obrigatório se você compilou do código-fonte)</summary>
@@ -162,4 +164,4 @@ Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilidades: siga o [SECURITY.md
 
 ## Licença
 
-[Apache-2.0](LICENSE). Veja também os [termos de uso](TERMS.md) e a [política de privacidade](PRIVACY.md). O nome "EnvGuard" não é licenciado para uso por forks (veja a seção 6 da licença).
+[Apache-2.0](LICENSE). Veja também os [termos de uso](https://americofreitasjr.github.io/envguard/termos/) e a [política de privacidade](https://americofreitasjr.github.io/envguard/privacidade/). Site: <https://americofreitasjr.github.io/envguard/>. O nome "EnvGuard" não é licenciado para uso por forks (veja a seção 6 da licença).

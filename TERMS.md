@@ -1,5 +1,7 @@
 # Termos de uso do EnvGuard
 
+<!-- Mantenha em sincronia com site/ (versão publicada em https://americofreitasjr.github.io/envguard/). -->
+
 Ao baixar ou usar o EnvGuard, você concorda com estes termos.
 
 1. **Licença.** O EnvGuard é gratuito e de código aberto, distribuído sob a [licença Apache-2.0](LICENSE). Estes termos não restringem os direitos que a licença lhe dá.

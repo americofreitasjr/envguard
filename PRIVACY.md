@@ -1,5 +1,7 @@
 # Política de privacidade do EnvGuard
 
+<!-- Mantenha em sincronia com site/ (versão publicada em https://americofreitasjr.github.io/envguard/). -->
+
 O EnvGuard é uma ferramenta de linha de comando de código aberto que roda só no seu computador. Esta política vale para o login Google usado pelos binários oficiais.
 
 ## O que o EnvGuard acessa
