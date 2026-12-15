@@ -128,6 +128,8 @@ S7 e S8. O resultado pode mudar o §10 do doc 01.
 
 ### Fase 2 — MVP completo
 
+> **Status (2026-12-15):** implementada. Coberto por testes automatizados: F2, F8, F10, F11, T12 (edit), T14, T16, T17, T19, T20. Pendente: T21 (comparação com o Event Log, hoje só manual via `Get-WinEvent -ProviderName EnvGuard`), T22–T24 (manuais com o agente) e o Event Log testado como administrador. Mudança de nomes: `setup --recovery` virou `recovery create`, `setup --eventlog` virou `eventlog install`, e `keys` saiu (doc 04).
+
 **Objetivo:** usar com as credenciais de verdade.
 
 - `edit` (página de edição), `keys`, `recipients add/sync` (inclusive `--all` e `--identity`), `setup --recovery`, `log --verify`

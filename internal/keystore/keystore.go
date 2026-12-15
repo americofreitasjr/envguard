@@ -22,6 +22,8 @@ type Config struct {
 	// AllowMissingAuthTime accepts ID tokens without auth_time (see spike S7).
 	AllowMissingAuthTime bool `json:"allow_missing_auth_time"`
 	TimeoutSec           int  `json:"timeout_sec"`
+	// RecoveryRecipient is the public key of the offline recovery identity, added by init.
+	RecoveryRecipient string `json:"recovery_recipient,omitempty"`
 }
 
 type Device struct {
@@ -70,6 +72,18 @@ func Save(path string, d *Device) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	return write(path, d)
+}
+
+// Update atomically replaces an existing device file.
+func Update(path string, d *Device) error {
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	return write(path, d)
+}
+
+func write(path string, d *Device) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

@@ -49,9 +49,11 @@ type approveData struct {
 	ChangedVars     []string
 	PlainEnvPresent bool
 	RequestHash     string
+	Files           []request.FileRef
 }
 
 type releaseOutcome struct {
+	done  <-chan error
 	grant *Grant
 	err   error
 }
@@ -62,7 +64,18 @@ type OIDC struct {
 	Out         io.Writer
 	HTTPClient  *http.Client
 	Now         func() time.Time
+	// Continue, when set, keeps the local server alive after a valid grant so the
+	// operation can continue in the same browser tab (used by `envguard edit`).
+	Continue Continuation
 }
+
+// Mount registers a handler under the operation's private prefix; security
+// headers are applied automatically.
+type Mount func(pattern string, h http.HandlerFunc)
+
+// Continuation runs only after a valid grant. It mounts its handlers, returns the
+// path to redirect the browser to, and a channel that delivers the final result.
+type Continuation func(ctx context.Context, g *Grant, mount Mount, base string) (path string, done <-chan error, err error)
 
 func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error) {
 	client := o.HTTPClient
@@ -185,6 +198,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			ChangedVars:     append([]string(nil), req.ChangedVars...),
 			PlainEnvPresent: req.PlainEnvPresent,
 			RequestHash:     req.Hash(),
+			Files:           append([]request.FileRef(nil), req.Files...),
 		}
 		_ = approveTmpl.Execute(w, data)
 	})
@@ -336,6 +350,24 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			AuthTime: authTime,
 			Nonce:    claims.Nonce,
 		}
+		if o.Continue != nil {
+			base := "/e/" + pathID
+			mount := func(pattern string, h http.HandlerFunc) {
+				mux.HandleFunc(base+pattern, func(w http.ResponseWriter, r *http.Request) {
+					setHeaders(w)
+					h(w, r)
+				})
+			}
+			path, done, err := o.Continue(ctx, grant, mount, base)
+			if err != nil {
+				sendOutcome(releaseOutcome{err: err})
+				writeResultPage(w, http.StatusInternalServerError, "Erro", "Erro ao continuar a operação: "+err.Error())
+				return
+			}
+			sendOutcome(releaseOutcome{grant: grant, done: done})
+			http.Redirect(w, r, path, http.StatusSeeOther)
+			return
+		}
 		sendOutcome(releaseOutcome{grant: grant})
 		writeResultPage(w, http.StatusOK, "Autorizado", "Autorizado. Pode fechar esta aba.")
 	})
@@ -361,7 +393,16 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 	defer timer.Stop()
 	select {
 	case outcome := <-outcomeCh:
-		return outcome.grant, outcome.err
+		if outcome.err != nil || outcome.done == nil {
+			return outcome.grant, outcome.err
+		}
+		// The continuation owns its own timeout and must always deliver a result.
+		select {
+		case err := <-outcome.done:
+			return outcome.grant, err
+		case <-ctx.Done():
+			return outcome.grant, ctx.Err()
+		}
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-timer.C:

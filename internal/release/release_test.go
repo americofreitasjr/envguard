@@ -655,3 +655,94 @@ func TestOIDCHeadersOnPage(t *testing.T) {
 		t.Fatal("grant nulo")
 	}
 }
+
+// The continuation runs only after a valid grant, on the same server and tab,
+// with security headers, and Release returns only when it finishes.
+func TestOIDCContinuation(t *testing.T) {
+	p := newFakeProvider(t, nil)
+	defer p.Close()
+	continued := make(chan struct{}, 1)
+	finish := make(chan error, 1)
+	var wg sync.WaitGroup
+	o := &OIDC{
+		Config:     keystore.Config{Issuer: p.srv.URL, ClientID: "test-client", AllowedEmails: []string{"dev@example.com"}, TimeoutSec: 5},
+		Out:        &bytes.Buffer{},
+		HTTPClient: p.srv.Client(),
+		Continue: func(ctx context.Context, g *Grant, mount Mount, base string) (string, <-chan error, error) {
+			if g == nil || g.Email != "dev@example.com" {
+				t.Errorf("continuation got grant %+v", g)
+			}
+			mount("", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "editor") })
+			continued <- struct{}{}
+			return base, finish, nil
+		},
+		OpenBrowser: func(pageURL string) error {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				client := noRedirectClient()
+				u, _ := url.Parse(pageURL)
+				base := u.Scheme + "://" + u.Host
+				resp := mustGet(t, client, pageURL, http.StatusOK)
+				csrf := extractCSRF(t, bodyString(t, resp))
+				resp = mustPostForm(t, client, base+u.Path+"/approve", url.Values{"csrf": {csrf}}, http.StatusSeeOther)
+				loc := resp.Header.Get("Location")
+				drain(resp)
+				resp = mustGet(t, client, loc, http.StatusFound)
+				loc = resp.Header.Get("Location")
+				drain(resp)
+				resp = mustGet(t, client, loc, http.StatusSeeOther) // callback redirects to the editor
+				editorURL := base + resp.Header.Get("Location")
+				drain(resp)
+				resp = mustGet(t, client, editorURL, http.StatusOK)
+				if resp.Header.Get("Content-Security-Policy") == "" || resp.Header.Get("Cache-Control") != "no-store" {
+					t.Error("editor response lacks security headers")
+				}
+				if body := bodyString(t, resp); body != "editor" {
+					t.Errorf("editor body = %q", body)
+				}
+				finish <- nil
+			}()
+			return nil
+		},
+	}
+	req := &request.Request{ID: "t", Op: "edit", File: "/tmp/x.env.enc", FileSHA256: "00"}
+	g, err := o.Release(context.Background(), req)
+	wg.Wait()
+	if err != nil || g == nil {
+		t.Fatalf("Release = %v, %v", g, err)
+	}
+	select {
+	case <-continued:
+	default:
+		t.Fatal("continuation not called")
+	}
+}
+
+// A denied login never reaches the continuation.
+func TestOIDCContinuationNotCalledOnDenial(t *testing.T) {
+	p := newFakeProvider(t, func(c *oidcClaims) { c.Nonce = "other" })
+	defer p.Close()
+	called := false
+	o := &OIDC{
+		Config:     keystore.Config{Issuer: p.srv.URL, ClientID: "test-client", AllowedEmails: []string{"dev@example.com"}, TimeoutSec: 5},
+		Out:        &bytes.Buffer{},
+		HTTPClient: p.srv.Client(),
+		Continue: func(context.Context, *Grant, Mount, string) (string, <-chan error, error) {
+			called = true
+			return "", nil, nil
+		},
+	}
+	var wg sync.WaitGroup
+	o.OpenBrowser = func(u string) error {
+		wg.Add(1)
+		go func() { defer wg.Done(); approveAction(t, u) }()
+		return nil
+	}
+	_, err := o.Release(context.Background(), &request.Request{ID: "t", Op: "edit", File: "/tmp/x", FileSHA256: "00"})
+	wg.Wait()
+	assertDenied(t, err)
+	if called {
+		t.Fatal("continuation ran after a denied login")
+	}
+}

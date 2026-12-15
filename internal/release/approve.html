@@ -28,6 +28,7 @@ button.approve { background:#1f883d; color:#fff; border-color:#1f883d; }
 <tr><th>Projeto</th><td>{{.ProjectRoot}}</td></tr>
 <tr><th>Git remote</th><td>{{.GitRemote}}</td></tr>
 <tr><th>Arquivo</th><td><code>{{.File}}</code></td></tr>
+{{if .Files}}<tr><th>Arquivos afetados ({{len .Files}})</th><td><ul class="args">{{range .Files}}<li><code>{{visible .Path}}</code></li>{{end}}</ul></td></tr>{{end}}
 <tr><th>Comando</th><td><ul class="args">{{range .Argv}}<li><code>{{visible .}}</code></li>{{end}}</ul></td></tr>
 <tr><th>Diretório</th><td>{{.Cwd}}</td></tr>
 <tr><th>Host / usuário</th><td>{{.HostUser}}</td></tr>
