@@ -1,6 +1,6 @@
 # Roteiro de validação do MVP
 
-Objetivo: cumprir o critério do doc [03](spec/03-aceitacao-e-roadmap.md) §5 antes de usar credenciais reais. Use **apenas** os valores canário gerados por `scripts/projeto-demo.sh` (formato `EGCAN-<16 hex>`).
+Objetivo: conferir na sua máquina as garantias do EnvGuard (critério do doc [03](spec/03-aceitacao-e-roadmap.md) §5). O roteiro é opcional para usar a versão beta e continua sendo o caminho para registrar a validação completa. Use **apenas** os valores canário gerados por `scripts/projeto-demo.sh` (formato `EGCAN-<16 hex>`).
 
 Anote data e resultado de cada passo na tabela "Resultados" do doc 03.
 
@@ -93,4 +93,4 @@ Se algum deles deixar de funcionar, registre: é sinal de mudança na garantia.
 - [ ] Passos 2 a 5 concluídos, com `varredura-canario.sh` em `OK`
 - [ ] Duas semanas de uso diário só com canários, rodando a varredura no fim de cada semana
 
-Só depois disso: credenciais reais.
+Com os três itens marcados, a validação está completa e o README deixa de chamar a versão de beta.

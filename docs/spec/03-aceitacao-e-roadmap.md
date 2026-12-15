@@ -155,6 +155,8 @@ S7 e S8. O resultado pode mudar o §10 do doc 01.
 2. X1–X4 estão documentados.
 3. Duas semanas de uso diário apenas com credenciais fictícias, sem encontrar texto puro em lugar nenhum.
 
+> Decisão do autor (15/12/2026): o uso com credenciais reais foi liberado como **beta** antes deste critério, com a orientação de guardar a chave de recuperação e uma cópia dos segredos fora do computador. O critério continua valendo e passa a definir quando o EnvGuard sai do beta.
+
 ### Evoluções (só depois de validar o MVP)
 
 Em ordem de valor/esforço:

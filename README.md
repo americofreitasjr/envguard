@@ -8,7 +8,7 @@
 
 Proteção para arquivos `.env` contra agentes de IA. Os segredos ficam cifrados no repositório (`.env.enc`), e **cada vez** que um processo precisa deles você aprova no navegador. Tudo fica registrado.
 
-> **Status:** MVP (Fases 1 e 2) em validação. O fluxo com o login Google foi testado de ponta a ponta; falta o período de uso só com valores de teste ([roteiro](docs/validacao.md)). **Ainda não use com credenciais reais.**
+> **Status: beta.** O MVP (Fases 1 e 2) está completo e os fluxos com o login Google e com o app autenticador foram testados de ponta a ponta. Já pode usar com suas credenciais; como é beta, **guarde a chave de recuperação fora do computador** (`envguard recovery create`) e mantenha uma cópia dos segredos em outro lugar, como o cofre do provedor ou um gerenciador de senhas.
 
 **▶ Passo a passo em 80 s** (instalar, configurar, cifrar e rodar com Node), narrado e legendado em português:
 
@@ -188,7 +188,7 @@ Todas as versões estão em [Releases](https://github.com/americofreitasjr/envgu
 
 ## Validação
 
-Antes de usar credenciais reais, siga o [roteiro de validação](docs/validacao.md).
+Quer conferir as garantias na sua máquina? Siga o [roteiro de validação](docs/validacao.md), com valores de teste: ele mostra o que o EnvGuard bloqueia e o que, de propósito, não bloqueia.
 
 ## Documentação
 
