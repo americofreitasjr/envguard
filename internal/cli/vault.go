@@ -239,7 +239,7 @@ func (a *App) vaultStatus() int {
 	st := repo.Status()
 	fmt.Fprintf(out, "Cofre:          %s\n", st.Dir)
 	if !st.Exists {
-		fmt.Fprintln(out, "                ainda não criado (o envguard init cria)")
+		fmt.Fprintln(out, "                ainda não criado: o envguard init cria; para usar o cofre de outro computador, envguard vault remote <url>")
 		return 0
 	}
 	if st.Remote == "" {
@@ -355,7 +355,8 @@ func (a *App) vaultRemote(url string) int {
 		fmt.Fprintln(stderr, "erro: endereço inválido; use o do repositório privado, ex.: git@github.com:voce/envguard-cofre.git")
 		return 2
 	}
-	if dev.Config.VaultRemote == url {
+	same := dev.Config.VaultRemote == url
+	if same && a.vaultRepo(dev).Exists() {
 		fmt.Fprintln(out, "Nada a mudar: o cofre já usa esse remote.")
 		return 0
 	}
@@ -366,18 +367,38 @@ func (a *App) vaultRemote(url string) int {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
-	if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
-		before := dev.Config.VaultRemote
-		dev.Config.VaultRemote = url
-		return map[string]any{"vault_remote": url, "previous_vault_remote": before}
-	}); code != 0 {
-		return code
+	// The remote is already the one on the device: only the folder is missing,
+	// nothing to authorize.
+	if !same {
+		if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
+			before := dev.Config.VaultRemote
+			dev.Config.VaultRemote = url
+			return map[string]any{"vault_remote": url, "previous_vault_remote": before}
+		}); code != 0 {
+			return code
+		}
+		fmt.Fprintf(out, "Remote do cofre: %s\n", url)
+		fmt.Fprintln(out, "Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
 	}
-	fmt.Fprintf(out, "Remote do cofre: %s\n", url)
-	fmt.Fprintln(out, "Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
 	repo := a.vaultRepo(dev)
 	if !repo.Exists() {
-		return 0
+		// Device configured before the vault existed: start it from the
+		// remote, or create it and send it there.
+		if !empty {
+			if err := vault.Clone(ctx, url, repo.Dir); err != nil {
+				fmt.Fprintf(stderr, "erro: %v\n", err)
+				return 1
+			}
+			files := repo.Files()
+			fmt.Fprintf(out, "Cofre trazido do remote para %s (%d arquivos).\n", repo.Dir, len(files))
+			a.printAccessHint(dev, files)
+			return 0
+		}
+		if err := repo.Ensure(); err != nil {
+			fmt.Fprintf(stderr, "erro: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(out, "Cofre criado em %s.\n", repo.Dir)
 	}
 	if !empty {
 		fmt.Fprintln(out, "O remote já tem um cofre; sincronizando.")

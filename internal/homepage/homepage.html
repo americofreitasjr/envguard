@@ -49,6 +49,10 @@ th { background:#F9FAFB; color:var(--muted); font-size:11px; font-weight:600; le
 details summary { cursor:pointer; color:var(--primary); font-size:12px; font-weight:500; margin-top:6px; }
 .names { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; } .names span { font:12px var(--mono); padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
 .note { font-size:12px; color:var(--soft); margin-top:12px; }
+.choices { display:grid; grid-template-columns:1fr 1fr; gap:16px; max-width:1000px; margin-bottom:24px; }
+.choice h2 { margin-top:0; }
+.choice .note { margin:10px 0 0; }
+.choice input[type=text] { font:inherit; font-size:13px; height:38px; padding:0 12px; border:1px solid var(--border); border-radius:8px; background:#fff; box-sizing:border-box; }
 .alert { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid #FEDF89; background:var(--warn-bg); color:var(--warn); }
 .ok-msg { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid #99F6E4; background:var(--primary-bg); color:var(--primary); }
 .err-msg { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid #FECDCA; background:var(--bad-bg); color:var(--bad); }
@@ -150,7 +154,25 @@ envguard eventlog install   # Windows, admin</pre></div>
 <button class="btn" type="submit" name="manter" value="theirs">Manter os valores do remote</button>
 <span class="note" style="margin:0">A escolha vale só para as variáveis acima; as outras mudanças se juntam. Os valores continuam cifrados: nada é decifrado para escolher. Para conferir um valor antes, abra o arquivo no editor (pede aprovação).</span></form>
 {{end}}
-{{if not .Vault.Exists}}<div class="alert">O cofre ainda não existe em <code>{{.Vault.Dir}}</code>. Ele é criado pelo <code>envguard setup</code> ou pelo primeiro <code>envguard init</code>.</div>
+{{if not .Vault.Exists}}<h2 style="margin-bottom:6px">Configurar o cofre</h2>
+<p class="sub">Este computador ainda não tem cofre (atualizou de uma versão anterior, ou ainda não rodou <code>envguard init</code>). Escolha como começar. Ele fica em <code class="mono">{{.Vault.Dir}}</code>.</p>
+<div class="choices">
+<div class="card choice">
+<h2>Começar um cofre novo</h2>
+<p>Primeiro computador com o cofre. Ele começa vazio e recebe os arquivos a cada <code>envguard init</code>. Depois você conecta um repositório privado para ter cópia fora deste computador.</p>
+<form method="post" action="{{.Base}}/cofre/criar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<button class="btn primary" type="submit">Criar cofre</button></form>
+<p class="note">Criar não decifra nada e não pede aprovação.</p>
+</div>
+<div class="card choice">
+<h2>Já tenho um cofre</h2>
+<p>Outro computador seu já usa o EnvGuard com um remote privado. O cofre é trazido de lá. Se o repositório estiver vazio, o cofre é criado aqui e enviado.</p>
+<form method="post" action="{{.Base}}/cofre/remote" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<input type="text" name="url" value="{{.Vault.Remote}}" placeholder="git@github.com:voce/envguard-cofre.git" style="width:100%;font-family:var(--mono);margin-bottom:12px" aria-label="Endereço do remote do cofre">
+<button class="btn primary" type="submit">Testar e trazer</button></form>
+<p class="note">Usa as credenciais do seu git (chave SSH, credential helper). Gravar o remote pede login ou código. Depois, dê acesso a este computador num que já lê o cofre: <code>envguard recipients add &lt;chave&gt; --cofre</code>.</p>
+</div>
+</div>
 {{else}}
 {{if not .Vault.Remote}}<div class="alert"><b>Sem remote.</b> Se perder este computador, perde os arquivos do cofre. A chave de recuperação sozinha não recupera nada: ela abre os arquivos, mas eles precisam existir em outro lugar.</div>
 <div class="card" style="max-width:720px;margin-bottom:24px">

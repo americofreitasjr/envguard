@@ -96,6 +96,7 @@ type Server struct {
 	VaultSync      func(prefer string) (string, []VaultConflict, error)
 	VaultTest      func(url string) error
 	VaultConnect   func(url string)
+	VaultCreate    func() (string, error) // empty vault, no remote
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
@@ -240,6 +241,12 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		return "O endereço responde. A aprovação para gravar o remote abriu numa nova aba (pede login ou código, como toda mudança de configuração).", s.start(func() { s.VaultConnect(u) })
+	}))
+	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultCreate == nil {
+			return "", errNotFound
+		}
+		return s.VaultCreate()
 	}))
 	mux.HandleFunc(base+"/cofre/ligar", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {

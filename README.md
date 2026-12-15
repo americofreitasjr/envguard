@@ -230,6 +230,7 @@ O `init` grava o `.env.enc` num **cofre local**: uma pasta sua que é um reposit
 - **Commit automático:** cada `init`, `encrypt`, `edit` e `recipients` vira um commit no cofre, só com a operação e o caminho, nunca nomes de variáveis ou valores. Um arquivo do cofre alterado fora do EnvGuard aparece em vermelho na próxima aprovação.
 - **Remote privado (recomendado):** `envguard vault remote <url>` ou a página **Cofre** da home. Cada commit faz o push; o pull acontece ao abrir a home e antes do `edit`. Sem remote, perder o computador leva os arquivos junto, e a chave de recuperação sozinha não recupera nada.
 - **Projetos antigos:** um `.env.enc` dentro do projeto continua valendo e tem precedência. Para levá-lo ao cofre: `envguard vault move`.
+- **Atualizou de uma versão sem cofre:** não precisa rodar o `setup` de novo. O próximo `envguard init` cria o cofre; para ligar um remote privado, ou trazer o cofre de outro computador, use `envguard vault remote <url>` ou a página **Cofre** da home.
 
 ### Mais de um computador
 

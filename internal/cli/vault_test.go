@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"io/fs"
 	"net/http"
@@ -418,5 +419,73 @@ func TestVaultNewMachine(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc"))
 	if !strings.Contains(string(data), pubB) {
 		t.Fatal("a máquina A não recebeu a chave nova")
+	}
+}
+
+// A device configured before the vault existed (envguard updated): setup is
+// refused, so `vault remote` creates the vault, brings it from the remote, or
+// replaces an empty one with the remote's.
+func TestVaultRemoteOnUpdatedDevice(t *testing.T) {
+	// Machine A fills a remote.
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-63up00aa11bb22cc\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, t.TempDir(), "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+
+	newDevice := func() (*App, *bytes.Buffer) {
+		tmp := t.TempDir()
+		a, out, _ := newTestApp(t, tmp)
+		approveAll(a)
+		chdirTemp(t, tmp)
+		mustRun(t, a, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+		return a, out
+	}
+
+	// Setup again is refused, with the way to the vault.
+	b, outB := newDevice()
+	mustRun(t, b, 1, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	if !strings.Contains(outB.String(), "envguard vault remote") {
+		t.Fatalf("setup recusado sem caminho para o cofre: %q", outB.String())
+	}
+	// No vault here, remote with files: brought from the remote.
+	mustRun(t, b, 0, "vault", "remote", bare)
+	if _, err := os.Stat(filepath.Join(b.VaultPath, "github.com", "voce", "api", ".env.enc")); err != nil {
+		t.Fatalf("cofre não veio do remote: %v", err)
+	}
+	if mustDevice(t, b).Config.VaultRemote != bare {
+		t.Fatal("remote não gravado")
+	}
+
+	// Remote already on the device but the folder is gone: brought back
+	// without a new approval.
+	_ = os.RemoveAll(b.VaultPath)
+	b.Releaser = nil
+	mustRun(t, b, 0, "vault", "remote", bare)
+	if _, err := os.Stat(filepath.Join(b.VaultPath, "github.com", "voce", "api", ".env.enc")); err != nil {
+		t.Fatalf("cofre apagado não voltou: %v", err)
+	}
+
+	// Empty vault created here (init of the vault only), remote with files.
+	c, _ := newDevice()
+	if err := (&vault.Repo{Dir: c.VaultPath}).Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, c, 0, "vault", "remote", bare)
+	if _, err := os.Stat(filepath.Join(c.VaultPath, "github.com", "voce", "api", ".env.enc")); err != nil {
+		t.Fatalf("cofre vazio não recebeu o remote: %v", err)
+	}
+
+	// No vault here, empty remote: created and sent.
+	d, _ := newDevice()
+	empty := filepath.Join(t.TempDir(), "vazio.git")
+	gitT(t, t.TempDir(), "init", "-q", "--bare", empty)
+	mustRun(t, d, 0, "vault", "remote", empty)
+	if !(&vault.Repo{Dir: d.VaultPath}).Exists() {
+		t.Fatal("cofre não criado")
+	}
+	if gitT(t, empty, "rev-parse", "refs/heads/main") == "" {
+		t.Fatal("cofre não enviado ao remote")
 	}
 }

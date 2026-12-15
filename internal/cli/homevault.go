@@ -354,6 +354,23 @@ func (h *homeVault) connect(url string) {
 	}
 }
 
+// create makes an empty vault from the home, for a device configured before
+// the vault existed. Nothing secret and no configuration change: no approval.
+func (h *homeVault) create() (string, error) {
+	dev := h.device()
+	if dev == nil {
+		return "", errors.New("este computador ainda não foi configurado: rode envguard setup")
+	}
+	repo := h.a.vaultRepo(dev)
+	if repo.Exists() {
+		return "O cofre já existe.", nil
+	}
+	if err := repo.Ensure(); err != nil {
+		return "", err
+	}
+	return "Cofre criado em " + repo.Dir + ". Conecte um repositório privado abaixo para não perder os arquivos se perder este computador.", nil
+}
+
 func (h *homeVault) link(entry, folder string) error {
 	msg, code := h.a.captured(func(a *App) int { return a.vaultLink([]string{entry, folder}) })
 	if code != 0 {

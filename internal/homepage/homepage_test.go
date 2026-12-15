@@ -399,3 +399,47 @@ func TestHomeVault(t *testing.T) {
 		t.Fatal("conectar sem aviso da aprovação")
 	}
 }
+
+// Device configured before the vault existed: the Cofre page offers both ways
+// to start, visually, and "Criar cofre" needs the anti-CSRF token.
+func TestHomeVaultNotCreated(t *testing.T) {
+	s, _, _ := setup(t)
+	exists, created, tested := false, 0, ""
+	s.Vault = func([]string) VaultView { return VaultView{Dir: "/cofre", Exists: exists} }
+	s.VaultCreate = func() (string, error) { created++; exists = true; return "Cofre criado em /cofre.", nil }
+	s.VaultTest = func(u string) error { tested = u; return nil }
+	s.VaultConnect = func(string) {}
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	for _, want := range []string{"Começar um cofre novo", "Já tenho um cofre", "/cofre/criar", "Testar e trazer"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("página sem %q", want)
+		}
+	}
+	if strings.Contains(body, "Conectar remote") {
+		t.Fatal("card de conectar remote sem cofre criado")
+	}
+	if resp, err := http.PostForm(u+"/cofre/criar", url.Values{}); err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("criar sem token: %v %v", resp.StatusCode, err)
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, err := http.PostForm(u+"/cofre/criar", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if created != 1 || !strings.Contains(string(b), "Cofre criado") || !strings.Contains(string(b), "Conectar remote") {
+		t.Fatalf("criar: %d %q", created, string(b))
+	}
+	resp, err = http.PostForm(u+"/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if tested != "git@github.com:voce/cofre.git" {
+		t.Fatal("trazer não testou o endereço")
+	}
+}

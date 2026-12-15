@@ -27,6 +27,7 @@ func (a *App) setupWeb() int {
 	}
 	if _, err := os.Stat(path); err == nil {
 		fmt.Fprintf(stderr, "erro: dispositivo já configurado em %s\n", path)
+		fmt.Fprintln(stderr, "Para o cofre local: envguard vault remote <url> (cria ou traz o cofre) ou a página Cofre de envguard home.")
 		return 1
 	}
 	open := a.OpenBrowser

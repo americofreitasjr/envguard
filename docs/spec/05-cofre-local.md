@@ -200,3 +200,4 @@ O que mudou em relação ao texto acima, ao implementar:
 5. **`init --nome <nome>`** escolhe o `local/<nome>` de um projeto sem remote; um nome já ligado a outra pasta é recusado.
 6. **Commits independentes do git do usuário:** autor `EnvGuard`, sem assinatura e sem hooks; o remote é chamado com `GIT_TERMINAL_PROMPT=0` (nunca espera senha) e credenciais embutidas numa URL são ocultadas nas mensagens.
 7. **O `check` avisa** (não falha) quando o projeto e o cofre têm o mesmo arquivo, e confere também os arquivos do projeto no cofre.
+8. **Dispositivo configurado antes do cofre** (atualização): o `setup` continua recusando um dispositivo existente e indica o caminho. `envguard vault remote <url>` (ou Conectar na página Cofre) cria o cofre e o envia, se o remote está vazio, ou o traz do remote, se já tem arquivos. Um cofre criado aqui ainda sem arquivos é trocado pelo do remote no `sync`, em vez de acusar "sem histórico em comum".

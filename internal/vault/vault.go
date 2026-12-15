@@ -616,6 +616,17 @@ func (r *Repo) SyncPrefer(ctx context.Context, prefer string) (SyncResult, error
 	ours := r.rev("HEAD")
 	base, err := git(ctx, r.Dir, nil, "merge-base", ours, theirs)
 	if err != nil || base == "" {
+		// A vault created here with nothing in it yet (envguard updated on a
+		// configured device) takes the remote's history instead.
+		if r.Files() == nil {
+			if st := r.Status(); len(st.Dirty) == 0 {
+				if _, err := git(ctx, r.Dir, nil, "reset", "-q", "--hard", remoteRef); err != nil {
+					return res, fmt.Errorf("não foi possível trazer o cofre do remote: %w", err)
+				}
+				res.Pulled = true
+				return res, nil
+			}
+		}
 		return res, errors.New("o cofre local e o remote não têm histórico em comum; confira se o endereço é o do seu cofre")
 	}
 	switch {
