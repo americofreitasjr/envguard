@@ -643,3 +643,40 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 	t.Fatal("tempo esgotado")
 }
+
+// Configuração: the interval only from the list, with the token; the change
+// itself runs in the background (approval in a new tab).
+func TestHomeConfigInterval(t *testing.T) {
+	s, _, _ := setup(t)
+	var got []int
+	var mu sync.Mutex
+	s.SetWindow = func(sec int) { mu.Lock(); got = append(got, sec); mu.Unlock() }
+	s.NewRecovery = func() (string, error) { return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{`id="intervalo"`, `href="#nova-recuperacao"`, "Sem novo código por"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configuração sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	for _, c := range []struct {
+		form url.Values
+		want int
+	}{
+		{url.Values{"segundos": {"900"}}, http.StatusForbidden},
+		{url.Values{"csrf": {csrf}, "segundos": {"7"}}, http.StatusBadRequest},
+		{url.Values{"csrf": {csrf}, "segundos": {"900"}}, http.StatusOK},
+	} {
+		resp, err := http.PostForm(u+"/config/intervalo", c.form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != c.want {
+			t.Fatalf("POST %v = %d, esperado %d", c.form, resp.StatusCode, c.want)
+		}
+	}
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 1 && got[0] == 900 })
+}

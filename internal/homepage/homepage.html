@@ -86,6 +86,10 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .check ul, .modal ul { margin:8px 0; padding-left:20px; color:#344054; }
 .state { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px 24px; margin-bottom:24px; display:flex; flex-direction:column; gap:12px; }
 .state.warn { background:var(--warn-bg); border-color:#FEDF89; } .state p { margin:0; color:#344054; }
+.cfg { display:flex; flex-direction:column; gap:20px; max-width:960px; }
+.cfg section { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 24px 4px; }
+.crow { display:flex; gap:16px; align-items:center; padding:14px 0; border-top:1px solid var(--line); } .crow div div { color:var(--muted); font-size:13px; } .crow pre { flex:none; }
+.cfg h2 + .crow { border-top:0; }
 </style>
 </head>
 <body>
@@ -290,24 +294,35 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
-<div class="card">
-<h2>Aprovação</h2>
-<dl>
-<dt>Método</dt><dd>{{if .Status.Configured}}{{.Status.Method}}{{if .Status.TOTP}} <span class="tag ok">mais seguro</span>{{end}}{{else}}—{{end}}</dd>
-{{if .Status.Emails}}<dt>Contas permitidas</dt><dd>{{join .Status.Emails ", "}}</dd>{{end}}
-<dt>Sem novo código por</dt><dd>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</dd>
-</dl>
+<div class="cfg">
+<section><h2>Aprovação</h2>
+<div class="crow"><div class="grow"><b>Método</b><div>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}{{if .Status.Emails}} · {{join .Status.Emails ", "}}{{end}}</div></div>{{if .Status.TOTP}}<span class="tag ok">mais seguro</span>{{end}}</div>
+<div class="crow"><div class="grow"><b>Sem novo código por</b><div>Depois de um código ou login, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
+</section>
+<section id="recuperacao"><h2>Recuperação</h2>
+<div class="crow"><div class="grow"><b>Chave de recuperação</b><div>{{if .Status.RecoveryFile}}Ainda está em <span class="mono">{{.Status.RecoveryFile}}</span>: copie para fora deste computador e apague daqui.{{else if .Status.RecoveryRecipient}}Abre os seus segredos se você perder os computadores.{{else}}Sem ela, perder este computador é perder os segredos.{{end}}</div></div>
+{{if .Status.RecoveryRecipient}}{{if .Status.RecoveryFile}}<span class="tag warn">ainda neste computador</span>{{else}}<span class="tag ok">fora deste computador</span>{{end}}{{else}}<span class="tag warn">não criada</span>{{end}}
+{{if .CanConfig}}<a class="btn{{if not .Status.RecoveryRecipient}} primary{{end}}" href="#nova-recuperacao">{{if .Status.RecoveryRecipient}}Criar outra{{else}}Criar{{end}}</a>{{end}}</div>
+{{if .MissingRecovery}}<div class="crow"><div class="grow alert" style="margin:0">{{.MissingRecovery}} arquivo(s) não abrem com a chave de recuperação.</div>{{if .CanConfig}}<form method="post" action="{{.Base}}/config/incluir-recuperacao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Incluir em todos</button></form>{{end}}</div>{{end}}
+{{if .Status.DeviceRecipient}}<div class="crow"><div class="grow"><b>Chave deste computador</b><div>Pública, não é segredo. Cole no outro computador para dar acesso a este.</div><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador" style="margin-bottom:0"></div></div>{{end}}
+</section>
+{{if .Status.Windows}}<section><h2>Windows</h2>
+<div class="crow"><div class="grow"><b>Cópia da auditoria no Visualizador de Eventos</b><div>Opcional. Rode num terminal como administrador:</div></div><pre>envguard eventlog install</pre></div>
+</section>{{end}}
+<p class="note">Configuração em <span class="mono">{{.Status.DevicePath}}</span>.</p>
 </div>
-<div class="card" id="recuperacao">
-<h2>Recuperação</h2>
-<dl>
-<dt>Chave de recuperação</dt><dd>{{if .Status.RecoveryRecipient}}criada{{if .Status.RecoveryFile}} <span class="tag warn">ainda neste computador</span>{{else}} <span class="tag ok">fora deste computador</span>{{end}}{{else}}<span class="tag warn">não criada</span>{{end}}</dd>
-{{if .Status.RecoveryFile}}<dt>Arquivo</dt><dd class="mono">{{.Status.RecoveryFile}}</dd>{{end}}
-{{if .Status.DeviceRecipient}}<dt>Chave deste computador</dt><dd><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador"><div class="path">Pública, não é segredo. Cole no outro computador para dar acesso a este.</div></dd>{{end}}
-<dt>Arquivo de configuração</dt><dd class="mono">{{.Status.DevicePath}}</dd>
-</dl>
-{{if .MissingRecovery}}<div class="alert">{{.MissingRecovery}} arquivo(s) não abrem com a chave de recuperação.</div>{{end}}
-</div>
+
+{{if .CanConfig}}<div class="modal" id="intervalo" role="dialog" aria-labelledby="intervalo-t"><div class="box">
+<div class="top"><div><h2 id="intervalo-t">Sem novo código por</h2><p>Pede o código do app ou o login para mudar.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/config/intervalo" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+{{range .Windows}}<label class="opt"><input type="radio" name="segundos" value="{{.Sec}}"{{if eq .Sec $.Status.WindowSec}} checked{{end}}> {{.Label}}</label>{{end}}
+<p class="note" style="margin:0">Com um intervalo, um agente que controle o navegador consegue clicar em Autorizar sem o código. Nunca vale para dar acesso, exportar ou mudar a configuração.</p>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Mudar</button></div></form>
+</div></div>
+<div class="modal" id="nova-recuperacao" role="dialog" aria-labelledby="rec-t"><div class="box">
+<div class="top"><div><h2 id="rec-t">{{if .Status.RecoveryRecipient}}Criar outra chave de recuperação{{else}}Criar a chave de recuperação{{end}}</h2><p>A chave nova vai para Downloads. {{if .Status.RecoveryRecipient}}A antiga deixa de abrir o cofre. {{end}}Se o cofre tem arquivos, pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/config/recuperacao" class="actions"><input type="hidden" name="csrf" value="{{.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Criar</button></form>
+</div></div>{{end}}
 {{end}}
 </main>
 </div>

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,4 +65,39 @@ func TestRecoverVaultRotates(t *testing.T) {
 		t.Fatal("o cofre ainda abre com a chave antiga ou não abre com a nova")
 	}
 	assertNoCanaryInAudit(t, appB, canary)
+}
+
+// Criar outra chave de recuperação (Configuração): one approval, the vault opens
+// with the new key and no longer with the old one; denied, nothing changes.
+func TestNewRecoveryKeyFromHome(t *testing.T) {
+	canary := "EGCAN-72nr00aa11bb22cc"
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
+	approveAll(app)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	_ = os.MkdirAll(filepath.Join(home, "Downloads"), 0o755)
+	old := filepath.Join(t.TempDir(), "antiga.txt")
+	mustRun(t, app, 0, "recovery", "create", "--out", old)
+	mustRun(t, app, 0, "init", "--yes")
+	oldRec := mustDevice(t, app).Config.RecoveryRecipient
+
+	p, err := app.newRecoveryKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(p) != filepath.Join(home, "Downloads") {
+		t.Fatalf("chave em %s", p)
+	}
+	newRec := mustDevice(t, app).Config.RecoveryRecipient
+	data, _ := os.ReadFile(filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc"))
+	if newRec == oldRec || strings.Contains(string(data), oldRec) || !strings.Contains(string(data), newRec) {
+		t.Fatal("o cofre não trocou a chave de recuperação")
+	}
+	app.Releaser = countingReleaser(new(int), errors.New("negado"))
+	if _, err := app.newRecoveryKey(); err == nil {
+		t.Fatal("aprovação negada deveria falhar")
+	}
+	if mustDevice(t, app).Config.RecoveryRecipient != newRec {
+		t.Fatal("negado, mas a configuração mudou")
+	}
 }

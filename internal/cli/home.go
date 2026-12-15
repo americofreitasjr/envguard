@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
@@ -46,26 +47,29 @@ func (a *App) cmdHome(args []string) int {
 	hv := &homeVault{a: a}
 	hv.startSync()
 	srv := &homepage.Server{
-		Vault:          hv.view,
-		VaultSync:      hv.sync,
-		VaultTest:      hv.test,
-		VaultConnect:   hv.connect,
-		VaultCreate:    hv.create,
-		VaultCheckKey:  hv.checkKey,
-		VaultGrant:     hv.grant,
-		VaultRevoke:    hv.revoke,
-		VaultRemove:    hv.removeEntry,
-		VaultLink:      hv.link,
-		VaultMove:      hv.move,
-		LinkCandidates: hv.linkCandidates,
-		ProtectPlan:    a.protectPlan,
-		Protect:        a.protect,
-		AuditPath:      path,
-		Status:         a.homeStatus,
-		Scan:           scan,
-		OpenBrowser:    open,
-		Out:            stderr,
-		Summary:        shortField,
+		Vault:           hv.view,
+		VaultSync:       hv.sync,
+		VaultTest:       hv.test,
+		VaultConnect:    hv.connect,
+		VaultCreate:     hv.create,
+		VaultCheckKey:   hv.checkKey,
+		VaultGrant:      hv.grant,
+		VaultRevoke:     hv.revoke,
+		VaultRemove:     hv.removeEntry,
+		VaultLink:       hv.link,
+		VaultMove:       hv.move,
+		LinkCandidates:  hv.linkCandidates,
+		ProtectPlan:     a.protectPlan,
+		SetWindow:       a.setWindowFromHome,
+		NewRecovery:     a.newRecoveryKey,
+		IncludeRecovery: a.includeRecovery,
+		Protect:         a.protect,
+		AuditPath:       path,
+		Status:          a.homeStatus,
+		Scan:            scan,
+		OpenBrowser:     open,
+		Out:             stderr,
+		Summary:         shortField,
 		Export: func(files []string) {
 			msg, err := a.exportFiles(ctx, opExportAll, files, "envguard home")
 			if err != nil {
@@ -108,6 +112,8 @@ func (a *App) homeStatus() homepage.Status {
 		st.Emails = cfg.AllowedEmails
 	}
 	st.Window = formatWindow(cfg.ReauthWindowSec)
+	st.WindowSec = cfg.ReauthWindowSec
+	st.Windows = runtime.GOOS == "windows"
 	st.RecoveryRecipient = cfg.RecoveryRecipient
 	st.DeviceRecipient = dev.Recipient()
 	if st.RecoveryRecipient != "" {

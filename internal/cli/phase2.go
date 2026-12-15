@@ -640,6 +640,22 @@ func (a *App) cmdRecovery(args []string) int {
 // writeRecovery creates a new recovery identity, writes it to path (0600, never
 // overwriting) and records its public key on the device.
 func (a *App) writeRecovery(dev *keystore.Device, path string) (string, error) {
+	pub, err := writeRecoveryFile(path)
+	if err != nil {
+		return "", err
+	}
+	dev.Config.RecoveryRecipient = pub
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		os.Remove(path)
+		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
+	}
+	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub})
+	return pub, nil
+}
+
+// writeRecoveryFile creates a new recovery identity in path (0600, never over an
+// existing file) and returns its public key. The device is not changed.
+func writeRecoveryFile(path string) (string, error) {
 	id, err := age.GenerateX25519Identity()
 	if err != nil {
 		return "", err
@@ -661,12 +677,6 @@ func (a *App) writeRecovery(dev *keystore.Device, path string) (string, error) {
 		os.Remove(path)
 		return "", fmt.Errorf("gravar %s: %w", path, err)
 	}
-	dev.Config.RecoveryRecipient = pub
-	if err := keystore.Update(a.devicePath(), dev); err != nil {
-		os.Remove(path)
-		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
-	}
-	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub})
 	return pub, nil
 }
 

@@ -59,18 +59,12 @@ func (a *App) recoverVault(identityPath string, rotate bool) int {
 			fmt.Fprintf(stderr, "erro: %v\n", err)
 			return 1
 		}
-		pub, err := a.writeRecovery(dev, p)
+		pub, err := writeRecoveryFile(p)
 		if err != nil {
 			fmt.Fprintf(stderr, "erro: %v\n", err)
 			return 1
 		}
 		newRec, newPath = pub, p
-	} else if dev.Config.RecoveryRecipient == "" {
-		dev.Config.RecoveryRecipient = oldRec
-		if err := keystore.Update(a.devicePath(), dev); err != nil {
-			fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
-			return 1
-		}
 	}
 	self := dev.Recipient()
 	fmt.Fprintln(stdout, "Abrindo o cofre para este computador com a chave de recuperação (pede aprovação).")
@@ -97,9 +91,17 @@ func (a *App) recoverVault(identityPath string, rotate bool) int {
 		})
 	if code != 0 {
 		if newPath != "" {
-			fmt.Fprintf(stderr, "aviso: a nova chave de recuperação foi criada em %s, mas o cofre não mudou; a antiga continua valendo\n", newPath)
+			fmt.Fprintf(stderr, "aviso: o cofre não mudou e a chave antiga continua valendo; apague o arquivo não usado %s\n", newPath)
 		}
 		return code
+	}
+	dev.Config.RecoveryRecipient = oldRec
+	if newRec != "" {
+		dev.Config.RecoveryRecipient = newRec
+	}
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
+		return 1
 	}
 	fmt.Fprintln(stdout, "Seus segredos voltaram: este computador abre o cofre.")
 	if newPath != "" {

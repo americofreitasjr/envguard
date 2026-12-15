@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,20 @@ type Status struct {
 	RecoveryRecipient string
 	DevicePath        string
 	RecoveryFile      string // the recovery key file still on this computer, if found
+	WindowSec         int
+	Windows           bool // running on Windows: the Event Log row applies
+}
+
+// WindowChoice is one option of "sem novo código por".
+type WindowChoice struct {
+	Sec   int
+	Label string
+}
+
+// WindowChoices are the intervals offered on the Configuração page.
+var WindowChoices = []WindowChoice{
+	{0, "A cada pedido (mais seguro)"}, {5 * 60, "5 minutos"}, {15 * 60, "15 minutos"}, {30 * 60, "30 minutos"},
+	{60 * 60, "1 hora"}, {4 * 60 * 60, "4 horas"}, {8 * 60 * 60, "8 horas"},
 }
 
 // VaultView is the vault page (doc 05 §6): names and states, never values.
@@ -111,6 +126,10 @@ type Server struct {
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
 	Protect     func(dir string) (string, error)
+	// Configuração: each one asks for the code or the login in a new tab.
+	SetWindow       func(sec int)
+	NewRecovery     func() (string, error)
+	IncludeRecovery func()
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
 	// remote (the connection asks for a full authentication in a new tab), link a
@@ -192,6 +211,9 @@ type pageData struct {
 
 	// Configuração
 	MissingRecovery int
+
+	Windows   []WindowChoice
+	CanConfig bool
 
 	// seconds until the closing warning and the end of the home (CSS, no script)
 	WarnIn, EndIn int
@@ -389,6 +411,36 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.Protect(r.PostFormValue("pasta"))
 	}))
+	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.SetWindow == nil {
+			return "", errNotFound
+		}
+		sec, err := strconv.Atoi(r.PostFormValue("segundos"))
+		ok := false
+		for _, c := range WindowChoices {
+			ok = ok || (err == nil && c.Sec == sec)
+		}
+		if !ok {
+			return "", fmt.Errorf("escolha um intervalo da lista")
+		}
+		return "A aprovação abriu numa nova aba (pede o código ou o login).", s.start(func() { s.SetWindow(sec) })
+	}))
+	mux.HandleFunc(base+"/config/recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.NewRecovery == nil {
+			return "", errNotFound
+		}
+		return "Criando a chave nova. Se o cofre tem arquivos, a aprovação abre numa nova aba; depois, a chave fica em Downloads.", s.start(func() {
+			if _, err := s.NewRecovery(); err != nil {
+				fmt.Fprintf(s.out(), "EnvGuard: %v\n", err)
+			}
+		})
+	}))
+	mux.HandleFunc(base+"/config/incluir-recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.IncludeRecovery == nil {
+			return "", errNotFound
+		}
+		return "A aprovação abriu numa nova aba. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.start(s.IncludeRecovery)
+	}))
 	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Edit == nil {
 			return "", errNotFound
@@ -516,6 +568,13 @@ func validFiles(in []string) ([]string, error) {
 		return nil, fmt.Errorf("no máximo 200 arquivos por exportação")
 	}
 	return out, nil
+}
+
+func (s *Server) out() io.Writer {
+	if s.Out == nil {
+		return os.Stderr
+	}
+	return s.Out
 }
 
 func (s *Server) status() Status {
@@ -646,6 +705,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	case "/configuracao":
 		d.Page, d.Title = "configuracao", "Configuração"
+		d.Windows = WindowChoices
+		d.CanConfig = st.Configured && s.SetWindow != nil
 		if st.RecoveryRecipient != "" {
 			list, _, _ := s.index(st, "")
 			for _, p := range list {
