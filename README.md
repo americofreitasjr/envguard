@@ -162,4 +162,4 @@ Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilidades: siga o [SECURITY.md
 
 ## Licença
 
-[Apache-2.0](LICENSE). O nome "EnvGuard" não é licenciado para uso por forks (veja a seção 6 da licença).
+[Apache-2.0](LICENSE). Veja também os [termos de uso](TERMS.md) e a [política de privacidade](PRIVACY.md). O nome "EnvGuard" não é licenciado para uso por forks (veja a seção 6 da licença).
