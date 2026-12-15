@@ -1,0 +1,217 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"strings"
+)
+
+// Ajuda da CLI: printUsage é o resumo (envguard sem argumentos, envguard help)
+// e commandHelp o detalhe de cada comando (envguard help <comando>,
+// envguard <comando> --help).
+
+const usageText = `EnvGuard — segredos do .env cifrados no repositório e liberados só com a sua aprovação.
+
+Uso: envguard <comando> [opções]
+
+Primeiros passos:
+  setup         configura este computador pelo navegador (uma vez por máquina, fora do agente de IA)
+  init          cifra o .env em .env.enc e remove o .env em texto puro
+  run           pede aprovação no navegador e roda um comando com os segredos
+
+Dia a dia:
+  edit          abre o editor visual dos valores, após aprovação
+  encrypt       junta ao .env.enc as variáveis novas ou alteradas de um .env
+  log           mostra as últimas operações registradas na auditoria
+
+Equipe e recuperação:
+  recipients    lista, adiciona ou remove quem pode decifrar (chaves age)
+  recovery      cria a chave de recuperação offline
+
+Repositório:
+  check         confere se nenhum segredo em texto puro vai para o git
+  hook          instala o hook de pre-commit que roda o check
+
+Outros:
+  eventlog      registra o EnvGuard no Event Log (Windows, como administrador)
+  version       mostra a versão e se o login Google oficial está incluído
+  help          mostra esta ajuda, ou a de um comando
+
+Exemplos:
+  envguard setup
+  envguard init
+  envguard run -- npm run start:dev
+  envguard run -f .env.test.enc -- npm test
+
+Detalhes de um comando: envguard help <comando>  ou  envguard <comando> --help
+Documentação: https://github.com/americofreitasjr/envguard#readme
+`
+
+var commandHelp = map[string]string{
+	"setup": `Uso:
+  envguard setup
+  envguard setup --email <e-mail> [--client-file <arquivo> | --client-id <id> --client-secret <segredo>] [opções]
+
+Configura este computador. Sem opções, abre uma página local no navegador para
+escolher como você vai aprovar cada uso: login Google ou app autenticador do
+celular. Rode fora do agente de IA, uma vez por máquina.
+
+Opções (configuração pelo terminal, com um cliente OAuth próprio):
+  --email <e-mail>              e-mail autorizado a aprovar (pode repetir)
+  --client-file <arquivo>       JSON do cliente OAuth baixado do Google Cloud
+  --client-id <id>              client_id OAuth (alternativa ao --client-file)
+  --client-secret <segredo>     client_secret OAuth (junto com --client-id)
+  --issuer <url>                emissor OIDC (padrão: https://accounts.google.com)
+  --max-auth-age <segundos>     idade máxima do login aceito (padrão: 300)
+  --allow-missing-auth-time     aceita token sem auth_time (não recomendado)
+`,
+	"init": `Uso:
+  envguard init [--yes] [--recipient <age1...>] [arquivo]
+
+Cifra cada valor do .env (ou do arquivo indicado) em .env.enc, que pode ir para
+o git, e pergunta se pode remover o arquivo em texto puro. Também põe o .env no .gitignore e, num
+repositório git, instala o hook de pre-commit (envguard check) se ainda não houver um.
+
+Opções (antes do nome do arquivo):
+  --yes                    remove o texto puro sem perguntar
+  --recipient <age1...>    outra chave age que também poderá decifrar (pode repetir)
+
+Exemplos:
+  envguard init
+  envguard init --yes .env.test
+`,
+	"encrypt": `Uso:
+  envguard encrypt [--yes] [-f <destino>] [arquivo]
+
+Junta ao .env.enc existente as variáveis de um .env em texto puro (padrão: .env):
+as novas são adicionadas e as que já existem têm o valor trocado, cifradas para
+os mesmos destinatários do arquivo. Depois pergunta se pode remover o texto puro.
+Para criar o
+.env.enc pela primeira vez, use envguard init.
+
+Opções (antes do nome do arquivo):
+  --yes            remove o texto puro sem perguntar
+  -f <destino>     arquivo .env.enc de destino (padrão: nome do arquivo + .enc)
+`,
+	"run": `Uso:
+  envguard run [-f <arquivo.env.enc>] -- <comando> [argumentos...]
+
+Abre a aprovação no navegador com o pedido (comando, pasta, projeto, Git). Se
+você aprovar, decifra os valores só na memória e roda o comando com eles no
+ambiente. Cada execução pede aprovação de novo.
+
+Opções (antes do --):
+  -f <arquivo>     arquivo cifrado (padrão: .env.enc)
+
+Exemplos:
+  envguard run -- npm run start:dev
+  envguard run -f .env.test.enc -- npm test
+  envguard run -- npm start -- --port 3001    (o segundo -- passa argumentos ao script)
+`,
+	"edit": `Uso:
+  envguard edit [-f <arquivo.env.enc>] [arquivo.env.enc]
+
+Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
+salvar, grava o .env.enc cifrado; nada fica em texto puro no disco.
+
+Opções:
+  -f <arquivo>     arquivo cifrado (padrão: .env.enc)
+`,
+	"recipients": `Uso:
+  envguard recipients list [-f <arquivo.env.enc>]
+  envguard recipients add <age1...> [-f <arquivo> | --all <diretório>] [--identity <arquivo>]
+  envguard recipients remove <age1...> [-f <arquivo> | --all <diretório>] [--identity <arquivo>]
+
+Gerencia as chaves age que podem decifrar o arquivo (outra máquina, um colega,
+a chave de recuperação). add e remove pedem aprovação e cifram de novo os valores.
+
+Opções:
+  -f <arquivo>           arquivo cifrado (padrão: .env.enc)
+  --all <diretório>      aplica a todos os .env.enc e .env.*.enc sob o diretório
+  --identity <arquivo>   identidade age para decifrar (por exemplo, a chave de recuperação)
+`,
+	"recovery": `Uso:
+  envguard recovery create --out <arquivo> [--force]
+
+Cria uma chave de recuperação offline. Os próximos envguard init já a incluem;
+para projetos existentes, use envguard recipients add com a chave pública
+mostrada. Guarde o arquivo fora do computador (pendrive, gerenciador de senhas)
+e apague-o daqui.
+
+Opções:
+  --out <arquivo>   onde gravar a chave
+  --force           substitui a chave de recuperação já configurada
+`,
+	"check": `Uso:
+  envguard check [arquivos...]
+
+Confere os .env.enc (padrão: .env.enc e .env.*.enc da pasta atual): todos os
+valores cifrados, arquivo não ignorado pelo git e nenhum .env em texto puro
+versionado. Avisa se houver .env em texto puro na pasta. Retorna erro se achar
+problema.
+`,
+	"hook": `Uso:
+  envguard hook install [--force]
+
+Instala um hook de pre-commit no repositório atual que roda envguard check.
+
+Opções:
+  --force   substitui um hook de pre-commit já existente
+`,
+	"log": `Uso:
+  envguard log [--verify] [-n <quantidade>]
+
+Mostra as últimas operações da auditoria (pedidos, aprovações, negações).
+
+Opções:
+  --verify          confere a integridade da cadeia de auditoria
+  -n <quantidade>   quantos eventos mostrar (padrão: 20)
+`,
+	"eventlog": `Uso:
+  envguard eventlog install
+
+Registra o EnvGuard como fonte no Event Log do Windows, para que as operações
+apareçam também lá. Rode em um terminal como administrador.
+`,
+	"version": `Uso:
+  envguard version
+
+Mostra a versão e se o login Google oficial está incluído neste binário.
+`,
+	"help": `Uso:
+  envguard help [comando]
+
+Mostra a ajuda geral, ou a de um comando.
+`,
+}
+
+func (a *App) printUsage(w io.Writer) {
+	fmt.Fprint(w, usageText)
+}
+
+// printCommandHelp escreve a ajuda de um comando e diz se ele existe.
+func (a *App) printCommandHelp(w io.Writer, cmd string) bool {
+	text, ok := commandHelp[cmd]
+	if !ok {
+		return false
+	}
+	fmt.Fprint(w, text)
+	return true
+}
+
+// wantsHelp diz se os argumentos de um comando pedem ajuda. Só olha antes de
+// um "--", para que "envguard run -- comando --help" chegue ao comando.
+func wantsHelp(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		switch strings.TrimLeft(arg, "-") {
+		case "h", "help":
+			if strings.HasPrefix(arg, "-") {
+				return true
+			}
+		}
+	}
+	return false
+}

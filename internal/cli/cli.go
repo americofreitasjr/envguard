@@ -119,8 +119,20 @@ func (a *App) Main(args []string) int {
 		a.printUsage(a.stdout())
 		return 0
 	}
+	if _, known := commandHelp[args[0]]; known && wantsHelp(args[1:]) {
+		a.printCommandHelp(a.stdout(), args[0])
+		return 0
+	}
 	switch args[0] {
 	case "help", "-h", "--help":
+		if len(args) > 1 {
+			if !a.printCommandHelp(a.stdout(), args[1]) {
+				fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[1])
+				a.printUsage(a.stderr())
+				return 2
+			}
+			return 0
+		}
 		a.printUsage(a.stdout())
 		return 0
 	case "version":
@@ -158,25 +170,6 @@ func (a *App) Main(args []string) int {
 		a.printUsage(a.stderr())
 		return 2
 	}
-}
-
-func (a *App) printUsage(w io.Writer) {
-	fmt.Fprintln(w, "EnvGuard — comandos:")
-	fmt.Fprintln(w, "  setup                                 configuração pelo navegador (Google ou app autenticador)")
-	fmt.Fprintln(w, "  setup --email E [--client-file F | --client-id X --client-secret Y] [opções]")
-	fmt.Fprintln(w, "  init [.env] [--yes] [--recipient age1...]")
-	fmt.Fprintln(w, "  encrypt [.env] [--yes] [-f destino]")
-	fmt.Fprintln(w, "  run [-f .env.enc] -- <comando> [argumentos...]")
-	fmt.Fprintln(w, "  edit [.env.enc]                       editor visual após aprovação")
-	fmt.Fprintln(w, "  recipients list [-f .env.enc]")
-	fmt.Fprintln(w, "  recipients add|remove <age1...> [-f arquivo | --all diretório] [--identity arquivo]")
-	fmt.Fprintln(w, "  recovery create --out <arquivo>       chave de recuperação offline")
-	fmt.Fprintln(w, "  eventlog install                      (Windows, como administrador)")
-	fmt.Fprintln(w, "  check [arquivos...]")
-	fmt.Fprintln(w, "  hook install [--force]")
-	fmt.Fprintln(w, "  log [--verify] [-n N]")
-	fmt.Fprintln(w, "  version")
-	fmt.Fprintln(w, "  help")
 }
 
 func (a *App) loadDevice() *keystore.Device {

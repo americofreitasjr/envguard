@@ -165,6 +165,8 @@ envguard recipients add age1... --all ~/source
 envguard eventlog install
 ```
 
+Rode `envguard` sem argumentos para ver todos os comandos, e `envguard help <comando>` (ou `envguard <comando> --help`) para as opções de cada um.
+
 ## Instalação manual
 
 | Sistema | Download |
