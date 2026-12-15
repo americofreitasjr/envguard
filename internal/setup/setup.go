@@ -1,0 +1,540 @@
+// Package setup runs `envguard setup` as a short-lived page on 127.0.0.1: the user
+// picks how approvals are confirmed (Google login or an authenticator app), the
+// device file is created, and the recovery key is offered. Same protections as the
+// approval page: random path, CSRF on every POST, strict CSP, no JavaScript.
+package setup
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+	"rsc.io/qr"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/totp"
+)
+
+//go:embed setup.html
+var pageHTML string
+
+var pageTmpl = template.Must(template.New("setup").Parse(pageHTML))
+
+const GoogleIssuer = "https://accounts.google.com"
+
+// Result is what was configured. It never carries secrets.
+type Result struct {
+	Method       string
+	Emails       []string
+	PublicKey    string
+	RecoveryPath string
+}
+
+type Server struct {
+	// Google client of the official binaries; empty disables the Google option.
+	ClientID     string
+	ClientSecret string
+	Issuer       string // defaults to GoogleIssuer
+	HTTPClient   *http.Client
+	OpenBrowser  func(url string) error
+	Out          io.Writer
+	Now          func() time.Time
+	Timeout      time.Duration // whole session; default 10 minutes
+	// Account is the label shown in the authenticator app, e.g. "user@host".
+	Account string
+	// Save creates the device file from cfg and returns its public key.
+	Save func(cfg keystore.Config) (string, error)
+	// CreateRecovery writes the recovery key file and returns its path.
+	CreateRecovery func() (string, error)
+}
+
+type state string
+
+const (
+	stChoose   state = "choose"
+	stAccounts state = "accounts"
+	stTOTP     state = "totp"
+	stRecovery state = "recovery"
+	stDone     state = "done"
+)
+
+type pageData struct {
+	Base, Csrf    string
+	State         state
+	GoogleOK      bool
+	GoogleReason  string
+	Emails        []string
+	Error, Notice string
+	QR            template.HTML
+	TOTPKey       string
+	RecoveryPath  string
+	Result        Result
+	MethodLabel   string
+}
+
+type session struct {
+	mu       sync.Mutex
+	state    state
+	emails   []string
+	secret   string
+	errMsg   string
+	notice   string
+	result   Result
+	loginKey string // nonce + state of the login in progress
+	verifier string
+	finished bool
+}
+
+func (s *Server) Run(ctx context.Context) (*Result, error) {
+	out := s.Out
+	if out == nil {
+		out = os.Stderr
+	}
+	now := s.Now
+	if now == nil {
+		now = time.Now
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	client := s.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	issuer := s.Issuer
+	if issuer == "" {
+		issuer = GoogleIssuer
+	}
+	if s.Save == nil || s.CreateRecovery == nil {
+		return nil, errors.New("setup: callbacks ausentes")
+	}
+
+	secret, err := totp.NewSecret()
+	if err != nil {
+		return nil, err
+	}
+	pathID, err := randomHex(32)
+	if err != nil {
+		return nil, err
+	}
+	csrf, err := randomHex(32)
+	if err != nil {
+		return nil, err
+	}
+
+	// Google is offered only with the official client and a reachable provider.
+	var provider *oidc.Provider
+	googleReason := ""
+	if s.ClientID == "" || s.ClientSecret == "" {
+		googleReason = "Disponível nos binários oficiais do EnvGuard."
+	} else {
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		provider, err = oidc.NewProvider(oidc.ClientContext(dctx, client), issuer)
+		cancel()
+		if err != nil {
+			provider = nil
+			googleReason = "Não foi possível contatar o Google agora."
+		}
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	base := "/s/" + pathID
+	cbPath := "/cb/" + pathID
+	pageURL := fmt.Sprintf("http://127.0.0.1:%d%s", port, base)
+
+	var oauthCfg oauth2.Config
+	formAction := "'self'"
+	if provider != nil {
+		oauthCfg = oauth2.Config{
+			ClientID:     s.ClientID,
+			ClientSecret: s.ClientSecret,
+			Endpoint:     provider.Endpoint(),
+			RedirectURL:  fmt.Sprintf("http://127.0.0.1:%d%s", port, cbPath),
+			Scopes:       []string{oidc.ScopeOpenID, "email"},
+		}
+		if u, err := url.Parse(provider.Endpoint().AuthURL); err == nil {
+			formAction += " " + (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+		}
+	}
+	csp := "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
+
+	sess := &session{state: stChoose, secret: secret}
+	doneCh := make(chan error, 1)
+	finish := func(err error) {
+		if !sess.finished {
+			sess.finished = true
+			doneCh <- err
+		}
+	}
+
+	headers := func(w http.ResponseWriter) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", csp)
+	}
+	render := func(w http.ResponseWriter) {
+		d := pageData{
+			Base: base, Csrf: csrf, State: sess.state,
+			GoogleOK: provider != nil, GoogleReason: googleReason,
+			Emails: append([]string(nil), sess.emails...),
+			Error:  sess.errMsg, Notice: sess.notice,
+			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
+		}
+		sess.errMsg, sess.notice = "", ""
+		if sess.result.Method == keystore.MethodTOTP {
+			d.MethodLabel = "App autenticador"
+		} else {
+			d.MethodLabel = "Google do EnvGuard"
+		}
+		if sess.state == stTOTP {
+			d.QR = qrSVG(totp.URI(secret, s.Account))
+			d.TOTPKey = totp.Group(secret)
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = pageTmpl.Execute(w, d)
+	}
+	back := func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, base, http.StatusSeeOther) }
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		headers(w)
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
+		headers(w)
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		sess.mu.Lock()
+		defer sess.mu.Unlock()
+		render(w)
+		if sess.state == stDone {
+			finish(nil)
+		}
+	})
+	handlePost := func(action string, fn func(w http.ResponseWriter, r *http.Request)) {
+		mux.HandleFunc(base+"/"+action, func(w http.ResponseWriter, r *http.Request) {
+			headers(w)
+			if r.Method != http.MethodPost {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			if err := r.ParseForm(); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if !constantTimeEqual(r.PostFormValue("csrf"), csrf) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			sess.mu.Lock()
+			defer sess.mu.Unlock()
+			if sess.finished {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			fn(w, r)
+		})
+	}
+
+	handlePost("choose", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state != stChoose {
+			back(w, r)
+			return
+		}
+		switch r.PostFormValue("method") {
+		case "totp":
+			sess.state = stTOTP
+			back(w, r)
+		case "google":
+			if provider == nil {
+				sess.errMsg = googleReason
+				back(w, r)
+				return
+			}
+			startLogin(w, r, sess, &oauthCfg)
+		default:
+			sess.errMsg = "Escolha uma das opções."
+			back(w, r)
+		}
+	})
+	handlePost("google", func(w http.ResponseWriter, r *http.Request) { // add another account
+		if sess.state != stAccounts || provider == nil {
+			back(w, r)
+			return
+		}
+		startLogin(w, r, sess, &oauthCfg)
+	})
+	handlePost("remove", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state == stAccounts && len(sess.emails) > 1 {
+			rm := r.PostFormValue("email")
+			kept := sess.emails[:0]
+			for _, e := range sess.emails {
+				if e != rm {
+					kept = append(kept, e)
+				}
+			}
+			sess.emails = kept
+		}
+		back(w, r)
+	})
+	handlePost("back", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state == stAccounts || sess.state == stTOTP {
+			sess.state, sess.emails = stChoose, nil
+		}
+		back(w, r)
+	})
+	handlePost("cancel", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state == stChoose || sess.state == stAccounts || sess.state == stTOTP {
+			finish(errCanceled)
+			writeSimple(w, "Configuração cancelada", "Nada foi salvo. Pode fechar esta aba.")
+			return
+		}
+		back(w, r)
+	})
+	save := func(cfg keystore.Config) bool {
+		pub, err := s.Save(cfg)
+		if err != nil {
+			sess.errMsg = "Não foi possível salvar: " + err.Error()
+			return false
+		}
+		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub}
+		sess.state = stRecovery
+		return true
+	}
+	handlePost("accounts", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state == stAccounts && len(sess.emails) > 0 {
+			save(keystore.Config{
+				Method:               keystore.MethodOIDC,
+				Issuer:               issuer,
+				ClientID:             s.ClientID,
+				ClientSecret:         s.ClientSecret,
+				AllowedEmails:        append([]string(nil), sess.emails...),
+				AllowMissingAuthTime: issuer == GoogleIssuer, // spike S7
+			})
+		}
+		back(w, r)
+	})
+	handlePost("totp", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state != stTOTP {
+			back(w, r)
+			return
+		}
+		code := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")
+		if _, ok := totp.Verify(secret, code, now(), 0); !ok {
+			sess.errMsg = "Código incorreto. Confira se o relógio do celular está certo e digite o código atual."
+			back(w, r)
+			return
+		}
+		save(keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: secret})
+		back(w, r)
+	})
+	handlePost("recovery", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state != stRecovery {
+			back(w, r)
+			return
+		}
+		switch r.PostFormValue("action") {
+		case "create":
+			if sess.result.RecoveryPath == "" {
+				p, err := s.CreateRecovery()
+				if err != nil {
+					sess.errMsg = "Não foi possível criar a chave: " + err.Error()
+				} else {
+					sess.result.RecoveryPath = p
+				}
+			}
+		default: // "skip" or "finish"
+			sess.state = stDone
+		}
+		back(w, r)
+	})
+
+	mux.HandleFunc(cbPath, func(w http.ResponseWriter, r *http.Request) {
+		headers(w)
+		sess.mu.Lock()
+		defer sess.mu.Unlock()
+		if r.Method != http.MethodGet || provider == nil || sess.loginKey == "" || sess.finished {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		key, verifier := sess.loginKey, sess.verifier
+		sess.loginKey, sess.verifier = "", ""
+		email, err := finishLogin(ctx, r, client, provider, &oauthCfg, key, verifier, now)
+		if err != nil {
+			sess.errMsg = "Login não concluído: " + err.Error()
+		} else if !containsFold(sess.emails, email) {
+			sess.emails = append(sess.emails, email)
+			sess.notice = "Login confirmado com o Google."
+		}
+		if len(sess.emails) > 0 {
+			sess.state = stAccounts
+		}
+		back(w, r)
+	})
+
+	server := &http.Server{Handler: mux}
+	go func() { _ = server.Serve(l) }()
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = server.Shutdown(sctx)
+		cancel()
+	}()
+
+	fmt.Fprintf(out, "EnvGuard: continue a configuração no navegador: %s\n", pageURL)
+	open := s.OpenBrowser
+	if open == nil {
+		return nil, errors.New("setup: navegador não configurado")
+	}
+	if err := open(pageURL); err != nil {
+		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
+	}
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	var runErr error
+	select {
+	case runErr = <-doneCh:
+	case <-ctx.Done():
+		runErr = ctx.Err()
+	case <-timer.C:
+		runErr = ErrExpired
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	sess.finished = true
+	res := sess.result
+	if res.Method != "" {
+		// The device was saved; an early end only skips the remaining steps.
+		return &res, nil
+	}
+	return nil, runErr
+}
+
+var (
+	errCanceled = errors.New("configuração cancelada")
+	ErrExpired  = errors.New("a página de configuração expirou")
+)
+
+// IsCanceled reports whether the user canceled before anything was saved.
+func IsCanceled(err error) bool { return errors.Is(err, errCanceled) }
+
+func startLogin(w http.ResponseWriter, r *http.Request, sess *session, cfg *oauth2.Config) {
+	key, err := randomHex(32)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	sess.loginKey = key
+	sess.verifier = oauth2.GenerateVerifier()
+	loc := cfg.AuthCodeURL(key,
+		oidc.Nonce(key),
+		oauth2.S256ChallengeOption(sess.verifier),
+		oauth2.SetAuthURLParam("prompt", "select_account"),
+	)
+	http.Redirect(w, r, loc, http.StatusSeeOther)
+}
+
+func finishLogin(ctx context.Context, r *http.Request, client *http.Client, provider *oidc.Provider, cfg *oauth2.Config, key, verifier string, now func() time.Time) (string, error) {
+	q := r.URL.Query()
+	if !constantTimeEqual(q.Get("state"), key) {
+		return "", errors.New("state inválido")
+	}
+	if e := q.Get("error"); e != "" {
+		return "", errors.New("o provedor retornou " + e)
+	}
+	tok, err := cfg.Exchange(context.WithValue(ctx, oauth2.HTTPClient, client), q.Get("code"), oauth2.VerifierOption(verifier))
+	if err != nil {
+		return "", errors.New("troca de código falhou")
+	}
+	raw, ok := tok.Extra("id_token").(string)
+	if !ok || raw == "" {
+		return "", errors.New("token de identidade ausente")
+	}
+	idt, err := provider.Verifier(&oidc.Config{ClientID: cfg.ClientID, Now: now}).Verify(ctx, raw)
+	if err != nil {
+		return "", errors.New("token de identidade inválido")
+	}
+	var claims struct {
+		Email         string `json:"email"`
+		EmailVerified *bool  `json:"email_verified"`
+		Nonce         string `json:"nonce"`
+	}
+	if err := idt.Claims(&claims); err != nil || !constantTimeEqual(claims.Nonce, key) {
+		return "", errors.New("token de identidade inválido")
+	}
+	if claims.Email == "" || claims.EmailVerified == nil || !*claims.EmailVerified {
+		return "", errors.New("e-mail não verificado")
+	}
+	return claims.Email, nil
+}
+
+// qrSVG draws the QR code as inline SVG (no image request, so the CSP stays strict).
+func qrSVG(text string) template.HTML {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	n := code.Size + 8
+	fmt.Fprintf(&b, `<svg class="qr" viewBox="0 0 %d %d" role="img" aria-label="QR code para o app autenticador" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/><path fill="#101828" d="`, n, n, n, n)
+	for y := 0; y < code.Size; y++ {
+		for x := 0; x < code.Size; x++ {
+			if code.Black(x, y) {
+				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+4, y+4)
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+	return template.HTML(b.String()) // built only from numbers above
+}
+
+func writeSimple(w http.ResponseWriter, title, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = pageTmpl.Execute(w, pageData{State: "simple", Error: title, Notice: msg})
+}
+
+func containsFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(x, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func randomHex(chars int) (string, error) {
+	b := make([]byte, chars/2)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func constantTimeEqual(a, b string) bool {
+	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}

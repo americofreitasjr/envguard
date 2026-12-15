@@ -6,7 +6,7 @@ O EnvGuard é uma ferramenta de linha de comando de código aberto que roda só 
 
 ## O que o EnvGuard acessa
 
-Na aprovação de cada pedido, o EnvGuard abre o login do Google com os escopos `openid` e `email`. O Google devolve ao seu próprio computador, no endereço `127.0.0.1`, um token com o seu e-mail e um identificador da conta. O EnvGuard usa esses dados uma única vez, para conferir que quem aprovou é uma das contas que você autorizou no `envguard setup`.
+Na aprovação de cada pedido, o EnvGuard abre o login do Google com os escopos `openid` e `email`. O Google devolve ao seu próprio computador, no endereço `127.0.0.1`, um token com o seu e-mail e um identificador da conta. o EnvGuard usa esses dados uma única vez, para conferir que quem aprovou é uma das contas que você autorizou no `envguard setup`. Se você escolher o app autenticador no `envguard setup`, o login Google não é usado: a chave do app é gerada e fica só no seu computador.
 
 ## O que o EnvGuard não faz
 

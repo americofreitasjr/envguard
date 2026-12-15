@@ -365,7 +365,7 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 | Risco | Mitigação |
 |---|---|
 | A sessão do Google no navegador faz login silencioso (um clique ou nenhum) | Forçar reautenticação (`max_age=0`) e rejeitar `auth_time` antigo. **S7 (2026-12-14): o Google não respeita** — não pede senha e não devolve `auth_time`. **Vale o plano B:** o gesto é o clique em "Autorizar" na página local e o login confirma a identidade (conta e e-mail permitidos) e amarra o pedido pelo `nonce`. Com o Google, o `setup` liga `allow_missing_auth_time` e avisa |
-| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Com o Google, é o residual X5 (doc 03), aceito pelo princípio do §0: o Google não força reautenticação com sessão ativa (S7). Evoluções possíveis, sem prioridade: provedor com reautenticação forçada (E4, Entra ID) ou Windows Hello/passkey local (E2). Até lá: não deixar automação de navegador do agente ligada no perfil logado no Google, ou usar um perfil do navegador só para o EnvGuard |
+| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Com o Google, é o residual X5 (doc 03), aceito pelo princípio do §0: o Google não força reautenticação com sessão ativa (S7). **Com o app autenticador (§10.6), fecha:** o código está no celular, fora do alcance do agente. Outras evoluções: provedor com reautenticação forçada (E4, Entra ID) ou Windows Hello/passkey local (E2) |
 | Outro processo local acessa `127.0.0.1:<porta>` e aprova | Porta aleatória, `id` imprevisível na URL, PKCE e servidor encerrado após um uso. Sem o login Google válido com o `nonce` certo, nada é liberado |
 | Phishing: página falsa pedindo login | O login acontece no domínio do Google, e a página local não recebe senha |
 | Vários pedidos simultâneos (fadiga) | Uma aba por pedido, com o comando em destaque. Negar é a ação padrão |
@@ -378,6 +378,16 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 2. **MVP na opção 2 (verificação local)**, para não depender de nuvem e caber no protótipo, mas com o **embrulho da chave abstraído** desde o início.
 3. **Avaliar a opção 3 logo depois do protótipo.** É a única que, sem servidor próprio e sem hardware, torna a liberação uma barreira real também contra um agente deliberado, e ainda traz auditoria fora da máquina. Como você já usa Azure, Key Vault + Entra ID é uma alternativa equivalente ao GCP KMS.
 4. O app desktop continua fora do MVP: a página local no navegador faz o papel de janela de aprovação.
+
+### 10.6 Segundo método: app autenticador (TOTP)
+
+> **Decidido (2026-12-15):** o `setup` oferece dois métodos de aprovação: o login Google (recomendado pela facilidade) e um app autenticador (mais seguro). Reverte em parte o item 1 do §10.4: o TOTP volta como opção, não como substituto.
+
+- **Como funciona:** RFC 6238 (HMAC-SHA1, 6 dígitos, 30 s, tolerância de ±1 passo), com `crypto/hmac` da biblioteca padrão; não é criptografia própria. A página de aprovação é a mesma, com um campo de código no lugar do botão do Google.
+- **O que muda na segurança:** o gesto de aprovar exige algo que o agente não alcança (o celular), então X5 deixa de funcionar. Não há login, então a aprovação não identifica a pessoa; a auditoria registra `method=totp` e o passo de tempo usado.
+- **Onde fica a chave TOTP:** no arquivo do dispositivo, junto com a chave age e embrulhada do mesmo jeito. Quem lê esse arquivo (X1/X2) já decifra os segredos direto, então a chave TOTP não abre nada novo.
+- **Limites:** no máximo 3 códigos errados por pedido (depois, `denied`). Cada código vale uma vez: o último passo usado é lido dos eventos `approved` da auditoria, sem cache novo. Um agente que apague a auditoria e observe um código digitado poderia reaproveitá-lo dentro da janela de ~90 s; ele já precisaria ver a tela ou o teclado, e apagar a auditoria é detectado pelo `log --verify` e pelo Event Log.
+- **Dependência nova:** `rsc.io/qr` (BSD, sem dependências) para desenhar o QR do cadastro como SVG embutido, sem imagem externa nem JavaScript.
 
 ### 10.5 Spikes
 

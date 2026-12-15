@@ -31,14 +31,41 @@ func (a *App) releaser(cfg keystore.Config) release.Releaser {
 	if a.Releaser != nil {
 		return a.Releaser(cfg)
 	}
-	return &release.OIDC{Config: cfg, Out: a.stderr()}
+	return a.defaultReleaser(cfg, nil)
 }
 
 func (a *App) editReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
 	if a.EditReleaser != nil {
 		return a.EditReleaser(cfg, cont)
 	}
-	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont}
+	return a.defaultReleaser(cfg, cont)
+}
+
+// defaultReleaser picks the approval method configured on this device.
+func (a *App) defaultReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
+	if cfg.Method == keystore.MethodTOTP {
+		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.OpenBrowser, Now: a.Now}
+	}
+	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont, OpenBrowser: a.OpenBrowser, Now: a.Now}
+}
+
+// lastTOTPStep reads the highest authenticator time step already used to approve,
+// from the audit log, so each code works only once. No other state is kept.
+func (a *App) lastTOTPStep() int64 {
+	events, err := audit.ReadAll(a.auditPath())
+	if err != nil {
+		return 0
+	}
+	var last int64
+	for _, ev := range events {
+		if ev.Type != "approved" || ev.Fields["method"] != keystore.MethodTOTP {
+			continue
+		}
+		if v, ok := ev.Fields["totp_step"].(float64); ok && int64(v) > last {
+			last = int64(v)
+		}
+	}
+	return last
 }
 
 // releaseFailed records and reports a failed release; returns the exit code.
@@ -486,43 +513,50 @@ func (a *App) cmdRecovery(args []string) int {
 		fmt.Fprintf(stderr, "erro: este dispositivo já tem chave de recuperação (%s); use --force para substituir\n", dev.Config.RecoveryRecipient)
 		return 1
 	}
-	id, err := age.GenerateX25519Identity()
+	pub, err := a.writeRecovery(dev, *out)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
-	pub := id.Recipient().String()
-	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		fmt.Fprintf(stderr, "erro ao criar %s: %v\n", *out, err)
-		return 1
-	}
-	content := "# EnvGuard — chave de RECUPERAÇÃO.\n" +
-		"# Guarde fora desta máquina (papel ou cofre) e apague este arquivo daqui.\n" +
-		"# public key: " + pub + "\n" + id.String() + "\n"
-	if _, err := f.WriteString(content); err != nil {
-		f.Close()
-		os.Remove(*out)
-		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", *out, err)
-		return 1
-	}
-	if err := f.Close(); err != nil {
-		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", *out, err)
-		return 1
-	}
-	dev.Config.RecoveryRecipient = pub
-	if err := keystore.Update(a.devicePath(), dev); err != nil {
-		os.Remove(*out)
-		fmt.Fprintf(stderr, "erro ao atualizar o dispositivo: %v\n", err)
-		return 1
-	}
-	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub})
 	fmt.Fprintf(stdout, "Chave de recuperação gravada em %s\n", *out)
 	fmt.Fprintf(stdout, "Chave pública de recuperação: %s\n", pub)
 	fmt.Fprintln(stdout, "Novos `envguard init` já incluem essa chave. Para projetos existentes:")
 	fmt.Fprintf(stdout, "  envguard recipients add %s --all <diretório dos projetos>\n", pub)
 	fmt.Fprintln(stderr, "aviso: leve o arquivo para fora da máquina e apague-o daqui; enquanto estiver no disco, o agente pode lê-lo")
 	return 0
+}
+
+// writeRecovery creates a new recovery identity, writes it to path (0600, never
+// overwriting) and records its public key on the device.
+func (a *App) writeRecovery(dev *keystore.Device, path string) (string, error) {
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		return "", err
+	}
+	pub := id.Recipient().String()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("criar %s: %w", path, err)
+	}
+	content := "# EnvGuard — chave de RECUPERAÇÃO.\n" +
+		"# Guarde fora desta máquina (papel ou cofre) e apague este arquivo daqui.\n" +
+		"# public key: " + pub + "\n" + id.String() + "\n"
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		os.Remove(path)
+		return "", fmt.Errorf("gravar %s: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
+		return "", fmt.Errorf("gravar %s: %w", path, err)
+	}
+	dev.Config.RecoveryRecipient = pub
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		os.Remove(path)
+		return "", fmt.Errorf("atualizar o dispositivo: %w", err)
+	}
+	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub})
+	return pub, nil
 }
 
 // ---------------------------------------------------------------- eventlog

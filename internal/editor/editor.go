@@ -290,7 +290,7 @@ body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;
 .card{max-width:520px;margin:72px auto;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}
 .top{padding:32px 32px 24px;text-align:center}
 .ic{width:52px;height:52px;border-radius:999px;margin:0 auto 14px;display:grid;place-items:center;font-size:24px;font-weight:700}
-.ok .ic{background:#DCFAE6;color:#067647}.info .ic{background:#EEF2FF;color:#4F46E5}.error .ic{background:#FEE4E2;color:#D92D20}
+.ok .ic{background:#DCFAE6;color:#067647}.info .ic{background:#ECFDF5;color:#0F766E}.error .ic{background:#FEE4E2;color:#D92D20}
 h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
 .sum{border-top:1px solid #EAECF0;padding:18px 32px 28px;display:grid;grid-template-columns:8px 80px 1fr;gap:10px 12px;align-items:center}
 .dot{width:8px;height:8px;border-radius:999px}.k{color:#667085;font-size:13px}.v{font:500 13px ui-monospace,"JetBrains Mono",Consolas,monospace}

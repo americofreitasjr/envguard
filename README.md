@@ -31,14 +31,22 @@ O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala e
 **2. Configure a máquina (uma vez, fora do agente de IA)**
 
 ```bash
-envguard setup --email voce@gmail.com
-envguard recovery create --out recuperacao.txt   # guarde fora da máquina e apague o arquivo
+envguard setup
 ```
 
-O `--email` define quais contas Google podem aprovar (repita para mais de uma). Os binários do release já trazem o login Google do EnvGuard: ele só confirma quem aprova e não acessa mais nada da conta ([privacidade](https://americofreitasjr.github.io/envguard/privacidade/)).
+Abre uma página no navegador. Você escolhe como vai aprovar cada uso dos segredos:
+
+- **Login Google do EnvGuard** (recomendado): um clique. O login só confirma quem aprova e não acessa mais nada da conta ([privacidade](https://americofreitasjr.github.io/envguard/privacidade/)).
+- **App autenticador** (mais seguro): código de 6 dígitos do Google Authenticator, Microsoft Authenticator, 1Password etc. Não precisa de conta Google, e um agente com automação de navegador não consegue aprovar sozinho (fecha o X5).
+
+A mesma página cria a chave de recuperação e mostra só onde ela foi gravada. Leve o arquivo para fora da máquina e apague-o daqui.
 
 <details>
-<summary>Usar o seu próprio cliente OAuth (opcional; obrigatório se você compilou do código-fonte)</summary>
+<summary>Configurar pela linha de comando ou com o seu próprio cliente OAuth (obrigatório para o Google se você compilou do código-fonte)</summary>
+
+`envguard setup --email voce@gmail.com` usa o login Google do EnvGuard sem abrir a página; repita `--email` para mais de uma conta. Depois, `envguard recovery create --out recuperacao.txt`.
+
+Para usar o seu próprio cliente OAuth:
 
 No [Google Cloud Console](https://console.cloud.google.com/), num projeto só para o EnvGuard:
 
@@ -55,6 +63,34 @@ envguard init                  # cifra o .env em .env.enc, apaga o .env, ajusta 
 envguard run -- npm run dev    # abre a aprovação no navegador e roda com os segredos
 envguard edit                  # editor visual, também após aprovação
 ```
+
+### Exemplo: projeto Node (npm scripts)
+
+Coloque `envguard run --` na frente dos scripts de desenvolvimento, chamando a ferramenta direto:
+
+```json
+{
+  "scripts": {
+    "start": "node dist/main.js",
+    "start:dev": "envguard run -- nest start --watch",
+    "test:e2e": "envguard run -- jest --config ./test/jest-e2e.json"
+  }
+}
+```
+
+```bash
+npm run start:dev                 # aprova no navegador e o app sobe com os segredos
+npm run start:dev -- --port 3001  # argumentos extras continuam funcionando
+```
+
+- **Aprovação:** uma por `npm run`. Com `--watch`, os reinícios não pedem de novo.
+- **Outros frameworks:** o mesmo padrão: `envguard run -- next dev`, `envguard run -- vite`, `envguard run -- node --watch src/server.js`.
+- **Leitura do `.env` no código:** `dotenv` e `@nestjs/config` podem continuar; sem o arquivo, usam as variáveis do ambiente. Troque `node --env-file=.env` por `--env-file-if-exists=.env`.
+- **Não embrulhe outro `npm run`:** `envguard run -- npm start` engole os argumentos extras. Se precisar, termine com `--`: `"envguard run -- npm start --"`.
+- **Produção e CI:** deixe `start` sem `envguard`; lá os segredos vêm do ambiente.
+- **Pedidos que você não iniciou:** se o agente rodar estes scripts, a aprovação aparece com o comando em destaque. Se não esperava, negue.
+
+Mais detalhes, como arquivos por ambiente (`.env.test`) e como trocar variáveis, no [guia para Node.js](docs/node.md).
 
 ## O problema
 
@@ -92,7 +128,7 @@ Um agente que **decida** contornar a ferramenta, com os seus privilégios de usu
 | X2 | No Windows, chamar o DPAPI como o usuário e decifrar | Funciona, sem aprovação e sem auditoria |
 | X3 | Depois de um `run` aprovado, ler o ambiente do processo filho | Funciona |
 | X4 | Alterar o código do projeto para enviar as variáveis para fora e esperar o próximo `run` aprovado | Funciona; o único aviso é "Git sujo" na página de aprovação |
-| X5 | Com automação do navegador, clicar em "Autorizar" e escolher a conta Google já logada | Funciona com o Google, que não exige senha de novo. Não deixe a automação de navegador do agente no perfil logado no Google |
+| X5 | Com automação do navegador, clicar em "Autorizar" e escolher a conta Google já logada | Funciona com o Google, que não exige senha de novo. **Não funciona com o app autenticador:** o código está no seu celular |
 
 O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGuard sem que você veja e aprove aquele momento**, e que tudo fica registrado. A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 
@@ -100,7 +136,7 @@ O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGua
 
 ```bash
 # uma vez por máquina, fora do agente de IA
-envguard setup --email voce@gmail.com   # ou --client-file client_secret.json
+envguard setup                          # página no navegador: Google ou app autenticador
 
 # no projeto: cifra o .env em .env.enc, remove o .env, ajusta .gitignore e instala o hook
 envguard init

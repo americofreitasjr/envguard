@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EnvGuard — aprovação</title>
 <style>
-:root { --text:#101828; --muted:#667085; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --primary:#4F46E5; --primary-bg:#EEF2FF;
+:root { --text:#101828; --muted:#667085; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --primary:#0F766E; --primary-bg:#ECFDF5;
   --warn:#B54708; --warn-bg:#FFFAEB; --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
 * { box-sizing: border-box; }
 body { margin:0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; color:var(--text); background:var(--bg); }
@@ -24,7 +24,12 @@ dd em { font-family: system-ui, sans-serif; font-weight:400; color:var(--muted);
 .list { margin:0; padding:0; list-style:none; }
 .warn { margin:12px 28px 0; padding:10px 14px; border-radius:10px; background:var(--warn-bg); color:var(--warn); font-size:13px; }
 .warn code { font: 500 12px var(--mono); }
-.hint { margin:16px 28px 0; padding:10px 14px; border-radius:10px; background:var(--primary-bg); color:#3730A3; font-size:13px; }
+.hint { margin:16px 28px 0; padding:10px 14px; border-radius:10px; background:var(--primary-bg); color:var(--primary); font-size:13px; }
+.err { margin:12px 28px 0; padding:10px 14px; border-radius:10px; background:#FEF3F2; color:#B42318; font-size:13px; }
+.code { padding:20px 28px 0; } .code label { display:block; font-weight:600; margin-bottom:10px; }
+.code input { width:100%; height:56px; border:1px solid var(--border); border-radius:10px; text-align:center; font: 500 28px var(--mono); letter-spacing:.5em; padding-left:.5em; color:var(--text); }
+.code input:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px #0F766E33; }
+.code .sub { margin-top:8px; }
 details { margin:12px 28px 0; color:var(--muted); font-size:12px; } details code { font: 11px var(--mono); word-break:break-all; }
 .foot { display:flex; gap:12px; justify-content:flex-end; padding:18px 28px; margin-top:20px; border-top:1px solid var(--line); background:#FCFCFD; border-radius:0 0 16px 16px; }
 form { margin:0; }
@@ -35,7 +40,7 @@ form { margin:0; }
 <body>
 <div class="card">
 <div class="head">
-<div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
+<div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div><h1>{{if eq .Op "edit"}}Pedido para editar segredos{{else if eq .Op "run"}}Pedido para usar segredos{{else}}Pedido para recifrar segredos{{end}}</h1>
 <div class="sub">Aprovado por você, a cada operação</div></div>
 </div>
@@ -57,9 +62,19 @@ form { margin:0; }
 {{if .PlainEnvPresent}}<div class="warn">Existe um <code>.env</code> em texto puro no projeto.</div>{{end}}
 <div class="hint">Se você não pediu isto no terminal, clique em Negar.</div>
 <details><summary>Hash do pedido</summary><code>{{.RequestHash}}</code></details>
+{{if .TOTP}}
+<form method="post" action="/a/{{.PathID}}/approve" id="approve">
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+<div class="code"><label for="code">Digite o código do app autenticador para autorizar</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="000000">
+<div class="sub">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}. Cada código vale uma vez.</div></div>
+</form>
+{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+{{end}}
 <div class="foot">
 <form method="post" action="/a/{{.PathID}}/deny"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
-<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>
+{{if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
+{{else}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>{{end}}
 </div>
 </div>
 </body>

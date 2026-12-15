@@ -8,6 +8,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.51.0
+	rsc.io/qr v0.2.0
 )
 
 require (

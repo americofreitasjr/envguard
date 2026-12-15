@@ -13,7 +13,18 @@ import (
 	"filippo.io/age"
 )
 
+// Approval methods.
+const (
+	MethodOIDC = "oidc"
+	MethodTOTP = "totp"
+)
+
 type Config struct {
+	// Method is how each release is approved: MethodOIDC (login) or MethodTOTP
+	// (authenticator app code). Empty means MethodOIDC (devices made before v0.2).
+	Method string `json:"method,omitempty"`
+	// TOTPSecret is the authenticator app secret (base32), only for MethodTOTP.
+	TOTPSecret    string   `json:"totp_secret,omitempty"`
 	Issuer        string   `json:"issuer"`
 	ClientID      string   `json:"client_id"`
 	ClientSecret  string   `json:"client_secret"` // desktop-app client secret, not truly secret
@@ -48,6 +59,9 @@ func DefaultPath() (string, error) {
 }
 
 func (c *Config) applyDefaults() {
+	if c.Method == "" {
+		c.Method = MethodOIDC
+	}
 	if c.MaxAuthAgeSec <= 0 {
 		c.MaxAuthAgeSec = 300
 	}

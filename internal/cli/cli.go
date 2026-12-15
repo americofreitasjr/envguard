@@ -51,6 +51,9 @@ type App struct {
 	EditReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
 	Exec         func(argv, env []string) (int, error)
 	Getwd        func() (string, error)
+	// OpenBrowser and Now are used by the setup page; nil means the defaults.
+	OpenBrowser func(url string) error
+	Now         func() time.Time
 }
 
 type stringList []string
@@ -125,7 +128,7 @@ func (a *App) Main(args []string) int {
 		if DefaultClientID != "" {
 			fmt.Fprintln(a.stdout(), "Login Google oficial: incluído")
 		} else {
-			fmt.Fprintln(a.stdout(), "Login Google oficial: não incluído (use setup --client-file)")
+			fmt.Fprintln(a.stdout(), "Login Google oficial: não incluído (use o app autenticador no envguard setup, ou setup --client-file)")
 		}
 		return 0
 	case "setup":
@@ -159,6 +162,7 @@ func (a *App) Main(args []string) int {
 
 func (a *App) printUsage(w io.Writer) {
 	fmt.Fprintln(w, "EnvGuard — comandos:")
+	fmt.Fprintln(w, "  setup                                 configuração pelo navegador (Google ou app autenticador)")
 	fmt.Fprintln(w, "  setup --email E [--client-file F | --client-id X --client-secret Y] [opções]")
 	fmt.Fprintln(w, "  init [.env] [--yes] [--recipient age1...]")
 	fmt.Fprintln(w, "  encrypt [.env] [--yes] [-f destino]")
@@ -194,6 +198,9 @@ func (a *App) loadDevice() *keystore.Device {
 }
 
 func (a *App) cmdSetup(args []string) int {
+	if len(args) == 0 {
+		return a.setupWeb()
+	}
 	stderr := a.stderr()
 	stdout := a.stdout()
 	fs := a.flagSet("setup")
@@ -524,12 +531,7 @@ func (a *App) cmdRun(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	var releaser release.Releaser
-	if a.Releaser != nil {
-		releaser = a.Releaser(dev.Config)
-	} else {
-		releaser = &release.OIDC{Config: dev.Config, Out: stderr}
-	}
+	releaser := a.releaser(dev.Config)
 
 	grant, err := releaser.Release(ctx, req)
 	if err != nil {
@@ -999,7 +1001,15 @@ func shortField(ev audit.Event) string {
 	case "denied":
 		return fmt.Sprint(ev.Fields["reason"])
 	case "approved":
+		if ev.Fields["method"] == keystore.MethodTOTP {
+			return "app autenticador"
+		}
 		return fmt.Sprint(ev.Fields["email"])
+	case "setup":
+		if ev.Fields["method"] == keystore.MethodTOTP {
+			return "app autenticador"
+		}
+		return joinAny(ev.Fields["emails"])
 	case "exited":
 		return fmt.Sprint(ev.Fields["code"])
 	case "error":

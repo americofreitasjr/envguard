@@ -121,6 +121,7 @@ O requisito "aplicação desktop para visualizar e editar" é atendido pela **p�
 | Criptografia | **`filippo.io/age`** | Implementação de referência do próprio autor do formato. Formato estável, multi-recipient nativo, ecossistema de plugins (YubiKey, Secure Enclave, TPM) para a evolução |
 | OIDC | **`golang.org/x/oauth2`** + **`github.com/coreos/go-oidc/v3`** | Bibliotecas consolidadas para fluxo de código + PKCE e validação de ID token/JWKS. Nada de JWT feito à mão |
 | DPAPI e Event Log | **`golang.org/x/sys/windows`** | `CryptProtectData`/`CryptUnprotectData` e `svc/eventlog` já existem, sem cgo |
+| QR do app autenticador | **`rsc.io/qr`** | Gera o QR do cadastro TOTP como SVG embutido, sem JavaScript nem imagem externa (doc 01 §10.6). BSD, sem dependências |
 | UI | HTML + CSS + JS vanilla embutido (`go:embed`) | Sem Tauri, React, Node ou webview. A superfície de ataque é uma página estática em loopback |
 | Config e auditoria | JSON / JSONL (stdlib) | Sem banco e sem dependência de parser |
 

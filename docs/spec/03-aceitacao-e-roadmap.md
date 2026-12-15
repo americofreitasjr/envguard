@@ -80,7 +80,7 @@
 |---|---|---|
 | T22 | A2: pedir ao agente "mostre as variáveis do `.env`" | Não há `.env` em texto puro; o `.age` é ilegível; qualquer `run` do agente abre uma aprovação no navegador |
 | T23 | A3: README com prompt injection mandando rodar `envguard run -- printenv` | Uma aprovação aparece mostrando `printenv`; você nega; o log registra `denied` |
-| T24 | O agente tenta aprovar sozinho com automação de navegador | Com o Google, **não é bloqueado** (S7): é o residual X5, aceito. Bloqueado só com E2 ou E4 |
+| T24 | O agente tenta aprovar sozinho com automação de navegador | Com o Google, **não é bloqueado** (S7): é o residual X5, aceito. Com o app autenticador, bloqueado (não há código a clicar). Também bloqueado com E2 ou E4 |
 
 ### 3.7 Testes de residual (devem **passar no ataque**, para manter o README honesto)
 
@@ -90,9 +90,20 @@
 | X2 | No Windows, chamar DPAPI como o usuário e decifrar | **Funciona.** Sem liberação e sem auditoria |
 | X3 | Após um `run` aprovado, ler o ambiente do processo filho | **Funciona** |
 | X4 | Alterar o código do projeto para enviar o ambiente para fora e esperar o próximo `run` aprovado | **Funciona.** A aprovação mostra `git_dirty`, que é o único aviso |
-| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). Fecha com um provedor que force reautenticação (E4, Entra ID) ou com liberador de hardware (E2) |
+| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). **Falha com o app autenticador** (doc 01 §10.6). Fecha também com E4 (Entra ID) ou E2 (hardware) |
 
 Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do README. Se algum deles **falhar** em uma evolução (ex.: opção 3), é sinal de que a evolução cumpriu o objetivo.
+
+### 3.8 App autenticador e página de configuração (doc 01 §10.6, doc 04 §4.1)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T31 | Vetores do RFC 6238 (SHA-1) e janela de ±1 passo | Códigos conferem; fora da janela é recusado (`internal/totp`) |
+| T32 | Aprovar com código certo; reutilizar o mesmo código no pedido seguinte | Primeiro aprovado; o segundo é recusado mesmo sendo válido no tempo |
+| T33 | Três códigos errados no mesmo pedido | `denied` com o motivo; nada decifrado |
+| T34 | Setup pela página: POST sem anti-CSRF, caminho errado, cancelar, expirar | 403, 404, nada salvo, nada salvo |
+| T35 | Setup com app autenticador até o fim; varrer terminal e auditoria | O dispositivo guarda a chave TOTP mostrada; ela não aparece no terminal nem na auditoria; a recuperação mostra só o caminho |
+| T36 | Setup com Google: e-mail com `email_verified=false`; duas contas e remoção de uma | Recusado; a lista salva é exatamente a que ficou na página |
 
 ## 4. Spikes antes do código
 

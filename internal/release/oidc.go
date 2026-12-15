@@ -50,6 +50,56 @@ type approveData struct {
 	PlainEnvPresent bool
 	RequestHash     string
 	Files           []request.FileRef
+	// TOTP shows a code field instead of the login button.
+	TOTP         bool
+	Error        string
+	AttemptsLeft int
+}
+
+func pageData(req *request.Request, pathID, csrf string) approveData {
+	return approveData{
+		PathID:          pathID,
+		Csrf:            csrf,
+		Op:              req.Op,
+		ProjectRoot:     req.ProjectRoot,
+		GitRemote:       req.GitRemote,
+		File:            req.File,
+		Argv:            append([]string(nil), req.Argv...),
+		Cwd:             req.Cwd,
+		HostUser:        req.Host + " / " + req.User,
+		Origin:          append([]string(nil), req.Origin...),
+		GitHead:         req.GitHead,
+		GitDirty:        req.GitDirty,
+		DirtyFiles:      append([]string(nil), req.DirtyFiles...),
+		EncUncommitted:  req.EncUncommitted,
+		ChangedVars:     append([]string(nil), req.ChangedVars...),
+		PlainEnvPresent: req.PlainEnvPresent,
+		RequestHash:     req.Hash(),
+		Files:           append([]request.FileRef(nil), req.Files...),
+	}
+}
+
+// waitOutcome waits for the page's decision, then for the continuation, if any.
+func waitOutcome(ctx context.Context, ch <-chan releaseOutcome, timeout time.Duration) (*Grant, error) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case outcome := <-ch:
+		if outcome.err != nil || outcome.done == nil {
+			return outcome.grant, outcome.err
+		}
+		// The continuation owns its own timeout and must always deliver a result.
+		select {
+		case err := <-outcome.done:
+			return outcome.grant, err
+		case <-ctx.Done():
+			return outcome.grant, ctx.Err()
+		}
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, ErrExpired
+	}
 }
 
 type releaseOutcome struct {
@@ -180,26 +230,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		data := approveData{
-			PathID:          pathID,
-			Csrf:            csrf,
-			Op:              req.Op,
-			ProjectRoot:     req.ProjectRoot,
-			GitRemote:       req.GitRemote,
-			File:            req.File,
-			Argv:            append([]string(nil), req.Argv...),
-			Cwd:             req.Cwd,
-			HostUser:        req.Host + " / " + req.User,
-			Origin:          append([]string(nil), req.Origin...),
-			GitHead:         req.GitHead,
-			GitDirty:        req.GitDirty,
-			DirtyFiles:      append([]string(nil), req.DirtyFiles...),
-			EncUncommitted:  req.EncUncommitted,
-			ChangedVars:     append([]string(nil), req.ChangedVars...),
-			PlainEnvPresent: req.PlainEnvPresent,
-			RequestHash:     req.Hash(),
-			Files:           append([]request.FileRef(nil), req.Files...),
-		}
+		data := pageData(req, pathID, csrf)
 		_ = approveTmpl.Execute(w, data)
 	})
 
@@ -389,25 +420,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
 	}
 
-	timer := time.NewTimer(time.Duration(timeoutSec) * time.Second)
-	defer timer.Stop()
-	select {
-	case outcome := <-outcomeCh:
-		if outcome.err != nil || outcome.done == nil {
-			return outcome.grant, outcome.err
-		}
-		// The continuation owns its own timeout and must always deliver a result.
-		select {
-		case err := <-outcome.done:
-			return outcome.grant, err
-		case <-ctx.Done():
-			return outcome.grant, ctx.Err()
-		}
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-timer.C:
-		return nil, ErrExpired
-	}
+	return waitOutcome(ctx, outcomeCh, time.Duration(timeoutSec)*time.Second)
 }
 
 func randomHex(chars int) (string, error) {

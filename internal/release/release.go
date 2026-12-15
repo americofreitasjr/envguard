@@ -15,12 +15,18 @@ type Grant struct {
 	Email    string
 	AuthTime time.Time
 	Nonce    string
+	// TOTPStep is the authenticator time step used (MethodTOTP only); the next
+	// approval must use a later one.
+	TOTPStep int64
 }
 
 func (g *Grant) AuditFields() map[string]any {
 	authTime := ""
 	if !g.AuthTime.IsZero() {
 		authTime = g.AuthTime.Format(time.RFC3339)
+	}
+	if g.Method == "totp" {
+		return map[string]any{"method": g.Method, "totp_step": g.TOTPStep, "nonce": g.Nonce}
 	}
 	return map[string]any{
 		"method":    g.Method,

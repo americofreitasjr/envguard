@@ -15,7 +15,7 @@
 <h1>Política de privacidade</h1>
 <p>O EnvGuard é uma ferramenta de linha de comando de código aberto que roda só no seu computador. Esta política vale para o login Google usado pelos binários oficiais.</p>
 <h2>O que o EnvGuard acessa</h2>
-<p>Na aprovação de cada pedido, o EnvGuard abre o login do Google com os escopos <code>openid</code> e <code>email</code>. O Google devolve ao seu próprio computador, no endereço <code>127.0.0.1</code>, um token com o seu e-mail e um identificador da conta. O EnvGuard usa esses dados uma única vez, para conferir que quem aprovou é uma das contas que você autorizou no <code>envguard setup</code>.</p>
+<p>Na aprovação de cada pedido, o EnvGuard abre o login do Google com os escopos <code>openid</code> e <code>email</code>. O Google devolve ao seu próprio computador, no endereço <code>127.0.0.1</code>, um token com o seu e-mail e um identificador da conta. O EnvGuard usa esses dados uma única vez, para conferir que quem aprovou é uma das contas que você autorizou no <code>envguard setup</code>. Se você escolher o app autenticador no <code>envguard setup</code>, o login Google não é usado: a chave do app é gerada e fica só no seu computador.</p>
 <h2>O que o EnvGuard não faz</h2>
 <ul>
 <li>Não envia dados para servidores do projeto ou de terceiros. Não existe servidor do EnvGuard.</li>

@@ -53,7 +53,7 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 |---|---|
 | Repositório | `.env.enc` (versionado): nomes, valores cifrados, recipients públicos |
 | Repositório | `.env`: **não existe**. Fica no `.gitignore` por garantia |
-| Dispositivo: **um único arquivo** | Identidade age + config OIDC mínima (issuer, client_id, e-mails permitidos), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
+| Dispositivo: **um único arquivo** | Identidade age + config de liberação (método; para o Google: issuer, client_id, e-mails permitidos; para o app autenticador: a chave TOTP), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
 | Dispositivo: auditoria | `audit.jsonl` (+ Event Log). É um log só de acréscimo, não uma base de dados; continua por ser requisito da especificação inicial |
 
 **A config OIDC não pode ficar no `.env.enc`.** O agente pode editar o repositório; trocar o issuer por um provedor controlado por ele daria liberações falsas.
@@ -62,7 +62,7 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 
 | Comando | Exige liberação? | O que faz |
 |---|---|---|
-| `envguard setup` | Não | Uma vez por dispositivo: cria o arquivo único (chave + config) |
+| `envguard setup` | Não | Uma vez por dispositivo: cria o arquivo único (chave + config). Sem argumentos, abre a página local de configuração (§4.1); com `--email` e opções, configura o Google pela linha de comando |
 | `envguard recovery create --out <arquivo>` | Não | Gera a chave de recuperação offline e registra a chave pública no dispositivo; o `init` passa a incluí-la |
 | `envguard init [.env]` | Não | Cria o `.env.enc` com o cabeçalho (dispositivo + recuperação), cifra todos os valores, **remove o `.env`** após confirmação, ajusta o `.gitignore` (ver §6) e instala o hook de pre-commit. Avisa se o histórico do Git já contém o `.env` |
 | `envguard encrypt [.env]` | Não | Para quando um `.env` em texto puro aparecer de novo (ex.: você colou variáveis novas). Junta ao `.env.enc`, adicionando ou substituindo variáveis, e remove o `.env` |
@@ -73,6 +73,18 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 | `envguard recipients list` | Não | Lista os recipients, marcando este dispositivo e a recuperação |
 | `envguard recipients add\|remove <age1...> [--all dir] [--identity arquivo]` | **Sim**, uma liberação por lote | Recifra um arquivo ou todos sob `dir`; `--identity` decifra com a chave de recuperação (dispositivo novo). Tudo é recifrado em memória antes de gravar |
 | `envguard log [--verify]` | Não | Igual ao doc 02 |
+
+### 4.1 Configuração pela página local (`envguard setup` sem argumentos)
+
+Mesmas proteções da página de aprovação: `127.0.0.1` com porta aleatória, caminho imprevisível, anti-CSRF em todo POST, CSP sem script e sem recurso externo, `no-store`, e encerramento em 10 minutos ou ao concluir. Passos:
+
+1. **Escolher o método.** "Login Google do EnvGuard" só aparece habilitado nos binários oficiais (cliente embutido) e com o Google acessível. "App autenticador" está sempre disponível.
+2. **Google:** login OIDC com PKCE e `nonce` aleatório; exige `email_verified`. A conta entra na lista de permitidas. "Adicionar outra conta" faz outro login (`prompt=select_account`) na mesma página. O dispositivo é salvo com `allow_missing_auth_time` (S7).
+   **App autenticador:** a chave TOTP (160 bits, gerada no início) aparece como QR em SVG embutido e, sob demanda, em texto. O dispositivo só é salvo depois que um código válido do app é digitado.
+3. **Chave de recuperação:** opcional. Gravada em `~/recuperacao-envguard.txt` (`0600`, sem sobrescrever); a página mostra só o caminho, nunca o conteúdo.
+4. **Pronto:** resumo e o próximo passo (`envguard init`).
+
+A auditoria registra `setup` com o método, a chave pública e os e-mails (Google). A chave TOTP nunca sai do arquivo do dispositivo: não vai para o terminal, a auditoria nem o log.
 | `envguard eventlog install` | Não (exige administrador) | Windows: registra a fonte `EnvGuard`; cada evento da auditoria passa a ser copiado para o log Application |
 
 Saem: `import` (virou `init`/`encrypt`) e `keys` (os nomes já são legíveis no `.env.enc`).
