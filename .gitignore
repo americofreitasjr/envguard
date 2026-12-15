@@ -1,0 +1,26 @@
+# Segredos em texto puro (nunca versionar)
+.env
+.env.*
+!.env.enc
+!.env.*.enc
+*.pem
+*.key
+age-identity*.txt
+*recovery*.txt
+
+# Build Go
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Editores e SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code (configuração local)
+.claude/settings.local.json

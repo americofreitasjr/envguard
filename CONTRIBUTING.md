@@ -1,0 +1,31 @@
+# Contribuindo com o EnvGuard
+
+Obrigado pelo interesse. O EnvGuard é uma ferramenta de segurança pequena de propósito: cada linha de código e cada dependência a mais é superfície de ataque. Contribuições que **removem** complexidade são tão bem-vindas quanto as que adicionam funcionalidade.
+
+## Antes de começar
+
+1. Leia o [README](README.md) e a especificação em [`docs/spec/`](docs/spec/), principalmente o [modelo de ameaças](docs/spec/01-viabilidade-e-ameacas.md).
+2. Para mudanças não triviais, abra uma issue antes de escrever código. Decisões de arquitetura e segurança são discutidas e registradas na especificação primeiro.
+
+## Regras de segurança
+
+- **Use apenas credenciais fictícias.** Nunca coloque segredos reais em código, testes, issues, PRs ou logs.
+- **Não implemente criptografia própria.** Use age e as bibliotecas já escolhidas.
+- **Não adicione dependências** sem justificar na issue ou no PR o motivo e a alternativa descartada.
+- **Nenhum valor de segredo** pode aparecer na saída da CLI, em logs, na auditoria, em mensagens de erro ou em arquivos temporários.
+- Mudanças que afetem garantias (G1–G4) ou riscos (R1–R18) precisam atualizar `docs/spec/` e os testes correspondentes.
+
+## Fluxo
+
+1. Faça um fork (ou crie uma branch, se tiver acesso): `tipo/descricao-curta`, por exemplo `feat/oidc-liberador` ou `fix/hash-pedido`.
+2. Commits no formato [Conventional Commits](https://www.conventionalcommits.org/pt-br/): `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `security:`.
+3. Abra o PR preenchendo o template, inclusive o checklist de segurança.
+4. Todo PR precisa de revisão do mantenedor antes do merge.
+
+## Ambiente de desenvolvimento
+
+A ser definido junto com o primeiro código (Go 1.x, comandos de build e teste).
+
+## Idioma
+
+Documentação, issues e PRs em português. Código e identificadores em inglês.

@@ -1,0 +1,387 @@
+# 01 — Viabilidade, riscos e modelo de ameaças
+
+> Status: rascunho para discussão. Cobre os itens 1, 2 e 3 da tarefa em `00-especificacao-inicial.md` e antecipa parte do item 4. As decisões pendentes estão em §6.
+
+## 0. Princípio de segurança (decidido)
+
+O EnvGuard é uma **fronteira de controle e observação**, não um cofre contra um adversário com os seus privilégios.
+
+> Nenhum segredo chega a um processo sem que você decida aquele momento específico, e toda decisão fica registrada de forma que o agente não consiga apagar.
+
+Para que essa frase seja verdadeira, e não só aparente, o MVP precisa de exatamente três coisas:
+
+1. **Gesto que o agente não forja** (G1). Sem ele, o agente pode aprovar sozinho e "quem decidiu o momento" deixa de ser você.
+2. **O broker executa o que mostrou** (D4). Sem isso, um cliente falso recebe os valores em texto puro sem iniciar processo nenhum, e o log registraria um `npm run dev` que não aconteceu.
+3. **Log que sobrevive ao agente** (G4). É o que torna a observação confiável depois do fato.
+
+Tudo que acontece **depois** da injeção (N1–N4: memória, ambiente de processos, código alterado) é risco residual aceito e documentado. Não justifica complexidade adicional no MVP.
+
+## 1. Viabilidade técnica
+
+Em funcionalidade, o projeto é pequeno e viável. Toda a dificuldade está em um único ponto: a **fronteira de segurança entre você e o agente**.
+
+| Parte | Viável? | Observação |
+|---|---|---|
+| Cifrar `.env` com formato consolidado | Sim, trivial | `age` (X25519 + ChaCha20-Poly1305), com bibliotecas maduras em Go e Rust |
+| Versionar no Git e sincronizar na nuvem | Sim | Arquivo cifrado por inteiro tem diff ilegível (ver D6) |
+| Injetar variáveis em processo filho sem arquivo temporário | Sim | `CreateProcess` com bloco de ambiente próprio |
+| Pedido de autorização CLI → app desktop | Sim | Named pipe local, sem servidor nem porta TCP |
+| Autorização por operação, sem sessão | Sim | Nonce por pedido, nenhum cache de chave ou de decisão |
+| Aprovação que um agente com os **mesmos privilégios** não consiga forjar | **Só com algo fora do alcance do usuário Windows** | Ver §2 |
+| Proteger os segredos **depois** de entregues ao processo autorizado | **Não** | Ver §2, limite fundamental |
+
+## 2. A limitação central: o agente é você
+
+O Claude Code roda com o token do seu usuário. Portanto, qualquer processo do agente pode:
+
+- chamar DPAPI (`CryptUnprotectData`) e ler o Credential Manager;
+- ler a memória de processos do mesmo usuário que não estejam elevados (`OpenProcess` + `ReadProcessMemory`). Isso inclui o ambiente de processos em execução e a memória do app desktop;
+- injetar código em processos do mesmo usuário (`CreateRemoteThread`, DLL injection);
+- enviar cliques e teclas a janelas do mesmo nível de integridade (`SendInput`, UI Automation), ou seja, clicar em "Aprovar";
+- capturar a tela;
+- conectar-se ao named pipe do app fingindo ser a CLI e exibir o comando que quiser;
+- substituir o binário da CLI, editar `package.json` ou scripts, apagar ou editar logs.
+
+Consequências:
+
+1. **Uma janela de confirmação comum não é barreira contra um agente deliberado.** Ela protege contra uso acidental e contra agentes que seguem o caminho óbvio. Você já tinha antecipado isso, e é isso mesmo.
+2. **A aprovação só vira barreira real se exigir algo que o agente não consegue produzir:**
+   - um **gesto físico** verificado pelo sistema ou pelo hardware: toque em YubiKey, biometria do Windows Hello;
+   - ou um **principal de segurança diferente**: processo elevado, outra conta ou um serviço.
+3. **Aprovar `npm run dev` é aprovar qualquer código que o agente tenha colocado no repositório.** Um `console.log(process.env)` ou um `postinstall` que envia variáveis pela rede é indistinguível de uso legítimo. Nenhuma criptografia resolve isso. As mitigações aqui são de detecção (por exemplo, avisar na aprovação que o repositório tem alterações não commitadas), não de prevenção.
+
+### O que o EnvGuard pode garantir
+
+| | Garantia | Condição |
+|---|---|---|
+| G1 | Nenhuma decifração ocorre sem um gesto humano por operação | Real com Hello/YubiKey. Com diálogo simples, vale só contra acidente |
+| G2 | Cada gesto autoriza exatamente uma operação; não existe token reutilizável | Sempre |
+| G3 | A ferramenta nunca grava texto puro em disco nem em log | Sempre (verificável por teste com valores canário) |
+| G4 | Todo pedido, decisão e resultado fica registrado, com cópia que o agente não consegue apagar | Com cópia no Windows Event Log |
+
+### O que o EnvGuard não garante (precisa estar escrito no README)
+
+| | Não garantido | Motivo |
+|---|---|---|
+| N1 | O que o processo autorizado faz com os segredos | Ele roda código controlável pelo agente |
+| N2 | Sigilo do ambiente e da memória de processos em execução | Mesmo usuário lê memória de mesmo usuário |
+| N3 | Que o comando exibido corresponda ao código que vai rodar | Scripts e dependências mudam sem mudar o comando |
+| N4 | Identificação confiável da origem (você ou o agente) | PID/árvore de processos é heurística e falsificável |
+
+## 3. Mecanismos nativos do Windows (prévia do item 4)
+
+| Mecanismo | Protege contra | Não protege contra |
+|---|---|---|
+| DPAPI (CurrentUser) | Roubo de disco ou backup, outros usuários | Qualquer processo do mesmo usuário, incluindo o agente |
+| TPM via CNG (Platform Crypto Provider) | Exportação da chave | Uso da chave por processo do mesmo usuário |
+| **Windows Hello / Microsoft Passport KSP** (NCrypt com UI obrigatória) | Uso da chave sem gesto (biometria/PIN, UI do sistema, chave no TPM) | Aprovação às cegas: o prompt do Hello não mostra o comando. **Validar em spike:** cache de autenticação entre usos e se o prompt de PIN resiste a `SendInput` |
+| **YubiKey** via `age-plugin-yubikey` (touch policy *always*) | Decifração sem toque físico | Aprovação às cegas. Não é nativo e exige hardware |
+| UIPI + broker elevado | Injeção de clique, de código e leitura de memória por processo de integridade média | Exige UAC ao iniciar. A Microsoft não trata UAC como fronteira oficial |
+| `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` | Captura de tela da janela de visualização/edição | — |
+| Windows Event Log (Application) | Apagamento do histórico: limpar o log exige admin | Flood e rotação. Registrar a fonte exige admin na instalação |
+| `GetNamedPipeClientProcessId` + árvore de processos | Identificar a origem (melhor esforço) | PPID spoofing. Não serve como prova |
+
+### Mitigação da aprovação às cegas
+
+O **broker** (app desktop) é quem decifra e **executa o processo filho**; a CLI só repassa stdio e código de saída. Assim, o que aparece na janela é exatamente o que será executado: o agente pode criar o pedido que quiser, mas o pedido mostrado é o pedido real. O gesto do Hello/YubiKey confirma que um humano está presente; a janela do broker mostra o quê. O que sobra é a injeção de código no broker (agente sofisticado) e o caso N3.
+
+## 4. Modelo de ameaças
+
+### Ativos
+
+1. Valores dos segredos.
+2. Chave de decifração (identidade age).
+3. Integridade da decisão: o que exatamente foi aprovado.
+4. Integridade e disponibilidade do log de auditoria.
+
+### Atores
+
+| | Ator | Comportamento | No escopo do MVP? |
+|---|---|---|---|
+| A1 | Você | Confiável | — |
+| A2 | Agente cooperativo que erra | `cat .env`, cola valor em log, commita `.env` | **Sim, totalmente** |
+| A3 | Agente manipulado por prompt injection (README, issue, página web, dependência) | Segue instruções maliciosas pelos caminhos disponíveis | **Sim: este é o cenário de ataque realista** |
+| A4 | Agente ou malware adversarial sofisticado, mesmos privilégios | Injeção de código, leitura de memória, automação de UI | Parcial: G1 e G4 se mantêm; N1–N4 não |
+| A5 | Terceiro com acesso ao repositório ou à nuvem | Lê o histórico do Git, o OneDrive etc. | Sim |
+| — | Admin/SYSTEM comprometido, kernel, acesso físico com sessão aberta | — | Fora do escopo |
+
+### Riscos listados na especificação inicial, com mitigações e risco residual
+
+| # | Risco | Atores | Mitigação proposta no MVP | Residual |
+|---|---|---|---|---|
+| R1 | Acesso direto aos arquivos cifrados | A2–A5 | age; sem a chave, nada é legível | Metadados (tamanho, nome do arquivo) |
+| R2 | Acesso indevido à chave | A3, A4 | Chave no TPM via Hello, ou na YubiKey; não exportável e nunca em arquivo | Se fosse só DPAPI, o agente usaria a chave livremente. **Por isso DPAPI não serve como proteção única** |
+| R3 | Contornar a interface de autorização | A3, A4 | O gesto está fora do alcance do agente e só o broker decifra | Injeção de código no broker (A4) |
+| R4 | Reutilizar autorizações | A2–A4 | Nonce por pedido, nenhum cache, um gesto por operação | Cache de autenticação do Hello (validar) |
+| R5 | Manipular parâmetros após a aprovação | A3, A4 | O broker executa exatamente o argv e o cwd aprovados e vincula o hash do arquivo cifrado | O conteúdo de scripts e do código pode mudar (N3) |
+| R6 | Acessar o processo de decifração | A4 | Texto puro dura pouco em memória e é zerado após o uso | Real para A4. Mitigação forte só com broker elevado (evolução) |
+| R7 | Exposição por logs ou arquivos temporários | A2 | Valores nunca são logados nem gravados; teste automatizado procura valores canário | O app autorizado pode logar (N1) |
+| R8 | Inspeção do ambiente de processos em execução | A4 | Nenhuma no mesmo usuário | **Aceito.** Alternativa futura: entregar segredos por pipe/stdin em vez de env (reduz, não elimina) |
+| R9 | Agente altera o código para capturar credenciais | A3, A4 | A aprovação mostra o estado do Git (sujo/limpo, arquivos alterados) | **Aceito: é o limite fundamental** |
+| R10 | Manipular ou apagar a auditoria | A3, A4 | JSONL com cadeia de hashes, mais cópia de cada evento no Windows Event Log | Flood/rotação do Event Log; o hash chain detecta lacunas no arquivo |
+
+### Riscos adicionais que eu incluiria
+
+| # | Risco | Mitigação |
+|---|---|---|
+| R11 | Fadiga de aprovação: você aprova um pedido do agente achando que é seu | A janela mostra comando, cwd, origem (rotulada "heurística") e o estado do Git; sem botão padrão no Enter; aviso quando há muitos pedidos em sequência |
+| R12 | `.env` em texto puro esquecido no diretório ou no histórico do Git | `envguard import` cifra o arquivo, remove o original e confere o `.gitignore`. Aviso se o `.env` aparecer no histórico |
+| R13 | Perder a chave e, com ela, todos os segredos | Cifrar para **dois recipients age**: a chave do dia a dia (Hello/YubiKey) e uma chave de recuperação gerada uma vez e guardada offline (impressa ou em cofre). Isso atende "backup e recuperação" sem mecanismo próprio |
+| R14 | Prompt injection no texto exibido na aprovação (nome de comando enganoso) | Exibir argv literal, sem interpretação, com caracteres de controle escapados |
+
+### Defesa em profundidade, sem depender dela
+
+As regras de permissão do Claude Code (por exemplo, negar `Read(**/.env*)`) e o sandbox reduzem acidentes. Ficam como camada complementar e **não contam** para as garantias G1–G4, como você exigiu.
+
+## 5. Premissas questionadas
+
+1. **"Interface independente do terminal" é necessária, mas não suficiente.** O que importa é que o **gesto** seja independente do usuário-processo. Proposta: o gesto fica no Hello/YubiKey e a janela serve só para dar contexto.
+2. **Visualização e edição na GUI é a parte de maior superfície** (webview, React, IPC com o frontend). Vale decidir se o MVP precisa de um editor gráfico ou se basta `envguard edit`, que abre um editor mínimo dentro do próprio broker, sem arquivo temporário. Isso entra na discussão de stack.
+3. **"Comando e origem da solicitação"**: a origem nunca será confiável no mesmo usuário. Deve ir para o log como `origem_heuristica`, nunca como fato.
+4. **Somente Windows**: esta sessão do Claude Code roda no **WSL2**. Se o seu fluxo real for agente e `npm run dev` dentro do WSL, o broker (Windows) precisa iniciar o processo via `wsl.exe`, passando as variáveis por `WSLENV`. É viável, mas muda o design (D1).
+
+## 6. Decisões pendentes
+
+| | Decisão | Opções | Recomendação |
+|---|---|---|---|
+| D1 | Onde rodam o agente e as aplicações | Windows nativo · WSL2 · ambos | **Decidido: ambos, com múltiplos projetos** (ver §7). Premissa: o "Linux" é o WSL2 da mesma máquina |
+| D2 | Nível de ameaça alvo do MVP | A2+A3 · A2+A3+A4 | **Decidido: A2+A3**, com G1 e G4 valendo também contra A4. Ver §0 |
+| D3 | Gesto de aprovação | Windows Hello · YubiKey · diálogo simples | **Decidido: login OIDC (Google) pelo navegador, com chave local (opção 2).** Ver §10. Hello/YubiKey/KMS ficam como evolução |
+| D4 | Quem executa o processo filho | Broker · CLI | **Decidido: a CLI** (sem broker; ela valida o token e executa no mesmo processo) |
+| D5 | Backup da chave | Recipient de recuperação offline · exportação manual | **Recipient de recuperação offline** |
+| D6 | Granularidade da cifra (**substituída pelo doc 04: cifra por valor**) | Arquivo inteiro · por valor (estilo dotenvx/sops) | **Arquivo inteiro** (mais simples, esconde até os nomes das variáveis; custo: diff ilegível) |
+
+## 7. Implicações de D1: Windows + WSL2, múltiplos projetos
+
+**Premissa:** o Linux é o WSL2 rodando na mesma máquina Windows. Se existirem máquinas Linux separadas (servidor, outro computador), este design não as cobre. Seria preciso um broker Linux com outro mecanismo de gesto, o que fica como evolução.
+
+### 7.1 Um broker só, no Windows
+
+- O broker é um único processo no Windows, por usuário, atendendo todos os projetos e os dois ambientes.
+- Só ele tem acesso à chave (Hello/YubiKey), mostra a janela de aprovação e grava a auditoria (JSONL + Event Log).
+- Nenhum componente de segurança roda dentro do WSL. Isso é bom: o WSL fica tão confiável quanto o agente, ou seja, nada.
+
+### 7.2 CLI nos dois ambientes
+
+| Ambiente | CLI | Como chega ao broker |
+|---|---|---|
+| Windows | `envguard.exe` | Named pipe |
+| WSL2 | `envguard`: shim mínimo (script ou binário pequeno) que chama `envguard.exe` pela interop do WSL, informando distro, cwd Linux e argv | Interop WSL → `envguard.exe` → named pipe |
+
+Motivo: no WSL2, o named pipe do Windows não é acessível diretamente. Usar a interop evita criar socket TCP ou servidor. O shim não tem nenhum segredo nem lógica de segurança.
+
+### 7.3 Quem executa o processo (revisão da D4)
+
+O broker continua executando o processo filho:
+
+- **Windows:** `CreateProcess` com o bloco de ambiente.
+- **WSL:** `wsl.exe -d <distro> --cd <cwd> -- <argv>`, com as variáveis no ambiente do `wsl.exe` e os nomes delas listados em `WSLENV`.
+
+O problema é terminal e sinais. `npm run dev` precisa de saída colorida e de Ctrl+C. Repassar stdio broker ↔ CLI pelo pipe funciona, mas perde TTY e sinais. Opção a validar em spike:
+
+- O broker cria o filho com `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` apontando para o processo da CLI. O filho herda o console da CLI, o que dá stdio direto, cores e Ctrl+C, sem repasse. Dúvida: comportamento quando a CLI foi lançada pela interop do WSL (console/ConPTY da interop).
+- Se não funcionar, o plano B é o repasse de stdio por pipe (perde TTY) ou rebaixar a D4 para "a CLI executa", aceitando o R5.
+
+### 7.4 Múltiplos projetos
+
+- **Arquivo por projeto:** `.env.age` (ou `.envguard/<nome>.age` quando houver mais de um ambiente: dev, staging) dentro do repositório, versionado.
+- **Uma identidade por usuário, não por projeto:** todos os arquivos são cifrados para (a) a chave do dia a dia (Hello/YubiKey) e (b) a chave de recuperação offline. Uma chave por projeto não traz ganho real, porque a barreira é o gesto por operação, não a chave. Multiplicaria o backup.
+- **Identificação do projeto na aprovação:** o broker mostra o caminho canônico do repositório, o remote do Git (`origin`) e o nome do arquivo cifrado. Para projetos no WSL, o caminho aparece como `distro:/home/...`.
+- **Leitura do arquivo cifrado:** o broker lê o arquivo pelo caminho, direto no Windows ou via `\\wsl.localhost\<distro>\...`, e calcula o hash que vincula a aprovação. A CLI nunca entrega o conteúdo cifrado. Assim, o hash mostrado e o hash decifrado são o mesmo.
+- **Auditoria:** um log único no broker, com o campo `projeto` (caminho + remote) em cada evento.
+
+### 7.5 Novos itens para o spike técnico
+
+| Spike | Pergunta | Afeta |
+|---|---|---|
+| S1 | O Hello (Passport KSP) pede gesto a cada decifração ou guarda autenticação? | D3, R4 |
+| S2 | O prompt de PIN do Hello resiste a `SendInput` de um processo de integridade média? | D3, R3 |
+| S3 | `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` dá console/TTY ao filho, no Windows e via interop do WSL? | D4 |
+| S4 | `WSLENV` transmite valores com caracteres especiais e quebras de linha sem alteração? | D4, WSL |
+
+## 8. macOS em alguns casos
+
+A premissa "inicialmente apenas Windows" muda. Proposta: **o MVP continua Windows + WSL2, mas com um formato e um modelo de chaves que já funcionam no macOS.** O broker para macOS fica para a fase 2.
+
+### 8.1 Uma chave por dispositivo, via recipients do age
+
+Cada arquivo `.env.age` é cifrado para vários recipients:
+
+| Recipient | Onde fica a chave | Gesto por operação |
+|---|---|---|
+| Windows (máquina X) | TPM via Windows Hello | Biometria/PIN |
+| Mac (máquina Y) | Secure Enclave (`age-plugin-se`, access control com presença do usuário) | Touch ID |
+| YubiKey (opcional) | Hardware (`age-plugin-yubikey`, touch policy *always*) | Toque físico, funciona nos três sistemas |
+| Recuperação | Offline (papel ou cofre) | — |
+
+Vantagens:
+- **Nenhuma chave privada sai do dispositivo nem é sincronizada.** O repositório só tem arquivos cifrados e a lista de chaves públicas (por exemplo, `.envguard/recipients.txt`, versionada).
+- **Adicionar ou remover uma máquina** exige recifrar os arquivos daquele projeto (`envguard recipients sync`). Com múltiplos projetos, isso precisa de um comando que percorra todos. É o custo aceito.
+- **Perder ou roubar um dispositivo:** remover o recipient e recifrar. Os segredos que esse dispositivo já viu continuam comprometidos e precisam ser rotacionados manualmente, já que rotação automática está fora do escopo.
+
+### 8.2 O que muda no macOS em relação ao Windows
+
+| Tema | Windows | macOS |
+|---|---|---|
+| Gesto | Windows Hello (validar S1/S2) | Touch ID via Secure Enclave. Bem documentado: com `kSecAccessControlUserPresence` e sem reutilizar `LAContext`, cada uso pede o gesto |
+| IPC CLI → broker | Named pipe | Unix domain socket com permissão 0600 |
+| Executar com TTY e Ctrl+C | `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` (S3) | A CLI envia seus descritores de stdin/stdout/stderr ao broker (`SCM_RIGHTS`) e repassa sinais (validar: grupo de processos em primeiro plano) |
+| Log que o agente não apaga | Event Log | Unified Log (`os_log`); apagar exige root |
+| Mesma limitação central | O agente é o usuário | Igual. O TCC não protege o broker de outro processo do mesmo usuário em todos os casos |
+
+### 8.3 Impacto na stack (para a próxima etapa)
+
+- Passam a pesar: linguagem com bom suporte cross-platform e acesso a APIs nativas (CNG/NCrypt no Windows, Security.framework no macOS).
+- Uma alternativa forte pela simplicidade é **usar YubiKey como gesto único nos três ambientes**: um só caminho de código para a chave, `age-plugin-yubikey` pronto, toque físico inequívoco. O custo é o hardware (cerca de 1 ou 2 chaves) e não ter biometria.
+
+### 8.4 Spikes adicionais
+
+| Spike | Pergunta | Afeta |
+|---|---|---|
+| S5 | O `age-plugin-se` atende "um Touch ID por decifração" chamado a partir do broker? | D3 macOS |
+| S6 | Repasse de descritores + sinais no macOS preserva cores e Ctrl+C do `npm run dev`? | D4 macOS |
+
+## 9. Modelo genérico de liberação (proposta em discussão)
+
+Pedido: um mecanismo genérico de liberação que possa ser usado inclusive com um autenticador (TOTP), passando só um token válido. Exemplo:
+
+```
+envguard run --token 482913 -- npm run dev
+```
+
+### 9.1 Interface "liberador"
+
+Cada operação passa por um **liberador** configurável. O resto do EnvGuard (formato, execução, auditoria) não muda.
+
+```
+pedido (projeto, arquivo, hash, argv, cwd) → liberador → { liberado | negado } → decifra → executa → audita
+```
+
+Os liberadores se dividem em duas classes, e a diferença entre elas não é detalhe:
+
+| | Classe A: autorização por software | Classe B: liberação criptográfica |
+|---|---|---|
+| Exemplos | TOTP (Google/Microsoft Authenticator, 1Password etc.) | YubiKey, Secure Enclave/Touch ID, Windows Hello: todos como plugins `age` |
+| O que o token/gesto faz | O EnvGuard **confere** um código e então usa uma chave que já está acessível na máquina | O gesto **destrava** a chave. Sem gesto, a decifração é matematicamente impossível |
+| Onde fica a chave de decifração | DPAPI / Keychain: utilizável por qualquer processo do usuário | No hardware, não exportável |
+| Onde fica o segredo do TOTP | DPAPI / Keychain (o verificador precisa dele) | — |
+| Precisa de app desktop/broker? | **Não.** A CLI sozinha basta, inclusive em SSH e no WSL | Não necessariamente: o próprio plugin `age` mostra o prompt do hardware |
+| Cross-platform | Mesmo código em Windows, WSL, macOS e Linux | Um plugin por plataforma, ou YubiKey em todas |
+| Esforço | Mínimo | Médio |
+
+### 9.2 O que o TOTP garante e o que não garante
+
+**Garante:**
+- Liberação por operação, com o momento decidido por você, contra A2 (erro) e A3 (manipulado seguindo os caminhos normais).
+- Não reutilização: cada código vale uma única vez (o último passo de tempo usado é persistido).
+- Registro de cada liberação, recusa e resultado.
+
+**Não garante:**
+- **G1 contra um agente deliberado.** O verificador TOTP precisa do segredo na máquina. Um agente que extrai o segredo (via DPAPI/Keychain) gera códigos válidos sozinho. Pior: ele pode extrair a **chave age** e decifrar direto, sem passar pela ferramenta. Nesse caso nem a auditoria (G4) registra nada.
+- **Vínculo entre o código e o comando.** Um código TOTP autoriza "uma operação", não "esta operação". Se você passa o código para o agente, ele pode usá-lo em outro comando. O log mostra qual comando foi executado, mas só depois do fato.
+
+### 9.3 Comparação com o princípio de segurança (§0)
+
+| Item do §0 | Classe A (TOTP) | Classe B (hardware/biometria) |
+|---|---|---|
+| 1. Gesto que o agente não forja | Só se o agente não extrair o segredo deliberadamente | Sim |
+| 2. Executa exatamente o que foi liberado | Sim (a CLI executa logo após conferir) | Sim |
+| 3. Log que sobrevive ao agente | Só para operações feitas pela ferramenta. Decifração direta com a chave extraída não deixa rastro | Sim (não existe decifração fora da ferramenta) |
+
+### 9.4 Recomendação
+
+1. **Adotar a interface genérica de liberador.** Ela simplifica o desenho e acomoda as duas classes.
+2. **MVP com TOTP, CLI-only, sem app desktop nem broker.** Elimina o IPC, o repasse de stdio (S3/S6), a integração com o WSL via broker e a UI. Reduz o protótipo a: `init`, `import`, `run --token`, `set`, log. Cabe em poucas horas.
+3. **Declarar explicitamente que o MVP protege contra A2 e A3, e não contra A4.** O §0 item 1 passa a dizer "um código que o agente não tem, a menos que extraia deliberadamente o segredo".
+4. **Evolução:** adicionar um liberador classe B como plugin `age` (YubiKey é a opção com menos código). Atenção: para o ganho ser real, a chave de software (classe A) precisa ser **removida** como recipient. Se continuar lá, o caminho fraco continua aberto.
+
+### 9.5 Impacto nas decisões anteriores
+
+| Decisão | Com a recomendação acima |
+|---|---|
+| D3 (gesto) | TOTP no MVP; classe B como evolução |
+| D4 (quem executa) | A CLI (sem broker). O R5 continua mitigado porque quem confere o token é o mesmo processo que executa |
+| §7 (broker único no Windows, shim no WSL) | Desnecessário no MVP: a CLI roda nativa em cada ambiente |
+| §8 (chave por dispositivo) | Mantido: cada máquina tem sua chave age (protegida por DPAPI/Keychain/arquivo 0600 no WSL) + recuperação offline |
+| App desktop (visualizar/editar) | Sai do MVP. A edição passa a ser `envguard set CHAVE` (valor lido do terminal sem eco) e `envguard keys` (lista nomes, nunca valores) |
+| Spikes S1–S6 | Adiados para a evolução |
+
+### 9.6 Pontos em aberto do modelo TOTP
+
+- **Onde o código é digitado:** como argumento (`--token`) é o mais simples e funciona com o agente. O código fica visível no histórico e no log de comandos, o que é aceitável porque vale uma vez só.
+- **Um segredo TOTP por máquina ou por projeto:** recomendo **um por máquina**. Por projeto multiplica a configuração do autenticador sem ganho no modelo A2/A3.
+- **Segredo TOTP no WSL:** sem DPAPI, fica em arquivo 0600 em `~/.config/envguard`. Mesmo nível de proteção que o DPAPI tem contra o agente (nenhuma contra A4), então não é uma perda real.
+
+## 10. Liberação pelo navegador com login (estilo Tailscale)
+
+Pedido: nada de token na linha de comando. A liberação acontece em um canal separado: a CLI abre o navegador e você autoriza com sua conta Google. Isso **substitui o §9** (`--token`), mas mantém a interface genérica de liberador.
+
+### 10.1 Fluxo proposto (sem servidor próprio)
+
+```
+envguard run -- npm run dev
+  │
+  ├─ 1. CLI monta o pedido: projeto, arquivo, hash do .env.age, argv, cwd, origem (heurística)
+  ├─ 2. CLI sobe um servidor HTTP efêmero em 127.0.0.1:<porta aleatória>, só para este pedido
+  ├─ 3. CLI abre o navegador em http://127.0.0.1:<porta>/aprovar/<id>
+  │      → página local mostra o pedido completo + botões "Autorizar com Google" e "Negar"
+  ├─ 4. "Autorizar" → Google OAuth/OIDC (Authorization Code + PKCE), com:
+  │        nonce = hash(pedido)                  → vincula o login a ESTA operação
+  │        max_age=0 / reautenticação forçada    → exige senha/passkey de novo (validar S7)
+  ├─ 5. Google redireciona para 127.0.0.1:<porta>/callback
+  ├─ 6. CLI valida o ID token: assinatura (JWKS), iss, aud, e-mail permitido,
+  │        nonce == hash(pedido), auth_time recente
+  ├─ 7. CLI decifra, executa o processo com as variáveis, registra no log e encerra o servidor
+  └─ Nada é guardado: nem refresh token, nem sessão. O próximo `run` repete o fluxo.
+```
+
+Características:
+- **Nenhum texto digitado no terminal.** A aprovação acontece no navegador, fora do canal do agente.
+- **A página local mostra o comando antes do login**, o que resolve a aprovação às cegas.
+- **O `nonce` vincula o token assinado pelo Google a uma operação específica.** Reaproveitar um token para outro comando falha na validação.
+- **Genérico:** é OIDC padrão, e funciona igual com Microsoft Entra ID ou outro provedor OIDC. O Google é só a primeira configuração.
+- **Requisito:** registrar um OAuth Client do tipo "Desktop app" no Google Cloud Console. É gratuito, e o client secret desse tipo não é considerado secreto.
+- **WSL:** a CLI roda no WSL, abre o navegador do Windows (`wslview`/`explorer.exe`), e o `127.0.0.1` do WSL2 é acessível pelo Windows (localhost forwarding). Validar (S8).
+
+### 10.2 A pergunta que define a segurança: onde fica a chave?
+
+O login prova que **você** autorizou. Mas o que importa é **o que o login destrava**.
+
+| | Opção 2: verificação local | Opção 3: chave na nuvem (KMS) |
+|---|---|---|
+| Como funciona | A CLI valida o ID token e usa a chave age guardada localmente (DPAPI/Keychain/0600) | A chave age fica cifrada por uma chave do **Google Cloud KMS** (ou Azure Key Vault). Só um access token obtido no login consegue decifrá-la |
+| O agente pode pular o login? | **Sim, se for deliberado:** extrai a chave local e decifra direto (classe A, §9) | **Não:** a chave que abre tudo nunca existe na máquina |
+| Auditoria que o agente não apaga | Só o log local + Event Log | **Cloud Audit Logs / Azure Monitor:** cada decifração fica registrada fora da máquina |
+| Infraestrutura | Nenhuma além do OAuth Client | Um projeto GCP com 1 chave KMS (custo de centavos por mês) ou um Key Vault. Sem servidor próprio |
+| Funciona offline | Sim | **Não:** sem internet, sem `npm run dev` com segredos |
+| Residual contra A4 | Total | O access token fica válido por cerca de 1h na memória da CLI; um agente que leia a memória do processo poderia reutilizá-lo nesse intervalo |
+| Esforço extra | — | Uma chamada de API (`decrypt`) + configurar IAM |
+
+Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por algo (DPAPI na opção 2, KMS na opção 3). Mudar da opção 2 para a 3 é trocar o embrulho, sem recifrar nenhum `.env.age`.
+
+### 10.3 Riscos específicos do fluxo pelo navegador
+
+| Risco | Mitigação |
+|---|---|
+| A sessão do Google no navegador faz login silencioso (um clique ou nenhum) | Forçar reautenticação (`max_age=0`) e rejeitar `auth_time` antigo. **Validar S7: o Google respeita isso?** Plano B: aceitar o clique em "Autorizar" na página local como o gesto e o login como confirmação de identidade |
+| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Exigir **passkey** ou 2FA na reautenticação do Google: biometria ou dispositivo, que o agente não reproduz. Senha preenchida automaticamente pelo gerenciador **não** basta |
+| Outro processo local acessa `127.0.0.1:<porta>` e aprova | Porta aleatória, `id` imprevisível na URL, PKCE e servidor encerrado após um uso. Sem o login Google válido com o `nonce` certo, nada é liberado |
+| Phishing: página falsa pedindo login | O login acontece no domínio do Google, e a página local não recebe senha |
+| Vários pedidos simultâneos (fadiga) | Uma aba por pedido, com o comando em destaque. Negar é a ação padrão |
+
+### 10.4 Recomendação
+
+> **Decidido (2026-12-14):** MVP com liberador OIDC pelo navegador (Google) e chave local (opção 2), protegendo contra A2+A3. A opção 3 (KMS/Key Vault) fica como primeira evolução.
+
+1. **Liberador "OIDC via navegador" como mecanismo do MVP**, com Google configurado. Isso substitui o TOTP do §9.
+2. **MVP na opção 2 (verificação local)**, para não depender de nuvem e caber no protótipo, mas com o **embrulho da chave abstraído** desde o início.
+3. **Avaliar a opção 3 logo depois do protótipo.** É a única que, sem servidor próprio e sem hardware, torna a liberação uma barreira real também contra um agente deliberado, e ainda traz auditoria fora da máquina. Como você já usa Azure, Key Vault + Entra ID é uma alternativa equivalente ao GCP KMS.
+4. O app desktop continua fora do MVP: a página local no navegador faz o papel de janela de aprovação.
+
+### 10.5 Spikes
+
+| Spike | Pergunta |
+|---|---|
+| S7 | O Google força reautenticação a cada pedido (`max_age=0`, `auth_time`)? E com passkey? |
+| S8 | Pelo WSL2: abrir o navegador do Windows e receber o callback em `127.0.0.1` funciona sem configuração? |
+| S9 | (Opção 3) Latência e experiência do `decrypt` no KMS em cada `run` |

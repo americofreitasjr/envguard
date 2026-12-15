@@ -1,0 +1,152 @@
+# 04 — Revisão: `.env.enc` versionado como cofre
+
+> Status: **aprovada em 2026-12-14** (V1–V8 aceitas conforme recomendação). **Substitui** D6 (doc 01), P1 e a tabela de comandos (doc 02, §3–§4) quando aprovada.
+
+## 1. O que muda
+
+Pedido do autor:
+1. **A única base de dados é a chave.** Nada de `.envguard/`, de arquivo de recipients separado nem de cofre paralelo.
+2. **O arquivo versionado é o `.env.enc`**, a versão cifrada do `.env`. É ele que vai para o Git/GitHub e é ele que o `envguard` consome.
+3. **O `.env` em texto puro não é versionado** e, depois da conversão, também não fica no disco.
+4. **Inicializador:** converte um `.env` com valores em texto puro em `.env.enc`.
+5. **Edição visual** de variáveis existentes e novas, em um HTML extremamente simples.
+
+```
+antes:   .env (texto puro, ignorado pelo Git, legível pelo agente)
+depois:  .env.enc (cifrado, versionado)        .env (não existe)
+```
+
+Essa mudança **melhora a segurança** em relação à primeira versão deste documento: o `.env` volta a ficar no `.gitignore`, como é o padrão dos projetos, e o arquivo versionado nunca tem o mesmo nome que o arquivo em texto puro.
+
+## 2. Formato do `.env.enc`: cifra por valor
+
+Os nomes das variáveis ficam legíveis e cada valor é cifrado individualmente com age. O arquivo carrega os próprios recipients no cabeçalho.
+
+```dotenv
+# envguard:v1
+# envguard:recipients age1qyq...dispositivo-pc age1zk8...dispositivo-mac age1r3c...recuperacao
+DB_HOST=envguard:v1:YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOS...
+DB_PASSWORD=envguard:v1:YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOS...
+# comentários são preservados
+API_KEY=envguard:v1:YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOS...
+```
+
+- **Valor:** `envguard:v1:` + base64 de uma mensagem age completa, cifrada para todos os recipients do cabeçalho.
+- **Vários ambientes:** `.env` → `.env.enc`, `.env.staging` → `.env.staging.enc`. Cada arquivo é autocontido.
+
+### Por que cifrar por valor, agora que o arquivo é separado
+
+Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app não lê mais esse arquivo, então não há problema de compatibilidade. Mesmo assim, recomendo cifrar por valor:
+
+| | Por valor (recomendado) | Arquivo inteiro |
+|---|---|---|
+| Diff no Git | Legível: mostra qual variável mudou | Ilegível |
+| Juntar variáveis novas sem login | Sim (cifrar só precisa das chaves públicas) | Não (precisa decifrar o arquivo para recifrar) |
+| Aprovação mostra quais variáveis mudaram desde o último commit (R15) | Sim | Não (só "o arquivo mudou") |
+| Nomes das variáveis | Visíveis, mas sem custo real: o código versionado já os contém | Escondidos, sem ganho real pelo mesmo motivo |
+
+É o mesmo modelo do dotenvx e do sops, mas usando só o age, sem criptografia própria.
+
+## 3. O que fica em cada lugar
+
+| Onde | O quê |
+|---|---|
+| Repositório | `.env.enc` (versionado): nomes, valores cifrados, recipients públicos |
+| Repositório | `.env`: **não existe**. Fica no `.gitignore` por garantia |
+| Dispositivo: **um único arquivo** | Identidade age + config OIDC mínima (issuer, client_id, e-mails permitidos), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
+| Dispositivo: auditoria | `audit.jsonl` (+ Event Log). É um log só de acréscimo, não uma base de dados; continua por ser requisito da especificação inicial |
+
+**A config OIDC não pode ficar no `.env.enc`.** O agente pode editar o repositório; trocar o issuer por um provedor controlado por ele daria liberações falsas.
+
+## 4. Comandos revisados
+
+| Comando | Exige liberação? | O que faz |
+|---|---|---|
+| `envguard setup [--recovery]` | Não | Uma vez por dispositivo: cria o arquivo único (chave + config) |
+| `envguard init [.env]` | Não | Cria o `.env.enc` com o cabeçalho (dispositivo + recuperação), cifra todos os valores, **remove o `.env`** após confirmação, ajusta o `.gitignore` (ver §6) e instala o hook de pre-commit. Avisa se o histórico do Git já contém o `.env` |
+| `envguard encrypt [.env]` | Não | Para quando um `.env` em texto puro aparecer de novo (ex.: você colou variáveis novas). Junta ao `.env.enc`, adicionando ou substituindo variáveis, e remove o `.env` |
+| `envguard edit [.env.enc]` | **Sim** | Abre o editor visual após o login. Grava direto no `.env.enc` |
+| `envguard run [-f .env.enc] -- <cmd>` | **Sim** | Lê o `.env.enc` (padrão), pede liberação, decifra e executa |
+| `envguard check` | Não | Falha se: o `.env` estiver rastreado pelo Git, o `.env.enc` tiver valor sem cifra, ou o `.env.enc` estiver ignorado. Usado no hook e no CI |
+| `envguard hook install` | Não | Instala o pre-commit que roda `check` |
+| `envguard recipients add/sync` | **Sim** | Recifra os valores para a nova lista de recipients |
+| `envguard log [--verify]` | Não | Igual ao doc 02 |
+
+Saem: `import` (virou `init`/`encrypt`) e `keys` (os nomes já são legíveis no `.env.enc`).
+
+## 5. Editor visual
+
+A opção mais simples é a **mesma página local** do fluxo de aprovação. Não precisa de app desktop.
+
+```
+envguard edit  →  navegador: página do pedido  →  login Google  →  editor
+```
+
+```
+┌─ EnvGuard · projeto-x · .env.enc ───────────────────────────┐
+│  DB_HOST       [ ••••••••••••  ] [mostrar] [remover]        │
+│  DB_PASSWORD   [ ••••••••••••  ] [mostrar] [remover]        │
+│  API_KEY       [ ••••••••••••  ] [mostrar] [remover]        │
+│  [+ nova variável]                                          │
+│                                     [Cancelar]  [Salvar]    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+- **Tecnologia:** um HTML com CSS e JS puro, embutido no binário. Sem framework e sem recurso externo.
+- **Valores mascarados por padrão.** "Mostrar" revela um de cada vez.
+- **Salvar:** a CLI cifra só os valores alterados ou novos, preserva a ordem e os comentários, grava o `.env.enc` e encerra o servidor. Nenhum `.env` é criado.
+- **Sessão:** a página vale para uma edição; fechar ou salvar encerra tudo.
+
+## 6. `.gitignore`
+
+Muitos templates de `.gitignore` têm `.env*` ou `.env.*`, padrões que **também ignoram o `.env.enc`**. O `init` garante:
+
+```gitignore
+.env
+.env.*
+!.env.enc
+!.env.*.enc
+```
+
+## 7. Riscos novos e alterados
+
+| # | Risco | Mitigação | Residual |
+|---|---|---|---|
+| R12 (reduzido) | `.env` em texto puro commitado | O `.env` continua no `.gitignore` e o `init`/`encrypt` o remove do disco. O hook com `check` bloqueia commit de `.env` ou de valor sem cifra no `.env.enc`. `check` no CI como segunda barreira | O hook não vem no clone (`envguard hook install` em cada cópia). Quem já fez push de `.env` em texto puro precisa rotacionar os segredos |
+| R15 (novo) | **Substituição de valor:** qualquer um com as chaves públicas, inclusive o agente, consegue cifrar um valor e trocar uma linha (ex.: apontar `API_URL` para um servidor do atacante) | A página de aprovação lista as variáveis alteradas em relação ao último commit e avisa se o `.env.enc` tem alterações não commitadas | Uma troca commitada pelo agente passa sem aviso. Evolução: MAC do arquivo com segredo compartilhado entre os recipients (modelo do sops) |
+| R16 (descartado) | Metadados expostos: nomes e quantidade de variáveis | Nenhuma necessária: os nomes já estão no código versionado (`process.env.STRIPE_SECRET_KEY`, `os.getenv(...)`), então o `.env.enc` não revela nada que quem lê o repositório já não saiba | Desprezível: só variáveis que não aparecem no código (usadas por ferramentas, ou sobras) |
+| R18 (novo) | `.env` em texto puro recriado no disco (você cola variáveis, ou uma ferramenta gera) e fica lá | `envguard check` acusa `.env` presente; `run` avisa na aprovação que existe um `.env` em texto puro no projeto | Até ser convertido, ele fica legível pelo agente, como hoje |
+
+O risco do app ler valores cifrados (R17 da versão anterior) **deixa de existir**: o app nunca encontra o `.env.enc` pelo nome padrão e recebe só as variáveis injetadas.
+
+## 8. Impacto nos documentos anteriores
+
+| Documento | Item | Passa a ser |
+|---|---|---|
+| 01 | D6 (arquivo inteiro) | Por valor (§2) |
+| 01 | §8.1 `recipients.txt` | Recipients no cabeçalho do `.env.enc` |
+| 02 | P1 (layout `.envguard/`) | `.env.enc` na raiz do projeto, versionado |
+| 02 | P4 (`import` remove o original) | Mantido, agora no `init`/`encrypt` |
+| 02 | §3–§4 (layout e comandos) | §3–§4 deste doc |
+| 03 | F3, F4, F9, T1 | Ajustar: `init` gera `.env.enc`; `keys` sai |
+
+**Novos testes:**
+- T25: o hook bloqueia commit com `.env` rastreado ou com valor sem cifra no `.env.enc`.
+- T26: `check` no CI falha nos mesmos casos e quando o `.env.enc` está ignorado.
+- T27: `init` em `.env` com comentários, aspas, `export` e valores de várias linhas: todos os valores fazem ida e volta e o `.env` é removido.
+- T28: a página de aprovação lista as variáveis alteradas desde o último commit.
+- T29: `encrypt` junta variáveis novas sem login e sem alterar os valores existentes.
+- T30: `init` com `.gitignore` contendo `.env*` adiciona as exceções e o `.env.enc` passa a ser rastreável.
+
+## 9. Decisões (todas aceitas conforme a recomendação)
+
+| | Decisão | Decidido |
+|---|---|---|
+| V1 | Cifra por valor, nomes legíveis | **Sim**: o nome já está no código, então não há custo de segurança |
+| V2 | Recipients no cabeçalho do `.env.enc` | **Sim** |
+| V3 | Chave + config OIDC em um único arquivo embrulhado | **Sim** |
+| V4 | Auditoria continua como arquivo de log (não é base de dados) | **Sim** (requisito 7 da especificação inicial) |
+| V5 | Editor visual = página local após o login | **Sim** |
+| V6 | Hook de pre-commit + `check` para CI no MVP | **Sim** |
+| V7 | Cifrar todos os valores (inclusive não secretos, como `PORT`) | **Sim**: mais simples, sem lista de exceções |
+| V8 | `init`/`encrypt` removem o `.env` após converter | **Sim**: com o `.env` no disco, o agente continua lendo tudo |

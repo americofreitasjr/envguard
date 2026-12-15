@@ -1,0 +1,33 @@
+# EnvGuard — instruções para agentes
+
+EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrados com age) é versionada no repositório, e os valores são liberados por operação via login OIDC no navegador. Leia o README e `docs/spec/` antes de propor mudanças.
+
+## Estado atual
+
+- Especificação aprovada em `docs/spec/00` a `04`. O doc `04` substitui o layout e os comandos do `02`. **Ainda não há código.**
+- Próximo passo: Fase 0 (spikes S7 e S8), conforme `docs/spec/03-aceitacao-e-roadmap.md` §4.
+
+## Decisões já tomadas (não reabrir sem o autor)
+
+- Princípio de segurança: fronteira de controle e observação, alvo A2+A3 (`01` §0, D2).
+- Liberação: OIDC pelo navegador (Google), página local em `127.0.0.1`, `nonce = hash(pedido)`, chave local (`01` §10, opção 2).
+- Arquitetura: um único binário de CLI, sem app desktop, daemon, servidor ou banco (`02`).
+- Stack: Go, `filippo.io/age`, `golang.org/x/oauth2`, `github.com/coreos/go-oidc/v3`, `golang.org/x/sys`. Nenhuma outra dependência sem justificativa.
+- Plataformas: Windows e WSL2 no MVP; macOS com o mesmo binário (chave em arquivo `0600`).
+- Formato: `.env.enc` versionado, cifra por valor, recipients no cabeçalho; o `.env` em texto puro é removido após o `init`/`encrypt` e nunca versionado (`04`).
+- Dispositivo: um único arquivo com a chave age + config OIDC, embrulhado (DPAPI/`0600`). Auditoria em JSONL, sem outra base de dados (`04` §3).
+- Licença: Apache-2.0.
+
+## Regras invioláveis
+
+- Usar **apenas credenciais fictícias** (valores canário). Nunca ler, pedir ou commitar credenciais reais.
+- Não implementar criptografia própria. Não fazer parsing de JWT à mão.
+- Nenhum valor de segredo em stdout/stderr da CLI, logs, auditoria, mensagens de erro ou arquivos temporários.
+- Nenhuma sessão, token ou cache de autorização persistido.
+- Toda mudança que afete uma garantia (G1–G4) ou um risco (R1–R18) precisa atualizar `docs/spec/` e os testes correspondentes em `03`.
+- Estas regras orientam agentes, mas **a segurança do EnvGuard não pode depender delas**: ela precisa ser imposta pelo código.
+
+## Convenções
+
+- Documentação e mensagens para o usuário em português.
+- Commits no formato Conventional Commits (ver CONTRIBUTING.md).

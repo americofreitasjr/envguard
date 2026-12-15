@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnerabilidade de segurança
+    url: https://github.com/americofreitasjr/envguard/security/advisories/new
+    about: Não abra issue pública. Use o reporte privado (veja SECURITY.md).

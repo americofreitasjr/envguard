@@ -1,0 +1,28 @@
+name: Proposta
+description: Nova funcionalidade ou mudança de design
+labels: [proposta]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema
+      description: Que problema real isso resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Proposta
+    validations:
+      required: true
+  - type: textarea
+    id: seguranca
+    attributes:
+      label: Impacto no modelo de ameaças
+      description: Quais garantias (G1–G4) ou riscos (R1–R18) de docs/spec/01 são afetados? Adiciona dependência ou superfície de ataque?
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas, inclusive "não fazer"

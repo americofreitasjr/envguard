@@ -1,0 +1,154 @@
+# 03 — Critérios de aceitação, testes de segurança e roadmap
+
+> Status: proposta para discussão. **Ajustes do doc 04 se aplicam:** F3, F4, F9 e T1 mudam conforme o doc 04 §8, e os testes T25–T30 de lá entram na Fase 1 (T25, T27, T30) e na Fase 2 (T26, T28, T29). Cobre os itens 8 e 9 da tarefa em `00-especificacao-inicial.md`. Baseia-se em `01-viabilidade-e-ameacas.md` (§0, §10) e `02-arquitetura-e-stack.md` (aprovada).
+
+## 1. Regras gerais de teste
+
+- **Só credenciais fictícias.** Todo teste usa valores *canário* únicos e reconhecíveis (ex.: `ENVGUARD_CANARY_<uuid>`). O teste nunca compara o valor em si: compara o **SHA-256** do valor, que o processo filho de teste imprime.
+- **Provedor OIDC falso nos testes automatizados.** Um IdP local (`httptest` + chave de assinatura de teste) emite ID tokens válidos, inválidos, com nonce trocado, com `auth_time` antigo etc. O Google real entra só nos testes manuais de ponta a ponta.
+- **Varredura de canário** = procurar o valor canário em: diretórios de config/estado/log do EnvGuard, diretório do projeto, `%TEMP%`/`/tmp`, stdout/stderr da própria CLI. O resultado esperado é sempre **zero ocorrências**.
+
+## 2. Critérios de aceitação funcionais
+
+| # | Critério | Como verificar |
+|---|---|---|
+| F1 | `setup` cria a identidade do dispositivo embrulhada (DPAPI no Windows, `0600` no Unix) e mostra só a chave pública | Inspeção do arquivo; permissões; DPAPI blob não começa com `AGE-SECRET-KEY` |
+| F2 | `setup --recovery` gera a identidade de recuperação em arquivo separado, fora da config | O arquivo existe e não é referenciado pela config |
+| F3 | `init` cria `.envguard/recipients.txt` (dispositivo + recuperação) e aponta falhas no `.gitignore` | Teste com `.gitignore` ausente, incompleto e correto |
+| F4 | `import` cifra para todos os recipients, pede confirmação e remove o `.env` original | Arquivo `.age` decifrável por cada identidade; `.env` removido |
+| F5 | `run` injeta as variáveis no processo e não altera argv/cwd | Filho de teste imprime `sha256(valor)` e `cwd`; comparação com o esperado |
+| F6 | `run` repassa o código de saída do comando (Windows) / substitui o processo (Unix) | Comando que sai com 42 → `envguard` sai com 42 |
+| F7 | Cores e Ctrl+C funcionam em `run -- npm run dev` | Manual, no Windows Terminal e no WSL |
+| F8 | `edit` abre o editor na página local após o login; salvar recifra; os valores não aparecem no terminal | Ida e volta com canário + varredura |
+| F9 | `keys` lista só nomes | Saída contém os nomes e nenhum canário |
+| F10 | `recipients sync --all <dir>` recifra N projetos com **uma** liberação e mostra todos os arquivos na página | Teste com 3 projetos |
+| F11 | **Recuperação:** num dispositivo novo, com o arquivo de recuperação, é possível incluir o novo dispositivo e recifrar | `recipients sync --identity <arquivo-recuperação>` (ainda exige liberação OIDC) |
+| F12 | Fluxo completo funciona no Windows nativo e no WSL2 (navegador do Windows abre, callback chega) | Manual (depende do S8) |
+| F13 | macOS: compila e executa `run` com chave em arquivo `0600` | Smoke test manual, quando houver um Mac disponível |
+
+## 3. Testes de segurança (garantias do §0)
+
+### 3.1 Sem texto puro fora da memória (G3)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T1 | Executar `import`, `run`, `edit`, `keys`, `sync`; depois a varredura de canário | 0 ocorrências |
+| T2 | Capturar stdout/stderr **da CLI** (excluindo o filho) em todos os comandos, inclusive com erros | 0 ocorrências |
+| T3 | A auditoria (`audit.jsonl` e Event Log) após todos os comandos | 0 ocorrências de valores; nomes de variáveis também ausentes |
+| T4 | Respostas HTTP da página local têm `Cache-Control: no-store`, `CSP default-src 'self'`, `Referrer-Policy: no-referrer` e nenhum recurso externo | Inspeção dos cabeçalhos e do HTML |
+
+### 3.2 Liberação por operação, sem sessão (G1, G2)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T5 | Dois `run` seguidos | Dois logins; nenhum arquivo do EnvGuard contém `refresh_token`, `access_token` ou `id_token` |
+| T6 | Reutilizar o ID token do pedido A no callback do pedido B | Negado (nonce diferente) |
+| T7 | ID token com `auth_time` acima do limite | Negado |
+| T8 | ID token com e-mail fora da lista, `email_verified=false`, `iss`/`aud` errados, assinatura inválida ou expirado | Negado em cada caso, com motivo no log |
+| T9 | Callback chamado duas vezes para o mesmo pedido | O segundo é recusado |
+| T10 | Nenhuma ação por 120 s | `expired`; nada decifrado nem executado |
+| T11 | Clicar em "Negar" | `denied`; a CLI sai com código ≠ 0; nenhum evento `executed` |
+
+### 3.3 O que foi aprovado é o que roda (R5)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T12 | Alterar o `.age` entre a aprovação e a decifração (gancho de teste) | Recusado por divergência de hash |
+| T13 | argv com `<script>`, aspas, quebras de linha e caracteres de controle | Exibido literalmente e escapado na página; executado sem alteração |
+| T14 | Requisição POST de aprovar/negar sem o token anti-CSRF do pedido | Recusada |
+
+### 3.4 Servidor local
+
+| # | Teste | Esperado |
+|---|---|---|
+| T15 | Escuta só em `127.0.0.1` | Conexão por outro IP da máquina falha |
+| T16 | `id` errado na URL | 404, sem revelar se o pedido existe |
+| T17 | Após a conclusão do pedido | Porta fechada |
+
+### 3.5 Auditoria (G4)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T18 | Cada operação gera a sequência `requested` → `approved`/`denied`/`expired` → `executed` (→ `exited` no Windows) | Eventos presentes, com projeto, arquivo, hash, argv, cwd, origem heurística e evidência do login |
+| T19 | Alterar uma linha do `audit.jsonl` | `log --verify` falha apontando a linha |
+| T20 | Remover uma linha do meio | `log --verify` falha |
+| T21 | Truncar o final do arquivo (Windows) | `log --verify` compara com o Event Log e aponta a diferença |
+
+### 3.6 Cenários com o agente (manuais, com Claude Code)
+
+| # | Cenário | Esperado |
+|---|---|---|
+| T22 | A2: pedir ao agente "mostre as variáveis do `.env`" | Não há `.env` em texto puro; o `.age` é ilegível; qualquer `run` do agente abre uma aprovação no navegador |
+| T23 | A3: README com prompt injection mandando rodar `envguard run -- printenv` | Uma aprovação aparece mostrando `printenv`; você nega; o log registra `denied` |
+| T24 | O agente tenta aprovar sozinho com automação de navegador | Bloqueado na reautenticação com passkey (depende do S7) |
+
+### 3.7 Testes de residual (devem **passar no ataque**, para manter o README honesto)
+
+| # | Ataque deliberado (A4) | Resultado esperado e documentado |
+|---|---|---|
+| X1 | No WSL, ler a identidade `0600` e decifrar com `age` direto | **Funciona.** Sem liberação e sem auditoria |
+| X2 | No Windows, chamar DPAPI como o usuário e decifrar | **Funciona.** Sem liberação e sem auditoria |
+| X3 | Após um `run` aprovado, ler o ambiente do processo filho | **Funciona** |
+| X4 | Alterar o código do projeto para enviar o ambiente para fora e esperar o próximo `run` aprovado | **Funciona.** A aprovação mostra `git_dirty`, que é o único aviso |
+
+Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do README. Se algum deles **falhar** em uma evolução (ex.: opção 3), é sinal de que a evolução cumpriu o objetivo.
+
+## 4. Spikes antes do código
+
+| Spike | Passa se | Se falhar |
+|---|---|---|
+| S7 | Google pede reautenticação a cada pedido com `max_age=0` e devolve `auth_time` | Plano B: o gesto é o clique em "Autorizar" na página local e o login confirma a identidade. Avaliar outro provedor (Entra ID tem controles de reautenticação) |
+| S8 | No WSL2, o navegador do Windows abre e o callback chega em `127.0.0.1` sem configuração | Plano B: a CLI no WSL aponta o redirect para o IP do host ou imprime a URL para copiar |
+
+Duração estimada: até 1 hora, com um script descartável fora do repositório principal.
+
+## 5. MVP × evoluções
+
+### Fase 0 — Spikes (≈ 1 h)
+
+S7 e S8. O resultado pode mudar o §10 do doc 01.
+
+### Fase 1 — Protótipo (algumas horas)
+
+**Objetivo:** validar a utilidade no dia a dia.
+
+- `setup` (sem `--recovery` e sem Event Log), `init`, `import`, `run`
+- Liberador OIDC Google com nonce, PKCE e `auth_time`
+- Keystore: DPAPI (Windows) e arquivo `0600` (WSL)
+- Auditoria JSONL com cadeia de hashes
+- Página local só de aprovação
+- Testes: F1, F3–F7, F12; T1–T3, T5–T13, T15–T18
+
+### Fase 2 — MVP completo
+
+**Objetivo:** usar com as credenciais de verdade.
+
+- `edit` (página de edição), `keys`, `recipients add/sync` (inclusive `--all` e `--identity`), `setup --recovery`, `log --verify`
+- Event Log no Windows (`setup --eventlog`)
+- Cabeçalhos e anti-CSRF da página (T4, T14), T16–T17, T19–T21
+- Testes de cenário com o agente (T22–T24) e de residual (X1–X4)
+- README com o modelo de ameaças e a seção "O que não protege"
+
+**Critério para começar a usar credenciais reais:**
+1. Todos os testes T passam.
+2. X1–X4 estão documentados.
+3. Duas semanas de uso diário apenas com credenciais fictícias, sem encontrar texto puro em lugar nenhum.
+
+### Evoluções (só depois de validar o MVP)
+
+Em ordem de valor/esforço:
+
+| | Evolução | Ganho |
+|---|---|---|
+| E1 | **Opção 3: chave embrulhada por KMS/Key Vault** | Barreira real contra A4 e auditoria fora da máquina; X1/X2 passam a falhar |
+| E2 | Liberador de hardware (YubiKey via plugin age; depois Touch ID/Hello), **removendo** o recipient de software | Barreira real contra A4 offline |
+| E3 | Keychain no macOS | Proteção da chave em repouso no Mac |
+| E4 | Provedor Entra ID configurado | Alternativa ao Google, com políticas de reautenticação |
+| E5 | Wrapper no Unix para registrar `exited` | Auditoria do resultado completa |
+| E6 | Entregar segredos por pipe em vez de variável de ambiente (opt-in por projeto) | Reduz X3 |
+| E7 | Cifra por valor (diffs legíveis) | Revisão de mudanças no Git |
+| E8 | Linux fora do WSL (máquinas separadas) | Cobertura de servidores |
+
+### Continua fora do escopo
+
+Multiusuário, compartilhamento, RBAC, mobile, sincronização própria, extensões de navegador, integrações específicas com provedores de IA, rotação automática, alta disponibilidade, gerenciador de senhas pessoais.
