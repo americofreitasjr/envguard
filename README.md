@@ -1,8 +1,12 @@
 # EnvGuard
 
+[![CI](https://github.com/americofreitasjr/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/americofreitasjr/envguard/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/americofreitasjr/envguard?include_prereleases&label=release)](https://github.com/americofreitasjr/envguard/releases)
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue)](LICENSE)
+
 Proteção para arquivos `.env`: os segredos ficam cifrados no repositório, e cada uso exige a sua liberação explícita, feita fora do terminal.
 
-> **Status:** protótipo (Fase 1) em desenvolvimento. O login Google ainda não foi validado de ponta a ponta. **Não use com credenciais reais.**
+> **Status:** MVP (Fases 1 e 2) em validação. O fluxo com o login Google foi testado de ponta a ponta; falta o período de uso só com valores de teste ([roteiro](docs/validacao.md)). **Ainda não use com credenciais reais.**
 
 ## O problema
 
@@ -48,11 +52,48 @@ Um agente que **decida** contornar a ferramenta, com os seus privilégios de usu
 
 O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGuard sem que você veja e aprove aquele momento**, e que tudo fica registrado. A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 
-## Uso (protótipo)
+## Instalação
+
+Baixe o binário da [última versão](https://github.com/americofreitasjr/envguard/releases/latest). Todas as versões estão em [Releases](https://github.com/americofreitasjr/envguard/releases).
+
+| Sistema | Download |
+|---|---|
+| Linux / WSL (x86-64) | [`envguard-linux-amd64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-linux-amd64) |
+| Linux (ARM64) | [`envguard-linux-arm64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-linux-arm64) |
+| Windows (x86-64) | [`envguard-windows-amd64.exe`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-windows-amd64.exe) |
+| Windows (ARM64) | [`envguard-windows-arm64.exe`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-windows-arm64.exe) |
+| macOS (Apple Silicon) | [`envguard-darwin-arm64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-darwin-arm64) |
+| macOS (Intel) | [`envguard-darwin-amd64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-darwin-amd64) |
+| Hashes SHA-256 | [`SHA256SUMS`](https://github.com/americofreitasjr/envguard/releases/latest/download/SHA256SUMS) |
+
+**Linux / WSL**
 
 ```bash
-go build -o bin/envguard ./cmd/envguard
+cd /tmp && curl -fLO https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-linux-amd64 && curl -fLO https://github.com/americofreitasjr/envguard/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing && install -m 0755 envguard-linux-amd64 ~/.local/bin/envguard
+```
 
+**Windows (PowerShell)**
+
+```powershell
+mkdir $env:LOCALAPPDATA\Programs\envguard -Force | Out-Null
+Invoke-WebRequest https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-windows-amd64.exe -OutFile $env:LOCALAPPDATA\Programs\envguard\envguard.exe
+# adicione $env:LOCALAPPDATA\Programs\envguard ao PATH do usuário
+```
+
+**macOS:** baixe o binário da sua arquitetura, rode `chmod +x` e mova para uma pasta do `PATH`. Os binários ainda não são assinados: o macOS e o SmartScreen do Windows podem pedir confirmação na primeira execução (no macOS, `xattr -d com.apple.quarantine envguard`).
+
+**Verificar a origem:** cada binário tem um atestado de que foi compilado pelo GitHub Actions a partir da tag publicada:
+
+```bash
+gh attestation verify envguard-linux-amd64 --repo americofreitasjr/envguard
+```
+
+Para compilar do código-fonte: `go build -o bin/envguard ./cmd/envguard` (Go 1.26 ou mais novo).
+
+## Uso
+
+```bash
 # uma vez por máquina, fora do agente de IA
 envguard setup --client-file client_secret.json --email voce@gmail.com
 

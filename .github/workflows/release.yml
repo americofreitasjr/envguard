@@ -1,0 +1,92 @@
+name: Release
+
+# Publica uma versão quando uma tag vX.Y.Z é enviada:
+#   git tag v0.1.0 && git push origin v0.1.0
+# Tags com hífen (ex.: v0.2.0-rc.1) e a série 0.x saem como pré-lançamento.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # criar o release
+      id-token: write       # atestado de origem (provenance)
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Compilar
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=${version}" \
+              -o "dist/envguard-${os}-${arch}${ext}" ./cmd/envguard
+          done
+          (cd dist && sha256sum envguard-* > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Atestado de origem
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/envguard-*
+
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          pre=""
+          case "$TAG" in v0.*|*-*) pre="--prerelease" ;; esac
+          cat > notes.md <<EOF
+          Binários da versão ${TAG#v}. Confira o hash antes de usar:
+
+          \`\`\`bash
+          sha256sum -c SHA256SUMS --ignore-missing
+          \`\`\`
+
+          E a origem (build feito por este workflow, a partir desta tag):
+
+          \`\`\`bash
+          gh attestation verify envguard-linux-amd64 --repo ${GITHUB_REPOSITORY}
+          \`\`\`
+
+          Instruções de instalação no [README](https://github.com/${GITHUB_REPOSITORY}#instalação).
+          EOF
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "EnvGuard ${TAG}" --notes-file notes.md --verify-tag $pre
