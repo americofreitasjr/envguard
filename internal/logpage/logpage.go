@@ -37,6 +37,8 @@ type Server struct {
 	Timeout     time.Duration // default 30 minutes
 	// Summary is the one-line description of an event (same as envguard log).
 	Summary func(ev audit.Event) string
+	// HomeURL, when set, adds a link back to envguard home.
+	HomeURL string
 }
 
 type row struct {
@@ -66,6 +68,7 @@ type pageData struct {
 	VerifyMsg string
 	Path      string
 	Updated   string
+	HomeURL   string
 }
 
 var typeLabels = map[string]string{
@@ -121,32 +124,11 @@ func (s *Server) Run(ctx context.Context) error {
 	url := "http://" + host + base
 
 	mux := http.NewServeMux()
-	setHeaders := func(w http.ResponseWriter) {
-		h := w.Header()
-		h.Set("Cache-Control", "no-store")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		setHeaders(w)
+		SetHeaders(w)
 		w.WriteHeader(http.StatusNotFound)
 	})
-	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
-		setHeaders(w)
-		if r.Method != http.MethodGet {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		if r.Host != host { // DNS rebinding
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		d := s.build(r, base)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = pageTmpl.Execute(w, d)
-	})
+	mux.HandleFunc(base, s.Handler(host, base))
 
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(l) }()
@@ -170,6 +152,37 @@ func (s *Server) Run(ctx context.Context) error {
 	return nil
 }
 
+// CSP is the Content-Security-Policy of the page: no script at all.
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+// SetHeaders sets the security headers shared by the read-only local pages.
+func SetHeaders(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", CSP)
+}
+
+// Handler serves the page at base: GET only, and only for the expected Host.
+func (s *Server) Handler(host, base string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		SetHeaders(w)
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Host != host { // DNS rebinding
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		d := s.build(r, base)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = pageTmpl.Execute(w, d)
+	}
+}
+
 func (s *Server) build(r *http.Request, base string) pageData {
 	q := r.URL.Query()
 	d := pageData{
@@ -180,6 +193,7 @@ func (s *Server) build(r *http.Request, base string) pageData {
 		Limit:   DefaultLimit,
 		Path:    s.Path,
 		Updated: time.Now().Format("02/01/2006 15:04:05"),
+		HomeURL: s.HomeURL,
 	}
 	if n, err := strconv.Atoi(q.Get("n")); err == nil && n > 0 {
 		d.Limit = n

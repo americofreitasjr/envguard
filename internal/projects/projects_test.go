@@ -1,0 +1,153 @@
+package projects
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"filippo.io/age"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+)
+
+// writeEnc writes a .env.enc with the given plain values, encrypted to id.
+func writeEnc(t *testing.T, path string, id *age.X25519Identity, plain string) {
+	t.Helper()
+	f, err := envfile.ParsePlain([]byte(plain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Recipients = []string{id.Recipient().String()}
+	if err := f.EncryptAll([]age.Recipient{id.Recipient()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, f.MarshalEnc(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func byFile(list []Project) map[string]Project {
+	m := map[string]Project{}
+	for _, p := range list {
+		m[p.File] = p
+	}
+	return m
+}
+
+// T45: the index comes from the audit; gone or forged paths never break it and
+// nothing outside a .env.enc name is read.
+func TestBuildFromAudit(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "api")
+	if _, err := exec.LookPath("git"); err == nil {
+		_ = exec.Command("git", "init", "-q", proj).Run()
+	}
+	enc := filepath.Join(proj, ".env.enc")
+	writeEnc(t, enc, id, "DB_PASSWORD=ENVGUARD_CANARY_projects\nPORT=3000\n")
+	if err := os.WriteFile(filepath.Join(proj, ".env"), []byte("X=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(dir, "segredo.txt")
+	_ = os.WriteFile(secret, []byte("NAO_LISTAR=1\n"), 0o600)
+
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	log := audit.Open(auditPath)
+	_ = log.Append("requested", "r1", map[string]any{"op": "run", "file": enc})
+	_ = log.Append("init", "", map[string]any{"file": filepath.Join(dir, "apagado", ".env.enc")})
+	_ = log.Append("requested", "r2", map[string]any{"op": "run", "file": secret})              // not a .env.enc name
+	_ = log.Append("requested", "r3", map[string]any{"op": "run", "file": "relativo/.env.enc"}) // not absolute
+
+	list, notes := Build(Options{AuditPath: auditPath, DeviceRecipient: id.Recipient().String()})
+	if len(notes) != 0 {
+		t.Fatalf("notas inesperadas: %v", notes)
+	}
+	if len(list) != 2 {
+		t.Fatalf("esperava 2 arquivos, veio %d: %+v", len(list), list)
+	}
+	m := byFile(list)
+	p, ok := m[enc]
+	if !ok {
+		t.Fatal("projeto da auditoria ausente")
+	}
+	if len(p.Vars) != 2 || p.Vars[0] != "DB_PASSWORD" || p.Vars[1] != "PORT" {
+		t.Errorf("nomes = %v", p.Vars)
+	}
+	if !p.PlainEnv || !p.Device || p.Recips != 1 || p.LastOp != "run" {
+		t.Errorf("estado = %+v", p)
+	}
+	gone := m[filepath.Join(dir, "apagado", ".env.enc")]
+	if !gone.Missing || len(gone.Warnings()) != 1 || gone.Warnings()[0] != "não encontrado" {
+		t.Errorf("caminho apagado = %+v", gone)
+	}
+}
+
+// T46: the scan skips node_modules and .git and never follows symlinks.
+func TestScan(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	root := t.TempDir()
+	outside := t.TempDir()
+	writeEnc(t, filepath.Join(root, "a", ".env.enc"), id, "A=1\n")
+	writeEnc(t, filepath.Join(root, "a", ".env.staging.enc"), id, "A=2\n")
+	writeEnc(t, filepath.Join(root, "a", "node_modules", "x", ".env.enc"), id, "A=3\n")
+	writeEnc(t, filepath.Join(root, ".git", ".env.enc"), id, "A=4\n")
+	writeEnc(t, filepath.Join(outside, "b", ".env.enc"), id, "B=1\n")
+	if err := os.Symlink(filepath.Join(outside, "b"), filepath.Join(root, "link")); err != nil {
+		t.Skip("sem suporte a symlink:", err)
+	}
+	_ = os.Symlink(filepath.Join(outside, "b", ".env.enc"), filepath.Join(root, "a", ".env.link.enc"))
+
+	found, err := Scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		filepath.Join(root, "a", ".env.enc"):         true,
+		filepath.Join(root, "a", ".env.staging.enc"): true,
+	}
+	if len(found) != len(want) {
+		t.Fatalf("varredura achou %v", found)
+	}
+	for _, f := range found {
+		if !want[f] {
+			t.Errorf("arquivo inesperado: %s", f)
+		}
+	}
+	if _, err := Scan(filepath.Join(root, "a", ".env.enc")); err == nil {
+		t.Error("varrer um arquivo deveria falhar")
+	}
+}
+
+func TestSymlinkFromAuditIsNotRead(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real", ".env.enc")
+	writeEnc(t, real, id, "A=1\n")
+	link := filepath.Join(dir, "p", ".env.enc")
+	_ = os.MkdirAll(filepath.Dir(link), 0o755)
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("sem suporte a symlink:", err)
+	}
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	_ = audit.Open(auditPath).Append("requested", "r1", map[string]any{"op": "run", "file": link})
+	list, _ := Build(Options{AuditPath: auditPath})
+	if len(list) != 1 || list[0].Problem != "link simbólico ignorado" || len(list[0].Vars) != 0 {
+		t.Fatalf("link = %+v", list)
+	}
+}
+
+func TestIsEncName(t *testing.T) {
+	for name, want := range map[string]bool{
+		".env.enc": true, ".env.staging.enc": true, ".env": false, ".env.": false,
+		".env..enc": true, "env.enc": false, ".env.enc.bak": false, "segredo.txt": false,
+	} {
+		if got := IsEncName(name); got != want {
+			t.Errorf("IsEncName(%q) = %v", name, got)
+		}
+	}
+}

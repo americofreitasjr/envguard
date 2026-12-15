@@ -42,7 +42,7 @@ footer { margin-top:16px; font-size:12px; color:var(--muted); }
 <main>
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>Auditoria do EnvGuard</h1><div class="sub">Somente leitura. Atualizado em {{.Updated}}; recarregue a página para ver eventos novos.</div></div>
+<div>{{if .HomeURL}}<a class="sub" href="{{.HomeURL}}">← Início</a>{{end}}<h1>Auditoria do EnvGuard</h1><div class="sub">Somente leitura. Atualizado em {{.Updated}}; recarregue a página para ver eventos novos.</div></div>
 </div>
 <div class="status {{if .VerifyOK}}ok{{else}}bad{{end}}">{{.VerifyMsg}}</div>
 

@@ -1,0 +1,86 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
+)
+
+// cmdHome serves the local home page (doc 04 §4.2). It is read-only and never
+// decrypts; actions that need a release are shown as the command to run.
+func (a *App) cmdHome(args []string) int {
+	stderr := a.stderr()
+	fs := a.flagSet("home")
+	var scan stringList
+	fs.Var(&scan, "scan", "pasta para procurar arquivos .env.enc (pode repetir)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: argumentos inesperados")
+		return 2
+	}
+	for _, d := range scan {
+		if info, err := os.Stat(d); err != nil || !info.IsDir() {
+			fmt.Fprintf(stderr, "erro: %s não é uma pasta\n", d)
+			return 2
+		}
+	}
+	path := a.auditPath()
+	if path == "" {
+		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo de auditoria")
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	open := a.OpenBrowser
+	if open == nil {
+		open = release.DefaultOpenBrowser
+	}
+	srv := &homepage.Server{
+		AuditPath:   path,
+		Status:      a.homeStatus,
+		Scan:        scan,
+		OpenBrowser: open,
+		Out:         stderr,
+		Summary:     shortField,
+	}
+	if err := srv.Run(ctx); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// homeStatus reads the device on every page load; it exposes no secret.
+func (a *App) homeStatus() homepage.Status {
+	st := homepage.Status{DevicePath: a.devicePath()}
+	if st.DevicePath == "" {
+		return st
+	}
+	dev, err := keystore.Load(st.DevicePath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			st.Error = err.Error()
+		}
+		return st
+	}
+	cfg := dev.Config
+	st.Configured = true
+	st.TOTP = cfg.Method == keystore.MethodTOTP
+	st.Method = "login Google"
+	if st.TOTP {
+		st.Method = "app autenticador"
+	} else {
+		st.Emails = cfg.AllowedEmails
+	}
+	st.Window = formatWindow(cfg.ReauthWindowSec)
+	st.RecoveryRecipient = cfg.RecoveryRecipient
+	st.DeviceRecipient = dev.Recipient()
+	return st
+}

@@ -1,0 +1,307 @@
+// Package projects builds the index of .env.enc files shown by envguard home.
+// The list comes from the audit log and from folders the user asks to scan; it is
+// rebuilt on every call and nothing is stored. Only headers and variable names are
+// read: nothing is ever decrypted here.
+package projects
+
+import (
+	"context"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+)
+
+// MaxFileSize caps how much of a .env.enc is read to list its names.
+const MaxFileSize = 1 << 20
+
+// MaxScanResults caps how many files one scan may add.
+const MaxScanResults = 2000
+
+// Project is one .env.enc file. It carries names and states, never values.
+type Project struct {
+	File     string // absolute path of the .env.enc
+	Root     string // git root, or the file's folder outside git
+	Name     string // last element of Root
+	Rel      string // File relative to Root
+	Remote   string // git remote "origin", if any
+	Vars     []string
+	Missing  bool   // the path came from the audit but the file is gone
+	Problem  string // why the file could not be listed (link, size, format)
+	NotGit   bool
+	Recips   int
+	Device   bool // this device's key is among the recipients
+	Recovery bool // the recovery key is among the recipients
+	// States that envguard check also looks at.
+	PlainEnv    bool     // a plain .env sits next to the .env.enc
+	PlainValues []string // names whose value is not encrypted
+	Uncommitted bool
+	Ignored     bool
+	// Last operation recorded in the audit for this file.
+	LastOp   string
+	LastTime time.Time
+	FromScan bool
+}
+
+// Warnings lists the problems shown as badges in the index.
+func (p Project) Warnings() []string {
+	var w []string
+	switch {
+	case p.Missing:
+		return []string{"não encontrado"}
+	case p.Problem != "":
+		return []string{p.Problem}
+	}
+	if p.PlainEnv {
+		w = append(w, ".env em texto puro")
+	}
+	if len(p.PlainValues) > 0 {
+		w = append(w, "valor sem cifra")
+	}
+	if p.Ignored {
+		w = append(w, "ignorado pelo git")
+	}
+	if p.Uncommitted {
+		w = append(w, "não commitado")
+	}
+	return w
+}
+
+// Options says where the index looks.
+type Options struct {
+	AuditPath         string
+	Scan              []string // folders to walk, besides the audit
+	DeviceRecipient   string
+	RecoveryRecipient string
+}
+
+// IsEncName reports whether name is .env.enc or .env.<something>.enc.
+func IsEncName(name string) bool {
+	return name == ".env.enc" || (strings.HasPrefix(name, ".env.") && strings.HasSuffix(name, ".enc") && len(name) > len(".env.enc"))
+}
+
+type seen struct {
+	op   string
+	time time.Time
+	scan bool
+}
+
+// Build returns the index, sorted by project and file. Problems reading the audit
+// or a scan folder become notes; the index still lists what it could.
+func Build(opt Options) ([]Project, []string) {
+	var notes []string
+	paths := map[string]*seen{}
+	add := func(p, op string, t time.Time, scan bool) {
+		if p == "" || !filepath.IsAbs(p) {
+			return
+		}
+		p = filepath.Clean(p)
+		if !IsEncName(filepath.Base(p)) {
+			return
+		}
+		s := paths[p]
+		if s == nil {
+			s = &seen{}
+			paths[p] = s
+		}
+		if !t.IsZero() && t.After(s.time) {
+			s.time, s.op = t, op
+		}
+		s.scan = s.scan || scan
+	}
+
+	if opt.AuditPath != "" {
+		events, err := audit.ReadAll(opt.AuditPath)
+		if err != nil && !os.IsNotExist(err) {
+			notes = append(notes, "não foi possível ler toda a auditoria: "+err.Error())
+		}
+		for _, ev := range events {
+			op := ev.Type
+			if o, ok := ev.Fields["op"].(string); ok && o != "" {
+				op = o
+			}
+			if f, ok := ev.Fields["file"].(string); ok {
+				add(f, op, ev.Time, false)
+			}
+			if list, ok := ev.Fields["files"].([]any); ok {
+				for _, item := range list {
+					switch v := item.(type) {
+					case string:
+						add(v, op, ev.Time, false)
+					case map[string]any:
+						if s, ok := v["path"].(string); ok {
+							add(s, op, ev.Time, false)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	for _, dir := range opt.Scan {
+		found, err := Scan(dir)
+		if err != nil {
+			notes = append(notes, "varredura de "+dir+": "+err.Error())
+		}
+		for _, f := range found {
+			add(f, "", time.Time{}, true)
+		}
+	}
+
+	out := make([]Project, 0, len(paths))
+	for p, s := range paths {
+		pr := inspect(p, opt)
+		pr.LastOp, pr.LastTime, pr.FromScan = s.op, s.time, s.scan
+		out = append(out, pr)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		if out[i].Root != out[j].Root {
+			return out[i].Root < out[j].Root
+		}
+		return out[i].Rel < out[j].Rel
+	})
+	return out, notes
+}
+
+// Scan walks dir for .env.enc files. It skips dependency and VCS folders and never
+// follows symbolic links.
+func Scan(dir string) ([]string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, &fs.PathError{Op: "varrer", Path: abs, Err: fs.ErrInvalid}
+	}
+	var out []string
+	err = filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "vendor", ".venv", "venv", "dist", "build":
+				if p != abs {
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		if IsEncName(d.Name()) {
+			out = append(out, p)
+			if len(out) >= MaxScanResults {
+				return filepath.SkipAll
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func inspect(path string, opt Options) Project {
+	dir := filepath.Dir(path)
+	p := Project{File: path, Root: dir}
+	info, err := os.Lstat(path)
+	if err != nil {
+		p.Missing = true
+		p.Name = filepath.Base(dir)
+		p.Rel = filepath.Base(path)
+		return p
+	}
+	if root := git(dir, "rev-parse", "--show-toplevel"); root != "" {
+		p.Root = filepath.Clean(root)
+	} else {
+		p.NotGit = true
+	}
+	p.Name = filepath.Base(p.Root)
+	if rel, err := filepath.Rel(p.Root, path); err == nil {
+		p.Rel = rel
+	} else {
+		p.Rel = filepath.Base(path)
+	}
+	switch {
+	case info.Mode()&fs.ModeSymlink != 0:
+		p.Problem = "link simbólico ignorado"
+		return p
+	case !info.Mode().IsRegular():
+		p.Problem = "não é um arquivo"
+		return p
+	case info.Size() > MaxFileSize:
+		p.Problem = "arquivo grande demais"
+		return p
+	}
+	data, err := readLimited(path)
+	if err != nil {
+		p.Problem = "não foi possível ler"
+		return p
+	}
+	f, err := envfile.ParseEnc(data)
+	if err != nil {
+		p.Problem = "formato inválido"
+		return p
+	}
+	for _, l := range f.Vars() {
+		p.Vars = append(p.Vars, l.Key)
+	}
+	p.PlainValues = f.PlainKeys()
+	p.Recips = len(f.Recipients)
+	for _, r := range f.Recipients {
+		if opt.DeviceRecipient != "" && r == opt.DeviceRecipient {
+			p.Device = true
+		}
+		if opt.RecoveryRecipient != "" && r == opt.RecoveryRecipient {
+			p.Recovery = true
+		}
+	}
+	if _, err := os.Stat(strings.TrimSuffix(path, ".enc")); err == nil {
+		p.PlainEnv = true
+	}
+	if !p.NotGit {
+		p.Remote = git(p.Root, "remote", "get-url", "origin")
+		p.Uncommitted = git(p.Root, "status", "--porcelain", "--", p.Rel) != ""
+		p.Ignored = gitOK(p.Root, "check-ignore", "-q", "--", p.Rel)
+	}
+	return p
+}
+
+func readLimited(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, MaxFileSize))
+}
+
+func git(dir string, args ...string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func gitOK(dir string, args ...string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Run() == nil
+}

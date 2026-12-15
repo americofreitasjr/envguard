@@ -158,6 +158,8 @@ func (a *App) Main(args []string) int {
 		return a.cmdHook(args[1:])
 	case "log":
 		return a.cmdLog(args[1:])
+	case "home":
+		return a.cmdHome(args[1:])
 	case "edit":
 		return a.cmdEdit(args[1:])
 	case "recipients":
@@ -352,7 +354,7 @@ func (a *App) cmdInit(args []string) int {
 
 	names := namesFromVars(plain.Vars())
 	auditLog := audit.Open(a.auditPath())
-	if err := auditLog.Append("init", "", map[string]any{"file": target, "vars": names, "var_count": len(names), "recipients": len(recipStrs)}); err != nil {
+	if err := auditLog.Append("init", "", map[string]any{"file": absPath(target), "vars": names, "var_count": len(names), "recipients": len(recipStrs)}); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 
@@ -441,7 +443,7 @@ func (a *App) cmdEncrypt(args []string) int {
 	}
 
 	auditLog := audit.Open(a.auditPath())
-	if err := auditLog.Append("encrypt", "", map[string]any{"file": target, "added": added, "replaced": replaced}); err != nil {
+	if err := auditLog.Append("encrypt", "", map[string]any{"file": absPath(target), "added": added, "replaced": replaced}); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 
@@ -900,6 +902,15 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmpName, path)
+}
+
+// absPath returns p as an absolute path, or p itself if that fails. The audit keeps
+// absolute paths so envguard home can list the project later.
+func absPath(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
 }
 
 func namesFromVars(lines []envfile.Line) []string {

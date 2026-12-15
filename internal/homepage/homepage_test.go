@@ -1,0 +1,222 @@
+package homepage
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"filippo.io/age"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/logpage"
+)
+
+const canary = "ENVGUARD_CANARY_home_7d1f"
+
+func writeEnc(t *testing.T, path string, id *age.X25519Identity, plain string) {
+	t.Helper()
+	f, err := envfile.ParsePlain([]byte(plain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Recipients = []string{id.Recipient().String()}
+	if err := f.EncryptAll([]age.Recipient{id.Recipient()}); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	if err := os.WriteFile(path, f.MarshalEnc(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func serve(t *testing.T, s *Server) (string, func()) {
+	t.Helper()
+	urls := make(chan string, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.Out = io.Discard
+	s.OpenBrowser = func(u string) error { urls <- u; return nil }
+	go func() { _ = s.Run(ctx); close(done) }()
+	select {
+	case u := <-urls:
+		return u, func() { cancel(); <-done }
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("servidor não abriu")
+		return "", nil
+	}
+}
+
+func do(t *testing.T, method, u string, want int) (string, http.Header) {
+	t.Helper()
+	req, _ := http.NewRequest(method, u, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != want {
+		t.Fatalf("%s %s = %d, esperado %d", method, u, resp.StatusCode, want)
+	}
+	return string(b), resp.Header
+}
+
+func setup(t *testing.T) (*Server, string, string) {
+	t.Helper()
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	writeEnc(t, enc, id, "DB_PASSWORD="+canary+"\nSTRIPE_SECRET_KEY="+canary+"2\n")
+	other := filepath.Join(dir, "varrer", "worker", ".env.staging.enc")
+	writeEnc(t, other, id, "QUEUE_URL="+canary+"3\n")
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	log := audit.Open(auditPath)
+	_ = log.Append("requested", "r1", map[string]any{"op": "run", "file": enc})
+	_ = log.Append("init", "", map[string]any{"file": filepath.Join(dir, "legado", ".env.enc")})
+	s := &Server{
+		AuditPath: auditPath,
+		Timeout:   time.Minute,
+		Status: func() Status {
+			return Status{Configured: true, Method: "app autenticador", TOTP: true, Window: "0 (autenticação a cada solicitação)",
+				DeviceRecipient: id.Recipient().String(), DevicePath: filepath.Join(dir, "device")}
+		},
+	}
+	return s, dir, other
+}
+
+// T45: index without values, gone paths flagged, security headers, read-only.
+func TestHomeIndex(t *testing.T) {
+	s, dir, _ := setup(t)
+	u, stop := serve(t, s)
+	defer stop()
+
+	for _, p := range []string{"", "/projetos", "/recuperacao", "/configuracao", "/auditoria"} {
+		body, h := do(t, http.MethodGet, u+p, http.StatusOK)
+		if strings.Contains(body, canary) || strings.Contains(body, "envguard:v1:") {
+			t.Fatalf("%s mostra valor ou cifra", p)
+		}
+		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != logpage.CSP || h.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: cabeçalhos = %v", p, h)
+		}
+		if strings.Contains(body, "<script") || strings.Contains(body, "http://") || strings.Contains(body, "https://") {
+			t.Errorf("%s: script ou recurso externo", p)
+		}
+		do(t, http.MethodPost, u+p, http.StatusMethodNotAllowed)
+	}
+
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	for _, want := range []string{"api-pagamentos", "DB_PASSWORD", "STRIPE_SECRET_KEY", "não encontrado", "envguard edit"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("índice sem %q", want)
+		}
+	}
+	if strings.Contains(page, "QUEUE_URL") {
+		t.Error("pasta não varrida apareceu no índice")
+	}
+
+	// Filters run on the server.
+	page, _ = do(t, http.MethodGet, u+"/projetos?q=stripe", http.StatusOK)
+	if !strings.Contains(page, "api-pagamentos") || strings.Contains(page, ">legado<") {
+		t.Error("busca por variável falhou")
+	}
+	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
+	if strings.Contains(page, "STRIPE_SECRET_KEY") || !strings.Contains(page, "não encontrado") {
+		t.Error("filtro de aviso falhou")
+	}
+
+	// Scan from the page.
+	page, _ = do(t, http.MethodGet, u+"/projetos?pasta="+url.QueryEscape(filepath.Join(dir, "varrer")), http.StatusOK)
+	if !strings.Contains(page, "QUEUE_URL") || strings.Contains(page, canary) {
+		t.Error("varredura pela página falhou ou mostrou valor")
+	}
+
+	// Wrong path and wrong Host.
+	do(t, http.MethodGet, strings.Replace(u, "/h/", "/h/x", 1), http.StatusNotFound)
+	req, _ := http.NewRequest(http.MethodGet, u, nil)
+	req.Host = "evil.example:80"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("Host errado = %d", resp.StatusCode)
+	}
+}
+
+// The home writes nothing: no file appears in the project folders after use.
+func TestHomeWritesNothing(t *testing.T) {
+	s, dir, _ := setup(t)
+	before := snapshot(t, dir)
+	u, stop := serve(t, s)
+	for _, p := range []string{"", "/projetos?pasta=" + url.QueryEscape(dir), "/recuperacao", "/configuracao", "/auditoria"} {
+		do(t, http.MethodGet, u+p, http.StatusOK)
+	}
+	stop()
+	after := snapshot(t, dir)
+	if len(before) != len(after) {
+		t.Fatalf("arquivos mudaram: antes %v, depois %v", before, after)
+	}
+}
+
+func snapshot(t *testing.T, dir string) map[string]int64 {
+	t.Helper()
+	m := map[string]int64{}
+	_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			m[p] = info.Size()
+		}
+		return nil
+	})
+	return m
+}
+
+// T48: Ctrl+C (context) and the timeout close the port.
+func TestHomeCloses(t *testing.T) {
+	s, _, _ := setup(t)
+	u, stop := serve(t, s)
+	parsed, _ := url.Parse(u)
+	stop()
+	if c, err := net.DialTimeout("tcp", parsed.Host, time.Second); err == nil {
+		c.Close()
+		t.Fatal("porta continua aberta depois de encerrar")
+	}
+
+	s2, _, _ := setup(t)
+	s2.Timeout = 200 * time.Millisecond
+	s2.Out = io.Discard
+	opened := make(chan string, 1)
+	s2.OpenBrowser = func(u string) error { opened <- u; return nil }
+	done := make(chan struct{})
+	go func() { _ = s2.Run(context.Background()); close(done) }()
+	u2 := <-opened
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("home não expirou")
+	}
+	p2, _ := url.Parse(u2)
+	if c, err := net.DialTimeout("tcp", p2.Host, time.Second); err == nil {
+		c.Close()
+		t.Fatal("porta aberta depois de expirar")
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"/home/u/api": "/home/u/api", "/a b": "'/a b'", "it's": `'it'\''s'`, "": "''",
+	} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %q, esperado %q", in, got, want)
+		}
+	}
+}

@@ -22,6 +22,7 @@ Primeiros passos:
 Dia a dia:
   edit          abre o editor visual dos valores, após aprovação
   encrypt       junta ao .env.enc as variáveis novas ou alteradas de um .env
+  home          página no navegador com os projetos, a auditoria e a configuração
   log           mostra as operações registradas na auditoria (--web abre no navegador)
   config        mostra a configuração; muda o intervalo sem reautenticação
 
@@ -169,6 +170,19 @@ Opções:
   --verify          confere a integridade da cadeia de auditoria
   -n <quantidade>   quantos eventos mostrar (padrão: 20)
   --web             abre uma página local, só de leitura, com busca e filtros
+                    (fica no ar por 30 minutos; Ctrl+C encerra antes)
+`,
+	"home": `Uso:
+  envguard home [--scan <pasta>]...
+
+Abre a home do EnvGuard numa página local, só de leitura: estado deste computador,
+índice dos projetos com .env.enc, auditoria, recuperação, recipients e configuração.
+O índice vem da auditoria e das pastas varridas; é montado a cada abertura e mostra
+só nomes e estados, nunca valores. Nada é decifrado pela home.
+
+Opções:
+  --scan <pasta>    procura arquivos .env.enc nessa pasta (pode repetir); a página
+                    também tem um campo para varrer outra pasta
                     (fica no ar por 30 minutos; Ctrl+C encerra antes)
 `,
 	"config": `Uso:
