@@ -8,8 +8,9 @@ import "golang.org/x/sys/windows/svc/eventlog"
 const EventSource = "EnvGuard"
 
 // mirror copies an audit line to the Windows Event Log (Application). Clearing that
-// log requires admin, so the copy survives an agent deleting audit.jsonl. Best effort:
-// if the source is not registered, nothing is written.
+// log requires admin, so the copy survives an agent deleting audit.jsonl. Best effort.
+// Windows accepts events even from a source that was never registered (the message then
+// gets a "description not found" prefix); register it with `envguard eventlog install`.
 func mirror(line []byte) {
 	l, err := eventlog.Open(EventSource)
 	if err != nil {

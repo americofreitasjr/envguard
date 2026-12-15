@@ -27,6 +27,10 @@ type Log struct {
 	path string
 }
 
+// MirrorEnabled copies each event to the OS log (Windows Event Log). Tests turn it off:
+// Windows accepts events even from an unregistered source, so tests would pollute the real log.
+var MirrorEnabled = true
+
 func DefaultPath() (string, error) {
 	if p := os.Getenv("ENVGUARD_AUDIT"); p != "" {
 		return p, nil
@@ -117,7 +121,9 @@ func (l *Log) Append(typ, requestID string, fields map[string]any) error {
 	if _, err = f.Write(append(line, '\n')); err != nil {
 		return err
 	}
-	mirror(line)
+	if MirrorEnabled {
+		mirror(line)
+	}
 	return nil
 }
 
