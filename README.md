@@ -82,7 +82,7 @@ No [Google Cloud Console](https://console.cloud.google.com/), num projeto só pa
 **3. Use no projeto**
 
 ```bash
-envguard init                  # cifra o .env em .env.enc, apaga o .env, ajusta o .gitignore
+envguard init                  # cifra o .env no cofre local, apaga o .env, ajusta o .gitignore
 envguard run -- npm run dev    # abre a aprovação no navegador e roda com os segredos
 envguard edit                  # editor visual, também após aprovação
 ```
@@ -168,9 +168,10 @@ O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGua
 # uma vez por máquina, fora do agente de IA
 envguard setup                          # página no navegador: Google ou app autenticador
 
-# no projeto: cifra o .env em .env.enc, remove o .env, ajusta .gitignore e instala o hook
+# no projeto: cifra o .env no cofre local, remove o .env, ajusta .gitignore e instala o hook
 # (sem .env, oferece começar do .env.example, .env.sample, .env.template ou .env.dist)
 envguard init
+envguard init --no-cofre       # modelo antigo: .env.enc dentro do projeto
 
 # variáveis novas coladas num .env são juntadas ao .env.enc
 envguard encrypt
@@ -191,9 +192,15 @@ envguard log --web      # auditoria numa página do navegador, com busca e filtr
 # por quanto tempo, depois de um login ou código, run e edit pedem só o clique
 envguard config reauth 15m    # padrão 0: autenticação a cada solicitação
 
+# cofre: estado, remote privado e sincronização
+envguard vault                       # local, remote, último commit, pendências
+envguard vault remote git@github.com:voce/envguard-cofre.git   # pede login ou código
+envguard vault sync                  # traz e envia; conflito na mesma variável para tudo
+envguard vault move                  # leva um .env.enc do projeto para o cofre
+
 # chave de recuperação offline e novas máquinas
 envguard recovery create --out recuperacao.txt
-envguard recipients add age1... --all ~/source   # outro computador seu: veja abaixo
+envguard recipients add age1... --cofre   # outro computador seu: veja abaixo
 
 # Windows, uma vez, como administrador: cópia da auditoria no Event Log
 envguard eventlog install
@@ -215,24 +222,33 @@ A CLI monta o arquivo na memória e o entrega uma única vez ao navegador; nada 
 
 Rode `envguard` sem argumentos para ver todos os comandos, e `envguard help <comando>` (ou `envguard <comando> --help`) para as opções de cada um.
 
+### Cofre local
+
+O `init` grava o `.env.enc` num **cofre local**: uma pasta sua que é um repositório git (`%LOCALAPPDATA%\envguard\cofre` no Windows, `~/.local/share/envguard/cofre` no Linux e WSL, `~/Library/Application Support/envguard/cofre` no macOS). Nada do EnvGuard vai para o repositório do projeto, então funciona também em repositórios de clientes ou de código aberto.
+
+- **Onde cada projeto fica:** pelo remote git do projeto (`github.com/voce/api/.env.enc`), igual em qualquer máquina. Projeto sem remote: `local/<nome>`, ligado à pasta nesta máquina.
+- **Commit automático:** cada `init`, `encrypt`, `edit` e `recipients` vira um commit no cofre, só com a operação e o caminho, nunca nomes de variáveis ou valores. Um arquivo do cofre alterado fora do EnvGuard aparece em vermelho na próxima aprovação.
+- **Remote privado (recomendado):** `envguard vault remote <url>` ou a página **Cofre** da home. Cada commit faz o push; o pull acontece ao abrir a home e antes do `edit`. Sem remote, perder o computador leva os arquivos junto, e a chave de recuperação sozinha não recupera nada.
+- **Projetos antigos:** um `.env.enc` dentro do projeto continua valendo e tem precedência. Para levá-lo ao cofre: `envguard vault move`.
+
 ### Mais de um computador
 
-O EnvGuard é de uso pessoal: cada instalação sua é um dispositivo com a própria chave, por exemplo o Windows e o WSL da mesma máquina, ou o seu notebook. A chave privada nunca sai do dispositivo (no Windows, protegida pelo DPAPI; no Linux, WSL e macOS, num arquivo `0600`). Um `.env.enc` pode ser lido por todas as chaves públicas do cabeçalho dele. Para um dispositivo novo ler, inclua a chave pública dele:
+O EnvGuard é de uso pessoal: cada instalação sua é um dispositivo com a própria chave, por exemplo o Windows e o WSL da mesma máquina, ou o seu notebook. A chave privada nunca sai do dispositivo (no Windows, protegida pelo DPAPI; no Linux, WSL e macOS, num arquivo `0600`). Cada dispositivo tem o seu clone do cofre, sincronizado pelo remote privado.
 
-**1. No dispositivo novo**, rode `envguard setup`. No fim ele mostra `Chave pública deste dispositivo: age1…`, que também aparece na home (`envguard home` → Configuração). A chave pública não é segredo.
+**1. No dispositivo novo**, rode `envguard setup` e escolha **Já tenho um cofre**, com o endereço do remote (ou, depois do setup, `envguard vault clone <url>`). No fim ele mostra a chave pública deste dispositivo (`age1…`), que não é segredo.
 
-**2. Num dispositivo que já lê os arquivos**, inclua a chave e cifre de novo:
+**2. Num dispositivo que já lê o cofre**, inclua a chave e cifre de novo:
 
 ```bash
-envguard recipients add age1...chave-nova --all ~/source
+envguard recipients add age1...chave-nova --cofre
 ```
 
-O comando pede aprovação e regrava, de uma vez, todos os `.env.enc` da pasta com a chave nova no cabeçalho. Cada valor é cifrado para a lista de chaves, então todo arquivo muda.
+O comando pede aprovação, regrava todos os arquivos do cofre num único commit e faz o push. Sem outro dispositivo, rode o mesmo comando no novo, com `--identity recuperacao.txt`.
 
-**3. Faça commit** dos `.env.enc` alterados.
+**3. No dispositivo novo**, `envguard vault sync`.
 
-- **Nenhum dispositivo consegue ler mais** (o computador antigo se perdeu): use a chave de recuperação, com `--identity recuperacao.txt` no passo 2.
-- **Tirar um dispositivo** (vendeu o computador): `envguard recipients remove age1... --all ~/source` e commit. Ele deixa de ler as próximas versões; os valores que já passaram por ele podem ter sido copiados, então troque as credenciais na origem.
+- **Tirar um dispositivo** (vendeu o computador): `envguard recipients remove age1... --cofre`. Ele deixa de ler as próximas versões; os valores que já passaram por ele podem ter sido copiados, então troque as credenciais na origem.
+- **A mesma variável mudou em dois computadores:** o `sync` para e mostra o arquivo e a variável, sem alterar nada. Escolha o lado com `envguard vault sync --manter aqui` ou `--manter remote` (ou pela home); a escolha vale só para essas variáveis.
 - **Não copie a chave privada** de um dispositivo para outro: ela sairia da proteção, você não conseguiria revogar só uma das cópias, e a auditoria não distinguiria qual máquina usou os segredos.
 
 ## Instalação manual
@@ -273,9 +289,11 @@ Todas as versões estão em [Releases](https://github.com/americofreitasjr/envgu
   $h = Join-Path (git rev-parse --git-path hooks) 'pre-commit'; if (Select-String -Quiet '# envguard-hook' $h) { Remove-Item $h }
   ```
 
-- Se ninguém mais usa o `.env.enc`, apague-o do repositório (`git rm .env.enc`). Mantenha o `.env` no `.gitignore`.
+- Se o projeto ainda tem um `.env.enc` do modelo antigo, apague-o do repositório (`git rm .env.enc`). Mantenha o `.env` no `.gitignore`.
 
 **2. Na máquina**
+
+Os comandos abaixo apagam também o cofre local (os seus `.env.enc`). Se ele tem remote, o repositório remoto continua lá: apague-o no GitHub, GitLab ou servidor quando não precisar mais dele.
 
 Linux, WSL e macOS:
 
@@ -286,7 +304,7 @@ rm -f ~/.local/bin/envguard
 Linux e WSL:
 
 ```bash
-rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/envguard" "${XDG_STATE_HOME:-$HOME/.local/state}/envguard"
+rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/envguard" "${XDG_STATE_HOME:-$HOME/.local/state}/envguard" "${XDG_DATA_HOME:-$HOME/.local/share}/envguard"
 ```
 
 macOS:
@@ -333,7 +351,7 @@ Quer conferir as garantias na sua máquina? Siga o [roteiro de validação](docs
 | [02 — Arquitetura e stack](docs/spec/02-arquitetura-e-stack.md) | Componentes, comandos, stack (Go + age + OIDC), decisões P1–P8 |
 | [03 — Aceitação e roadmap](docs/spec/03-aceitacao-e-roadmap.md) | Critérios de aceitação, testes de segurança, fases e evoluções |
 | [04 — `.env.enc` versionado](docs/spec/04-env-enc-versionado.md) | `.env.enc` versionado como cofre, cifra por valor, editor visual (substitui partes do 01 e do 02) |
-| [05 — Cofre local](docs/spec/05-cofre-local.md) | **Aprovado, em implementação:** usuário único, `.env.enc` num cofre local (repositório git do usuário, remote privado opcional) em vez do repositório do projeto |
+| [05 — Cofre local](docs/spec/05-cofre-local.md) | Usuário único, `.env.enc` num cofre local (repositório git do usuário, remote privado opcional) em vez do repositório do projeto (substitui partes do 04) |
 
 ## Contribuindo
 

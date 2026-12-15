@@ -1,6 +1,6 @@
 # 05 — Revisão: cofre local, usuário único
 
-> Status: **aprovada em 2026-12-15** (C1–C12 aceitas conforme a recomendação). **Substitui** o local do `.env.enc` definido no doc 04 (§1 itens 1–2, §3) e o modelo de recipients compartilhados. O formato do arquivo (doc 04 §2) não muda.
+> Status: **aprovada e implementada em 2026-12-15** (C1–C12 aceitas conforme a recomendação; ajustes da implementação no §15). **Substitui** o local do `.env.enc` definido no doc 04 (§1 itens 1–2, §3) e o modelo de recipients compartilhados. O formato do arquivo (doc 04 §2) não muda.
 
 ## 1. O que muda e por quê
 
@@ -188,3 +188,15 @@ O compartilhamento entre pessoas sai do escopo: o `--recipient` e o `recipients 
 | 03 | T1 | Inclui o cofre e o `.git` dele (T62) |
 | CLAUDE.md | Decisão "Formato: `.env.enc` versionado" | "`.env.enc` no cofre local (repositório git do usuário); no projeto só por compatibilidade" |
 | README e site | "versionado no repositório", guia "mais de uma pessoa" | Cofre local; guia só para os seus dispositivos |
+
+## 15. Notas da implementação (15/12/2026)
+
+O que mudou em relação ao texto acima, ao implementar:
+
+1. **Junção por variável, não `rebase`.** O git junta por linha e acusa conflito quando duas linhas vizinhas mudam, mesmo em variáveis diferentes. O `sync` faz a junção a três vias por variável (base, daqui, remote), comparando o texto cifrado de cada valor, e grava um commit de merge. A regra do §5 continua: variáveis diferentes se juntam; a mesma variável dos dois lados para tudo e nada é alterado. Mudança de recipients de um lado, com o arquivo alterado dos dois, também é conflito, para não misturar valores cifrados para listas de chaves diferentes.
+2. **Resolver o conflito escolhendo o lado.** Em vez de abrir o editor com as duas versões (tela 4 do Figma), a página Cofre e o `envguard vault sync --manter aqui|remote` ficam com os valores de um lado **só para as variáveis em conflito**. A escolha é feita sobre o texto cifrado: nada é decifrado. Para conferir um valor antes, o editor continua disponível (pede aprovação).
+3. **`vault clone` grava o remote com aprovação.** O clone em si não autentica; gravar a URL no dispositivo é um `config` e pede login ou código (C8). No `setup`, a URL vai junto na criação do dispositivo, que já é o momento confiável.
+4. **`envguard vault link local/<nome> [pasta]`** faz pelo terminal a ligação manual do §7; a home faz o mesmo pela página "Ligar projeto".
+5. **`init --nome <nome>`** escolhe o `local/<nome>` de um projeto sem remote; um nome já ligado a outra pasta é recusado.
+6. **Commits independentes do git do usuário:** autor `EnvGuard`, sem assinatura e sem hooks; o remote é chamado com `GIT_TERMINAL_PROMPT=0` (nunca espera senha) e credenciais embutidas numa URL são ocultadas nas mensagens.
+7. **O `check` avisa** (não falha) quando o projeto e o cofre têm o mesmo arquivo, e confere também os arquivos do projeto no cofre.

@@ -127,7 +127,7 @@ func TestWebSetupTOTPThenRun(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, ".env"), []byte("API_KEY="+canary+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	mustRun(t, app, 0, "init", "--yes")
+	mustRun(t, app, 0, "init", "--no-cofre", "--yes")
 
 	var gotEnv []string
 	app.Exec = func(argv, env []string) (int, error) { gotEnv = env; return 0, nil }

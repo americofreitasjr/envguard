@@ -28,7 +28,7 @@ func TestInitFromTemplate(t *testing.T) {
 	}
 	app.Stdin = strings.NewReader("s\n")
 	out.Reset()
-	mustRun(t, app, 0, "init")
+	mustRun(t, app, 0, "init", "--no-cofre")
 	if !strings.Contains(out.String(), "a partir de .env.example") || !strings.Contains(out.String(), "envguard edit") {
 		t.Fatalf("saída: %q", out.String())
 	}
@@ -60,7 +60,7 @@ func TestInitTemplateRefused(t *testing.T) {
 	setupDevice(t, tmp, app)
 	_ = os.WriteFile(".env.template", []byte("A=1\n"), 0o644)
 	app.Stdin = strings.NewReader("n\n")
-	mustRun(t, app, 1, "init")
+	mustRun(t, app, 1, "init", "--no-cofre")
 	if _, err := os.Stat(".env.enc"); err == nil {
 		t.Fatal(".env.enc criado sem confirmação")
 	}
@@ -73,13 +73,13 @@ func TestInitNoEnvNoTemplate(t *testing.T) {
 	tmp := t.TempDir()
 	app, out, _ := newTestApp(t, tmp)
 	setupDevice(t, tmp, app)
-	mustRun(t, app, 1, "init")
+	mustRun(t, app, 1, "init", "--no-cofre")
 	if !strings.Contains(out.String(), ".env.example") {
 		t.Fatalf("erro sem sugerir modelos: %q", out.String())
 	}
 	// An explicit file never falls back to a template.
 	_ = os.WriteFile(".env.example", []byte("A=1\n"), 0o644)
-	mustRun(t, app, 1, "init", ".env.prod")
+	mustRun(t, app, 1, "init", "--no-cofre", ".env.prod")
 	if _, err := os.Stat(".env.prod.enc"); err == nil {
 		t.Fatal("arquivo explícito caiu no modelo")
 	}

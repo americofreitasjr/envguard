@@ -1,0 +1,602 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// ---------------------------------------------------------------- locations
+
+func (a *App) vaultDir() string {
+	if a.VaultPath != "" {
+		return a.VaultPath
+	}
+	d, _ := vault.DefaultDir()
+	return d
+}
+
+func (a *App) linksPath() string { return vault.LinksPath(a.auditPath()) }
+
+func (a *App) loadLinks() vault.Links {
+	l, err := vault.LoadLinks(a.linksPath())
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: %v\n", err)
+		return vault.Links{}
+	}
+	return l
+}
+
+// vaultRepo is the vault with the remote from the device, if any.
+func (a *App) vaultRepo(dev *keystore.Device) *vault.Repo {
+	r := &vault.Repo{Dir: a.vaultDir()}
+	if dev != nil {
+		r.Remote = dev.Config.VaultRemote
+	}
+	return r
+}
+
+// ---------------------------------------------------------------- resolution
+
+// encTarget is the .env.enc an operation uses, after doc 05 §4.
+type encTarget struct {
+	Path        string // file to read and write
+	InVault     bool
+	VaultRel    string // path inside the vault, forward slashes
+	ProjectDir  string // project folder on this machine, if known
+	ProjectFile string // where the file is, or would be, in the project
+	Twin        string // the vault copy, when the project also has the file
+}
+
+// projectEntry finds the vault entry of the project that contains dir: the
+// normalized git remote, or a manual link (projects without remote). root is
+// the project folder.
+func (a *App) projectEntry(dir string) (entry, root string) {
+	root = gitRoot(dir)
+	if root != "" {
+		if e := vault.RemoteEntry(root); e != "" {
+			return e, root
+		}
+	}
+	if e, f := a.loadLinks().EntryFor(dir); e != "" {
+		return e, f
+	}
+	if root == "" {
+		root = dir
+	}
+	return "", root
+}
+
+// vaultTarget maps a project file to its place in the vault.
+func (a *App) vaultTarget(projectFile string) (encTarget, bool) {
+	entry, root := a.projectEntry(filepath.Dir(projectFile))
+	t := encTarget{ProjectDir: root, ProjectFile: projectFile}
+	if entry == "" {
+		return t, false
+	}
+	rel := projects.RelPath(root, projectFile)
+	repo := &vault.Repo{Dir: a.vaultDir()}
+	t.Path = repo.Path(entry, rel)
+	t.InVault = true
+	t.VaultRel = entry + "/" + filepath.ToSlash(rel)
+	return t, true
+}
+
+// resolveEnc picks the file for name (doc 05 §4): a path inside the vault is
+// used as is; a file in the project wins (compatibility, C4); otherwise the
+// project's file in the vault.
+func (a *App) resolveEnc(name string) (encTarget, error) {
+	p := name
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(a.cwd(), p)
+	}
+	repo := &vault.Repo{Dir: a.vaultDir()}
+	if rel, ok := repo.Contains(p); ok {
+		if _, err := os.Stat(p); err != nil {
+			return encTarget{}, fmt.Errorf("%s não existe no cofre", rel)
+		}
+		return encTarget{Path: p, InVault: true, VaultRel: rel}, nil
+	}
+	vt, hasEntry := a.vaultTarget(p)
+	if _, err := os.Stat(p); err == nil {
+		t := encTarget{Path: p, ProjectDir: vt.ProjectDir, ProjectFile: p}
+		if hasEntry {
+			if _, err := os.Stat(vt.Path); err == nil {
+				t.Twin = vt.Path
+			}
+		}
+		return t, nil
+	}
+	if hasEntry {
+		if _, err := os.Stat(vt.Path); err == nil {
+			return vt, nil
+		}
+	}
+	if hasEntry {
+		return encTarget{}, fmt.Errorf("%s não existe no projeto nem no cofre (%s); crie com: envguard init", name, vt.VaultRel)
+	}
+	return encTarget{}, fmt.Errorf("%s não existe; crie com: envguard init", name)
+}
+
+// twinWarning is shown when the project and the vault both hold the file.
+func twinWarning(t encTarget) string {
+	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: envguard vault move", filepath.Base(t.ProjectFile))
+}
+
+// newRequest describes an operation on t, with the vault details (doc 05).
+func (a *App) newRequest(op string, t encTarget, argv []string) (*request.Request, error) {
+	req, err := request.New(op, t.Path, argv)
+	if err != nil {
+		return nil, err
+	}
+	if t.InVault {
+		req.SetProject(t.ProjectDir, t.ProjectFile, t.VaultRel)
+	}
+	if t.Twin != "" {
+		req.Twin = t.Twin
+	}
+	return req, nil
+}
+
+// commitVault commits the vault files an operation wrote, then pushes. A push
+// failure only leaves the change pending (doc 05 §5). Files outside the vault
+// are ignored.
+func (a *App) commitVault(dev *keystore.Device, op string, files ...string) {
+	repo := a.vaultRepo(dev)
+	var rels []string
+	for _, f := range files {
+		if rel, ok := repo.Contains(f); ok {
+			rels = append(rels, rel)
+		}
+	}
+	if len(rels) == 0 {
+		return
+	}
+	msg := op + " " + rels[0]
+	if len(rels) > 1 {
+		msg = fmt.Sprintf("%s %d arquivos", op, len(rels))
+	}
+	if err := repo.Commit(msg, rels); err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: o arquivo foi gravado, mas o commit no cofre falhou: %v\n", err)
+		return
+	}
+	if err := repo.PushQuiet(); err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao remote (%v); vai no próximo envio ou em: envguard vault sync\n", err)
+	}
+}
+
+// pullBeforeEdit brings the vault up to date before an edit (doc 05 §5, C9).
+// Returns false when a conflict must be solved first.
+func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
+	repo := a.vaultRepo(dev)
+	if repo.Remote == "" {
+		return true
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err := repo.Sync(ctx)
+	var ce *vault.ConflictError
+	switch {
+	case errors.As(err, &ce):
+		fmt.Fprintf(a.stderr(), "erro: %v\nResolva com: envguard vault sync\n", err)
+		return false
+	case err != nil:
+		fmt.Fprintf(a.stderr(), "aviso: não foi possível sincronizar o cofre antes de editar (%v); editando a versão local\n", err)
+	}
+	return true
+}
+
+// ---------------------------------------------------------------- vault command
+
+func (a *App) cmdVault(args []string) int {
+	if len(args) == 0 {
+		return a.vaultStatus()
+	}
+	switch args[0] {
+	case "status":
+		return a.vaultStatus()
+	case "sync":
+		return a.vaultSync(args[1:])
+	case "remote":
+		if len(args) != 2 {
+			fmt.Fprintln(a.stderr(), "erro: uso: envguard vault remote <url>")
+			return 2
+		}
+		return a.vaultRemote(args[1])
+	case "clone":
+		if len(args) != 2 {
+			fmt.Fprintln(a.stderr(), "erro: uso: envguard vault clone <url>")
+			return 2
+		}
+		return a.vaultClone(args[1])
+	case "move":
+		return a.vaultMove(args[1:])
+	case "link":
+		return a.vaultLink(args[1:])
+	default:
+		fmt.Fprintf(a.stderr(), "erro: subcomando desconhecido: %s\n", args[0])
+		return 2
+	}
+}
+
+func (a *App) vaultStatus() int {
+	out := a.stdout()
+	var dev *keystore.Device
+	if d, err := keystore.Load(a.devicePath()); err == nil {
+		dev = d
+	}
+	repo := a.vaultRepo(dev)
+	st := repo.Status()
+	fmt.Fprintf(out, "Cofre:          %s\n", st.Dir)
+	if !st.Exists {
+		fmt.Fprintln(out, "                ainda não criado (o envguard init cria)")
+		return 0
+	}
+	if st.Remote == "" {
+		fmt.Fprintln(out, "Remote:         nenhum")
+		fmt.Fprintln(out, "                Se perder este computador, perde os arquivos do cofre; a chave de recuperação sozinha não basta.")
+		fmt.Fprintln(out, "                Conecte um repositório privado: envguard vault remote <url>")
+	} else {
+		fmt.Fprintf(out, "Remote:         %s\n", st.Remote)
+		switch {
+		case st.Pending > 0:
+			fmt.Fprintf(out, "Envio:          %d alteração(ões) não enviada(s) (envguard vault sync)\n", st.Pending)
+		default:
+			fmt.Fprintln(out, "Envio:          em dia")
+		}
+		if st.Behind > 0 {
+			fmt.Fprintf(out, "                %d alteração(ões) no remote ainda não trazida(s)\n", st.Behind)
+		}
+	}
+	if st.LastCommit != "" {
+		fmt.Fprintf(out, "Último commit:  %s · %s\n", st.LastCommit, st.LastTime.Format("02/01/2006 15:04"))
+	}
+	for _, d := range st.Dirty {
+		fmt.Fprintf(out, "ALTERADO FORA DO ENVGUARD: %s\n", d)
+	}
+	fmt.Fprintf(out, "Arquivos:       %d\n", len(st.Files))
+	links := a.loadLinks()
+	for _, f := range st.Files {
+		line := "  " + f
+		for e, folder := range links {
+			if strings.HasPrefix(f, e+"/") {
+				line += "  →  " + folder
+			}
+		}
+		fmt.Fprintln(out, line)
+	}
+	return 0
+}
+
+func (a *App) vaultSync(args []string) int {
+	stderr, out := a.stderr(), a.stdout()
+	fs := a.flagSet("vault sync")
+	keep := fs.String("manter", "", "num conflito, fica com os valores daqui (aqui) ou do remote (remote)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	prefer := ""
+	switch *keep {
+	case "":
+	case "aqui":
+		prefer = vault.PreferOurs
+	case "remote":
+		prefer = vault.PreferTheirs
+	default:
+		fmt.Fprintln(stderr, "erro: use --manter aqui ou --manter remote")
+		return 2
+	}
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	repo := a.vaultRepo(dev)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	res, err := repo.SyncPrefer(ctx, prefer)
+	if err != nil {
+		var ce *vault.ConflictError
+		if errors.As(err, &ce) {
+			fmt.Fprintln(stderr, "A sincronização parou: a mesma variável mudou aqui e no remote. Nada foi alterado.")
+			for _, c := range ce.Conflicts {
+				what := strings.Join(c.Vars, ", ")
+				if what == "" {
+					what = c.Why
+				}
+				fmt.Fprintf(stderr, "  %s: %s\n", c.File, what)
+			}
+			fmt.Fprintln(stderr, "Escolha o lado, só para essas variáveis (nada é decifrado):")
+			fmt.Fprintln(stderr, "  envguard vault sync --manter aqui      fica com os valores deste computador")
+			fmt.Fprintln(stderr, "  envguard vault sync --manter remote    fica com os valores do remote")
+			_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "sync", "result": "conflito", "files": len(ce.Conflicts)})
+			return 1
+		}
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	switch {
+	case res.UpToDate:
+		fmt.Fprintln(out, "Cofre em dia com o remote.")
+	case res.Merged:
+		fmt.Fprintln(out, "Alterações daqui e do remote juntadas.")
+	case res.Pulled:
+		fmt.Fprintln(out, "Alterações do remote trazidas.")
+	}
+	if res.Pushed {
+		fmt.Fprintln(out, "Alterações enviadas ao remote.")
+	}
+	fields := map[string]any{"action": "sync", "pulled": res.Pulled, "merged": res.Merged, "pushed": res.Pushed}
+	if prefer != "" {
+		fields["prefer"] = prefer
+	}
+	_ = audit.Open(a.auditPath()).Append("vault", "", fields)
+	return 0
+}
+
+// vaultRemote saves the remote URL in the device after a full authentication:
+// redirecting the vault's pushes is a configuration change (doc 05 §5, C8).
+func (a *App) vaultRemote(url string) int {
+	stderr, out := a.stderr(), a.stdout()
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	if vault.NormalizeRemote(url) == "" && !filepath.IsAbs(url) {
+		fmt.Fprintln(stderr, "erro: endereço inválido; use o do repositório privado, ex.: git@github.com:voce/envguard-cofre.git")
+		return 2
+	}
+	if dev.Config.VaultRemote == url {
+		fmt.Fprintln(out, "Nada a mudar: o cofre já usa esse remote.")
+		return 0
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	empty, err := vault.LsRemote(ctx, url)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
+		before := dev.Config.VaultRemote
+		dev.Config.VaultRemote = url
+		return map[string]any{"vault_remote": url, "previous_vault_remote": before}
+	}); code != 0 {
+		return code
+	}
+	fmt.Fprintf(out, "Remote do cofre: %s\n", url)
+	fmt.Fprintln(out, "Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
+	repo := a.vaultRepo(dev)
+	if !repo.Exists() {
+		return 0
+	}
+	if !empty {
+		fmt.Fprintln(out, "O remote já tem um cofre; sincronizando.")
+	}
+	if _, err := repo.Sync(ctx); err != nil {
+		fmt.Fprintf(stderr, "aviso: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(out, "Cofre sincronizado.")
+	return 0
+}
+
+// authorizeConfig asks for a full authentication, then applies change and
+// saves the device. change returns the audit fields.
+func (a *App) authorizeConfig(dev *keystore.Device, argv []string, change func() map[string]any) int {
+	stderr := a.stderr()
+	req, err := request.NewNoFile("config", argv)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return 1
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	grant, err := a.releaser(dev.Config).Release(ctx, req)
+	if err != nil {
+		return a.releaseFailed(log, req.ID, err)
+	}
+	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+	fields := change()
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar o dispositivo: %v\n", err)
+		return 1
+	}
+	if err := log.Append("config", req.ID, fields); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+	return 0
+}
+
+// vaultClone creates the vault from the remote on a new machine (doc 05 §7),
+// then saves the remote in the device (authenticated).
+func (a *App) vaultClone(url string) int {
+	stderr, out := a.stderr(), a.stdout()
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	repo := a.vaultRepo(dev)
+	if repo.Exists() {
+		fmt.Fprintf(stderr, "erro: o cofre já existe em %s; para sincronizar: envguard vault sync\n", repo.Dir)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := vault.Clone(ctx, url, repo.Dir); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	files := (&vault.Repo{Dir: repo.Dir}).Files()
+	fmt.Fprintf(out, "Cofre clonado em %s (%d arquivos).\n", repo.Dir, len(files))
+	if dev.Config.VaultRemote != url {
+		fmt.Fprintln(out, "Gravando o remote neste dispositivo (pede aprovação).")
+		if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
+			before := dev.Config.VaultRemote
+			dev.Config.VaultRemote = url
+			return map[string]any{"vault_remote": url, "previous_vault_remote": before}
+		}); code != 0 {
+			fmt.Fprintln(stderr, "O cofre foi clonado, mas o remote não foi gravado; depois: envguard vault remote "+url)
+			return code
+		}
+	}
+	a.printAccessHint(dev, files)
+	return 0
+}
+
+// printAccessHint tells how to give this device access to the vault files.
+func (a *App) printAccessHint(dev *keystore.Device, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	out := a.stdout()
+	fmt.Fprintln(out, "\nOs arquivos ainda não estão cifrados para este computador. Chave pública deste computador:")
+	fmt.Fprintf(out, "  %s\n", dev.Recipient())
+	fmt.Fprintln(out, "Num computador que já lê o cofre (recomendado):")
+	fmt.Fprintf(out, "  envguard recipients add %s --cofre\n", dev.Recipient())
+	fmt.Fprintln(out, "Sem outro computador, aqui, com a chave de recuperação:")
+	fmt.Fprintf(out, "  envguard recipients add %s --cofre --identity recuperacao.txt\n", dev.Recipient())
+	fmt.Fprintln(out, "Depois, sincronize: envguard vault sync")
+}
+
+// vaultMove migrates a project .env.enc to the vault (doc 05 §8).
+func (a *App) vaultMove(args []string) int {
+	stderr, out := a.stderr(), a.stdout()
+	fs := a.flagSet("vault move")
+	yes := fs.Bool("yes", false, "tira o arquivo do projeto sem perguntar")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	name := ".env.enc"
+	if fs.NArg() == 1 {
+		name = fs.Arg(0)
+	} else if fs.NArg() > 1 {
+		fmt.Fprintln(stderr, "erro: argumentos em excesso")
+		return 2
+	}
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	src := name
+	if !filepath.IsAbs(src) {
+		src = filepath.Join(a.cwd(), src)
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", name, err)
+		return 1
+	}
+	vt, ok := a.vaultTarget(src)
+	if !ok {
+		fmt.Fprintln(stderr, "erro: este projeto não tem remote git; ligue-o a uma entrada do cofre antes: envguard vault link local/<nome>")
+		return 1
+	}
+	if existing, err := os.ReadFile(vt.Path); err == nil && string(existing) != string(data) {
+		fmt.Fprintf(stderr, "erro: o cofre já tem uma versão diferente de %s (%s); use envguard edit no cofre ou apague uma das versões\n", name, vt.VaultRel)
+		return 1
+	}
+	repo := a.vaultRepo(dev)
+	if err := repo.Ensure(); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Dir(vt.Path), 0o700); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if err := writeFileAtomic(vt.Path, data, 0o600); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar no cofre: %v\n", err)
+		return 1
+	}
+	if err := audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "move", "file": src, "vault": vt.VaultRel}); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+	a.commitVault(dev, "move", vt.Path)
+	fmt.Fprintf(out, "Copiado para o cofre: %s\n", vt.VaultRel)
+	if *yes || a.askYes(fmt.Sprintf("Tirar %s do projeto? O cofre passa a valer.", name)) {
+		root := gitRoot(filepath.Dir(src))
+		removed := false
+		if root != "" {
+			if _, err := runGit(root, "rm", "-q", "--", src); err == nil {
+				removed = true
+				fmt.Fprintf(out, "Removido com git rm; faça o commit no projeto.\n")
+			}
+		}
+		if !removed {
+			if err := os.Remove(src); err != nil {
+				fmt.Fprintf(stderr, "erro ao remover %s: %v\n", name, err)
+				return 1
+			}
+			fmt.Fprintf(out, "Removido %s.\n", name)
+		}
+		if root != "" {
+			if log, err := runGit(root, "log", "--all", "--format=%h", "-1", "--", src); err == nil && log != "" {
+				fmt.Fprintln(out, "O arquivo continua no histórico do repositório do projeto: se o repositório não é só seu, trate os segredos como expostos e troque-os quando puder.")
+			}
+		}
+	} else {
+		fmt.Fprintln(out, "O arquivo do projeto continua e tem precedência sobre o cofre.")
+	}
+	return 0
+}
+
+// vaultLink links an entry without remote to a folder on this machine
+// (doc 05 §7). Linking decrypts nothing and needs no approval.
+func (a *App) vaultLink(args []string) int {
+	stderr, out := a.stderr(), a.stdout()
+	if len(args) < 1 || len(args) > 2 {
+		fmt.Fprintln(stderr, "erro: uso: envguard vault link local/<nome> [pasta]")
+		return 2
+	}
+	entry := args[0]
+	if !strings.HasPrefix(entry, "local/") || !vault.ValidEntry(entry) {
+		fmt.Fprintln(stderr, "erro: só entradas local/<nome> precisam de ligação; as outras vêm do remote git do projeto")
+		return 2
+	}
+	folder := a.cwd()
+	if len(args) == 2 {
+		folder = args[1]
+	}
+	abs, err := filepath.Abs(folder)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		fmt.Fprintf(stderr, "erro: %s não é uma pasta\n", folder)
+		return 2
+	}
+	links := a.loadLinks()
+	if other, f := links.EntryFor(abs); other != "" && other != entry && f == abs {
+		fmt.Fprintf(stderr, "erro: %s já está ligada a %s\n", abs, other)
+		return 1
+	}
+	before := links[entry]
+	links[entry] = abs
+	if err := links.Save(a.linksPath()); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar as ligações: %v\n", err)
+		return 1
+	}
+	_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "link", "entry": entry, "folder": abs, "previous_folder": before})
+	fmt.Fprintf(out, "Ligado: %s → %s\n", entry, abs)
+	if _, err := os.Stat(filepath.Join(a.vaultDir(), filepath.FromSlash(entry))); err != nil {
+		fmt.Fprintln(out, "aviso: essa entrada ainda não tem arquivos no cofre.")
+	}
+	return 0
+}

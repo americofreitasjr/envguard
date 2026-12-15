@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -284,5 +285,51 @@ func TestExpires(t *testing.T) {
 	_, err := run(t, &Server{Timeout: 200 * time.Millisecond}, func(h *harness) {})
 	if err != ErrExpired {
 		t.Fatalf("esperava expiração, obteve %v", err)
+	}
+}
+
+// "Já tenho um cofre": the remote is tested before anything is saved, kept in
+// the device and cloned after saving; the done page explains how to give this
+// computer access (doc 05 §7).
+func TestExistingVault(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var prepared []string
+	srv := &Server{Now: func() time.Time { return now }, Account: "pc",
+		TestVault: func(remote string) error {
+			if remote != "git@github.com:voce/envguard-cofre.git" {
+				return errors.New("repositório não encontrado")
+			}
+			return nil
+		},
+		PrepareVault: func(remote string) (int, error) { prepared = append(prepared, remote); return 6, nil },
+	}
+	res, err := run(t, srv, func(h *harness) {
+		page := h.get()
+		if !strings.Contains(page, "Já tenho um cofre") || !strings.Contains(page, `value="novo" checked`) {
+			t.Error("escolha do cofre ausente ou sem o padrão 'novo'")
+		}
+		if _, p := h.post("choose", url.Values{"method": {"totp"}, "cofre": {"existente"}}); !strings.Contains(p, "Informe o endereço") {
+			t.Error("aceitou cofre existente sem endereço")
+		}
+		if _, p := h.post("choose", url.Values{"method": {"totp"}, "cofre": {"existente"}, "cofre_url": {"git@x:y/z.git"}}); !strings.Contains(p, "Não foi possível acessar o cofre") {
+			t.Error("endereço inválido não avisou")
+		}
+		h.post("choose", url.Values{"method": {"totp"}, "cofre": {"existente"}, "cofre_url": {"git@github.com:voce/envguard-cofre.git"}})
+		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+		if m == nil {
+			t.Fatal("chave manual ausente")
+		}
+		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+		h.post("totp", url.Values{"code": {code}})
+		_, p := h.post("recovery", url.Values{"action": {"skip"}})
+		if !strings.Contains(p, "clonado de git@github.com:voce/envguard-cofre.git (6 arquivos)") || !strings.Contains(p, "envguard recipients add age1pub --cofre") {
+			t.Error("página final sem o cofre ou sem as instruções de acesso")
+		}
+	})
+	if err != nil || res.VaultRemote != "git@github.com:voce/envguard-cofre.git" || res.VaultFiles != 6 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if len(prepared) != 1 || prepared[0] != res.VaultRemote {
+		t.Fatalf("PrepareVault = %v", prepared)
 	}
 }

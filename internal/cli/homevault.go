@@ -1,0 +1,374 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// homeVault wires the Cofre page of envguard home (doc 05 §6) to the vault.
+type homeVault struct {
+	a        *App
+	mu       sync.Mutex
+	syncNote string
+}
+
+// startSync brings the vault up to date when the home opens (doc 05 §5, C9),
+// without holding the page.
+func (h *homeVault) startSync() {
+	dev, err := keystore.Load(h.a.devicePath())
+	if err != nil || dev.Config.VaultRemote == "" {
+		return
+	}
+	repo := h.a.vaultRepo(dev)
+	if !repo.Exists() {
+		return
+	}
+	go func() {
+		_, err := repo.Sync(context.Background())
+		note := ""
+		var ce *vault.ConflictError
+		switch {
+		case errors.As(err, &ce):
+			note = "A sincronização ao abrir a home parou num conflito. Clique em Sincronizar para ver as variáveis e escolher o lado."
+		case err != nil:
+			note = "Não foi possível sincronizar ao abrir a home: " + err.Error()
+		}
+		h.mu.Lock()
+		h.syncNote = note
+		h.mu.Unlock()
+	}()
+}
+
+func (h *homeVault) device() *keystore.Device {
+	dev, err := keystore.Load(h.a.devicePath())
+	if err != nil {
+		return nil
+	}
+	return dev
+}
+
+// view builds the Cofre page: vault state, one row per vault folder, and the
+// project files still outside the vault. Only names and states.
+func (h *homeVault) view(scan []string) homepage.VaultView {
+	a := h.a
+	dev := h.device()
+	repo := a.vaultRepo(dev)
+	st := repo.Status()
+	v := homepage.VaultView{
+		Dir: st.Dir, Remote: st.Remote, Exists: st.Exists,
+		LastCommit: st.LastCommit, Pending: st.Pending, Behind: st.Behind, Dirty: st.Dirty,
+	}
+	if !st.LastTime.IsZero() {
+		v.LastTime = st.LastTime.Format("02/01 15:04")
+	}
+	h.mu.Lock()
+	v.SyncNote = h.syncNote
+	h.mu.Unlock()
+	if !st.Exists {
+		return v
+	}
+
+	roots := a.knownRoots(scan)
+	entries := map[string]string{} // entry -> folder on this machine
+	for root, entry := range roots {
+		if entry != "" {
+			entries[entry] = root
+		}
+	}
+	for e, f := range a.loadLinks() {
+		entries[e] = f
+	}
+	dirty := map[string]bool{}
+	for _, d := range st.Dirty {
+		dirty[d] = true
+	}
+	self := ""
+	if dev != nil {
+		self = dev.Recipient()
+	}
+
+	groups := map[string][]string{}
+	var order []string
+	for _, f := range st.Files {
+		dir := path.Dir(f)
+		if _, ok := groups[dir]; !ok {
+			order = append(order, dir)
+		}
+		groups[dir] = append(groups[dir], path.Base(f))
+	}
+	for _, dir := range order {
+		row := homepage.VaultRow{Entry: dir, Files: groups[dir]}
+		best := ""
+		for e, folder := range entries {
+			if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(best) {
+				best = e
+				row.Folder = filepath.Join(folder, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(dir, e), "/")))
+			}
+		}
+		row.State, row.Class = "ligado pelo remote", "ok"
+		if strings.HasPrefix(dir, "local/") {
+			row.State = "ligação manual"
+		}
+		changed, noAccess := false, false
+		for _, name := range groups[dir] {
+			rel := dir + "/" + name
+			if dirty[rel] {
+				changed = true
+			}
+			if self != "" && !hasRecipient(filepath.Join(st.Dir, filepath.FromSlash(rel)), self) {
+				noAccess = true
+			}
+		}
+		switch {
+		case changed:
+			row.State, row.Class = "alterado fora do EnvGuard", "bad"
+		case noAccess:
+			row.State, row.Class = "sem acesso deste computador", "warn"
+		case row.Folder == "":
+			row.State, row.Class = "não encontrado aqui", "warn"
+			row.Search = true
+			if strings.HasPrefix(dir, "local/") {
+				row.Link = strings.Join(strings.SplitN(dir, "/", 3)[:2], "/")
+			}
+		}
+		v.Rows = append(v.Rows, row)
+	}
+
+	// Project files outside the vault (doc 04 model): offered to move.
+	list, _ := projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan})
+	for _, p := range list {
+		if p.Missing || p.Problem != "" {
+			continue
+		}
+		if _, in := repo.Contains(p.File); in {
+			continue
+		}
+		vt, ok := a.vaultTarget(p.File)
+		if !ok {
+			continue
+		}
+		row := homepage.VaultRow{Entry: path.Dir(vt.VaultRel), Files: []string{filepath.Base(p.File) + " (no projeto)"}, Folder: p.Root, State: "modelo antigo", Class: "warn"}
+		if _, err := os.Stat(vt.Path); err == nil {
+			row.State = "duas versões; vale a do projeto"
+		} else {
+			row.Move = p.File
+		}
+		v.Rows = append(v.Rows, row)
+	}
+	return v
+}
+
+func hasRecipient(file, recipient string) bool {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	enc, err := envfile.ParseEnc(data)
+	if err != nil {
+		return false
+	}
+	for _, r := range enc.Recipients {
+		if r == recipient {
+			return true
+		}
+	}
+	return false
+}
+
+// knownRoots finds project folders: from the audit and from the scanned
+// folders (git repositories up to a few levels deep). The value is the
+// project's vault entry from its remote, "" without one.
+func (a *App) knownRoots(scan []string) map[string]string {
+	roots := map[string]string{}
+	add := func(dir string) {
+		if dir == "" {
+			return
+		}
+		if _, ok := roots[dir]; ok || len(roots) >= 500 {
+			return
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return
+		}
+		roots[dir] = vault.RemoteEntry(dir)
+	}
+	if events, err := audit.ReadAll(a.auditPath()); err == nil {
+		for _, ev := range events {
+			for _, k := range []string{"project_root", "project"} {
+				if s, ok := ev.Fields[k].(string); ok {
+					add(s)
+				}
+			}
+		}
+	}
+	for _, dir := range scan {
+		for _, r := range findGitRoots(dir, 4) {
+			add(r)
+		}
+	}
+	return roots
+}
+
+// findGitRoots walks dir up to depth levels for folders holding a .git.
+func findGitRoots(dir string, depth int) []string {
+	var out []string
+	base := strings.Count(filepath.Clean(dir), string(filepath.Separator))
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		switch d.Name() {
+		case "node_modules", "vendor", ".venv", "venv", "dist", "build", ".cache":
+			return filepath.SkipDir
+		}
+		if strings.Count(filepath.Clean(p), string(filepath.Separator))-base > depth {
+			return filepath.SkipDir
+		}
+		if _, err := os.Stat(filepath.Join(p, ".git")); err == nil {
+			out = append(out, p)
+			return filepath.SkipDir
+		}
+		if d.Name() != "." && strings.HasPrefix(d.Name(), ".") && p != dir {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	return out
+}
+
+// linkCandidates offers folders for an entry without remote: scanned git
+// projects without remote, and folders with the entry's name.
+func (h *homeVault) linkCandidates(entry string, scan []string) []homepage.LinkCandidate {
+	name := path.Base(entry)
+	seen := map[string]bool{}
+	var out []homepage.LinkCandidate
+	for root, e := range h.a.knownRoots(scan) {
+		if e != "" || seen[root] {
+			continue
+		}
+		seen[root] = true
+		note := "sem remote"
+		if _, err := os.Stat(filepath.Join(root, ".env.example")); err == nil {
+			note += " · tem .env.example"
+		}
+		if filepath.Base(root) == name {
+			note += " · mesmo nome da entrada"
+		}
+		out = append(out, homepage.LinkCandidate{Path: root, Note: note})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		bi, bj := filepath.Base(out[i].Path) == name, filepath.Base(out[j].Path) == name
+		if bi != bj {
+			return bi
+		}
+		return out[i].Path < out[j].Path
+	})
+	if len(out) > 50 {
+		out = out[:50]
+	}
+	return out
+}
+
+// captured runs fn with the App's output in a buffer, for actions started from
+// the page; returns what fn printed.
+func (a *App) captured(fn func(*App) int) (string, int) {
+	var buf bytes.Buffer
+	sub := *a
+	sub.Stdout, sub.Stderr = &buf, &buf
+	sub.Stdin = strings.NewReader("")
+	code := fn(&sub)
+	return strings.TrimSpace(buf.String()), code
+}
+
+func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error) {
+	dev := h.device()
+	if dev == nil {
+		return "", nil, errors.New("dispositivo não configurado")
+	}
+	repo := h.a.vaultRepo(dev)
+	res, err := repo.SyncPrefer(context.Background(), prefer)
+	var ce *vault.ConflictError
+	if errors.As(err, &ce) {
+		var out []homepage.VaultConflict
+		for _, c := range ce.Conflicts {
+			what := strings.Join(c.Vars, ", ")
+			if what == "" {
+				what = c.Why
+			} else if c.Why != "" {
+				what += " (" + c.Why + ")"
+			}
+			out = append(out, homepage.VaultConflict{File: c.File, What: what})
+		}
+		_ = audit.Open(h.a.auditPath()).Append("vault", "", map[string]any{"action": "sync", "result": "conflito", "files": len(ce.Conflicts)})
+		return "", out, errors.New("a sincronização parou num conflito; nada foi alterado")
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	h.mu.Lock()
+	h.syncNote = ""
+	h.mu.Unlock()
+	fields := map[string]any{"action": "sync", "pulled": res.Pulled, "merged": res.Merged, "pushed": res.Pushed}
+	if prefer != "" {
+		fields["prefer"] = prefer
+	}
+	_ = audit.Open(h.a.auditPath()).Append("vault", "", fields)
+	switch {
+	case res.UpToDate:
+		return "Cofre em dia com o remote.", nil, nil
+	case res.Merged:
+		return "Alterações daqui e do remote juntadas e enviadas.", nil, nil
+	case res.Pulled:
+		return "Alterações do remote trazidas.", nil, nil
+	default:
+		return "Alterações enviadas ao remote.", nil, nil
+	}
+}
+
+func (h *homeVault) test(url string) error {
+	_, err := vault.LsRemote(context.Background(), url)
+	return err
+}
+
+// connect saves the remote after a full authentication; its messages (and the
+// approval link, if the browser does not open) go to the terminal.
+func (h *homeVault) connect(url string) {
+	if code := h.a.vaultRemote(url); code != 0 {
+		fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
+	}
+}
+
+func (h *homeVault) link(entry, folder string) error {
+	msg, code := h.a.captured(func(a *App) int { return a.vaultLink([]string{entry, folder}) })
+	if code != 0 {
+		return errors.New(strings.TrimPrefix(msg, "erro: "))
+	}
+	return nil
+}
+
+func (h *homeVault) move(file string) (string, error) {
+	msg, code := h.a.captured(func(a *App) int {
+		a.Getwd = func() (string, error) { return filepath.Dir(file), nil }
+		return a.vaultMove([]string{"--yes", file})
+	})
+	if code != 0 {
+		return "", errors.New(strings.TrimPrefix(msg, "erro: "))
+	}
+	return strings.ReplaceAll(msg, "\n", " "), nil
+}

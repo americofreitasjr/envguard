@@ -18,7 +18,8 @@ h1 { font-size:22px; font-weight:600; margin:0 0 4px; } .sub { margin:0; color:v
 .opt.off { opacity:.55; cursor:not-allowed; }
 .opt input { accent-color:var(--teal); margin-top:4px; width:18px; height:18px; flex:none; }
 .field { display:flex; flex-direction:column; gap:6px; margin-top:16px; } .field b { font-size:14px; }
-.field select { font:inherit; font-size:14px; height:40px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.field select, .field input[name=cofre_url] { font:inherit; font-size:14px; height:40px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.field input[name=cofre_url] { font-family: ui-monospace, Consolas, monospace; font-size:13px; }
 .field .hint { color:var(--muted); font-size:13px; } .field code { font-size:12px; }
 .opt b { font-size:15px; } .opt p { margin:4px 0 0; color:var(--muted); font-size:13px; }
 .badge { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:500; background:var(--teal); color:#fff; vertical-align:1px; }
@@ -75,6 +76,18 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <label class="field" for="reauth"><b>Reautenticar depois de</b>
 <select id="reauth" name="reauth">{{range .ReauthChoices}}<option value="{{.Sec}}"{{if eq .Sec $.ReauthSec}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <span class="hint">Com 0, o login ou o código é pedido a cada solicitação. Com um intervalo, depois de um login ou código, <code>run</code> e <code>edit</code> pedem só o clique em Autorizar até o intervalo acabar; nesse tempo, um agente que controle o navegador consegue clicar. Mudar depois: <code>envguard config reauth &lt;duração&gt;</code>.</span></label>
+{{if .VaultChoice}}<div class="field"><b>Onde ficam os seus segredos</b>
+<div style="display:flex;flex-direction:column;gap:12px">
+<label class="opt"><input type="radio" name="cofre" value="novo"{{if not .VaultExisting}} checked{{end}}>
+<span><b>Começar um cofre novo</b>
+<p>Primeiro computador. O cofre começa vazio; você pode conectar um remote privado depois, pela home ou com <code>envguard vault remote</code>.</p></span></label>
+<label class="opt"><input type="radio" name="cofre" value="existente"{{if .VaultExisting}} checked{{end}}>
+<span><b>Já tenho um cofre</b>
+<p>Outro computador seu já usa o EnvGuard. O cofre é clonado do remote privado.</p></span></label>
+</div>
+<label class="field" for="cofre_url"><b>Endereço do remote do cofre</b>
+<input id="cofre_url" name="cofre_url" value="{{.VaultURL}}" placeholder="git@github.com:voce/envguard-cofre.git" autocomplete="off" spellcheck="false">
+<span class="hint">Só para "Já tenho um cofre". As credenciais são as do seu git (chave SSH, credential helper); nenhum token é pedido nem guardado.</span></label></div>{{end}}
 </form>
 <div class="note">Faça a configuração fora do agente de IA. A página fecha sozinha em 10 minutos.</div>
 <div class="foot">
@@ -133,8 +146,14 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{if .Result.Emails}}<dt>Contas</dt><dd>{{range $i, $e := .Result.Emails}}{{if $i}}, {{end}}{{$e}}{{end}}</dd>{{end}}
 <dt>Reautenticar depois de</dt><dd>{{.ReauthLabel}}</dd>
 <dt>Recuperação</dt><dd>{{if .Result.RecoveryPath}}criada{{else}}não criada — rode <code>envguard recovery create</code>{{end}}</dd>
-<dt>Chave pública</dt><dd class="mono">{{.Result.PublicKey}}</dd></dl>
-<div><p style="margin:0 0 8px;font-weight:500;font-size:13px">Próximo passo, na pasta do projeto:</p><div class="code-box">envguard init</div></div>
+<dt>Chave pública</dt><dd class="mono">{{.Result.PublicKey}}</dd>
+{{if .VaultChoice}}<dt>Cofre</dt><dd>{{if .Result.VaultError}}não criado — {{.Result.VaultError}}{{else if .Result.VaultRemote}}clonado de {{.Result.VaultRemote}} ({{.Result.VaultFiles}} arquivos){{else}}novo, sem remote{{end}}</dd>{{end}}</dl>
+{{if and .Result.VaultRemote (gt .Result.VaultFiles 0)}}<div class="note"><b>Dar acesso a este computador.</b> Os arquivos do cofre ainda não estão cifrados para a chave deste computador. A chave privada nunca sai daqui; inclua a pública de um destes jeitos:
+<p style="margin:8px 0 4px">Num computador que já lê o cofre (recomendado):</p><div class="code-box">envguard recipients add {{.Result.PublicKey}} --cofre</div>
+<p style="margin:8px 0 4px">Sem outro computador, aqui, com a chave de recuperação:</p><div class="code-box">envguard recipients add {{.Result.PublicKey}} --cofre --identity recuperacao.txt</div>
+<p style="margin:8px 0 0">Os dois pedem aprovação, cifram de novo o cofre num único commit e fazem o envio. Depois, aqui: <code>envguard vault sync</code>.</p></div>
+{{else}}<div><p style="margin:0 0 8px;font-weight:500;font-size:13px">Próximo passo, na pasta do projeto:</p><div class="code-box">envguard init</div></div>{{end}}
+{{if and .VaultChoice (not .Result.VaultRemote)}}<div class="note">O cofre não tem remote: se perder este computador, perde os arquivos do cofre, e a chave de recuperação sozinha não recupera nada. Conecte um repositório privado com <code>envguard vault remote &lt;url&gt;</code> ou pela home.</div>{{end}}
 {{end}}
 {{end}}
 </main>

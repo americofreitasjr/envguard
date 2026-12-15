@@ -1,0 +1,327 @@
+package vault
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"filippo.io/age"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
+)
+
+func needGit(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não instalado")
+	}
+}
+
+func TestNormalizeRemote(t *testing.T) {
+	same := []string{
+		"git@github.com:Voce/api.git",
+		"https://github.com/Voce/api.git",
+		"https://user:tok@GitHub.com/Voce/api",
+		"ssh://git@github.com:22/Voce/api.git",
+		"github.com:Voce/api/",
+	}
+	for _, s := range same {
+		if got := NormalizeRemote(s); got != "github.com/Voce/api" {
+			t.Errorf("NormalizeRemote(%q) = %q", s, got)
+		}
+	}
+	if got := NormalizeRemote("https://gitlab.com/g/sub/proj.git"); got != "gitlab.com/g/sub/proj" {
+		t.Errorf("subgrupo: %q", got)
+	}
+	for _, s := range []string{"", "/srv/git/api.git", `C:\repos\api`, "../api", "file:///srv/api", "https://host/../x", "https://host"} {
+		if got := NormalizeRemote(s); got != "" {
+			t.Errorf("NormalizeRemote(%q) = %q, want empty", s, got)
+		}
+	}
+	if !ValidEntry("github.com/voce/api") || ValidEntry("local/..") || ValidEntry("x") || ValidEntry("a//b") {
+		t.Error("ValidEntry")
+	}
+	if LocalEntry("meus scripts") != "local/meus_scripts" || LocalEntry("..") != "" {
+		t.Error("LocalEntry")
+	}
+}
+
+func TestLinks(t *testing.T) {
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "proj")
+	_ = os.MkdirAll(filepath.Join(proj, "sub"), 0o700)
+	path := filepath.Join(dir, "state", "ligacoes.json")
+	l, err := LoadLinks(path)
+	if err != nil || len(l) != 0 {
+		t.Fatal(l, err)
+	}
+	l["local/proj"] = proj
+	l["../fora"] = proj // ignorada ao carregar
+	if err := l.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	l2, err := LoadLinks(path)
+	if err != nil || len(l2) != 1 {
+		t.Fatal(l2, err)
+	}
+	if e, f := l2.EntryFor(filepath.Join(proj, "sub")); e != "local/proj" || f != proj {
+		t.Errorf("EntryFor = %q %q", e, f)
+	}
+	if e, _ := l2.EntryFor(dir); e != "" {
+		t.Errorf("EntryFor fora = %q", e)
+	}
+}
+
+func encFile(t *testing.T, recips []age.Recipient, strs []string, kv ...string) *envfile.File {
+	t.Helper()
+	f := &envfile.File{Recipients: strs}
+	for i := 0; i < len(kv); i += 2 {
+		if err := f.Set(kv[i], kv[i+1], recips); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+func TestMergeEnc(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	rs := []age.Recipient{id.Recipient()}
+	strs := []string{id.Recipient().String()}
+	base := encFile(t, rs, strs, "A", "EGCAN-0000000000000001", "B", "EGCAN-0000000000000002", "C", "EGCAN-0000000000000003")
+	baseB := base.MarshalEnc()
+
+	ours, _ := envfile.ParseEnc(baseB)
+	_ = ours.Set("A", "EGCAN-00000000000000a1", rs)
+	theirs, _ := envfile.ParseEnc(baseB)
+	_ = theirs.Set("B", "EGCAN-00000000000000b2", rs)
+	theirs.Delete("C")
+	_ = theirs.Set("D", "EGCAN-00000000000000d4", rs)
+
+	merged, c := MergeEnc(baseB, ours.MarshalEnc(), theirs.MarshalEnc())
+	if c != nil {
+		t.Fatalf("conflito inesperado: %+v", c)
+	}
+	m, err := envfile.ParseEnc(merged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kvs, err := m.DecryptAll(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, kv := range kvs {
+		got[kv.Key] = kv.Value
+	}
+	want := map[string]string{"A": "EGCAN-00000000000000a1", "B": "EGCAN-00000000000000b2", "D": "EGCAN-00000000000000d4"}
+	if len(got) != len(want) {
+		t.Fatalf("merge = %v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("merge = %v", got)
+		}
+	}
+
+	// Same variable on both sides: conflict naming only the variable.
+	t2, _ := envfile.ParseEnc(baseB)
+	_ = t2.Set("A", "EGCAN-00000000000000a9", rs)
+	_, c = MergeEnc(baseB, ours.MarshalEnc(), t2.MarshalEnc())
+	if c == nil || len(c.Vars) != 1 || c.Vars[0] != "A" {
+		t.Fatalf("conflito = %+v", c)
+	}
+	if strings.Contains(c.Why+strings.Join(c.Vars, ""), "EGCAN") {
+		t.Fatal("valor no conflito")
+	}
+
+	// Different recipients with both sides changed: conflict.
+	id2, _ := age.GenerateX25519Identity()
+	t3, _ := envfile.ParseEnc(baseB)
+	if err := t3.Reencrypt(id, append(strs, id2.Recipient().String())); err != nil {
+		t.Fatal(err)
+	}
+	if _, c = MergeEnc(baseB, ours.MarshalEnc(), t3.MarshalEnc()); c == nil {
+		t.Fatal("recipients diferentes deveriam conflitar")
+	}
+}
+
+func run(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := git(context.Background(), dir, nil, args...)
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return out
+}
+
+func writeEnc(t *testing.T, r *Repo, rel string, f *envfile.File) string {
+	t.Helper()
+	p := filepath.Join(r.Dir, filepath.FromSlash(rel))
+	_ = os.MkdirAll(filepath.Dir(p), 0o700)
+	if err := os.WriteFile(p, f.MarshalEnc(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// T57, T58, T59: push on commit, explicit URL, merge by variable and conflicts.
+func TestSyncTwoMachines(t *testing.T) {
+	needGit(t)
+	tmp := t.TempDir()
+	bare := filepath.Join(tmp, "remote.git")
+	run(t, "", "init", "-q", "--bare", bare)
+
+	a := &Repo{Dir: filepath.Join(tmp, "a"), Remote: bare}
+	if err := a.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.Status(); st.Pending == 0 || st.LastCommit != "criar cofre" {
+		t.Fatalf("status inicial: %+v", st)
+	}
+	id, _ := age.GenerateX25519Identity()
+	rs := []age.Recipient{id.Recipient()}
+	strs := []string{id.Recipient().String()}
+	rel := "github.com/voce/api/.env.enc"
+	f := encFile(t, rs, strs, "A", "EGCAN-0000000000000001", "B", "EGCAN-0000000000000002")
+	writeEnc(t, a, rel, f)
+	if err := a.Commit("init "+rel, []string{rel}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.PushQuiet(); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.Status(); st.Pending != 0 {
+		t.Fatalf("pendente após push: %d", st.Pending)
+	}
+	// The message names the operation and path only.
+	if msg := run(t, a.Dir, "log", "-1", "--format=%B"); strings.Contains(msg, "EGCAN") || strings.Contains(msg, "A") && strings.Contains(msg, "B=") {
+		t.Fatalf("mensagem de commit: %q", msg)
+	}
+
+	// T58: a remote planted in .git/config is ignored.
+	decoy := filepath.Join(tmp, "decoy.git")
+	run(t, "", "init", "-q", "--bare", decoy)
+	run(t, a.Dir, "remote", "add", "origin", decoy)
+
+	bDir := filepath.Join(tmp, "b")
+	if err := Clone(context.Background(), bare, bDir); err != nil {
+		t.Fatal(err)
+	}
+	b := &Repo{Dir: bDir, Remote: bare}
+
+	// Different variables on each machine: joined.
+	fa, _ := envfile.ParseEnc(f.MarshalEnc())
+	_ = fa.Set("A", "EGCAN-00000000000000a1", rs)
+	writeEnc(t, a, rel, fa)
+	_ = a.Commit("edit "+rel, []string{rel})
+	if err := a.PushQuiet(); err != nil {
+		t.Fatal(err)
+	}
+	fb, _ := envfile.ParseEnc(f.MarshalEnc())
+	_ = fb.Set("B", "EGCAN-00000000000000b2", rs)
+	writeEnc(t, b, rel, fb)
+	_ = b.Commit("edit "+rel, []string{rel})
+	if err := b.PushQuiet(); err == nil {
+		t.Fatal("push sem sincronizar deveria ser recusado")
+	}
+	if st := b.Status(); st.Pending == 0 {
+		t.Fatal("alteração deveria ficar pendente")
+	}
+	res, err := b.Sync(context.Background())
+	if err != nil || !res.Merged || !res.Pushed {
+		t.Fatalf("sync b: %+v %v", res, err)
+	}
+	if _, err := a.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(a.Dir, rel))
+	m, _ := envfile.ParseEnc(data)
+	kvs, _ := m.DecryptAll(id)
+	if len(kvs) != 2 || kvs[0].Value != "EGCAN-00000000000000a1" || kvs[1].Value != "EGCAN-00000000000000b2" {
+		t.Fatalf("depois do sync: %v", kvs)
+	}
+	if out := run(t, "", "-C", decoy, "rev-list", "--all", "--count"); out != "0" {
+		t.Fatalf("push foi para o remote do .git/config: %s commits", out)
+	}
+
+	// Same variable on both machines: abort, nothing changes.
+	cur, _ := envfile.ParseEnc(data)
+	ca, _ := envfile.ParseEnc(cur.MarshalEnc())
+	_ = ca.Set("A", "EGCAN-00000000000000a2", rs)
+	writeEnc(t, a, rel, ca)
+	_ = a.Commit("edit "+rel, []string{rel})
+	_ = a.PushQuiet()
+	cb, _ := envfile.ParseEnc(cur.MarshalEnc())
+	_ = cb.Set("A", "EGCAN-00000000000000a3", rs)
+	writeEnc(t, b, rel, cb)
+	_ = b.Commit("edit "+rel, []string{rel})
+	head := run(t, b.Dir, "rev-parse", "HEAD")
+	before, _ := os.ReadFile(filepath.Join(b.Dir, rel))
+	_, err = b.Sync(context.Background())
+	var ce *ConflictError
+	if !errors.As(err, &ce) || len(ce.Conflicts) != 1 || ce.Conflicts[0].File != rel || len(ce.Conflicts[0].Vars) != 1 || ce.Conflicts[0].Vars[0] != "A" {
+		t.Fatalf("conflito esperado, veio %v", err)
+	}
+	if strings.Contains(err.Error(), "EGCAN") {
+		t.Fatal("valor na mensagem de conflito")
+	}
+	after, _ := os.ReadFile(filepath.Join(b.Dir, rel))
+	if run(t, b.Dir, "rev-parse", "HEAD") != head || string(after) != string(before) {
+		t.Fatal("o conflito alterou o cofre")
+	}
+	if out := run(t, b.Dir, "status", "--porcelain"); out != "" {
+		t.Fatalf("cofre sujo depois do conflito: %q", out)
+	}
+}
+
+// T56 (vault side): commits include only the files of the operation.
+func TestCommitOnlyNamedFiles(t *testing.T) {
+	needGit(t)
+	r := &Repo{Dir: filepath.Join(t.TempDir(), "cofre")}
+	if err := r.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.MkdirAll(filepath.Join(r.Dir, "x"), 0o700)
+	_ = os.WriteFile(filepath.Join(r.Dir, "x", ".env.enc"), []byte("A=1\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(r.Dir, "y.enc"), []byte("B=2\n"), 0o644)
+	if err := r.Commit("init x/.env.enc", []string{filepath.Join(r.Dir, "x", ".env.enc")}); err != nil {
+		t.Fatal(err)
+	}
+	st := r.Status()
+	if len(st.Dirty) != 1 || st.Dirty[0] != "y.enc" {
+		t.Fatalf("dirty = %v", st.Dirty)
+	}
+	if len(st.Files) != 1 || st.Files[0] != "x/.env.enc" {
+		t.Fatalf("files = %v", st.Files)
+	}
+	if _, ok := r.Contains(filepath.Join(r.Dir, "..", "fora")); ok {
+		t.Fatal("Contains fora do cofre")
+	}
+}
+
+func TestMergeEncPrefer(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	rs := []age.Recipient{id.Recipient()}
+	base := encFile(t, rs, []string{id.Recipient().String()}, "A", "EGCAN-0000000000000001", "B", "EGCAN-0000000000000002")
+	bb := base.MarshalEnc()
+	o, _ := envfile.ParseEnc(bb)
+	_ = o.Set("A", "EGCAN-00000000000000a1", rs)
+	tt, _ := envfile.ParseEnc(bb)
+	_ = tt.Set("A", "EGCAN-00000000000000a2", rs)
+	_ = tt.Set("B", "EGCAN-00000000000000b2", rs)
+	for prefer, want := range map[string]string{PreferOurs: "EGCAN-00000000000000a1", PreferTheirs: "EGCAN-00000000000000a2"} {
+		m, c := MergeEncPrefer(bb, o.MarshalEnc(), tt.MarshalEnc(), prefer)
+		if c != nil {
+			t.Fatal(c)
+		}
+		f, _ := envfile.ParseEnc(m)
+		kvs, _ := f.DecryptAll(id)
+		if kvs[0].Value != want || kvs[1].Value != "EGCAN-00000000000000b2" {
+			t.Fatalf("%s: %v", prefer, kvs)
+		}
+	}
+}

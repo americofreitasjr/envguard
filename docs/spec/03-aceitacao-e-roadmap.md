@@ -135,6 +135,20 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T52 | Auditoria depois das exportações | `requested` → `approved` → `exported` com o formato, os arquivos e os nomes; 0 valores |
 | T53 | Respostas da exportação | `Cache-Control: no-store`, `Content-Disposition: attachment` e nome que nunca é `.env` |
 
+### 3.11 Cofre local (doc 05)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T54 | `init` num projeto sem `.env.enc`, com remote SSH; o mesmo repositório clonado por HTTPS | Arquivo em `<cofre>/github.com/<dono>/<repo>/.env.enc`; nada no projeto; um commit `init <entrada>/.env.enc` sem nomes nem valores; o clone HTTPS resolve para o mesmo arquivo. Sem remote: `local/<nome>` e ligação gravada |
+| T55 | `run` sem `.env.enc` no projeto; depois com os dois | Usa o do cofre e o pedido mostra a entrada e a pasta do projeto; com os dois, vale o do projeto e há aviso na aprovação, no terminal e no `check` |
+| T56 | Valor trocado direto no arquivo do cofre (com a chave pública) | A aprovação mostra em vermelho "alterado fora do EnvGuard" com a variável; o commit da operação seguinte não inclui a alteração |
+| T57 | Remote configurado; depois remote inacessível | Gravar o remote pede autenticação e fica na auditoria; cada commit faz push; push que falha não falha a operação e fica pendente no `vault status` |
+| T58 | Remote trocado no `.git/config` do cofre | Push e pull continuam indo para a URL do dispositivo; o remote plantado não recebe nada |
+| T59 | Duas máquinas mudam variáveis diferentes; depois a mesma | O `sync` junta e envia; na mesma variável, para com o conflito (arquivo e nome, sem valor) e o cofre fica igual; `--manter aqui/remote` resolve só essas variáveis |
+| T60 | Máquina nova: `vault clone`, `recipients add --cofre --identity <recuperação>`, `run`; a máquina antiga sincroniza | A nova lê o projeto; a antiga recebe a chave nova |
+| T61 | `vault move` com "não" e depois com "sim" | Copia e commita no cofre nos dois casos; só tira do projeto depois da confirmação; então o cofre passa a valer |
+| T62 | Varredura de canário no cofre, nos arquivos do `.git` e no `git log -p` | 0 valores; mensagens de commit só com operação e caminho |
+
 ## 4. Spikes antes do código
 
 | Spike | Passa se | Se falhar |

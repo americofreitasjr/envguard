@@ -42,13 +42,22 @@ func (a *App) cmdHome(args []string) int {
 	if open == nil {
 		open = release.DefaultOpenBrowser
 	}
+	hv := &homeVault{a: a}
+	hv.startSync()
 	srv := &homepage.Server{
-		AuditPath:   path,
-		Status:      a.homeStatus,
-		Scan:        scan,
-		OpenBrowser: open,
-		Out:         stderr,
-		Summary:     shortField,
+		Vault:          hv.view,
+		VaultSync:      hv.sync,
+		VaultTest:      hv.test,
+		VaultConnect:   hv.connect,
+		VaultLink:      hv.link,
+		VaultMove:      hv.move,
+		LinkCandidates: hv.linkCandidates,
+		AuditPath:      path,
+		Status:         a.homeStatus,
+		Scan:           scan,
+		OpenBrowser:    open,
+		Out:            stderr,
+		Summary:        shortField,
 		Export: func(files []string) {
 			msg, err := a.exportFiles(ctx, opExportAll, files, "envguard home")
 			if err != nil {

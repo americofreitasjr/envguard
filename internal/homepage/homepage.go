@@ -46,6 +46,36 @@ type Status struct {
 	DevicePath        string
 }
 
+// VaultView is the vault page (doc 05 §6): names and states, never values.
+type VaultView struct {
+	Dir, Remote          string
+	Exists               bool
+	LastCommit, LastTime string
+	Pending, Behind      int
+	Dirty                []string
+	Rows                 []VaultRow
+	SyncNote             string // result of the sync made when the home opened
+	Error                string
+}
+
+// VaultRow is one folder of the vault, or a project file still outside it.
+type VaultRow struct {
+	Entry  string   // folder in the vault (entry and subfolder)
+	Files  []string // file names
+	Folder string   // project folder on this machine, if known
+	State  string
+	Class  string // ok, warn, bad, neutral
+	Search bool   // folder not found here: offer to look for it
+	Link   string // entry local/<name> to link to a folder
+	Move   string // project file that can be moved into the vault
+}
+
+// VaultConflict is a file whose variables changed here and on the remote.
+type VaultConflict struct{ File, What string }
+
+// LinkCandidate is a folder offered to link an entry without remote.
+type LinkCandidate struct{ Path, Note string }
+
 type Server struct {
 	AuditPath   string
 	Status      func() Status
@@ -58,11 +88,24 @@ type Server struct {
 	// they return when the operation ends. Nil hides the action.
 	Export func(files []string)
 	Edit   func(file string)
+	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
+	// actions: sync (prefer resolves conflicts to one side), test and connect a
+	// remote (the connection asks for a full authentication in a new tab), link a
+	// folder and move a project file into the vault.
+	Vault          func(scan []string) VaultView
+	VaultSync      func(prefer string) (string, []VaultConflict, error)
+	VaultTest      func(url string) error
+	VaultConnect   func(url string)
+	VaultLink      func(entry, folder string) error
+	VaultMove      func(file string) (string, error)
+	LinkCandidates func(entry string, scan []string) []LinkCandidate
 
 	csrf    string
 	expires time.Time
 	mu      sync.Mutex
 	busy    bool
+	// conflicts of the last sync, shown once on the Cofre page.
+	conflicts []VaultConflict
 }
 
 type nav struct {
@@ -107,6 +150,12 @@ type pageData struct {
 	MissingRecovery int
 	MissingDevice   int
 
+	// Cofre
+	Vault      VaultView
+	Conflicts  []VaultConflict
+	LinkEntry  string
+	Candidates []LinkCandidate
+
 	Csrf      string
 	CanExport bool
 	CanEdit   bool
@@ -147,7 +196,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	logSrv := &logpage.Server{Path: s.AuditPath, Summary: s.Summary, HomeURL: base}
 	mux.HandleFunc(base+"/auditoria", logSrv.Handler(host, base+"/auditoria"))
-	for _, p := range []string{"", "/projetos", "/recuperacao", "/configuracao"} {
+	for _, p := range []string{"", "/projetos", "/cofre", "/recuperacao", "/configuracao"} {
 		page := p
 		mux.HandleFunc(base+page, func(w http.ResponseWriter, r *http.Request) {
 			logpage.SetHeaders(w)
@@ -165,7 +214,74 @@ func (s *Server) Run(ctx context.Context) error {
 		})
 	}
 
-	mux.HandleFunc(base+"/exportar", s.action(host, base, func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/cofre/sincronizar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultSync == nil {
+			return "", errNotFound
+		}
+		prefer := r.PostFormValue("manter")
+		if prefer != "" && prefer != "ours" && prefer != "theirs" {
+			return "", fmt.Errorf("escolha inválida")
+		}
+		msg, conflicts, err := s.VaultSync(prefer)
+		s.mu.Lock()
+		s.conflicts = conflicts
+		s.mu.Unlock()
+		return msg, err
+	}))
+	mux.HandleFunc(base+"/cofre/remote", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultTest == nil || s.VaultConnect == nil {
+			return "", errNotFound
+		}
+		u := strings.TrimSpace(r.PostFormValue("url"))
+		if u == "" {
+			return "", fmt.Errorf("informe o endereço do repositório")
+		}
+		if err := s.VaultTest(u); err != nil {
+			return "", err
+		}
+		return "O endereço responde. A aprovação para gravar o remote abriu numa nova aba (pede login ou código, como toda mudança de configuração).", s.start(func() { s.VaultConnect(u) })
+	}))
+	mux.HandleFunc(base+"/cofre/ligar", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			logpage.SetHeaders(w)
+			if r.Host != host {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			d := s.build(r, base, "/cofre/ligar", time.Time{})
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_ = pageTmpl.Execute(w, d)
+			return
+		}
+		s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+			if s.VaultLink == nil {
+				return "", errNotFound
+			}
+			entry := r.PostFormValue("entrada")
+			folder := strings.TrimSpace(r.PostFormValue("pasta"))
+			if folder == "" {
+				folder = strings.TrimSpace(r.PostFormValue("outra"))
+			}
+			if folder == "" {
+				return "", fmt.Errorf("escolha uma pasta ou informe o caminho")
+			}
+			if err := s.VaultLink(entry, folder); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("Ligado: %s → %s.", entry, folder), nil
+		})(w, r)
+	})
+	mux.HandleFunc(base+"/cofre/mover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultMove == nil {
+			return "", errNotFound
+		}
+		files, err := validFiles([]string{r.PostFormValue("arquivo")})
+		if err != nil {
+			return "", err
+		}
+		return s.VaultMove(files[0])
+	}))
+	mux.HandleFunc(base+"/exportar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Export == nil {
 			return "", errNotFound
 		}
@@ -175,7 +291,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return "A aprovação da exportação abriu numa nova aba. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.start(func() { s.Export(files) })
 	}))
-	mux.HandleFunc(base+"/editar", s.action(host, base, func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Edit == nil {
 			return "", errNotFound
 		}
@@ -235,7 +351,7 @@ func (s *Server) start(fn func()) error {
 
 // action handles a POST from the index: Host, anti-CSRF, then fn. The answer is the
 // index again, with a notice or an error.
-func (s *Server) action(host, base string, fn func(r *http.Request) (string, error)) http.HandlerFunc {
+func (s *Server) action(host, base, page string, fn func(r *http.Request) (string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logpage.SetHeaders(w)
 		if r.Method != http.MethodPost {
@@ -260,7 +376,7 @@ func (s *Server) action(host, base string, fn func(r *http.Request) (string, err
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		d := s.build(r, base, "/projetos", time.Time{})
+		d := s.build(r, base, page, time.Time{})
 		status := http.StatusOK
 		if err != nil {
 			d.Error, status = err.Error(), http.StatusBadRequest
@@ -337,6 +453,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		Nav: []nav{
 			{"inicio", "Início", base},
 			{"projetos", "Projetos", base + "/projetos"},
+			{"cofre", "Cofre", base + "/cofre"},
 			{"auditoria", "Auditoria", base + "/auditoria"},
 			{"recuperacao", "Recuperação e recipients", base + "/recuperacao"},
 			{"configuracao", "Configuração", base + "/configuracao"},
@@ -403,8 +520,44 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 			d.Rows = append(d.Rows, toRow(p))
 		}
+	case "/cofre":
+		d.Page, d.Title = "cofre", "Cofre"
+		d.Folder = strings.TrimSpace(r.URL.Query().Get("pasta"))
+		if s.Vault != nil {
+			scan := append([]string(nil), s.Scan...)
+			if d.Folder != "" {
+				scan = append(scan, d.Folder)
+			}
+			d.Vault = s.Vault(scan)
+		}
+		s.mu.Lock()
+		d.Conflicts, s.conflicts = s.conflicts, nil
+		s.mu.Unlock()
+	case "/cofre/ligar":
+		d.Page, d.Title = "ligar", "Ligar projeto"
+		d.LinkEntry = r.URL.Query().Get("entrada")
+		if r.Method == http.MethodPost {
+			d.LinkEntry = r.PostFormValue("entrada")
+		}
+		d.Folder = strings.TrimSpace(r.URL.Query().Get("pasta"))
+		if s.LinkCandidates != nil {
+			scan := append([]string(nil), s.Scan...)
+			if d.Folder != "" {
+				scan = append(scan, d.Folder)
+			}
+			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
+		}
 	case "/configuracao":
 		d.Page, d.Title = "configuracao", "Configuração"
+	}
+	if s.Vault == nil {
+		nav := d.Nav[:0]
+		for _, n := range d.Nav {
+			if n.Key != "cofre" {
+				nav = append(nav, n)
+			}
+		}
+		d.Nav = nav
 	}
 	return d
 }

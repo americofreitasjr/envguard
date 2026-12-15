@@ -102,7 +102,7 @@ func TestRecoveryCreateAndInitIncludesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	mustRun(t, app, 0, "init", "--yes")
+	mustRun(t, app, 0, "init", "--no-cofre", "--yes")
 	if strings.Contains(out.String(), "sem chave de recuperação") {
 		t.Fatal("init warned about missing recovery key")
 	}
@@ -169,7 +169,7 @@ func TestRecipientsAddAllSingleApproval(t *testing.T) {
 		if err := os.WriteFile(".env.staging", []byte("K=v-"+p+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		mustRun(t, app, 0, "init", "--yes", ".env.staging")
+		mustRun(t, app, 0, "init", "--no-cofre", "--yes", ".env.staging")
 	}
 	chdirTemp(t, tmp)
 	calls := 0

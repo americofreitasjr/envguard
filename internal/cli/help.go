@@ -10,13 +10,13 @@ import (
 // e commandHelp o detalhe de cada comando (envguard help <comando>,
 // envguard <comando> --help).
 
-const usageText = `EnvGuard — segredos do .env cifrados no repositório e liberados só com a sua aprovação.
+const usageText = `EnvGuard — segredos do .env cifrados num cofre local e liberados só com a sua aprovação.
 
 Uso: envguard <comando> [opções]
 
 Primeiros passos:
   setup         configura este computador pelo navegador (uma vez por máquina, fora do agente de IA)
-  init          cifra o .env em .env.enc e remove o .env em texto puro
+  init          cifra o .env no cofre e remove o .env em texto puro
   run           pede aprovação no navegador e roda um comando com os segredos
 
 Dia a dia:
@@ -25,9 +25,10 @@ Dia a dia:
   home          página no navegador com os projetos, a auditoria e a configuração
   log           mostra as operações registradas na auditoria (--web abre no navegador)
   config        mostra a configuração; muda o intervalo sem reautenticação
+  vault         cofre: estado, sincronização, remote, clone, migração
 
-Equipe e recuperação:
-  recipients    lista, adiciona ou remove quem pode decifrar (chaves age)
+Dispositivos e recuperação:
+  recipients    lista, adiciona ou remove as chaves que decifram (seus computadores)
   recovery      cria a chave de recuperação offline
 
 Repositório:
@@ -68,14 +69,19 @@ Opções (configuração pelo terminal, com um cliente OAuth próprio):
   --allow-missing-auth-time     aceita token sem auth_time (não recomendado)
 `,
 	"init": `Uso:
-  envguard init [--yes] [--recipient <age1...>] [arquivo]
+  envguard init [--yes] [--no-cofre] [--nome <nome>] [--recipient <age1...>] [arquivo]
 
-Cifra cada valor do .env (ou do arquivo indicado) em .env.enc, que pode ir para
-o git, e pergunta se pode remover o arquivo em texto puro. Também põe o .env no .gitignore e, num
+Cifra cada valor do .env (ou do arquivo indicado) num .env.enc no cofre local
+(um repositório git seu, com commit automático) e pergunta se pode remover o
+arquivo em texto puro. Nada do EnvGuard vai para o repositório do projeto. O
+lugar no cofre vem do remote git do projeto (host/dono/repo); sem remote, de
+local/<nome>, ligado a esta pasta. Também põe o .env no .gitignore e, num
 repositório git, instala o hook de pre-commit (envguard check) se ainda não houver um.
 
 Opções (antes do nome do arquivo):
   --yes                    remove o texto puro sem perguntar
+  --no-cofre               grava o .env.enc no projeto (modelo antigo)
+  --nome <nome>            nome no cofre de um projeto sem remote (padrão: nome da pasta)
   --recipient <age1...>    outra chave age que também poderá decifrar (pode repetir)
 
 Exemplos:
@@ -126,16 +132,42 @@ Opções:
 `,
 	"recipients": `Uso:
   envguard recipients list [-f <arquivo.env.enc>]
-  envguard recipients add <age1...> [-f <arquivo> | --all <diretório>] [--identity <arquivo>]
-  envguard recipients remove <age1...> [-f <arquivo> | --all <diretório>] [--identity <arquivo>]
+  envguard recipients add <age1...> [-f <arquivo> | --cofre | --all <diretório>] [--identity <arquivo>]
+  envguard recipients remove <age1...> [-f <arquivo> | --cofre | --all <diretório>] [--identity <arquivo>]
 
-Gerencia as chaves age que podem decifrar o arquivo (outra máquina, um colega,
-a chave de recuperação). add e remove pedem aprovação e cifram de novo os valores.
+Gerencia as chaves age que podem decifrar o arquivo (outro computador seu, a
+chave de recuperação). add e remove pedem aprovação e cifram de novo os valores.
 
 Opções:
   -f <arquivo>           arquivo cifrado (padrão: .env.enc)
+  --cofre                aplica a todos os arquivos do cofre (um commit só)
   --all <diretório>      aplica a todos os .env.enc e .env.*.enc sob o diretório
   --identity <arquivo>   identidade age para decifrar (por exemplo, a chave de recuperação)
+`,
+	"vault": `Uso:
+  envguard vault [status]
+  envguard vault sync [--manter aqui|remote]
+  envguard vault remote <url>
+  envguard vault clone <url>
+  envguard vault move [--yes] [arquivo.env.enc]
+  envguard vault link local/<nome> [pasta]
+
+O cofre é um repositório git deste computador com os seus .env.enc. Cada
+alteração feita pelo EnvGuard vira um commit e, se houver remote, um push. No
+projeto, um .env.enc antigo continua valendo e tem precedência.
+
+  status   local, remote, último commit, alterações não enviadas ou feitas fora do EnvGuard
+  sync     traz e envia alterações; a mesma variável alterada aqui e no remote
+           para tudo e mostra o conflito, sem escolher por você. Depois,
+           --manter aqui ou --manter remote escolhe o lado só dessas variáveis
+  remote   grava o endereço do repositório privado (pede login ou código)
+  clone    computador novo: clona o cofre do remote e mostra como dar acesso
+  move     leva o .env.enc do projeto para o cofre e pergunta se pode tirá-lo do projeto
+  link     liga uma entrada local/<nome> (projeto sem remote) a uma pasta desta máquina
+
+O endereço do remote fica no arquivo do dispositivo e é passado ao git a cada
+vez; trocar o remote no .git/config do cofre não desvia o envio. As credenciais
+são as do seu git (chave SSH, credential helper).
 `,
 	"recovery": `Uso:
   envguard recovery create --out <arquivo> [--force]

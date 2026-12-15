@@ -1,0 +1,422 @@
+package cli
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"filippo.io/age"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+func gitT(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// vaultProject makes a git project with origin (if set), a device and a .env.
+func vaultProject(t *testing.T, origin string, kv string) (*App, string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não instalado")
+	}
+	tmp := t.TempDir()
+	app, _, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	gitT(t, tmp, "init", "-q")
+	if origin != "" {
+		gitT(t, tmp, "remote", "add", "origin", origin)
+	}
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	if err := os.WriteFile(".env", []byte(kv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return app, tmp
+}
+
+func approveAll(app *App) {
+	app.Releaser = func(keystore.Config) release.Releaser { return fakeReleaser{grant: testGrant} }
+}
+
+// T54: init writes to the vault at the entry from the remote; SSH and HTTPS
+// remotes of the same repository give the same entry; the commit message has no
+// names or values; nothing goes to the project.
+func TestVaultInitWritesToVault(t *testing.T) {
+	canary := "EGCAN-54a1b2c3d4e5f607"
+	app, tmp := vaultProject(t, "git@github.com:Voce/api.git", "SECRET_NAME_X="+canary+"\n")
+	mustRun(t, app, 0, "init", "--yes")
+
+	want := filepath.Join(app.VaultPath, "github.com", "Voce", "api", ".env.enc")
+	data, err := os.ReadFile(want)
+	if err != nil {
+		t.Fatalf("arquivo não está no cofre: %v", err)
+	}
+	if strings.Contains(string(data), canary) {
+		t.Fatal("valor em texto puro no cofre")
+	}
+	if _, err := os.Stat(filepath.Join(tmp, ".env.enc")); !os.IsNotExist(err) {
+		t.Fatal("init gravou no projeto")
+	}
+	if _, err := os.Stat(filepath.Join(tmp, ".env")); !os.IsNotExist(err) {
+		t.Fatal(".env não foi removido")
+	}
+	msg := gitT(t, app.VaultPath, "log", "-1", "--format=%B")
+	if msg != "init github.com/Voce/api/.env.enc" {
+		t.Fatalf("mensagem do commit: %q", msg)
+	}
+	all := gitT(t, app.VaultPath, "log", "--all", "--format=%B")
+	if strings.Contains(all, "SECRET_NAME_X") || strings.Contains(all, canary) {
+		t.Fatal("mensagem de commit com nome ou valor")
+	}
+	if out := gitT(t, app.VaultPath, "status", "--porcelain"); out != "" {
+		t.Fatalf("cofre sujo depois do init: %q", out)
+	}
+
+	// The HTTPS clone of the same repository resolves to the same file.
+	other := t.TempDir()
+	gitT(t, other, "init", "-q")
+	gitT(t, other, "remote", "add", "origin", "https://github.com/Voce/api")
+	app.Getwd = func() (string, error) { return other, nil }
+	got, err := app.resolveEnc(".env.enc")
+	if err != nil || got.Path != want || !got.InVault || got.VaultRel != "github.com/Voce/api/.env.enc" {
+		t.Fatalf("resolveEnc no clone HTTPS = %+v, %v", got, err)
+	}
+}
+
+// Projects without remote get local/<name> and a link on this machine.
+func TestVaultInitWithoutRemoteLinks(t *testing.T) {
+	app, tmp := vaultProject(t, "", "A=EGCAN-0000000000000a01\n")
+	mustRun(t, app, 0, "init", "--yes", "--nome", "scripts")
+	if _, err := os.Stat(filepath.Join(app.VaultPath, "local", "scripts", ".env.enc")); err != nil {
+		t.Fatal(err)
+	}
+	links, err := vault.LoadLinks(app.linksPath())
+	if err != nil || links["local/scripts"] != gitT(t, tmp, "rev-parse", "--show-toplevel") && links["local/scripts"] != tmp {
+		t.Fatalf("ligação = %v %v", links, err)
+	}
+	// A second project cannot take the same name.
+	other := t.TempDir()
+	gitT(t, other, "init", "-q")
+	_ = os.WriteFile(filepath.Join(other, ".env"), []byte("B=1\n"), 0o600)
+	chdirTemp(t, other)
+	app.Getwd = func() (string, error) { return other, nil }
+	mustRun(t, app, 1, "init", "--yes", "--nome", "scripts")
+}
+
+// T55: run uses the vault file when the project has none; with both, the
+// project wins and the request says so.
+func TestVaultRunResolution(t *testing.T) {
+	canary := "EGCAN-55aa00bb11cc22dd"
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
+	mustRun(t, app, 0, "init", "--yes")
+
+	var got *request.Request
+	app.Releaser = func(keystore.Config) release.Releaser {
+		return fakeReleaser{fn: func(_ context.Context, r *request.Request) (*release.Grant, error) {
+			got = r
+			return testGrant, nil
+		}}
+	}
+	var env []string
+	app.Exec = func(argv, e []string) (int, error) { env = e; return 0, nil }
+	mustRun(t, app, 0, "run", "--", "node", "x.js")
+	if !envContains(env, "SECRET", canary) {
+		t.Fatal("run não usou o arquivo do cofre")
+	}
+	if got.Vault != "github.com/voce/api/.env.enc" || got.EncUncommitted || got.Twin != "" {
+		t.Fatalf("pedido: vault=%q uncommitted=%v twin=%q", got.Vault, got.EncUncommitted, got.Twin)
+	}
+	if root := gitT(t, tmp, "rev-parse", "--show-toplevel"); got.ProjectRoot != root {
+		t.Fatalf("ProjectRoot = %q, quer o projeto %q", got.ProjectRoot, root)
+	}
+
+	// Both: the project copy wins, with a warning.
+	_ = os.WriteFile(".env", []byte("SECRET=EGCAN-55project0000001\n"), 0o600)
+	mustRun(t, app, 0, "init", "--no-cofre", "--yes")
+	mustRun(t, app, 0, "run", "--", "node", "x.js")
+	if !envContains(env, "SECRET", "EGCAN-55project0000001") || got.Twin == "" || got.Vault != "" {
+		t.Fatalf("com as duas versões: twin=%q vault=%q", got.Twin, got.Vault)
+	}
+	out := app.Stdout.(interface{ String() string }).String()
+	if !strings.Contains(out, "duas versões") {
+		t.Fatal("sem aviso de duas versões")
+	}
+	mustRun(t, app, 0, "check") // aviso, não erro (doc 05 §4)
+	if !strings.Contains(app.Stdout.(interface{ String() string }).String(), "vault move") {
+		t.Fatal("check não sugere vault move")
+	}
+}
+
+// T56: a vault file changed outside EnvGuard shows in the request, and the next
+// automatic commit leaves that change out.
+func TestVaultTamperDetected(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-56aa00bb11cc22dd\nOTHER=x\n")
+	mustRun(t, app, 0, "init", "--yes")
+	path := filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc")
+
+	// An agent swaps a value directly in the vault, with the public key.
+	data, _ := os.ReadFile(path)
+	f, _ := envfile.ParseEnc(data)
+	recips, _ := envfile.ParseRecipients(f.Recipients)
+	_ = f.Set("SECRET", "EGCAN-56attacker000001", recips)
+	_ = os.WriteFile(path, f.MarshalEnc(), 0o644)
+
+	var got *request.Request
+	app.Releaser = func(keystore.Config) release.Releaser {
+		return fakeReleaser{fn: func(_ context.Context, r *request.Request) (*release.Grant, error) {
+			got = r
+			return nil, release.ErrDenied
+		}}
+	}
+	mustRun(t, app, 3, "run", "--", "node")
+	if !got.EncUncommitted || len(got.ChangedVars) != 1 || got.ChangedVars[0] != "~SECRET" {
+		t.Fatalf("alteração não detectada: %v %v", got.EncUncommitted, got.ChangedVars)
+	}
+
+	// Another file is created: its commit does not take the tampered one along.
+	_ = os.WriteFile(".env.staging", []byte("S=EGCAN-56staging00000001\n"), 0o600)
+	mustRun(t, app, 0, "init", "--yes", ".env.staging")
+	if out := gitT(t, app.VaultPath, "status", "--porcelain"); !strings.Contains(out, "github.com/voce/api/.env.enc") {
+		t.Fatalf("a alteração de fora entrou no commit: status %q", out)
+	}
+	if st := (&vault.Repo{Dir: app.VaultPath}).Status(); len(st.Dirty) != 1 || st.Dirty[0] != "github.com/voce/api/.env.enc" {
+		t.Fatalf("dirty = %v", st.Dirty)
+	}
+}
+
+// T57 and the remote command: setting the remote authenticates; commits push;
+// a failing push does not fail the operation and stays pending.
+func TestVaultRemoteAndPush(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-57aa00bb11cc22dd\n")
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+
+	calls := 0
+	app.Releaser = countingReleaser(&calls, release.ErrDenied)
+	mustRun(t, app, 3, "vault", "remote", bare)
+	if dev, _ := keystore.Load(app.DevicePath); dev.Config.VaultRemote != "" {
+		t.Fatal("remote gravado sem aprovação")
+	}
+	app.Releaser = countingReleaser(&calls, nil)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	if calls != 2 {
+		t.Fatalf("aprovações = %d", calls)
+	}
+	if dev, _ := keystore.Load(app.DevicePath); dev.Config.VaultRemote != bare {
+		t.Fatal("remote não gravado")
+	}
+	events, _ := audit.ReadAll(app.AuditPath)
+	found := false
+	for _, ev := range events {
+		if ev.Type == "config" && ev.Fields["vault_remote"] == bare {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("auditoria sem a mudança de remote")
+	}
+
+	mustRun(t, app, 0, "init", "--yes")
+	if n := gitT(t, tmp, "-C", bare, "rev-list", "--count", "main"); n == "0" {
+		t.Fatal("init não fez push")
+	}
+	if st := app.vaultRepo(mustDevice(t, app)).Status(); st.Pending != 0 {
+		t.Fatalf("pendente = %d", st.Pending)
+	}
+
+	// Push failing: the operation succeeds and the change stays pending.
+	_ = os.RemoveAll(bare)
+	_ = os.WriteFile(".env.staging", []byte("S=EGCAN-57staging00000001\n"), 0o600)
+	mustRun(t, app, 0, "init", "--yes", ".env.staging")
+	if st := app.vaultRepo(mustDevice(t, app)).Status(); st.Pending == 0 {
+		t.Fatal("push que falhou deveria ficar pendente")
+	}
+}
+
+func mustDevice(t *testing.T, app *App) *keystore.Device {
+	t.Helper()
+	dev, err := keystore.Load(app.DevicePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dev
+}
+
+// T61: vault move copies, commits in the vault, and removes from the project
+// only after confirmation.
+func TestVaultMove(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-61aa00bb11cc22dd\n")
+	mustRun(t, app, 0, "init", "--no-cofre", "--yes")
+	orig, _ := os.ReadFile(filepath.Join(tmp, ".env.enc"))
+
+	app.Stdin = strings.NewReader("n\n")
+	mustRun(t, app, 0, "vault", "move")
+	if _, err := os.Stat(filepath.Join(tmp, ".env.enc")); err != nil {
+		t.Fatal("removeu sem confirmação")
+	}
+	dst := filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc")
+	if got, _ := os.ReadFile(dst); string(got) != string(orig) {
+		t.Fatal("cópia diferente no cofre")
+	}
+	if msg := gitT(t, app.VaultPath, "log", "-1", "--format=%s"); msg != "move github.com/voce/api/.env.enc" {
+		t.Fatalf("commit: %q", msg)
+	}
+
+	app.Stdin = strings.NewReader("s\n")
+	mustRun(t, app, 0, "vault", "move")
+	if _, err := os.Stat(filepath.Join(tmp, ".env.enc")); !os.IsNotExist(err) {
+		t.Fatal("não removeu depois de confirmar")
+	}
+	if tgt, err := app.resolveEnc(".env.enc"); err != nil || !tgt.InVault {
+		t.Fatalf("depois do move o cofre deveria valer: %+v %v", tgt, err)
+	}
+}
+
+// recipients add --cofre re-encrypts every vault file in one approval and one
+// commit; the new device reads them (part of T60).
+func TestVaultRecipientsWholeVault(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-60aa00bb11cc22dd\n")
+	mustRun(t, app, 0, "init", "--yes")
+	_ = os.WriteFile(".env.staging", []byte("S=EGCAN-60staging00000001\n"), 0o600)
+	mustRun(t, app, 0, "init", "--yes", ".env.staging")
+
+	newID, _ := age.GenerateX25519Identity()
+	calls := 0
+	app.Releaser = countingReleaser(&calls, nil)
+	mustRun(t, app, 0, "recipients", "add", newID.Recipient().String(), "--cofre")
+	if calls != 1 {
+		t.Fatalf("aprovações = %d", calls)
+	}
+	for _, rel := range []string{".env.enc", ".env.staging.enc"} {
+		p := filepath.Join(app.VaultPath, "github.com", "voce", "api", rel)
+		if len(decryptFile(t, p, newID)) != 1 {
+			t.Fatalf("o dispositivo novo não lê %s", rel)
+		}
+	}
+	if msg := gitT(t, app.VaultPath, "log", "-1", "--format=%s"); msg != "recipients-add 2 arquivos" {
+		t.Fatalf("commit: %q", msg)
+	}
+	if out := gitT(t, app.VaultPath, "status", "--porcelain"); out != "" {
+		t.Fatalf("cofre sujo: %q", out)
+	}
+}
+
+// T62: no value in the vault, in its .git or in commit messages.
+func TestVaultCanaryScan(t *testing.T) {
+	c1, c2 := "EGCAN-62aa00bb11cc22dd", "EGCAN-62ee33ff44aa55bb"
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+c1+"\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	_ = os.WriteFile(".env", []byte("SECRET="+c2+"\n"), 0o600)
+	mustRun(t, app, 0, "encrypt", "--yes")
+
+	_ = filepath.WalkDir(app.VaultPath, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		data, _ := os.ReadFile(p)
+		for _, c := range []string{c1, c2} {
+			if strings.Contains(string(data), c) {
+				t.Errorf("valor em %s", p)
+			}
+		}
+		return nil
+	})
+	history := gitT(t, app.VaultPath, "log", "--all", "-p", "--format=%B")
+	for _, c := range []string{c1, c2} {
+		if strings.Contains(history, c) {
+			t.Fatal("valor no histórico do cofre")
+		}
+	}
+	if !strings.Contains(history, "encrypt github.com/voce/api/.env.enc") {
+		t.Fatal("encrypt não commitou no cofre")
+	}
+	assertNoCanaryInAudit(t, app, c1, c2)
+}
+
+// edit in the vault commits after saving (doc 05 §5).
+func TestVaultEditCommits(t *testing.T) {
+	c2 := "EGCAN-edaa00bb11cc22dd"
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-ed0000000000000a\n")
+	mustRun(t, app, 0, "init", "--yes")
+	app.EditReleaser = editReleaserWith(t, func(t *testing.T, client *http.Client, base string) {
+		_, csrf := getPage(t, client, base)
+		form := url.Values{"csrf": {csrf}, "o0": {"SECRET"}, "k0": {"SECRET"}, "v0": {c2}}
+		if code, body := post(t, client, base+"/save", form); code != http.StatusOK {
+			t.Errorf("save = %d %s", code, body)
+		}
+	})
+	mustRun(t, app, 0, "edit")
+	p := filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc")
+	if decryptFile(t, p, deviceIdentity(t, app))["SECRET"] != c2 {
+		t.Fatal("edit não gravou no cofre")
+	}
+	if msg := gitT(t, app.VaultPath, "log", "-1", "--format=%s"); msg != "edit github.com/voce/api/.env.enc" {
+		t.Fatalf("commit: %q", msg)
+	}
+	if strings.Contains(gitT(t, app.VaultPath, "log", "--all", "-p"), c2) {
+		t.Fatal("valor no histórico")
+	}
+}
+
+// T60: a new machine clones the vault, gets access through the recovery key and
+// reads the project.
+func TestVaultNewMachine(t *testing.T) {
+	canary := "EGCAN-60nm00bb11cc22dd"
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
+	approveAll(app)
+	recov := filepath.Join(tmp, "..", filepath.Base(tmp)+"-recuperacao.txt")
+	mustRun(t, app, 0, "recovery", "create", "--out", recov)
+	t.Cleanup(func() { os.Remove(recov) })
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+
+	// Machine B: own device, own vault, same project cloned elsewhere.
+	tmpB := t.TempDir()
+	appB, outB, _ := newTestApp(t, tmpB)
+	approveAll(appB)
+	chdirTemp(t, tmpB)
+	gitT(t, tmpB, "init", "-q")
+	gitT(t, tmpB, "remote", "add", "origin", "https://github.com/voce/api.git")
+	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	mustRun(t, appB, 0, "vault", "clone", bare)
+	if !strings.Contains(outB.String(), "recipients add") {
+		t.Fatal("clone não explica como dar acesso")
+	}
+	pubB := mustDevice(t, appB).Recipient()
+	mustRun(t, appB, 0, "recipients", "add", pubB, "--cofre", "--identity", recov)
+
+	var env []string
+	appB.Exec = func(argv, e []string) (int, error) { env = e; return 0, nil }
+	mustRun(t, appB, 0, "run", "--", "node")
+	if !envContains(env, "SECRET", canary) {
+		t.Fatal("a máquina nova não leu o cofre")
+	}
+	// The change reached the remote; machine A syncs and sees the new key.
+	app.Getwd = func() (string, error) { return tmp, nil }
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "vault", "sync")
+	data, _ := os.ReadFile(filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc"))
+	if !strings.Contains(string(data), pubB) {
+		t.Fatal("a máquina A não recebeu a chave nova")
+	}
+}

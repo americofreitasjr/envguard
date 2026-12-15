@@ -22,9 +22,10 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/logpage"
+	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/release"
-	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/runner"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 var Version = "0.1.0-dev"
@@ -58,6 +59,8 @@ type App struct {
 	// OpenBrowser and Now are used by the setup page; nil means the defaults.
 	OpenBrowser func(url string) error
 	Now         func() time.Time
+	// VaultPath is the vault folder (doc 05); empty means vault.DefaultDir.
+	VaultPath string
 }
 
 type stringList []string
@@ -171,6 +174,8 @@ func (a *App) Main(args []string) int {
 		return a.cmdRecovery(args[1:])
 	case "eventlog":
 		return a.cmdEventlog(args[1:])
+	case "vault":
+		return a.cmdVault(args[1:])
 	case "config":
 		return a.cmdConfig(args[1:])
 	default:
@@ -298,6 +303,8 @@ func (a *App) cmdInit(args []string) int {
 	stdout := a.stdout()
 	fs := a.flagSet("init")
 	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
+	noVault := fs.Bool("no-cofre", false, "grava o .env.enc no projeto (modelo antigo), não no cofre")
+	nome := fs.String("nome", "", "nome da entrada no cofre para projeto sem remote git (padrão: nome da pasta)")
 	var recipients stringList
 	fs.Var(&recipients, "recipient", "recipient age adicional (pode repetir)")
 	if err := fs.Parse(args); err != nil {
@@ -319,8 +326,42 @@ func (a *App) cmdInit(args []string) int {
 
 	target := arquivo + ".enc"
 	if _, err := os.Stat(target); err == nil {
-		fmt.Fprintf(stderr, "erro: %s já existe; use: envguard encrypt %s\n", target, arquivo)
+		fmt.Fprintf(stderr, "erro: %s já existe no projeto; use: envguard encrypt %s (ou envguard vault move, para levá-lo ao cofre)\n", target, arquivo)
 		return 1
+	}
+	// Doc 05: by default the file goes to the vault, at the project's entry.
+	var vt encTarget
+	var newLink string
+	if !*noVault {
+		projectFile := filepath.Join(a.cwd(), target)
+		if filepath.IsAbs(target) {
+			projectFile = target
+		}
+		var ok bool
+		vt, ok = a.vaultTarget(projectFile)
+		if !ok {
+			name := *nome
+			if name == "" {
+				name = filepath.Base(vt.ProjectDir)
+			}
+			entry := vault.LocalEntry(name)
+			if entry == "" {
+				fmt.Fprintln(stderr, "erro: nome inválido para o cofre; use --nome <nome>")
+				return 2
+			}
+			if f, taken := a.loadLinks()[entry]; taken && f != vt.ProjectDir {
+				fmt.Fprintf(stderr, "erro: %s já está ligado a %s; escolha outro nome com --nome\n", entry, f)
+				return 1
+			}
+			rel := projects.RelPath(vt.ProjectDir, projectFile)
+			vt.Path = (&vault.Repo{Dir: a.vaultDir()}).Path(entry, rel)
+			vt.InVault, vt.VaultRel = true, entry+"/"+filepath.ToSlash(rel)
+			newLink = entry
+		}
+		if _, err := os.Stat(vt.Path); err == nil {
+			fmt.Fprintf(stderr, "erro: o cofre já tem %s; para mudar valores: envguard edit\n", vt.VaultRel)
+			return 1
+		}
 	}
 	// Without .env, start from a template (.env.example etc.), after confirmation.
 	// The template stays: it is usually versioned and holds no real values.
@@ -366,14 +407,38 @@ func (a *App) cmdInit(args []string) int {
 		fmt.Fprintf(stderr, "erro ao cifrar variáveis: %v\n", err)
 		return 1
 	}
-	if err := writeFileAtomic(target, plain.MarshalEnc(), 0o644); err != nil {
-		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", target, err)
+	written := target
+	if vt.InVault {
+		repo := a.vaultRepo(dev)
+		if err := repo.Ensure(); err != nil {
+			fmt.Fprintf(stderr, "erro: %v\n", err)
+			return 1
+		}
+		if err := os.MkdirAll(filepath.Dir(vt.Path), 0o700); err != nil {
+			fmt.Fprintf(stderr, "erro ao criar a pasta no cofre: %v\n", err)
+			return 1
+		}
+		written = vt.Path
+	}
+	if err := writeFileAtomic(written, plain.MarshalEnc(), 0o644); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", written, err)
 		return 1
+	}
+	if newLink != "" {
+		links := a.loadLinks()
+		links[newLink] = vt.ProjectDir
+		if err := links.Save(a.linksPath()); err != nil {
+			fmt.Fprintf(stderr, "aviso: não foi possível gravar a ligação %s → %s: %v\n", newLink, vt.ProjectDir, err)
+		}
 	}
 
 	names := namesFromVars(plain.Vars())
 	auditLog := audit.Open(a.auditPath())
-	initFields := map[string]any{"file": absPath(target), "vars": names, "var_count": len(names), "recipients": len(recipStrs)}
+	initFields := map[string]any{"file": absPath(written), "vars": names, "var_count": len(names), "recipients": len(recipStrs)}
+	if vt.InVault {
+		initFields["vault"] = vt.VaultRel
+		initFields["project"] = vt.ProjectDir
+	}
 	if fromTemplate {
 		initFields["template"] = absPath(source)
 	}
@@ -396,6 +461,15 @@ func (a *App) cmdInit(args []string) int {
 	if root := gitRoot(cwd); root != "" {
 		a.installHookIfMissing(root)
 		a.warnGitHistory(root, arquivo)
+	}
+	if vt.InVault {
+		a.commitVault(dev, "init", vt.Path)
+		fmt.Fprintf(stdout, "Criado no cofre: %s, com %d variáveis e %d recipients.\n", vt.VaultRel, len(names), len(recipStrs))
+		fmt.Fprintln(stdout, "Nada do EnvGuard vai para o repositório do projeto.")
+		if a.vaultRepo(dev).Remote == "" {
+			fmt.Fprintln(stdout, "O cofre não tem remote: se perder este computador, perde os arquivos. Conecte um repositório privado: envguard vault remote <url>")
+		}
+		return 0
 	}
 	fmt.Fprintf(stdout, "Criado %s com %d variáveis e %d recipients.\n", target, len(names), len(recipStrs))
 	return 0
@@ -422,10 +496,15 @@ func (a *App) cmdEncrypt(args []string) int {
 	if target == "" {
 		target = arquivo + ".enc"
 	}
-	if _, err := os.Stat(target); err != nil {
-		fmt.Fprintf(stderr, "erro: %s não existe; use: envguard init %s\n", target, arquivo)
+	resolved, err := a.resolveEnc(target)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
+	if resolved.Twin != "" {
+		fmt.Fprintf(stderr, "aviso: %s\n", twinWarning(resolved))
+	}
+	target = resolved.Path
 
 	dev := a.loadDevice()
 	if dev == nil {
@@ -468,8 +547,15 @@ func (a *App) cmdEncrypt(args []string) int {
 	}
 
 	auditLog := audit.Open(a.auditPath())
-	if err := auditLog.Append("encrypt", "", map[string]any{"file": absPath(target), "added": added, "replaced": replaced}); err != nil {
+	encFields := map[string]any{"file": absPath(target), "added": added, "replaced": replaced}
+	if resolved.InVault {
+		encFields["vault"] = resolved.VaultRel
+	}
+	if err := auditLog.Append("encrypt", "", encFields); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+	if resolved.InVault {
+		a.commitVault(dev, "encrypt", target)
 	}
 
 	if *yes {
@@ -522,6 +608,15 @@ func (a *App) cmdRun(args []string) int {
 	if dev == nil {
 		return 1
 	}
+	target, err := a.resolveEnc(*file)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if target.Twin != "" {
+		fmt.Fprintf(stderr, "aviso: %s\n", twinWarning(target))
+	}
+	*file = target.Path
 
 	data, err := os.ReadFile(*file)
 	if err != nil {
@@ -538,7 +633,7 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 
-	req, err := request.New("run", *file, argv)
+	req, err := a.newRequest("run", target, argv)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
@@ -668,6 +763,44 @@ func (a *App) cmdCheck(args []string) int {
 			if strings.HasPrefix(base, ".env") && !strings.HasSuffix(base, ".enc") {
 				errs = append(errs, "arquivo .env rastreado pelo git: "+line)
 			}
+		}
+	}
+
+	// Doc 05 §4: the project's files in the vault are checked too, and a file
+	// both here and in the vault gets a warning.
+	var vaultFiles []string
+	if len(args) == 0 {
+		if vt, ok := a.vaultTarget(filepath.Join(cwd, ".env.enc")); ok {
+			dir := filepath.Dir(vt.Path)
+			v1, _ := filepath.Glob(filepath.Join(dir, ".env.enc"))
+			v2, _ := filepath.Glob(filepath.Join(dir, ".env.*.enc"))
+			for _, v := range append(v1, v2...) {
+				twin := false
+				for _, f := range files {
+					if filepath.Base(f) == filepath.Base(v) {
+						twin = true
+						fmt.Fprintf(stderr, "AVISO: %s\n", twinWarning(encTarget{ProjectFile: f}))
+					}
+				}
+				if !twin {
+					vaultFiles = append(vaultFiles, v)
+				}
+			}
+		}
+	}
+	for _, f := range vaultFiles {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("falha ao ler %s: %v", f, err))
+			continue
+		}
+		enc, err := envfile.ParseEnc(data)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("falha ao interpretar %s: %v", f, err))
+			continue
+		}
+		if pk := enc.PlainKeys(); len(pk) > 0 {
+			errs = append(errs, fmt.Sprintf("valores sem cifra em %s: %s", f, strings.Join(pk, ", ")))
 		}
 	}
 

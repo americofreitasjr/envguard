@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/setup"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 // setupWeb runs `envguard setup` without flags: the whole configuration happens on
@@ -56,6 +58,32 @@ func (a *App) setupWeb() int {
 			_ = audit.Open(a.auditPath()).Append("setup", "", fields)
 			return d.Recipient(), nil
 		},
+		TestVault: func(remote string) error {
+			if _, err := exec.LookPath("git"); err != nil {
+				return vault.ErrNoGit
+			}
+			empty, err := vault.LsRemote(context.Background(), remote)
+			if err != nil {
+				return err
+			}
+			if empty {
+				return errors.New("o remote está vazio; num primeiro computador, escolha começar um cofre novo e conecte o remote depois")
+			}
+			return nil
+		},
+		PrepareVault: func(remote string) (int, error) {
+			repo := &vault.Repo{Dir: a.vaultDir(), Remote: remote}
+			if remote == "" {
+				if _, err := exec.LookPath("git"); err != nil {
+					return 0, nil // the vault is created by the first init, which explains
+				}
+				return 0, repo.Ensure()
+			}
+			if err := vault.Clone(context.Background(), remote, repo.Dir); err != nil {
+				return 0, err
+			}
+			return len(repo.Files()), nil
+		},
 		CreateRecovery: func() (string, error) {
 			if dev == nil {
 				return "", errors.New("dispositivo ainda não salvo")
@@ -83,6 +111,15 @@ func (a *App) setupWeb() int {
 	}
 	fmt.Fprintf(stdout, "Dispositivo configurado em %s\n", path)
 	fmt.Fprintf(stdout, "Chave pública deste dispositivo: %s\n", res.PublicKey)
+	switch {
+	case res.VaultError != "":
+		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)
+	case res.VaultRemote != "":
+		fmt.Fprintf(stdout, "Cofre clonado de %s (%d arquivos).\n", res.VaultRemote, res.VaultFiles)
+		if dev != nil {
+			a.printAccessHint(dev, make([]string, res.VaultFiles))
+		}
+	}
 	if res.RecoveryPath != "" {
 		fmt.Fprintf(stdout, "Chave de recuperação gravada em %s\n", res.RecoveryPath)
 		fmt.Fprintln(stderr, "aviso: leve a chave de recuperação para fora da máquina e apague-a daqui")

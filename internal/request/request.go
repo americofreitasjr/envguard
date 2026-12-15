@@ -41,6 +41,43 @@ type Request struct {
 	Origin          []string  `json:"origin,omitempty"`
 	// Files lists every file of a batch operation (e.g. recipients over many projects).
 	Files []FileRef `json:"files,omitempty"`
+	// Vault is the file's path inside the vault (doc 05), when it lives there.
+	// Then EncUncommitted and ChangedVars compare with the vault's last commit:
+	// a difference is a change made outside EnvGuard.
+	Vault string `json:"vault,omitempty"`
+	// Twin is set when the project and the vault both hold this file.
+	Twin string `json:"twin,omitempty"`
+}
+
+// SetProject fills the project details (root, remote, head, dirty files) for a
+// file that lives in the vault, keeping the comparison with the vault's last
+// commit (EncUncommitted, ChangedVars). projectFile is where the file would be
+// in the project, to look for a plain .env next to it.
+func (r *Request) SetProject(dir, projectFile, vaultRel string) {
+	r.Vault = vaultRel
+	r.ProjectRoot, r.GitRemote, r.GitHead, r.GitDirty, r.DirtyFiles = dir, "", "", false, nil
+	r.PlainEnvPresent = false
+	if projectFile != "" && strings.HasSuffix(projectFile, ".enc") {
+		if _, err := os.Stat(strings.TrimSuffix(projectFile, ".enc")); err == nil {
+			r.PlainEnvPresent = true
+		}
+	}
+	if dir == "" {
+		return
+	}
+	root := gitString(dir, "rev-parse", "--show-toplevel")
+	if root == "" {
+		return
+	}
+	r.ProjectRoot = root
+	r.GitRemote = gitString(root, "remote", "get-url", "origin")
+	r.GitHead = gitString(root, "rev-parse", "HEAD")
+	dirty := gitDirtyFiles(root)
+	r.GitDirty = len(dirty) > 0
+	if len(dirty) > 20 {
+		dirty = dirty[:20]
+	}
+	r.DirtyFiles = dirty
 }
 
 type FileRef struct {
@@ -277,5 +314,7 @@ func (r *Request) AuditFields() map[string]any {
 		"plain_env_present": r.PlainEnvPresent,
 		"request_hash":      r.Hash(),
 		"files":             r.Files,
+		"vault":             r.Vault,
+		"twin":              r.Twin,
 	}
 }

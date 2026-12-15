@@ -22,6 +22,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 func sha256Hex(b []byte) string {
@@ -135,11 +136,24 @@ func (a *App) cmdEdit(args []string) int {
 // the heuristic origin (e.g. "envguard home").
 func (a *App) editFile(path, origin string) int {
 	stderr, stdout := a.stderr(), a.stdout()
-	file := &path
 	dev := a.loadDevice()
 	if dev == nil {
 		return 1
 	}
+	target, err := a.resolveEnc(path)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if target.Twin != "" {
+		fmt.Fprintf(stderr, "aviso: %s\n", twinWarning(target))
+	}
+	// Doc 05 §5: bring the vault up to date first, so the edit starts from the
+	// latest version.
+	if target.InVault && !a.pullBeforeEdit(dev) {
+		return 1
+	}
+	file := &target.Path
 	data, err := os.ReadFile(*file)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", *file, err)
@@ -164,7 +178,7 @@ func (a *App) editFile(path, origin string) int {
 		fmt.Fprintf(stderr, "erro ao carregar identidade: %v\n", err)
 		return 1
 	}
-	req, err := request.New("edit", *file, nil)
+	req, err := a.newRequest("edit", target, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
@@ -261,6 +275,9 @@ func (a *App) editFile(path, origin string) int {
 		fmt.Fprintln(stdout, "Nenhuma alteração.")
 		return 0
 	}
+	if target.InVault {
+		a.commitVault(dev, "edit", *file)
+	}
 	fmt.Fprintf(stdout, "Salvo %s. Adicionadas: %s. Alteradas: %s. Removidas: %s.\n", *file,
 		listOrNone(changes.Added), listOrNone(changes.Changed), listOrNone(changes.Removed))
 	return 0
@@ -296,6 +313,9 @@ func (a *App) recipientsList(args []string) int {
 	file := fset.String("f", ".env.enc", "arquivo .env.enc")
 	if err := fset.Parse(args); err != nil {
 		return 2
+	}
+	if t, err := a.resolveEnc(*file); err == nil {
+		*file = t.Path
 	}
 	data, err := os.ReadFile(*file)
 	if err != nil {
@@ -376,6 +396,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 	fset := a.flagSet("recipients " + action)
 	file := fset.String("f", ".env.enc", "arquivo .env.enc")
 	all := fset.String("all", "", "aplica a todos os .env.enc e .env.*.enc sob este diretório")
+	wholeVault := fset.Bool("cofre", false, "aplica a todos os arquivos do cofre")
 	identity := fset.String("identity", "", "arquivo de identidade age para decifrar (ex.: chave de recuperação)")
 	if err := fset.Parse(args); err != nil {
 		return 2
@@ -399,7 +420,32 @@ func (a *App) recipientsChange(action string, args []string) int {
 		return 2
 	}
 
-	files := []string{*file}
+	var files []string
+	switch {
+	case *wholeVault && *all != "":
+		fmt.Fprintln(stderr, "erro: use --cofre ou --all, não os dois")
+		return 2
+	case *wholeVault:
+		repo := &vault.Repo{Dir: a.vaultDir()}
+		if !repo.Exists() {
+			fmt.Fprintf(stderr, "erro: o cofre não existe em %s\n", repo.Dir)
+			return 1
+		}
+		for _, rel := range repo.Files() {
+			files = append(files, filepath.Join(repo.Dir, filepath.FromSlash(rel)))
+		}
+		if len(files) == 0 {
+			fmt.Fprintln(stdout, "O cofre não tem arquivos.")
+			return 0
+		}
+	case *all == "":
+		t, err := a.resolveEnc(*file)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro: %v\n", err)
+			return 1
+		}
+		files = []string{t.Path}
+	}
 	if *all != "" {
 		found, err := findEncFiles(*all)
 		if err != nil {
@@ -531,6 +577,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 		}
 		fmt.Fprintf(stdout, "%s: recifrado (%d recipients)\n", pl.path, len(pl.newList))
 	}
+	a.commitVault(dev, "recipients-"+action, paths...)
 	return 0
 }
 

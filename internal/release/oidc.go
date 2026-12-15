@@ -48,8 +48,12 @@ type approveData struct {
 	EncUncommitted  bool
 	ChangedVars     []string
 	PlainEnvPresent bool
-	RequestHash     string
-	Files           []request.FileRef
+	// Vault is the file's path in the vault (doc 05); Twin, the vault copy when
+	// the project also has the file.
+	Vault       string
+	Twin        string
+	RequestHash string
+	Files       []request.FileRef
 	// TOTP shows a code field instead of the login button.
 	TOTP         bool
 	Error        string
@@ -78,6 +82,8 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		EncUncommitted:  req.EncUncommitted,
 		ChangedVars:     append([]string(nil), req.ChangedVars...),
 		PlainEnvPresent: req.PlainEnvPresent,
+		Vault:           req.Vault,
+		Twin:            req.Twin,
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
 	}

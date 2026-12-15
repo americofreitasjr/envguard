@@ -1,0 +1,803 @@
+// Package vault keeps the user's .env.enc files in a local git repository, the
+// vault (doc 05). Each file lives at <vault>/<entry>/<path in the project>,
+// where the entry is the project's normalized git remote (host/owner/repo) or
+// local/<name> for projects without one.
+//
+// The vault only ever holds ciphertext and variable names. Commits name the
+// operation and the path, never variables or values. The remote URL comes from
+// the device file and is always passed explicitly to git, so a remote changed in
+// .git/config does not redirect pushes or pulls (doc 05 §5, R23).
+package vault
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Branch is the only branch the vault uses.
+const Branch = "main"
+
+// remoteRef records the last state known to be on the remote (after a fetch
+// or a successful push). Pending and behind counts come from it.
+const remoteRef = "refs/envguard/remote"
+
+// GitTimeout bounds every network operation (push, fetch, clone, ls-remote).
+var GitTimeout = 20 * time.Second
+
+// ErrNoGit means the git executable is not installed.
+var ErrNoGit = errors.New("o cofre precisa do git instalado (https://git-scm.com); sem ele, use --no-cofre")
+
+// ErrNoRemote means the vault has no remote configured on this device.
+var ErrNoRemote = errors.New("o cofre não tem remote; conecte um com: envguard vault remote <url>")
+
+// DefaultDir is the vault location for this OS; ENVGUARD_VAULT overrides it.
+func DefaultDir() (string, error) {
+	if p := os.Getenv("ENVGUARD_VAULT"); p != "" {
+		return p, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	switch runtime.GOOS {
+	case "windows":
+		base := os.Getenv("LOCALAPPDATA")
+		if base == "" {
+			base = filepath.Join(home, "AppData", "Local")
+		}
+		return filepath.Join(base, "envguard", "cofre"), nil
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "envguard", "cofre"), nil
+	default:
+		data := os.Getenv("XDG_DATA_HOME")
+		if data == "" {
+			data = filepath.Join(home, ".local", "share")
+		}
+		return filepath.Join(data, "envguard", "cofre"), nil
+	}
+}
+
+// ---------------------------------------------------------------- entries
+
+var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._~-]`)
+
+// cleanComponent makes one path element safe for the vault; "" if unusable.
+func cleanComponent(s string) string {
+	s = unsafeChars.ReplaceAllString(strings.TrimSpace(s), "_")
+	if s == "" || s == "." || s == ".." || strings.Trim(s, ".") == "" {
+		return ""
+	}
+	return s
+}
+
+// NormalizeRemote turns a git remote URL into host/owner/repo: no scheme, user,
+// port or ".git"; host in lower case. SSH and HTTPS forms of the same repository
+// give the same entry. Returns "" for local paths and unparsable URLs.
+func NormalizeRemote(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var host, path string
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme == "file" {
+			return ""
+		}
+		host, path = u.Hostname(), u.Path
+	} else {
+		// scp-like: [user@]host:path. A drive letter (C:\...) or a path is local.
+		i := strings.Index(raw, ":")
+		if i <= 1 || strings.ContainsAny(raw[:i], `/\`) {
+			return ""
+		}
+		host, path = raw[:i], raw[i+1:]
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:]
+		}
+	}
+	host = cleanComponent(strings.ToLower(host))
+	if host == "" {
+		return ""
+	}
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	parts := []string{host}
+	for _, p := range strings.Split(path, "/") {
+		if p == "" {
+			continue
+		}
+		c := cleanComponent(p)
+		if c == "" {
+			return ""
+		}
+		parts = append(parts, c)
+	}
+	if len(parts) < 2 {
+		return ""
+	}
+	return strings.Join(parts, "/")
+}
+
+// LocalEntry is the entry of a project without a remote.
+func LocalEntry(name string) string {
+	c := cleanComponent(name)
+	if c == "" {
+		return ""
+	}
+	return "local/" + c
+}
+
+// RemoteEntry is the entry of the git project at root, from its "origin".
+func RemoteEntry(root string) string {
+	out, err := git(context.Background(), root, nil, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+	return NormalizeRemote(out)
+}
+
+// ValidEntry reports whether entry is a well-formed vault entry.
+func ValidEntry(entry string) bool {
+	parts := strings.Split(entry, "/")
+	if len(parts) < 2 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || cleanComponent(p) != p {
+			return false
+		}
+	}
+	return true
+}
+
+// ---------------------------------------------------------------- links
+
+// Links maps a vault entry without remote to a folder on this machine (doc 05
+// §7, C7). It holds no secret.
+type Links map[string]string
+
+// LinksPath is the links file next to the audit log.
+func LinksPath(auditPath string) string {
+	return filepath.Join(filepath.Dir(auditPath), "ligacoes.json")
+}
+
+// LoadLinks reads the links file; a missing file is an empty map.
+func LoadLinks(path string) (Links, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Links{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	l := Links{}
+	if err := jsonUnmarshal(data, &l); err != nil {
+		return nil, fmt.Errorf("%s inválido: %w", path, err)
+	}
+	for e, d := range l {
+		if !ValidEntry(e) || !filepath.IsAbs(d) {
+			delete(l, e)
+		}
+	}
+	return l, nil
+}
+
+// Save writes the links file atomically.
+func (l Links) Save(path string) error {
+	data, err := jsonMarshal(l)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// EntryFor finds the linked folder that contains dir; returns the entry and the
+// folder, or "" when dir is not inside a linked folder.
+func (l Links) EntryFor(dir string) (entry, folder string) {
+	dir = canon(dir)
+	best := ""
+	for e, f := range l {
+		cf := canon(f)
+		if dir == cf || strings.HasPrefix(dir, cf+string(filepath.Separator)) {
+			if len(cf) > len(best) {
+				best, entry, folder = cf, e, f
+			}
+		}
+	}
+	return entry, folder
+}
+
+func canon(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	p = filepath.Clean(p)
+	if runtime.GOOS == "windows" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
+// ---------------------------------------------------------------- repository
+
+// Repo is the vault repository. Remote is the URL from the device file.
+type Repo struct {
+	Dir    string
+	Remote string
+}
+
+// Path is where a project file lives in the vault.
+func (r *Repo) Path(entry, rel string) string {
+	return filepath.Join(r.Dir, filepath.FromSlash(entry), rel)
+}
+
+// Contains reports whether path is inside the vault, and its path relative to
+// the vault with forward slashes.
+func (r *Repo) Contains(path string) (string, bool) {
+	if r.Dir == "" {
+		return "", false
+	}
+	root, p := canon(r.Dir), canon(path)
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// Exists reports whether the vault repository was created.
+func (r *Repo) Exists() bool {
+	info, err := os.Stat(filepath.Join(r.Dir, ".git"))
+	return err == nil && info.IsDir()
+}
+
+// Ensure creates the vault (folder 0700 and git repository) if needed.
+func (r *Repo) Ensure() error {
+	if _, err := exec.LookPath("git"); err != nil {
+		return ErrNoGit
+	}
+	if r.Exists() {
+		return nil
+	}
+	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
+		return err
+	}
+	if _, err := git(context.Background(), r.Dir, nil, "init", "-q"); err != nil {
+		return fmt.Errorf("git init do cofre: %w", err)
+	}
+	if _, err := git(context.Background(), r.Dir, nil, "symbolic-ref", "HEAD", "refs/heads/"+Branch); err != nil {
+		return err
+	}
+	readme := "Cofre do EnvGuard: arquivos .env.enc com valores cifrados (age).\n" +
+		"Não edite à mão: use envguard edit. Cada alteração é um commit do EnvGuard.\n"
+	if err := os.WriteFile(filepath.Join(r.Dir, "LEIA-ME.txt"), []byte(readme), 0o600); err != nil {
+		return err
+	}
+	return r.Commit("criar cofre", []string{"LEIA-ME.txt"})
+}
+
+// commitConfig keeps commits independent of the user's git configuration
+// (identity, signing, hooks).
+var commitConfig = []string{
+	"-c", "user.name=EnvGuard", "-c", "user.email=envguard@localhost",
+	"-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + os.DevNull,
+}
+
+// Commit records exactly files (paths relative to the vault or absolute)
+// with msg. Other changes in the vault, such as a file edited outside EnvGuard,
+// are left out (doc 05 §5).
+func (r *Repo) Commit(msg string, files []string) error {
+	if len(files) == 0 {
+		return nil
+	}
+	rels := make([]string, 0, len(files))
+	for _, f := range files {
+		if filepath.IsAbs(f) {
+			rel, ok := r.Contains(f)
+			if !ok {
+				return fmt.Errorf("%s está fora do cofre", f)
+			}
+			f = rel
+		}
+		rels = append(rels, filepath.FromSlash(f))
+	}
+	ctx := context.Background()
+	if _, err := git(ctx, r.Dir, nil, append([]string{"add", "-A", "--"}, rels...)...); err != nil {
+		return fmt.Errorf("git add no cofre: %w", err)
+	}
+	// Nothing to commit for these paths: done.
+	if _, err := git(ctx, r.Dir, nil, append([]string{"diff", "--cached", "--quiet", "--"}, rels...)...); err == nil {
+		return nil
+	}
+	args := append(append([]string(nil), commitConfig...), "commit", "-q", "-m", msg, "--")
+	if _, err := git(ctx, r.Dir, nil, append(args, rels...)...); err != nil {
+		return fmt.Errorf("git commit no cofre: %w", err)
+	}
+	return nil
+}
+
+// Push sends HEAD to the remote URL. It never uses the remotes in .git/config.
+func (r *Repo) Push(ctx context.Context) error {
+	if r.Remote == "" {
+		return ErrNoRemote
+	}
+	if !r.hasHead() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, GitTimeout)
+	defer cancel()
+	if _, err := git(ctx, r.Dir, netEnv(), "push", "-q", "--", r.Remote, "HEAD:refs/heads/"+Branch); err != nil {
+		return fmt.Errorf("push do cofre: %w", err)
+	}
+	_, _ = git(ctx, r.Dir, nil, "update-ref", remoteRef, "HEAD")
+	return nil
+}
+
+// PushQuiet pushes if a remote is set; failures only leave changes pending.
+func (r *Repo) PushQuiet() error {
+	if r.Remote == "" {
+		return nil
+	}
+	return r.Push(context.Background())
+}
+
+func (r *Repo) hasHead() bool {
+	_, err := git(context.Background(), r.Dir, nil, "rev-parse", "-q", "--verify", "HEAD")
+	return err == nil
+}
+
+func (r *Repo) rev(ref string) string {
+	out, err := git(context.Background(), r.Dir, nil, "rev-parse", "-q", "--verify", ref+"^{commit}")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// Status describes the vault, without values or variable names.
+type Status struct {
+	Dir        string
+	Exists     bool
+	Remote     string
+	LastCommit string
+	LastTime   time.Time
+	Pending    int      // commits not yet on the remote
+	Behind     int      // commits on the remote (last fetch) not yet here
+	Dirty      []string // vault files changed outside EnvGuard
+	Files      []string // vault files (relative, forward slashes)
+}
+
+// Status reads the vault state. It does not touch the network.
+func (r *Repo) Status() Status {
+	st := Status{Dir: r.Dir, Remote: r.Remote, Exists: r.Exists()}
+	if !st.Exists {
+		return st
+	}
+	ctx := context.Background()
+	if out, err := git(ctx, r.Dir, nil, "log", "-1", "--format=%ct%x00%s"); err == nil && out != "" {
+		if ts, msg, ok := strings.Cut(out, "\x00"); ok {
+			if n, err := strconv.ParseInt(ts, 10, 64); err == nil {
+				st.LastTime = time.Unix(n, 0)
+			}
+			st.LastCommit = msg
+		}
+	}
+	if r.hasHead() {
+		known := r.rev(remoteRef)
+		if known == "" {
+			if r.Remote != "" {
+				st.Pending = r.count("HEAD")
+			}
+		} else {
+			st.Pending = r.count(known + "..HEAD")
+			st.Behind = r.count("HEAD.." + known)
+		}
+	}
+	if out, err := gitRaw(ctx, r.Dir, nil, "status", "--porcelain", "-z", "-uall"); err == nil {
+		// -z: "XY path" entries separated by NUL, paths unquoted; a rename adds
+		// its source as the next entry.
+		entries := strings.Split(out, "\x00")
+		for i := 0; i < len(entries); i++ {
+			e := entries[i]
+			if len(e) < 4 {
+				continue
+			}
+			st.Dirty = append(st.Dirty, e[3:])
+			if e[0] == 'R' || e[0] == 'C' {
+				i++
+			}
+		}
+	}
+	st.Files = r.Files()
+	return st
+}
+
+func (r *Repo) count(rng string) int {
+	out, err := git(context.Background(), r.Dir, nil, "rev-list", "--count", rng)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(out)
+	return n
+}
+
+// Files lists the .env.enc files in the vault, relative, with forward slashes.
+func (r *Repo) Files() []string {
+	var out []string
+	_ = filepath.WalkDir(r.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type().IsRegular() && IsEncName(d.Name()) {
+			if rel, err := filepath.Rel(r.Dir, p); err == nil {
+				out = append(out, filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out
+}
+
+// IsEncName reports whether name is .env.enc or .env.<something>.enc.
+func IsEncName(name string) bool {
+	return name == ".env.enc" || (strings.HasPrefix(name, ".env.") && strings.HasSuffix(name, ".enc") && len(name) > len(".env.enc"))
+}
+
+// ---------------------------------------------------------------- remote
+
+// LsRemote tests a remote URL. empty reports a repository without the branch.
+func LsRemote(ctx context.Context, remote string) (empty bool, err error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return false, ErrNoGit
+	}
+	ctx, cancel := context.WithTimeout(ctx, GitTimeout)
+	defer cancel()
+	out, err := git(ctx, "", netEnv(), "ls-remote", "--", remote, "refs/heads/"+Branch)
+	if err != nil {
+		return false, fmt.Errorf("não foi possível acessar %s: %w", redact(remote), err)
+	}
+	return strings.TrimSpace(out) == "", nil
+}
+
+// Clone creates the vault from a remote (new machine, doc 05 §7). The vault
+// folder must not exist or be empty.
+func Clone(ctx context.Context, remote, dir string) error {
+	if _, err := exec.LookPath("git"); err != nil {
+		return ErrNoGit
+	}
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return fmt.Errorf("o cofre %s já existe e não está vazio", dir)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return err
+	}
+	empty, err := LsRemote(ctx, remote)
+	if err != nil {
+		return err
+	}
+	args := []string{"clone", "-q", "--origin", "envguard"}
+	if !empty {
+		// The remote's HEAD may point elsewhere (a bare repo defaults to master).
+		args = append(args, "--branch", Branch)
+	}
+	cctx, cancel := context.WithTimeout(ctx, 3*GitTimeout)
+	defer cancel()
+	if _, err := git(cctx, "", netEnv(), append(args, "--", remote, dir)...); err != nil {
+		return fmt.Errorf("clone do cofre: %w", err)
+	}
+	_ = os.Chmod(dir, 0o700)
+	r := &Repo{Dir: dir}
+	if !r.hasHead() {
+		_, _ = git(ctx, dir, nil, "symbolic-ref", "HEAD", "refs/heads/"+Branch)
+		return nil
+	}
+	_, _ = git(ctx, dir, nil, "update-ref", remoteRef, "HEAD")
+	return nil
+}
+
+// ---------------------------------------------------------------- sync
+
+// Conflict is one file whose variables changed on both sides.
+type Conflict struct {
+	File string   // relative to the vault
+	Vars []string // conflicting variable names; empty when the whole file conflicts
+	Why  string
+}
+
+// ConflictError stops a sync without changing anything (doc 05 §5, C10).
+type ConflictError struct{ Conflicts []Conflict }
+
+func (e *ConflictError) Error() string {
+	var parts []string
+	for _, c := range e.Conflicts {
+		s := c.File
+		if len(c.Vars) > 0 {
+			s += " (" + strings.Join(c.Vars, ", ") + ")"
+		} else if c.Why != "" {
+			s += " (" + c.Why + ")"
+		}
+		parts = append(parts, s)
+	}
+	return "a mesma variável mudou aqui e no remote; nada foi alterado: " + strings.Join(parts, "; ")
+}
+
+// SyncResult tells what a sync did.
+type SyncResult struct {
+	Pulled   bool // remote changes came in
+	Merged   bool // both sides changed; merged by variable
+	Pushed   bool
+	PushErr  error
+	UpToDate bool
+}
+
+// Sync fetches from the remote, joins changes and pushes. Changes to different
+// variables are merged; the same variable changed on both sides aborts with a
+// ConflictError and nothing is changed.
+func (r *Repo) Sync(ctx context.Context) (SyncResult, error) {
+	return r.SyncPrefer(ctx, "")
+}
+
+// SyncPrefer is Sync where variables changed on both sides take the preferred
+// side (PreferOurs or PreferTheirs): the user's explicit choice after a
+// conflict (doc 05 §5, C10).
+func (r *Repo) SyncPrefer(ctx context.Context, prefer string) (SyncResult, error) {
+	var res SyncResult
+	if r.Remote == "" {
+		return res, ErrNoRemote
+	}
+	if !r.Exists() {
+		return res, fmt.Errorf("o cofre não existe em %s", r.Dir)
+	}
+	empty, err := LsRemote(ctx, r.Remote)
+	if err != nil {
+		return res, err
+	}
+	if empty {
+		if !r.hasHead() {
+			res.UpToDate = true
+			return res, nil
+		}
+		res.PushErr = r.Push(ctx)
+		res.Pushed = res.PushErr == nil
+		return res, res.PushErr
+	}
+	fctx, cancel := context.WithTimeout(ctx, GitTimeout)
+	defer cancel()
+	if _, err := git(fctx, r.Dir, netEnv(), "fetch", "-q", "--no-tags", "--", r.Remote, "+refs/heads/"+Branch+":"+remoteRef); err != nil {
+		return res, fmt.Errorf("fetch do cofre: %w", err)
+	}
+	theirs := r.rev(remoteRef)
+	if !r.hasHead() {
+		if _, err := git(ctx, r.Dir, nil, "checkout", "-q", "-B", Branch, remoteRef); err != nil {
+			return res, fmt.Errorf("não foi possível trazer o cofre do remote: %w", err)
+		}
+		res.Pulled = true
+		return res, nil
+	}
+	ours := r.rev("HEAD")
+	base, err := git(ctx, r.Dir, nil, "merge-base", ours, theirs)
+	if err != nil || base == "" {
+		return res, errors.New("o cofre local e o remote não têm histórico em comum; confira se o endereço é o do seu cofre")
+	}
+	switch {
+	case ours == theirs:
+		res.UpToDate = true
+		return res, nil
+	case base == theirs:
+		// Only local commits: push.
+	case base == ours:
+		if err := r.checkClean(ctx, base, theirs); err != nil {
+			return res, err
+		}
+		if _, err := git(ctx, r.Dir, nil, "merge", "-q", "--ff-only", remoteRef); err != nil {
+			return res, fmt.Errorf("não foi possível avançar o cofre: %w", err)
+		}
+		res.Pulled = true
+		return res, nil
+	default:
+		if err := r.mergeByVariable(ctx, base, ours, theirs, prefer); err != nil {
+			return res, err
+		}
+		res.Pulled, res.Merged = true, true
+	}
+	res.PushErr = r.Push(ctx)
+	res.Pushed = res.PushErr == nil
+	return res, nil
+}
+
+// checkClean refuses to overwrite a vault file changed outside EnvGuard.
+func (r *Repo) checkClean(ctx context.Context, from, to string) error {
+	changed, err := r.changedFiles(ctx, from, to)
+	if err != nil {
+		return err
+	}
+	dirty := map[string]bool{}
+	for _, d := range r.Status().Dirty {
+		dirty[d] = true
+	}
+	var hit []string
+	for _, f := range changed {
+		if dirty[f] {
+			hit = append(hit, f)
+		}
+	}
+	if len(hit) > 0 {
+		return fmt.Errorf("arquivo do cofre alterado fora do EnvGuard (%s); desfaça a alteração antes de sincronizar", strings.Join(hit, ", "))
+	}
+	return nil
+}
+
+func (r *Repo) changedFiles(ctx context.Context, from, to string) ([]string, error) {
+	out, err := git(ctx, r.Dir, nil, "diff", "--name-only", "--no-renames", from, to)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, l := range strings.Split(out, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			files = append(files, l)
+		}
+	}
+	return files, nil
+}
+
+// blob returns the file at rev, or nil if it does not exist there.
+func (r *Repo) blob(ctx context.Context, rev, path string) []byte {
+	cmd := exec.CommandContext(ctx, "git", "-C", r.Dir, "show", rev+":"+path)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return nil
+	}
+	return out.Bytes()
+}
+
+func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer string) error {
+	oursChanged, err := r.changedFiles(ctx, base, ours)
+	if err != nil {
+		return err
+	}
+	theirsChanged, err := r.changedFiles(ctx, base, theirs)
+	if err != nil {
+		return err
+	}
+	if err := r.checkClean(ctx, base, theirs); err != nil {
+		return err
+	}
+	inOurs := map[string]bool{}
+	for _, f := range oursChanged {
+		inOurs[f] = true
+	}
+	type write struct {
+		path string
+		data []byte // nil deletes
+	}
+	var writes []write
+	var conflicts []Conflict
+	for _, f := range theirsChanged {
+		t := r.blob(ctx, theirs, f)
+		if !inOurs[f] {
+			writes = append(writes, write{f, t})
+			continue
+		}
+		o := r.blob(ctx, ours, f)
+		if bytes.Equal(o, t) {
+			continue
+		}
+		b := r.blob(ctx, base, f)
+		merged, c := MergeEncPrefer(b, o, t, prefer)
+		if c != nil {
+			c.File = f
+			conflicts = append(conflicts, *c)
+			continue
+		}
+		writes = append(writes, write{f, merged})
+	}
+	if len(conflicts) > 0 {
+		return &ConflictError{Conflicts: conflicts}
+	}
+	// Record the merge: a merge commit with both parents whose tree is ours plus
+	// the remote's changes. Nothing is written before every file merged cleanly.
+	if _, err := git(ctx, r.Dir, nil, append(append([]string(nil), commitConfig...), "merge", "-q", "--no-ff", "--no-commit", "-s", "ours", remoteRef)...); err != nil {
+		return fmt.Errorf("merge do cofre: %w", err)
+	}
+	var paths []string
+	for _, w := range writes {
+		full := filepath.Join(r.Dir, filepath.FromSlash(w.path))
+		if w.data == nil {
+			_ = os.Remove(full)
+		} else {
+			if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+				_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
+				return err
+			}
+			if err := os.WriteFile(full, w.data, 0o644); err != nil {
+				_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
+				return err
+			}
+		}
+		paths = append(paths, filepath.FromSlash(w.path))
+	}
+	if len(paths) > 0 {
+		if _, err := git(ctx, r.Dir, nil, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
+			_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
+			return err
+		}
+	}
+	if _, err := git(ctx, r.Dir, nil, append(append([]string(nil), commitConfig...), "commit", "-q", "-m", "sincronizar")...); err != nil {
+		_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
+		return fmt.Errorf("commit da sincronização: %w", err)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- git
+
+func netEnv() []string {
+	// Never wait for a password prompt: credentials come from the user's git
+	// setup (SSH key, credential helper) or the operation fails.
+	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS="}
+}
+
+func git(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	out, err := gitRaw(ctx, dir, env, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitRaw runs git and returns its output untouched.
+func gitRaw(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	if dir != "" {
+		args = append([]string{"-C", dir}, args...)
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", ErrNoGit
+		}
+		msg := strings.TrimSpace(errb.String())
+		if i := strings.LastIndex(msg, "\n"); i >= 0 {
+			msg = strings.TrimSpace(msg[i+1:])
+		}
+		if msg == "" {
+			return "", err
+		}
+		return "", errors.New(redact(msg))
+	}
+	return out.String(), nil
+}

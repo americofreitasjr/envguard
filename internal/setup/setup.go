@@ -46,6 +46,12 @@ type Result struct {
 	RecoveryPath string
 	// ReauthWindowSec is the chosen reauthentication window (0: every request).
 	ReauthWindowSec int
+	// VaultRemote is the remote of an existing vault ("Já tenho um cofre").
+	VaultRemote string
+	// VaultFiles counts the files cloned from it; VaultError says why the clone
+	// failed (the device is saved anyway).
+	VaultFiles int
+	VaultError string
 }
 
 // ReauthChoice is one option of the "reautenticar depois de" field.
@@ -90,6 +96,12 @@ type Server struct {
 	Save func(cfg keystore.Config) (string, error)
 	// CreateRecovery writes the recovery key file and returns its path.
 	CreateRecovery func() (string, error)
+	// TestVault checks the remote of an existing vault before anything is
+	// saved; PrepareVault creates the vault after the device is saved: a clone
+	// when remote is set, a new vault otherwise, returning how many files it
+	// holds (doc 05 §7). Nil TestVault hides the vault choice.
+	TestVault    func(remote string) error
+	PrepareVault func(remote string) (int, error)
 }
 
 type state string
@@ -117,6 +129,9 @@ type pageData struct {
 	ReauthChoices []ReauthChoice
 	ReauthSec     int
 	ReauthLabel   string
+	VaultChoice   bool
+	VaultURL      string
+	VaultExisting bool
 }
 
 type session struct {
@@ -128,6 +143,7 @@ type session struct {
 	notice   string
 	result   Result
 	reauth   int    // chosen reauthentication window, seconds
+	vaultURL string // remote of an existing vault, if chosen
 	loginKey string // nonce + state of the login in progress
 	verifier string
 	finished bool
@@ -237,6 +253,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
 			ReauthChoices: ReauthChoices, ReauthSec: sess.reauth,
 			ReauthLabel: reauthLabel(sess.result.ReauthWindowSec),
+			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultExisting: sess.vaultURL != "",
 		}
 		sess.errMsg, sess.notice = "", ""
 		if sess.result.Method == keystore.MethodTOTP {
@@ -311,6 +328,21 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			return
 		}
 		sess.reauth = sec
+		sess.vaultURL = ""
+		if s.TestVault != nil && r.PostFormValue("cofre") == "existente" {
+			u := strings.TrimSpace(r.PostFormValue("cofre_url"))
+			if u == "" {
+				sess.errMsg = "Informe o endereço do remote do seu cofre, ou escolha começar um cofre novo."
+				back(w, r)
+				return
+			}
+			if err := s.TestVault(u); err != nil {
+				sess.errMsg = "Não foi possível acessar o cofre: " + err.Error()
+				back(w, r)
+				return
+			}
+			sess.vaultURL = u
+		}
 		switch r.PostFormValue("method") {
 		case "totp":
 			sess.state = stTOTP
@@ -362,12 +394,20 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		back(w, r)
 	})
 	save := func(cfg keystore.Config) bool {
+		cfg.VaultRemote = sess.vaultURL
 		pub, err := s.Save(cfg)
 		if err != nil {
 			sess.errMsg = "Não foi possível salvar: " + err.Error()
 			return false
 		}
-		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec}
+		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec, VaultRemote: sess.vaultURL}
+		if s.PrepareVault != nil {
+			n, err := s.PrepareVault(sess.vaultURL)
+			sess.result.VaultFiles = n
+			if err != nil {
+				sess.result.VaultError = err.Error()
+			}
+		}
 		sess.state = stRecovery
 		return true
 	}

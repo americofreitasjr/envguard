@@ -63,7 +63,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="app">
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
-{{range .Nav}}<a href="{{.URL}}"{{if eq .Key $.Page}} class="on"{{end}}>{{.Label}}</a>{{end}}
+{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "cofre") (eq $.Page "ligar"))}} class="on"{{end}}>{{.Label}}</a>{{end}}
 <div class="foot">127.0.0.1 · encerra às {{.Expires}}<br>Ctrl+C no terminal fecha a home</div>
 </aside>
 <main>
@@ -128,6 +128,86 @@ envguard eventlog install   # Windows, admin</pre></div>
 </form>
 <p class="note">{{len .Rows}} de {{.Total}} arquivos.{{if .Scanned}} Pastas varridas agora: {{join .Scanned ", "}}.{{end}} “não encontrado”: o caminho veio da auditoria, mas o arquivo não existe mais. Nada é lido além do cabeçalho e dos nomes de cada .env.enc.</p>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
+
+{{else if eq .Page "cofre"}}
+<div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+<div class="grow"><h1>Cofre</h1>
+<p class="sub">Repositório git deste computador com os seus .env.enc. Cada alteração vira um commit; com remote, também um push. Só nomes e estados, nunca valores.</p></div>
+{{if and .Vault.Exists .Vault.Remote}}<form method="post" action="{{.Base}}/cofre/sincronizar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Sincronizar</button></form>{{end}}
+</div>
+{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{if .Vault.Error}}<div class="err-msg">{{.Vault.Error}}</div>{{end}}
+{{if .Vault.SyncNote}}<div class="alert">{{.Vault.SyncNote}}</div>{{end}}
+{{if .Conflicts}}
+<h2 style="margin-bottom:8px">Sincronização parou: a mesma variável mudou aqui e no remote</h2>
+<p class="sub">Mudanças em variáveis diferentes se juntam sozinhas. Quando a mesma variável muda nos dois lados, o EnvGuard não escolhe por você. Nada foi alterado: o cofre continua como estava, e as suas mudanças continuam aqui, sem envio.</p>
+<table><thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th></tr></thead><tbody>
+{{range .Conflicts}}<tr><td class="mono">{{.File}}</td><td class="mono">{{.What}}</td></tr>{{end}}
+</tbody></table>
+<form method="post" action="{{.Base}}/cofre/sincronizar" class="bar" style="margin-top:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<button class="btn" type="submit" name="manter" value="ours">Manter os valores daqui</button>
+<button class="btn" type="submit" name="manter" value="theirs">Manter os valores do remote</button>
+<span class="note" style="margin:0">A escolha vale só para as variáveis acima; as outras mudanças se juntam. Os valores continuam cifrados: nada é decifrado para escolher. Para conferir um valor antes, abra o arquivo no editor (pede aprovação).</span></form>
+{{end}}
+{{if not .Vault.Exists}}<div class="alert">O cofre ainda não existe em <code>{{.Vault.Dir}}</code>. Ele é criado pelo <code>envguard setup</code> ou pelo primeiro <code>envguard init</code>.</div>
+{{else}}
+{{if not .Vault.Remote}}<div class="alert"><b>Sem remote.</b> Se perder este computador, perde os arquivos do cofre. A chave de recuperação sozinha não recupera nada: ela abre os arquivos, mas eles precisam existir em outro lugar.</div>
+<div class="card" style="max-width:720px;margin-bottom:24px">
+<h2>Conectar remote</h2>
+<p>Crie um repositório vazio e privado (GitHub, GitLab, um servidor seu) e cole o endereço. O EnvGuard faz o push a cada alteração e o pull ao abrir a home e antes de editar.</p>
+<form method="post" action="{{.Base}}/cofre/remote" class="bar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="width:420px;font-family:var(--mono)" aria-label="Endereço do repositório">
+<button class="btn primary" type="submit">Testar e conectar</button></form>
+<p>· O EnvGuard usa as credenciais do seu git (chave SSH, credential helper). Nenhum token é pedido nem guardado.<br>
+· O endereço fica no arquivo deste dispositivo, protegido junto com a chave. Trocar o remote no .git/config não desvia o push.<br>
+· Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis. Os valores continuam cifrados.<br>
+· Conectar pede login ou código, como toda mudança de configuração.</p>
+</div>{{end}}
+<div class="strip">
+<div class="kv"><div class="k">Local</div><div class="v mono">{{.Vault.Dir}}</div></div>
+<div class="kv"><div class="k">Remote</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} <span class="tag ok">privado</span>{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
+<div class="kv"><div class="k">Último commit</div><div class="v mono">{{if .Vault.LastCommit}}{{.Vault.LastCommit}} · {{.Vault.LastTime}}{{else}}—{{end}}</div></div>
+{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Pending}}{{.Vault.Pending}} alteração(ões) não enviada(s) <span class="tag warn">pendente</span>{{else}}em dia <span class="tag ok">enviado</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} no remote</span>{{end}}</div></div>{{end}}
+</div>
+<form class="bar" method="get" action="{{.Base}}/cofre" id="varrer"><span class="grow">Pasta não encontrada aqui? Varra a pasta onde ficam os seus projetos: a ligação vem do remote git de cada um.</span>
+<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para varrer">
+<button class="btn" type="submit">Varrer pasta</button></form>
+<table>
+<thead><tr><th>ENTRADA DO COFRE</th><th>ARQUIVOS</th><th>PASTA NESTA MÁQUINA</th><th>ESTADO</th></tr></thead>
+<tbody>
+{{range .Vault.Rows}}<tr>
+<td class="mono">{{.Entry}}</td>
+<td class="mono">{{join .Files ", "}}</td>
+<td class="path">{{if .Folder}}{{.Folder}}{{else}}—{{end}}</td>
+<td><div class="tags" style="align-items:center"><span class="tag {{.Class}}">{{.State}}</span>
+{{if .Link}}<a class="btn" href="{{$.Base}}/cofre/ligar?entrada={{.Link}}">Procurar pasta</a>{{else if .Search}}<a class="btn" href="#varrer">Procurar pasta</a>{{end}}
+{{if .Move}}<form method="post" action="{{$.Base}}/cofre/mover" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{.Move}}"><button class="btn" type="submit">Mover para o cofre</button></form>{{end}}</div></td>
+</tr>{{else}}<tr><td colspan="4" class="empty">O cofre ainda não tem arquivos. Rode <code>envguard init</code> num projeto.</td></tr>{{end}}
+</tbody>
+</table>
+<p class="note">“Alterado fora do EnvGuard”: o arquivo do cofre não bate com o último commit. O commit automático não inclui essa mudança, e a próxima aprovação mostra as variáveis alteradas em vermelho. “Mover para o cofre” copia o arquivo, faz o commit no cofre e tira o arquivo do projeto com <code>git rm</code>; faça o commit no projeto depois. A pasta vem do remote git dos projetos conhecidos (auditoria e pastas varridas); projetos sem remote são ligados à mão.</p>
+{{end}}
+
+{{else if eq .Page "ligar"}}
+<p class="path" style="margin:0"><a href="{{.Base}}/cofre" style="color:var(--primary);text-decoration:none">Cofre ›</a></p>
+<h1>Ligar {{.LinkEntry}} a uma pasta</h1>
+<p class="sub">Esta entrada não tem remote git, então o EnvGuard não acha a pasta sozinho. Escolha a pasta deste computador onde o projeto está.</p>
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+<div class="card" style="max-width:760px">
+<form class="bar" method="get" action="{{.Base}}/cofre/ligar" style="margin:0"><input type="hidden" name="entrada" value="{{.LinkEntry}}">
+<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para varrer"><button class="btn" type="submit">Varrer pasta</button></form>
+<form method="post" action="{{.Base}}/cofre/ligar" style="display:flex;flex-direction:column;gap:12px">
+<input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="entrada" value="{{.LinkEntry}}">
+<h2>Pastas encontradas na varredura</h2>
+{{range $i, $c := .Candidates}}<label style="display:flex;gap:10px;align-items:flex-start"><input type="radio" name="pasta" value="{{$c.Path}}"{{if eq $i 0}} checked{{end}}><span><span class="mono">{{$c.Path}}</span><br><span class="path">{{$c.Note}}</span></span></label>
+{{else}}<p>Nenhuma pasta candidata. Varra uma pasta acima ou informe o caminho.</p>{{end}}
+<label style="display:flex;flex-direction:column;gap:6px"><b>Ou informe o caminho</b>
+<input type="text" name="outra" placeholder="C:\…  ou  ~/…" style="font:13px var(--mono);height:38px;padding:0 12px;border:1px solid var(--border);border-radius:8px"></label>
+<p>· A ligação fica só neste computador, num arquivo sem segredo (ligacoes.json). No WSL ou em outra máquina, você liga de novo.<br>· Cada aprovação de run e edit mostra a entrada do cofre e a pasta, para você conferir se a ligação está certa.</p>
+<div style="display:flex;gap:12px;align-items:center"><span class="grow note" style="margin:0">Ligar não decifra nada e não pede aprovação.</span><a class="btn" href="{{.Base}}/cofre">Cancelar</a><button class="btn primary" type="submit">Ligar</button></div>
+</form>
+</div>
 
 {{else if eq .Page "recuperacao"}}
 <h1>Recuperação e recipients</h1>

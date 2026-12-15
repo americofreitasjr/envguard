@@ -55,6 +55,7 @@ func newTestApp(t *testing.T, tmp string) (*App, *bytes.Buffer, *bytes.Buffer) {
 		DevicePath: filepath.Join(tmp, "device"),
 		AuditPath:  filepath.Join(tmp, "audit.jsonl"),
 		Getwd:      func() (string, error) { return tmp, nil },
+		VaultPath:  filepath.Join(t.TempDir(), "cofre"),
 	}
 	return app, &out, &errb
 }
@@ -76,7 +77,7 @@ func setupInit(t *testing.T, tmp string, app *App, canary string) {
 	if err := os.WriteFile(".env", []byte("SECRET="+canary+"\nOTHER=value\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	mustRun(t, app, 0, "init", "--yes")
+	mustRun(t, app, 0, "init", "--no-cofre", "--yes")
 }
 
 func envContains(env []string, key, value string) bool {

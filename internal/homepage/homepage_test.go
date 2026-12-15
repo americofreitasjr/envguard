@@ -2,6 +2,7 @@ package homepage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -312,5 +313,89 @@ func TestHomeActions(t *testing.T) {
 	}
 	if f := <-edited; f != enc {
 		t.Fatalf("edit file = %s", f)
+	}
+}
+
+// The Cofre page: names and states only, CSRF on every action, conflicts shown
+// once, link page with candidates.
+func TestHomeVault(t *testing.T) {
+	s, dir, _ := setup(t)
+	var synced, linked, moved []string
+	s.Vault = func(scan []string) VaultView {
+		return VaultView{Dir: "/cofre", Exists: true, LastCommit: "init github.com/voce/api/.env.enc", Rows: []VaultRow{
+			{Entry: "github.com/voce/api", Files: []string{".env"}, Folder: "/src/api", State: "ok", Class: "ok"},
+			{Entry: "local/scripts", Files: []string{".env"}, State: "sem pasta nesta máquina", Class: "warn", Link: "local/scripts"},
+			{Entry: "github.com/voce/site", Files: []string{".env.enc (no projeto)"}, State: "no projeto", Class: "warn", Move: filepath.Join(dir, "api-pagamentos", ".env.enc")},
+		}}
+	}
+	s.VaultSync = func(prefer string) (string, []VaultConflict, error) {
+		synced = append(synced, prefer)
+		if prefer == "" {
+			return "", []VaultConflict{{File: "github.com/voce/api/.env.enc", What: "STRIPE_SECRET_KEY"}}, errors.New("a sincronização parou num conflito; nada foi alterado")
+		}
+		return "Alterações juntadas.", nil, nil
+	}
+	s.VaultTest = func(string) error { return nil }
+	s.VaultConnect = func(string) {}
+	s.VaultLink = func(entry, folder string) error { linked = append(linked, entry+"="+folder); return nil }
+	s.VaultMove = func(file string) (string, error) { moved = append(moved, file); return "Copiado para o cofre.", nil }
+	s.LinkCandidates = func(entry string, scan []string) []LinkCandidate {
+		return []LinkCandidate{{Path: "/src/scripts", Note: "sem remote · tem .env.example"}}
+	}
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	for _, want := range []string{"Sem remote.", "Conectar remote", "Procurar pasta", "Mover para o cofre", "github.com/voce/api"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("página do cofre sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	post := func(path string, form url.Values, want int) string {
+		t.Helper()
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("POST %s = %d, esperado %d", path, resp.StatusCode, want)
+		}
+		return string(b)
+	}
+	post("/cofre/sincronizar", url.Values{}, http.StatusForbidden)
+	b := post("/cofre/sincronizar", url.Values{"csrf": {csrf}}, http.StatusBadRequest)
+	if !strings.Contains(b, "STRIPE_SECRET_KEY") || !strings.Contains(b, `value="theirs"`) {
+		t.Fatal("conflito não mostrado com a escolha de lado")
+	}
+	if b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK); strings.Contains(b, "STRIPE_SECRET_KEY") {
+		t.Fatal("conflito mostrado de novo")
+	}
+	post("/cofre/sincronizar", url.Values{"csrf": {csrf}, "manter": {"x"}}, http.StatusBadRequest)
+	if b := post("/cofre/sincronizar", url.Values{"csrf": {csrf}, "manter": {"theirs"}}, http.StatusOK); !strings.Contains(b, "Alterações juntadas") {
+		t.Fatal("sem aviso depois de escolher o lado")
+	}
+	if len(synced) != 2 || synced[1] != "theirs" {
+		t.Fatalf("sync = %v", synced)
+	}
+
+	lb, _ := do(t, http.MethodGet, u+"/cofre/ligar?entrada=local/scripts", http.StatusOK)
+	if !strings.Contains(lb, "Ligar local/scripts a uma pasta") || !strings.Contains(lb, "/src/scripts") {
+		t.Fatal("página de ligação sem a entrada ou os candidatos")
+	}
+	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}}, http.StatusBadRequest)
+	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}, "pasta": {"/src/scripts"}}, http.StatusOK)
+	if len(linked) != 1 || linked[0] != "local/scripts=/src/scripts" {
+		t.Fatalf("link = %v", linked)
+	}
+	post("/cofre/mover", url.Values{"csrf": {csrf}, "arquivo": {"relativo/.env.enc"}}, http.StatusBadRequest)
+	post("/cofre/mover", url.Values{"csrf": {csrf}, "arquivo": {filepath.Join(dir, "api-pagamentos", ".env.enc")}}, http.StatusOK)
+	if len(moved) != 1 {
+		t.Fatalf("move = %v", moved)
+	}
+	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}}, http.StatusOK); !strings.Contains(b, "nova aba") {
+		t.Fatal("conectar sem aviso da aprovação")
 	}
 }

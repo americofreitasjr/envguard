@@ -130,6 +130,7 @@ O **broker** (app desktop) é quem decifra e **executa o processo filho**; a CLI
 | R14 | Prompt injection no texto exibido na aprovação (nome de comando enganoso) | Exibir argv literal, sem interpretação, com caracteres de controle escapados |
 | R19 | Texto puro exportado (§10.8): o arquivo baixado fica legível por qualquer processo do usuário, sem aprovação nem auditoria | Cifrado com senha é o padrão; texto puro exige marcar o alerta e autenticação completa; o nome do arquivo nunca é `.env`; evento `exported` com o formato. **Residual aceito:** depois do download, o arquivo está fora do controle do EnvGuard |
 | R20 | Exportação em lote: um único gesto entrega os segredos de vários projetos | A aprovação lista cada arquivo com o hash e avisa que entrega tudo de uma vez; a janela sem reautenticação não vale; arquivo alterado depois da aprovação é recusado. Com o Google, o X5 vale também aqui (X7, doc 03) |
+| R21–R25 | Cofre local (doc 05 §11): o remote do cofre revela metadados (R21); perder o cofre sem remote (R22); desvio do remote pelo `.git/config` (R23); conflito de sincronização (R24); ligação manual errada (R25) | URL do remote no arquivo do dispositivo, passada explicitamente, e mudar autentica; aviso permanente sem remote; conflito para tudo e nada muda; aprovação mostra entrada e pasta. R15 passa a vir do git do cofre ("alterado fora do EnvGuard") |
 
 ### Defesa em profundidade, sem depender dela
 

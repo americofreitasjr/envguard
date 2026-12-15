@@ -39,6 +39,10 @@ type Config struct {
 	// run and edit are approved with the click alone. 0 (default) authenticates
 	// every request. Capped at MaxReauthWindowSec.
 	ReauthWindowSec int `json:"reauth_window_sec,omitempty"`
+	// VaultRemote is the URL of the vault's private git remote (doc 05 §5). It is
+	// kept here, not only in the vault's .git/config, and passed to git
+	// explicitly, so changing .git/config does not redirect pushes (R23).
+	VaultRemote string `json:"vault_remote,omitempty"`
 }
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

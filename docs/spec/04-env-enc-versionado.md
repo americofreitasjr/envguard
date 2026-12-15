@@ -1,6 +1,8 @@
 # 04 — Revisão: `.env.enc` versionado como cofre
 
 > Status: **aprovada em 2026-12-14** (V1–V8 aceitas conforme recomendação). **Substitui** D6 (doc 01), P1 e a tabela de comandos (doc 02, §3–§4) quando aprovada.
+>
+> **Revisado pelo doc 05 (cofre local, 15/12/2026):** o `.env.enc` passa a morar num cofre do usuário, um repositório git próprio; o arquivo no projeto vale só por compatibilidade (`init --no-cofre`) e tem precedência. O formato (§2) e o editor (§5) não mudam. Comandos novos: `envguard vault status|sync|remote|clone|move|link` e `recipients --cofre`.
 
 ## 1. O que muda
 
