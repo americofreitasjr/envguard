@@ -3,44 +3,137 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EnvGuard — segredos do .env protegidos de agentes de IA</title>
-<meta name="description" content="EnvGuard protege arquivos .env contra agentes de IA: segredos cifrados no repositório e aprovação no navegador a cada uso.">
+<title>EnvGuard — saiba quando e como seus segredos são pedidos</title>
+<meta name="description" content="EnvGuard troca o .env em texto puro por um .env.enc cifrado e mostra no navegador cada pedido de segredos, seu ou do agente de IA. Aprovação num clique e auditoria de tudo.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0F766E">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header><a class="brand" href=""><img src="logo.svg" alt="">EnvGuard</a><nav><a href="privacidade/">Privacidade</a><a href="termos/">Termos</a><a href="https://github.com/americofreitasjr/envguard">GitHub</a></nav></header>
-<main>
-<div class="hero"><img src="logo.svg" alt=""><h1>Seus segredos, liberados só quando você aprova</h1></div>
-<p class="lead">O EnvGuard protege arquivos <code>.env</code> contra agentes de IA. Os segredos ficam cifrados no repositório (<code>.env.enc</code>) e, cada vez que um processo precisa deles, você aprova no navegador. Tudo fica registrado.</p>
-<p class="note"><strong>Beta.</strong> Guarde a chave de recuperação fora do computador e uma cópia dos segredos em outro lugar.</p>
+<body class="home">
+<header><a class="brand" href=""><img src="logo.svg" alt="">EnvGuard</a><nav><a href="#como-funciona">Como funciona</a><a href="#limites">Limites</a><a href="privacidade/">Privacidade</a><a href="termos/">Termos</a><a href="https://github.com/americofreitasjr/envguard">GitHub</a></nav></header>
 
-<h2 id="video">Passo a passo em 80 segundos</h2>
+<section class="band hero-band">
+<div class="wrap">
+<img class="hero-logo" src="logo.svg" alt="">
+<h1>Saiba quando e como seus segredos são pedidos.</h1>
+<p class="lead">O EnvGuard troca o <code>.env</code> em texto puro por um <code>.env.enc</code> cifrado e mostra no navegador cada pedido de segredos, seu ou do agente de IA. Você aprova com um clique e tudo fica registrado. Um binário e três comandos.</p>
+<p class="ctas"><a class="btn" href="#video">▶ Ver em 80 s</a><a class="btn btn-sec" href="#instalar">Instalar</a></p>
+<p class="pill"><strong>Beta</strong> Guarde a chave de recuperação fora do computador e uma cópia dos segredos em outro lugar.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap narrow">
+<p class="kicker">O problema</p>
+<h2>Seu agente de IA tem os mesmos privilégios que você.</h2>
+<p class="sub">Ele lê arquivos e roda comandos no seu terminal. Um <code>.env</code> em texto puro está ao alcance dele, e você não fica sabendo quando foi lido.</p>
+</div>
+</section>
+
+<section class="band" id="como-funciona">
+<div class="wrap">
+<p class="kicker">O que o EnvGuard faz</p>
+<div class="cards">
+<div class="card">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+<h3>Sem texto puro</h3>
+<p>O <code>.env</code> vira <code>.env.enc</code>, com cada valor cifrado com age. Pode ir para o Git.</p>
+</div>
+<div class="card">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+<h3>Cada pedido à vista</h3>
+<p><code>envguard run</code> abre uma página com o comando, a pasta, o projeto e o estado do Git. Você aprova ou nega.</p>
+</div>
+<div class="card">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+<h3>Tudo registrado</h3>
+<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard log --web</code> mostra tudo no navegador.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="video">
+<div class="wrap">
+<p class="kicker">Veja em 80 segundos</p>
+<p class="sub">Instalar, configurar, cifrar e rodar com Node. Narrado e legendado em português.</p>
 <video class="demo" controls preload="metadata" playsinline poster="video/poster.jpg" src="video/envguard-passo-a-passo.mp4">
 <a href="video/envguard-passo-a-passo.mp4">Baixar o vídeo</a>
 </video>
+</div>
+</section>
 
-<h2>Instalar</h2>
+<section class="band">
+<div class="wrap">
+<p class="kicker">Três comandos</p>
+<h2>Simples de propósito.</h2>
+<ol class="steps">
+<li><pre><code>envguard setup</code></pre><p>Uma vez por máquina, fora do agente. Escolha o login Google ou o app autenticador.</p></li>
+<li><pre><code>envguard init</code></pre><p>Cifra o <code>.env</code> em <code>.env.enc</code>, apaga o texto puro e ajusta o <code>.gitignore</code>.</p></li>
+<li><pre><code>envguard run -- npm run dev</code></pre><p>Abre a aprovação no navegador e roda com os segredos só na memória.</p></li>
+</ol>
+<ul class="chips"><li>Um binário</li><li>Sem servidor, daemon ou conta</li><li>Windows, WSL e macOS</li><li>Criptografia age</li><li>Código aberto · Apache-2.0</li></ul>
+</div>
+</section>
+
+<section class="band soft">
+<div class="wrap">
+<p class="kicker">Quando o agente pede</p>
+<h2>O pedido aparece na hora e fica no histórico.</h2>
+<p class="sub">Você não precisa adivinhar o que o agente fez com os seus segredos.</p>
+<div class="flow" aria-label="Ilustração: o agente pede, você nega, a auditoria registra">
+<div class="step">
+<p class="step-t">1 · O agente roda um comando</p>
+<pre class="mini"><code><span class="hl">agente › npm run dev</span>
+envguard: aguardando
+aprovação no navegador…</code></pre>
+</div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="step">
+<p class="step-t">2 · Você vê o pedido e nega</p>
+<div class="panel">
+<p class="panel-t">EnvGuard — aprovação</p>
+<dl><dt>Operação</dt><dd>run · npm run dev</dd><dt>Diretório</dt><dd>~/projetos/loja</dd><dt>Projeto</dt><dd>loja</dd><dt>Git</dt><dd>sujo</dd></dl>
+<p class="warn">Se você não pediu isto no terminal, clique em Negar.</p>
+<p class="acts"><span class="btn btn-danger">Negar</span><span class="btn">Autorizar</span></p>
+</div>
+</div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="step">
+<p class="step-t">3 · Fica na auditoria (<code>log --web</code>)</p>
+<div class="panel">
+<p class="panel-t">Auditoria · 3 eventos</p>
+<table><tr><td>14:02</td><td><span class="tag no">negado</span></td><td>npm run dev</td></tr><tr><td>14:02</td><td><span class="tag">pedido</span></td><td>npm run dev</td></tr><tr><td>09:31</td><td><span class="tag ok">aprovado</span></td><td>npm run dev</td></tr></table>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="limites">
+<div class="wrap">
+<p class="kicker">Honesto sobre os limites</p>
+<h2>Não é um bloqueio total, e não finge ser.</h2>
+<p class="sub">O agente roda com os seus privilégios. Barreiras que só atrapalham você não param quem decide contornar a ferramenta. O EnvGuard escolhe dar visibilidade com pouco atrito.</p>
+<div class="limits">
+<div class="lim yes"><h3>Protege contra</h3><ul><li>Agente que lê o <code>.env</code> por erro</li><li>Prompt injection que tenta rodar comandos com os segredos</li><li>Segredos em texto puro no Git, em logs ou arquivos temporários</li><li>Reaproveitar uma autorização para outra operação</li></ul></div>
+<div class="lim"><h3>Não protege contra</h3><ul><li>Agente que extrai de propósito a chave local (X1, X2)</li><li>O que o processo autorizado faz com os segredos</li><li>Código alterado para vazar no próximo <code>run</code> aprovado</li></ul></div>
+</div>
+<p><a class="more" href="https://github.com/americofreitasjr/envguard#ataques-que-funcionam-de-propósito">Ataques X1–X6 e modelo de ameaças no README →</a></p>
+</div>
+</section>
+
+<section class="band alt" id="instalar">
+<div class="wrap">
+<p class="kicker">Instalar</p>
 <p>Linux, WSL ou macOS:</p>
 <pre><code>curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh</code></pre>
 <p>Windows (PowerShell):</p>
 <pre><code>irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex</code></pre>
+<p>O script confere o hash SHA-256 do binário. Outras opções e a desinstalação estão no <a href="https://github.com/americofreitasjr/envguard#readme">README</a>.</p>
+</div>
+</section>
 
-<h2>Usar</h2>
-<pre><code>envguard setup                          # uma vez por máquina, fora do agente de IA
-envguard init                           # cifra o .env em .env.enc
-envguard run -- npm run dev             # aprova no navegador e roda com os segredos</code></pre>
-
-<h2>Como funciona</h2>
-<ol>
-<li><code>envguard run</code> abre uma página local com o pedido: comando, diretório, projeto e estado do Git.</li>
-<li>Você confirma em <strong>Autorizar</strong>: com o login Google ou com o código do app autenticador do celular. A confirmação fica amarrada àquele pedido.</li>
-<li>Os segredos são decifrados só na memória, entregues ao processo, e a operação é registrada.</li>
-<li>Não fica sessão, token nem arquivo em texto puro. O próximo comando pede aprovação de novo.</li>
-</ol>
-<p>Limites, modelo de ameaças e documentação completa no <a href="https://github.com/americofreitasjr/envguard#readme">repositório</a>.</p>
-</main>
 <footer>EnvGuard · código aberto sob <a href="https://github.com/americofreitasjr/envguard/blob/main/LICENSE">Apache-2.0</a> · <a href="https://github.com/americofreitasjr/envguard/issues">contato</a></footer>
 </body>
 </html>

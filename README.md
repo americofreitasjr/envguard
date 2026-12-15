@@ -6,7 +6,9 @@
 [![Release](https://img.shields.io/github/v/release/americofreitasjr/envguard?include_prereleases&label=release)](https://github.com/americofreitasjr/envguard/releases)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue)](LICENSE)
 
-Proteção para arquivos `.env` contra agentes de IA. Os segredos ficam cifrados no repositório (`.env.enc`), e **cada vez** que um processo precisa deles você aprova no navegador. Tudo fica registrado.
+**Saiba quando e como seus segredos são pedidos.**
+
+O EnvGuard troca o `.env` em texto puro por um `.env.enc` cifrado e mostra no navegador cada pedido de segredos, seu ou do agente de IA. Você aprova com um clique e tudo fica registrado. Um binário e três comandos.
 
 > **Beta.** Guarde a chave de recuperação fora do computador e uma cópia dos segredos em outro lugar.
 
@@ -98,16 +100,19 @@ Mais detalhes, como arquivos por ambiente (`.env.test`) e como trocar variáveis
 
 ## O problema
 
-Agentes de IA (Claude Code, Copilot, Cursor etc.) leem o sistema de arquivos e executam comandos no terminal. Um `.env` em texto puro fica ao alcance deles, seja por erro, seja por prompt injection.
+Agentes de IA (Claude Code, Copilot, Cursor etc.) rodam com os mesmos privilégios que você: leem o sistema de arquivos e executam comandos no terminal. Um `.env` em texto puro fica ao alcance deles, seja por erro, seja por prompt injection, e você não fica sabendo quando foi lido.
 
-O EnvGuard não tenta impedir o agente de usar os segredos. Ele garante que **você decide cada momento em que um processo recebe os segredos**, e que cada decisão fica registrada.
+### Por que não é um bloqueio total
+
+O EnvGuard não tenta impedir o agente de usar os segredos. Barreiras que só atrapalham você não param quem decide contornar a ferramenta com os seus privilégios. O EnvGuard escolhe dar visibilidade com pouco atrito: tira o texto puro do disco, garante que **você vê e decide cada momento em que um processo recebe os segredos pelo EnvGuard** e registra cada decisão. Os limites estão em [O que protege e o que não protege](#o-que-protege-e-o-que-não-protege).
 
 ## Como funciona
 
 1. `envguard run -- <comando>` abre no navegador uma página local com o pedido: comando, diretório, projeto e estado do Git.
-2. Você clica em **Autorizar** e faz login no Google. O login confirma que é você e fica amarrado àquele pedido específico.
+2. Você clica em **Autorizar** e confirma com o login Google ou com o código do app autenticador. A confirmação fica amarrada àquele pedido específico. Se não reconhece o pedido, clica em **Negar**.
 3. A CLI decifra o `.env.enc` só na memória, entrega as variáveis ao processo e registra a operação.
 4. Nada fica para trás: nem sessão, nem token, nem arquivo em texto puro. O próximo comando pede aprovação de novo.
+5. `envguard log --web` mostra no navegador cada pedido, aprovado ou negado, com busca e filtros.
 
 O mesmo binário roda em Windows, WSL2/Linux e macOS. A criptografia usa [age](https://age-encryption.org).
 
