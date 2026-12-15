@@ -2,7 +2,7 @@ name: Release
 
 # Publica uma versão quando uma tag vX.Y.Z é enviada:
 #   git tag v0.1.0 && git push origin v0.1.0
-# Tags com hífen (ex.: v0.2.0-rc.1) e a série 0.x saem como pré-lançamento.
+# Tags com hífen (ex.: v0.2.0-rc.1) saem como pré-lançamento; as demais viram a "última versão".
 
 on:
   push:
@@ -72,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           pre=""
-          case "$TAG" in v0.*|*-*) pre="--prerelease" ;; esac
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
           cat > notes.md <<EOF
           Binários da versão ${TAG#v}. Confira o hash antes de usar:
 
