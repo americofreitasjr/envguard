@@ -35,7 +35,14 @@ type Config struct {
 	TimeoutSec           int  `json:"timeout_sec"`
 	// RecoveryRecipient is the public key of the offline recovery identity, added by init.
 	RecoveryRecipient string `json:"recovery_recipient,omitempty"`
+	// ReauthWindowSec is how long after a full authentication (login or code)
+	// run and edit are approved with the click alone. 0 (default) authenticates
+	// every request. Capped at MaxReauthWindowSec.
+	ReauthWindowSec int `json:"reauth_window_sec,omitempty"`
 }
+
+// MaxReauthWindowSec caps the reauthentication window at 12 hours.
+const MaxReauthWindowSec = 12 * 60 * 60
 
 type Device struct {
 	Version  int    `json:"version"`

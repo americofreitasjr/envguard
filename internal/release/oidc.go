@@ -54,6 +54,10 @@ type approveData struct {
 	TOTP         bool
 	Error        string
 	AttemptsLeft int
+	// Confirm shows only the Autorizar button: inside the reauthentication
+	// window, until WindowUntil (HH:MM).
+	Confirm     bool
+	WindowUntil string
 }
 
 func pageData(req *request.Request, pathID, csrf string) approveData {

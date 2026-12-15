@@ -18,6 +18,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 - Plataformas: Windows e WSL2 no MVP; macOS com o mesmo binário (chave em arquivo `0600`).
 - Formato: `.env.enc` versionado, cifra por valor, recipients no cabeçalho; o `.env` em texto puro é removido após o `init`/`encrypt` e nunca versionado (`04`).
 - Dispositivo: um único arquivo com a chave age + config OIDC, embrulhado (DPAPI/`0600`). Auditoria em JSONL, sem outra base de dados (`04` §3).
+- Janela sem reautenticação (`01` §10.7): opcional, padrão 0; dispensa só o login/código em `run` e `edit`, nunca o clique por operação; calculada da auditoria, sem estado novo. `recipients` e `config` sempre autenticam.
 - Licença: Apache-2.0.
 
 ## Regras invioláveis

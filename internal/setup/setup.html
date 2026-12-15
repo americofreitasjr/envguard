@@ -17,6 +17,9 @@ h1 { font-size:22px; font-weight:600; margin:0 0 4px; } .sub { margin:0; color:v
 .opt:has(input:checked) { border:2px solid var(--teal); background:var(--teal-bg); padding:15px; }
 .opt.off { opacity:.55; cursor:not-allowed; }
 .opt input { accent-color:var(--teal); margin-top:4px; width:18px; height:18px; flex:none; }
+.field { display:flex; flex-direction:column; gap:6px; margin-top:16px; } .field b { font-size:14px; }
+.field select { font:inherit; font-size:14px; height:40px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.field .hint { color:var(--muted); font-size:13px; } .field code { font-size:12px; }
 .opt b { font-size:15px; } .opt p { margin:4px 0 0; color:var(--muted); font-size:13px; }
 .badge { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:500; background:var(--teal); color:#fff; vertical-align:1px; }
 .badge.soft { background:var(--teal-bg); color:var(--teal); border:1px solid var(--teal-line); }
@@ -69,6 +72,9 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <span><b>App autenticador</b><span class="badge soft">Mais seguro</span>
 <p>Código de 6 dígitos do celular (Google Authenticator, Microsoft Authenticator, 1Password). Funciona sem conta Google, e um agente com acesso ao navegador não consegue aprovar.</p></span></label>
 </div>
+<label class="field" for="reauth"><b>Reautenticar depois de</b>
+<select id="reauth" name="reauth">{{range .ReauthChoices}}<option value="{{.Sec}}"{{if eq .Sec $.ReauthSec}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<span class="hint">Com 0, o login ou o código é pedido a cada solicitação. Com um intervalo, depois de um login ou código, <code>run</code> e <code>edit</code> pedem só o clique em Autorizar até o intervalo acabar; nesse tempo, um agente que controle o navegador consegue clicar. Mudar depois: <code>envguard config reauth &lt;duração&gt;</code>.</span></label>
 </form>
 <div class="note">Faça a configuração fora do agente de IA. A página fecha sozinha em 10 minutos.</div>
 <div class="foot">
@@ -125,6 +131,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <h1>Este computador está configurado</h1><p class="sub">Você já pode fechar esta aba.</p></div>
 <dl><dt>Aprovação</dt><dd>{{.MethodLabel}}</dd>
 {{if .Result.Emails}}<dt>Contas</dt><dd>{{range $i, $e := .Result.Emails}}{{if $i}}, {{end}}{{$e}}{{end}}</dd>{{end}}
+<dt>Reautenticar depois de</dt><dd>{{.ReauthLabel}}</dd>
 <dt>Recuperação</dt><dd>{{if .Result.RecoveryPath}}criada{{else}}não criada — rode <code>envguard recovery create</code>{{end}}</dd>
 <dt>Chave pública</dt><dd class="mono">{{.Result.PublicKey}}</dd></dl>
 <div><p style="margin:0 0 8px;font-weight:500;font-size:13px">Próximo passo, na pasta do projeto:</p><div class="code-box">envguard init</div></div>

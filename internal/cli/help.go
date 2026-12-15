@@ -22,7 +22,8 @@ Primeiros passos:
 Dia a dia:
   edit          abre o editor visual dos valores, após aprovação
   encrypt       junta ao .env.enc as variáveis novas ou alteradas de um .env
-  log           mostra as últimas operações registradas na auditoria
+  log           mostra as operações registradas na auditoria (--web abre no navegador)
+  config        mostra a configuração; muda o intervalo sem reautenticação
 
 Equipe e recuperação:
   recipients    lista, adiciona ou remove quem pode decifrar (chaves age)
@@ -160,12 +161,32 @@ Opções:
 `,
 	"log": `Uso:
   envguard log [--verify] [-n <quantidade>]
+  envguard log --web
 
 Mostra as últimas operações da auditoria (pedidos, aprovações, negações).
 
 Opções:
   --verify          confere a integridade da cadeia de auditoria
   -n <quantidade>   quantos eventos mostrar (padrão: 20)
+  --web             abre uma página local, só de leitura, com busca e filtros
+                    (fica no ar por 30 minutos; Ctrl+C encerra antes)
+`,
+	"config": `Uso:
+  envguard config
+  envguard config reauth <duração>
+
+Sem argumentos, mostra a configuração deste computador.
+
+reauth define por quanto tempo, depois de um login ou código do app, run e edit
+pedem só o clique em Autorizar, sem nova autenticação. O padrão é 0: a
+autenticação é pedida a cada solicitação. Mudar o valor pede autenticação
+completa. Máximo: 12h.
+
+Duração: 0, minutos (15) ou com unidade (30m, 1h, 8h).
+
+Exemplos:
+  envguard config reauth 15m
+  envguard config reauth 0
 `,
 	"eventlog": `Uso:
   envguard eventlog install

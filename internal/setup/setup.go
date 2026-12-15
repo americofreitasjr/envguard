@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,34 @@ type Result struct {
 	Emails       []string
 	PublicKey    string
 	RecoveryPath string
+	// ReauthWindowSec is the chosen reauthentication window (0: every request).
+	ReauthWindowSec int
+}
+
+// ReauthChoice is one option of the "reautenticar depois de" field.
+type ReauthChoice struct {
+	Sec   int
+	Label string
+}
+
+// ReauthChoices are the windows offered on the page; 0 is the default.
+var ReauthChoices = []ReauthChoice{
+	{0, "A cada solicitação (0)"},
+	{5 * 60, "5 minutos"},
+	{15 * 60, "15 minutos"},
+	{30 * 60, "30 minutos"},
+	{60 * 60, "1 hora"},
+	{4 * 60 * 60, "4 horas"},
+	{8 * 60 * 60, "8 horas"},
+}
+
+func reauthLabel(sec int) string {
+	for _, c := range ReauthChoices {
+		if c.Sec == sec {
+			return c.Label
+		}
+	}
+	return ""
 }
 
 type Server struct {
@@ -85,6 +114,9 @@ type pageData struct {
 	RecoveryPath  string
 	Result        Result
 	MethodLabel   string
+	ReauthChoices []ReauthChoice
+	ReauthSec     int
+	ReauthLabel   string
 }
 
 type session struct {
@@ -95,6 +127,7 @@ type session struct {
 	errMsg   string
 	notice   string
 	result   Result
+	reauth   int    // chosen reauthentication window, seconds
 	loginKey string // nonce + state of the login in progress
 	verifier string
 	finished bool
@@ -202,6 +235,8 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			Emails: append([]string(nil), sess.emails...),
 			Error:  sess.errMsg, Notice: sess.notice,
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
+			ReauthChoices: ReauthChoices, ReauthSec: sess.reauth,
+			ReauthLabel: reauthLabel(sess.result.ReauthWindowSec),
 		}
 		sess.errMsg, sess.notice = "", ""
 		if sess.result.Method == keystore.MethodTOTP {
@@ -266,6 +301,16 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
+		sec, err := 0, error(nil)
+		if v := r.PostFormValue("reauth"); v != "" { // absent: 0, the safest value
+			sec, err = strconv.Atoi(v)
+		}
+		if err != nil || reauthLabel(sec) == "" {
+			sess.errMsg = "Escolha um intervalo de reautenticação da lista."
+			back(w, r)
+			return
+		}
+		sess.reauth = sec
 		switch r.PostFormValue("method") {
 		case "totp":
 			sess.state = stTOTP
@@ -322,7 +367,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			sess.errMsg = "Não foi possível salvar: " + err.Error()
 			return false
 		}
-		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub}
+		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec}
 		sess.state = stRecovery
 		return true
 	}
@@ -335,6 +380,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				ClientSecret:         s.ClientSecret,
 				AllowedEmails:        append([]string(nil), sess.emails...),
 				AllowMissingAuthTime: issuer == GoogleIssuer, // spike S7
+				ReauthWindowSec:      sess.reauth,
 			})
 		}
 		back(w, r)
@@ -350,7 +396,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		save(keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: secret})
+		save(keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: secret, ReauthWindowSec: sess.reauth})
 		back(w, r)
 	})
 	handlePost("recovery", func(w http.ResponseWriter, r *http.Request) {

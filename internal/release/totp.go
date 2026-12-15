@@ -4,11 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/keystore"
@@ -33,173 +30,31 @@ type TOTP struct {
 }
 
 func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error) {
-	out := o.Out
-	if out == nil {
-		out = os.Stderr
-	}
-	nowFunc := o.Now
-	if nowFunc == nil {
-		nowFunc = time.Now
-	}
-	timeoutSec := o.Config.TimeoutSec
-	if timeoutSec <= 0 {
-		timeoutSec = 120
-	}
 	if o.Config.TOTPSecret == "" {
 		return nil, fmt.Errorf("app autenticador não configurado; execute envguard setup")
 	}
-	pathID, err := randomHex(32)
-	if err != nil {
-		return nil, err
-	}
-	csrf, err := randomHex(32)
-	if err != nil {
-		return nil, err
-	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	pathBase := "/a/" + pathID
-	approvalURL := fmt.Sprintf("http://127.0.0.1:%d%s", port, pathBase)
-	csp := buildCSP("")
-
-	mux := http.NewServeMux()
-	setHeaders := func(w http.ResponseWriter) {
-		h := w.Header()
-		h.Set("Cache-Control", "no-store")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Content-Security-Policy", csp)
-	}
-
-	var mu sync.Mutex
-	decided := false
-	attempts := 0
-	outcomeCh := make(chan releaseOutcome, 1)
-	finish := func(oc releaseOutcome) { decided = true; outcomeCh <- oc }
-
-	page := func(w http.ResponseWriter, errMsg string) {
-		data := pageData(req, pathID, csrf)
-		data.TOTP = true
-		data.Error = errMsg
-		data.AttemptsLeft = MaxCodeAttempts - attempts
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = approveTmpl.Execute(w, data)
-	}
-	checkPost := func(w http.ResponseWriter, r *http.Request) bool {
-		if r.Method != http.MethodPost {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return false
-		}
-		if err := r.ParseForm(); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return false
-		}
-		if !constantTimeEqual(r.PostFormValue("csrf"), csrf) {
-			w.WriteHeader(http.StatusForbidden)
-			return false
-		}
-		return true
-	}
-
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		setHeaders(w)
-		w.WriteHeader(http.StatusNotFound)
-	})
-	mux.HandleFunc(pathBase, func(w http.ResponseWriter, r *http.Request) {
-		setHeaders(w)
-		if r.Method != http.MethodGet {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		page(w, "")
-	})
-	mux.HandleFunc(pathBase+"/deny", func(w http.ResponseWriter, r *http.Request) {
-		setHeaders(w)
-		if !checkPost(w, r) {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		if decided {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		de := &DenyError{Reason: "negado pelo usuário"}
-		finish(releaseOutcome{err: de})
-		writeResultPage(w, http.StatusOK, "Pedido negado", de.Error())
-	})
-	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
-		setHeaders(w)
-		if !checkPost(w, r) {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		if decided {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		code := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")
-		var last int64
-		if o.LastStep != nil {
-			last = o.LastStep()
-		}
-		step, ok := totp.Verify(o.Config.TOTPSecret, code, nowFunc(), last)
-		if !ok {
-			attempts++
-			if attempts >= MaxCodeAttempts {
-				de := &DenyError{Reason: "código do app autenticador incorreto (3 tentativas)"}
-				finish(releaseOutcome{err: de})
-				writeResultPage(w, http.StatusOK, "Pedido negado", de.Error())
-				return
+	la := &localApproval{
+		TimeoutSec:  o.Config.TimeoutSec,
+		OpenBrowser: o.OpenBrowser,
+		Out:         o.Out,
+		Now:         o.Now,
+		Continue:    o.Continue,
+		decorate:    func(d *approveData) { d.TOTP = true },
+		verify: func(r *http.Request, now time.Time) (*Grant, bool) {
+			code := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")
+			var last int64
+			if o.LastStep != nil {
+				last = o.LastStep()
 			}
-			page(w, "Código incorreto ou já usado. Confira o app e tente de novo.")
-			return
-		}
-		grant := &Grant{Method: keystore.MethodTOTP, Nonce: req.Hash(), TOTPStep: step, AuthTime: nowFunc()}
-		if o.Continue != nil {
-			base := "/e/" + pathID
-			mount := func(pattern string, h http.HandlerFunc) {
-				mux.HandleFunc(base+pattern, func(w http.ResponseWriter, r *http.Request) {
-					setHeaders(w)
-					h(w, r)
-				})
+			step, ok := totp.Verify(o.Config.TOTPSecret, code, now, last)
+			if !ok {
+				return nil, false
 			}
-			path, done, err := o.Continue(ctx, grant, mount, base)
-			if err != nil {
-				finish(releaseOutcome{err: err})
-				writeResultPage(w, http.StatusInternalServerError, "Erro", "Erro ao continuar a operação: "+err.Error())
-				return
-			}
-			finish(releaseOutcome{grant: grant, done: done})
-			http.Redirect(w, r, path, http.StatusSeeOther)
-			return
-		}
-		finish(releaseOutcome{grant: grant})
-		writeResultPage(w, http.StatusOK, "Autorizado", "Autorizado. Pode fechar esta aba.")
-	})
-
-	server := &http.Server{Handler: mux}
-	go func() { _ = server.Serve(l) }()
-	defer func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = server.Shutdown(shutdownCtx)
-		cancel()
-	}()
-
-	fmt.Fprintf(out, "EnvGuard: aprove ou negue no navegador: %s\n", approvalURL)
-	openBrowser := o.OpenBrowser
-	if openBrowser == nil {
-		openBrowser = DefaultOpenBrowser
+			return &Grant{Method: keystore.MethodTOTP, TOTPStep: step, AuthTime: now}, true
+		},
+		maxAttempts: MaxCodeAttempts,
+		retryMsg:    "Código incorreto ou já usado. Confira o app e tente de novo.",
+		denyReason:  "código do app autenticador incorreto (3 tentativas)",
 	}
-	if err := openBrowser(approvalURL); err != nil {
-		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
-	}
-	return waitOutcome(ctx, outcomeCh, time.Duration(timeoutSec)*time.Second)
+	return la.run(ctx, req)
 }

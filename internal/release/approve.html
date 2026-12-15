@@ -41,13 +41,13 @@ form { margin:0; }
 <div class="card">
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>{{if eq .Op "edit"}}Pedido para editar segredos{{else if eq .Op "run"}}Pedido para usar segredos{{else}}Pedido para recifrar segredos{{end}}</h1>
+<div><h1>{{if eq .Op "edit"}}Pedido para editar segredos{{else if eq .Op "run"}}Pedido para usar segredos{{else if eq .Op "config"}}Pedido para mudar a configuração{{else}}Pedido para recifrar segredos{{end}}</h1>
 <div class="sub">Aprovado por você, a cada operação</div></div>
 </div>
 {{if .Argv}}<div class="cmd">{{range .Argv}}<span>{{visible .}}</span>{{end}}</div>{{end}}
 <dl>
 <dt>Operação</dt><dd>{{.Op}}</dd>
-<dt>Arquivo</dt><dd>{{.File}}</dd>
+{{if .File}}<dt>Arquivo</dt><dd>{{.File}}</dd>{{end}}
 {{if .Files}}<dt>Arquivos ({{len .Files}})</dt><dd><ul class="list">{{range .Files}}<li>{{visible .Path}}</li>{{end}}</ul></dd>{{end}}
 <dt>Diretório</dt><dd>{{.Cwd}}</dd>
 <dt>Projeto</dt><dd>{{.ProjectRoot}}</dd>
@@ -61,6 +61,7 @@ form { margin:0; }
 {{if .ChangedVars}}<div class="warn">Variáveis alteradas desde o último commit: {{range .ChangedVars}}<code>{{visible .}}</code> {{end}}</div>{{end}}
 {{if .PlainEnvPresent}}<div class="warn">Existe um <code>.env</code> em texto puro no projeto.</div>{{end}}
 <div class="hint">Se você não pediu isto no terminal, clique em Negar.</div>
+{{if .Confirm}}<div class="warn">Sem autenticação: você já se autenticou há pouco, e a janela sem reautenticação vai até {{.WindowUntil}}. Confira o pedido; se não foi você que pediu, clique em Negar.</div>{{end}}
 <details><summary>Hash do pedido</summary><code>{{.RequestHash}}</code></details>
 {{if .TOTP}}
 <form method="post" action="/a/{{.PathID}}/approve" id="approve">
@@ -73,7 +74,8 @@ form { margin:0; }
 {{end}}
 <div class="foot">
 <form method="post" action="/a/{{.PathID}}/deny"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
-{{if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
+{{if .Confirm}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar</button></form>
+{{else if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
 {{else}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>{{end}}
 </div>
 </div>

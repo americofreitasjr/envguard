@@ -53,7 +53,7 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 |---|---|
 | Repositório | `.env.enc` (versionado): nomes, valores cifrados, recipients públicos |
 | Repositório | `.env`: **não existe**. Fica no `.gitignore` por garantia |
-| Dispositivo: **um único arquivo** | Identidade age + config de liberação (método; para o Google: issuer, client_id, e-mails permitidos; para o app autenticador: a chave TOTP), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
+| Dispositivo: **um único arquivo** | Identidade age + config de liberação (método; para o Google: issuer, client_id, e-mails permitidos; para o app autenticador: a chave TOTP; e a janela sem reautenticação, doc 01 §10.7), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
 | Dispositivo: auditoria | `audit.jsonl` (+ Event Log). É um log só de acréscimo, não uma base de dados; continua por ser requisito da especificação inicial |
 
 **A config OIDC não pode ficar no `.env.enc`.** O agente pode editar o repositório; trocar o issuer por um provedor controlado por ele daria liberações falsas.
@@ -73,12 +73,15 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 | `envguard recipients list` | Não | Lista os recipients, marcando este dispositivo e a recuperação |
 | `envguard recipients add\|remove <age1...> [--all dir] [--identity arquivo]` | **Sim**, uma liberação por lote | Recifra um arquivo ou todos sob `dir`; `--identity` decifra com a chave de recuperação (dispositivo novo). Tudo é recifrado em memória antes de gravar |
 | `envguard log [--verify]` | Não | Igual ao doc 02 |
+| `envguard log --web` | Não | Página local só de leitura com a auditoria: mais recente primeiro, busca, filtro por tipo e por pedido, e o resultado do `--verify`. `127.0.0.1`, caminho imprevisível, só GET, confere o `Host`, CSP sem script; fica no ar 30 min ou até Ctrl+C |
+| `envguard config` | Não | Mostra a configuração do dispositivo |
+| `envguard config reauth <duração>` | **Sim**, sempre com autenticação completa | Muda a janela sem reautenticação (doc 01 §10.7); 0 = a cada solicitação; máximo 12 h |
 
 ### 4.1 Configuração pela página local (`envguard setup` sem argumentos)
 
 Mesmas proteções da página de aprovação: `127.0.0.1` com porta aleatória, caminho imprevisível, anti-CSRF em todo POST, CSP sem script e sem recurso externo, `no-store`, e encerramento em 10 minutos ou ao concluir. Passos:
 
-1. **Escolher o método.** "Login Google do EnvGuard" só aparece habilitado nos binários oficiais (cliente embutido) e com o Google acessível. "App autenticador" está sempre disponível.
+1. **Escolher o método e a janela.** "Login Google do EnvGuard" só aparece habilitado nos binários oficiais (cliente embutido) e com o Google acessível. "App autenticador" está sempre disponível. O campo "Reautenticar depois de" começa em 0 ("a cada solicitação"); só aceita os valores da lista (doc 01 §10.7).
 2. **Google:** login OIDC com PKCE e `nonce` aleatório; exige `email_verified`. A conta entra na lista de permitidas. "Adicionar outra conta" faz outro login (`prompt=select_account`) na mesma página. O dispositivo é salvo com `allow_missing_auth_time` (S7).
    **App autenticador:** a chave TOTP (160 bits, gerada no início) aparece como QR em SVG embutido e, sob demanda, em texto. O dispositivo só é salvo depois que um código válido do app é digitado.
 3. **Chave de recuperação:** opcional. Gravada em `~/recuperacao-envguard.txt` (`0600`, sem sobrescrever); a página mostra só o caminho, nunca o conteúdo.

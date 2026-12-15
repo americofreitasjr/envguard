@@ -166,6 +166,27 @@ func diffVars(head, current *envfile.File) []string {
 }
 
 // New describes an operation on file. Git information is best effort.
+// NewNoFile builds a request that touches no .env.enc, such as a device
+// configuration change.
+func NewNoFile(op string, argv []string) (*Request, error) {
+	id, err := newID()
+	if err != nil {
+		return nil, err
+	}
+	host, _ := os.Hostname()
+	cwd, _ := os.Getwd()
+	return &Request{
+		ID:      id,
+		Op:      op,
+		Created: time.Now().UTC().Truncate(time.Millisecond),
+		Host:    host,
+		User:    currentUser(),
+		Argv:    argv,
+		Cwd:     cwd,
+		Origin:  currentOrigin(),
+	}, nil
+}
+
 func New(op, file string, argv []string) (*Request, error) {
 	absFile, err := filepath.Abs(file)
 	if err != nil {

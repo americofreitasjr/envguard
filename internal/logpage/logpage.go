@@ -1,0 +1,298 @@
+// Package logpage serves the audit log as a read-only local web page
+// (envguard log --web): 127.0.0.1, random path, GET only, no scripts.
+package logpage
+
+import (
+	"context"
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+)
+
+//go:embed logpage.html
+var pageHTML string
+
+var pageTmpl = template.Must(template.New("log").Parse(pageHTML))
+
+// DefaultLimit is how many events the page shows when no limit is chosen.
+const DefaultLimit = 200
+
+type Server struct {
+	Path        string // audit JSONL
+	OpenBrowser func(url string) error
+	Out         io.Writer
+	Timeout     time.Duration // default 30 minutes
+	// Summary is the one-line description of an event (same as envguard log).
+	Summary func(ev audit.Event) string
+}
+
+type row struct {
+	Time      string
+	Type      string
+	TypeLabel string
+	Class     string
+	RequestID string
+	ShortID   string
+	Summary   string
+	Fields    []field
+}
+
+type field struct{ Key, Value string }
+
+type pageData struct {
+	Base      string
+	Rows      []row
+	Total     int
+	Shown     int
+	Types     []field // Key: type, Value: label
+	Type      string
+	Query     string
+	Request   string
+	Limit     int
+	VerifyOK  bool
+	VerifyMsg string
+	Path      string
+	Updated   string
+}
+
+var typeLabels = map[string]string{
+	"requested":        "pedido",
+	"approved":         "aprovado",
+	"denied":           "negado",
+	"expired":          "expirou",
+	"executed":         "executado",
+	"exited":           "terminou",
+	"error":            "erro",
+	"setup":            "configuração inicial",
+	"config":           "configuração",
+	"edited":           "editado",
+	"cancelled":        "cancelado",
+	"encrypt":          "cifrado",
+	"init":             "init",
+	"recovery_created": "recuperação criada",
+	"reencrypted":      "recifrado",
+}
+
+func typeClass(t string) string {
+	switch t {
+	case "approved", "setup":
+		return "ok"
+	case "denied", "error":
+		return "bad"
+	case "expired":
+		return "warn"
+	}
+	return ""
+}
+
+// Run serves the page until ctx ends or the timeout passes.
+func (s *Server) Run(ctx context.Context) error {
+	out := s.Out
+	if out == nil {
+		out = os.Stderr
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = 30 * time.Minute
+	}
+	token, err := randomHex(32)
+	if err != nil {
+		return err
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	host := l.Addr().String()
+	base := "/l/" + token
+	url := "http://" + host + base
+
+	mux := http.NewServeMux()
+	setHeaders := func(w http.ResponseWriter) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Host != host { // DNS rebinding
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		d := s.build(r, base)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = pageTmpl.Execute(w, d)
+	})
+
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = server.Serve(l) }()
+	defer func() {
+		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = server.Shutdown(c)
+		cancel()
+	}()
+
+	fmt.Fprintf(out, "EnvGuard: auditoria no navegador: %s\n", url)
+	fmt.Fprintf(out, "A página fica disponível por %s; Ctrl+C encerra antes.\n", timeout.Round(time.Minute))
+	if s.OpenBrowser != nil {
+		if err := s.OpenBrowser(url); err != nil {
+			fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
+		}
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(timeout):
+	}
+	return nil
+}
+
+func (s *Server) build(r *http.Request, base string) pageData {
+	q := r.URL.Query()
+	d := pageData{
+		Base:    base,
+		Type:    q.Get("tipo"),
+		Query:   strings.TrimSpace(q.Get("q")),
+		Request: strings.TrimSpace(q.Get("pedido")),
+		Limit:   DefaultLimit,
+		Path:    s.Path,
+		Updated: time.Now().Format("02/01/2006 15:04:05"),
+	}
+	if n, err := strconv.Atoi(q.Get("n")); err == nil && n > 0 {
+		d.Limit = n
+	}
+	if count, err := audit.Verify(s.Path); err != nil {
+		d.VerifyMsg = "Auditoria inválida: " + err.Error()
+	} else {
+		d.VerifyOK = true
+		d.VerifyMsg = fmt.Sprintf("Auditoria íntegra: %d eventos, cadeia de hashes conferida.", count)
+	}
+	events, err := audit.ReadAll(s.Path)
+	if err != nil {
+		d.VerifyOK = false
+		d.VerifyMsg = "Não foi possível ler a auditoria: " + err.Error()
+	}
+	d.Total = len(events)
+	seen := map[string]bool{}
+	for _, ev := range events {
+		seen[ev.Type] = true
+	}
+	for t := range seen {
+		label := typeLabels[t]
+		if label == "" {
+			label = t
+		}
+		d.Types = append(d.Types, field{Key: t, Value: label})
+	}
+	sort.Slice(d.Types, func(i, j int) bool { return d.Types[i].Value < d.Types[j].Value })
+
+	for i := len(events) - 1; i >= 0 && len(d.Rows) < d.Limit; i-- {
+		ev := events[i]
+		if d.Type != "" && ev.Type != d.Type {
+			continue
+		}
+		if d.Request != "" && ev.RequestID != d.Request {
+			continue
+		}
+		rw := s.row(ev)
+		if d.Query != "" && !matches(rw, d.Query) {
+			continue
+		}
+		d.Rows = append(d.Rows, rw)
+	}
+	d.Shown = len(d.Rows)
+	return d
+}
+
+func (s *Server) row(ev audit.Event) row {
+	rw := row{
+		Time:      ev.Time.Local().Format("02/01/2006 15:04:05"),
+		Type:      ev.Type,
+		TypeLabel: typeLabels[ev.Type],
+		Class:     typeClass(ev.Type),
+		RequestID: ev.RequestID,
+	}
+	if rw.TypeLabel == "" {
+		rw.TypeLabel = ev.Type
+	}
+	if len(ev.RequestID) > 8 {
+		rw.ShortID = ev.RequestID[:8]
+	} else {
+		rw.ShortID = ev.RequestID
+	}
+	if s.Summary != nil {
+		rw.Summary = s.Summary(ev)
+	}
+	keys := make([]string, 0, len(ev.Fields))
+	for k := range ev.Fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		rw.Fields = append(rw.Fields, field{Key: k, Value: fieldValue(ev.Fields[k])})
+	}
+	return rw
+}
+
+func fieldValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case bool:
+		if x {
+			return "sim"
+		}
+		return "não"
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+func matches(rw row, q string) bool {
+	q = strings.ToLower(q)
+	if strings.Contains(strings.ToLower(rw.Summary), q) || strings.Contains(strings.ToLower(rw.TypeLabel), q) || strings.HasPrefix(rw.RequestID, q) {
+		return true
+	}
+	for _, f := range rw.Fields {
+		if strings.Contains(strings.ToLower(f.Value), q) {
+			return true
+		}
+	}
+	return false
+}
+
+func randomHex(chars int) (string, error) {
+	b := make([]byte, chars/2)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}

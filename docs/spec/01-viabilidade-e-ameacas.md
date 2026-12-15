@@ -26,7 +26,7 @@ Em funcionalidade, o projeto é pequeno e viável. Toda a dificuldade está em u
 | Versionar no Git e sincronizar na nuvem | Sim | Arquivo cifrado por inteiro tem diff ilegível (ver D6) |
 | Injetar variáveis em processo filho sem arquivo temporário | Sim | `CreateProcess` com bloco de ambiente próprio |
 | Pedido de autorização CLI → app desktop | Sim | Named pipe local, sem servidor nem porta TCP |
-| Autorização por operação, sem sessão | Sim | Nonce por pedido, nenhum cache de chave ou de decisão |
+| Autorização por operação, sem sessão | Sim | Nonce por pedido, nenhum cache de chave ou de decisão. A janela opcional do §10.7 dispensa só a autenticação, nunca o clique por operação |
 | Aprovação que um agente com os **mesmos privilégios** não consiga forjar | **Só com algo fora do alcance do usuário Windows** | Ver §2 |
 | Proteger os segredos **depois** de entregues ao processo autorizado | **Não** | Ver §2, limite fundamental |
 
@@ -112,7 +112,7 @@ O **broker** (app desktop) é quem decifra e **executa o processo filho**; a CLI
 | R1 | Acesso direto aos arquivos cifrados | A2–A5 | age; sem a chave, nada é legível | Metadados (tamanho, nome do arquivo) |
 | R2 | Acesso indevido à chave | A3, A4 | Chave no TPM via Hello, ou na YubiKey; não exportável e nunca em arquivo | Se fosse só DPAPI, o agente usaria a chave livremente. **Por isso DPAPI não serve como proteção única** |
 | R3 | Contornar a interface de autorização | A3, A4 | O gesto está fora do alcance do agente e só o broker decifra | Injeção de código no broker (A4) |
-| R4 | Reutilizar autorizações | A2–A4 | Nonce por pedido, nenhum cache, um gesto por operação | Cache de autenticação do Hello (validar) |
+| R4 | Reutilizar autorizações | A2–A4 | Nonce por pedido, nenhum cache, um gesto por operação | Cache de autenticação do Hello (validar). Com a janela opcional (§10.7, padrão 0), a autenticação vale por um tempo; o clique continua por operação |
 | R5 | Manipular parâmetros após a aprovação | A3, A4 | O broker executa exatamente o argv e o cwd aprovados e vincula o hash do arquivo cifrado | O conteúdo de scripts e do código pode mudar (N3) |
 | R6 | Acessar o processo de decifração | A4 | Texto puro dura pouco em memória e é zerado após o uso | Real para A4. Mitigação forte só com broker elevado (evolução) |
 | R7 | Exposição por logs ou arquivos temporários | A2 | Valores nunca são logados nem gravados; teste automatizado procura valores canário | O app autorizado pode logar (N1) |
@@ -388,6 +388,17 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 - **Onde fica a chave TOTP:** no arquivo do dispositivo, junto com a chave age e embrulhada do mesmo jeito. Quem lê esse arquivo (X1/X2) já decifra os segredos direto, então a chave TOTP não abre nada novo.
 - **Limites:** no máximo 3 códigos errados por pedido (depois, `denied`). Cada código vale uma vez: o último passo usado é lido dos eventos `approved` da auditoria, sem cache novo. Um agente que apague a auditoria e observe um código digitado poderia reaproveitá-lo dentro da janela de ~90 s; ele já precisaria ver a tela ou o teclado, e apagar a auditoria é detectado pelo `log --verify` e pelo Event Log.
 - **Dependência nova:** `rsc.io/qr` (BSD, sem dependências) para desenhar o QR do cadastro como SVG embutido, sem imagem externa nem JavaScript.
+
+### 10.7 Janela sem reautenticação (opcional)
+
+> **Decidido (2026-12-15, pelo autor):** configuração `reauth_window_sec` no arquivo do dispositivo, **padrão 0**. Ligar a janela é escolha do usuário.
+
+- **O que é:** depois de uma aprovação com autenticação completa (login Google ou código do app), `run` e `edit` pedem só o clique em "Autorizar" na página local até o fim da janela. Com 0, cada pedido autentica; a página do `setup` e o `envguard config` dizem isso ("a cada solicitação").
+- **O que não muda:** cada operação continua exigindo um gesto na página local, amarrado ao pedido pelo `nonce` (G1, G2). Não há token, sessão nem arquivo novo: o início da janela é o último evento `approved` com `method` `oidc` ou `totp` da auditoria (como o passo TOTP do §10.6), e só vale se a cadeia de hashes conferir e o evento não estiver no futuro. A aprovação por clique é registrada com `method=confirm` e **não renova** a janela.
+- **Onde não vale:** `recipients add|remove` e `config` sempre autenticam. Mudar a janela (`envguard config reauth <duração>`) pede autenticação completa e gera o evento `config`. Máximo de 12 h; o `setup` oferece 0, 5, 15 e 30 min, 1, 4 e 8 h.
+- **O que piora, dentro da janela:**
+  - o **X5 volta a valer também com o app autenticador**: um agente com automação de navegador pode clicar em "Autorizar";
+  - **X6 (novo):** um agente que reescreva o arquivo do dispositivo pode aumentar a janela, e um que reescreva a auditoria inteira com uma cadeia válida pode forjar uma autenticação recente. Nos dois casos ele já está no nível de X1/X2 (lê a chave e decifra direto), e a cópia no Event Log mostra a diferença.
 
 ### 10.5 Spikes
 

@@ -163,7 +163,13 @@ func TestTOTPFlow(t *testing.T) {
 		if !strings.Contains(page, `value="google"`) || !strings.Contains(page, "disabled") {
 			t.Error("Google deveria aparecer desabilitado sem o cliente oficial")
 		}
-		h.post("choose", url.Values{"method": {"totp"}})
+		if !strings.Contains(page, `name="reauth"`) || !strings.Contains(page, `<option value="0" selected>A cada solicitação (0)</option>`) || !strings.Contains(page, "Com 0, o login ou o código é pedido a cada solicitação") {
+			t.Error("campo de reautenticação ausente ou sem o padrão 0")
+		}
+		if _, p := h.post("choose", url.Values{"method": {"totp"}, "reauth": {"7"}}); !strings.Contains(p, "Escolha um intervalo") {
+			t.Error("intervalo fora da lista foi aceito")
+		}
+		h.post("choose", url.Values{"method": {"totp"}, "reauth": {"900"}})
 		page = h.get()
 		if !strings.Contains(page, `<svg class="qr"`) {
 			t.Error("QR ausente")
@@ -183,11 +189,11 @@ func TestTOTPFlow(t *testing.T) {
 		if _, p := h.post("recovery", url.Values{"action": {"create"}}); !strings.Contains(p, "recuperacao-envguard.txt") {
 			t.Error("caminho da recuperação ausente")
 		}
-		if _, p := h.post("recovery", url.Values{"action": {"finish"}}); !strings.Contains(p, "Este computador está configurado") {
-			t.Error("página final ausente")
+		if _, p := h.post("recovery", url.Values{"action": {"finish"}}); !strings.Contains(p, "Este computador está configurado") || !strings.Contains(p, "15 minutos") {
+			t.Error("página final ausente ou sem a janela escolhida")
 		}
 	})
-	if err != nil || res.Method != keystore.MethodTOTP || res.RecoveryPath == "" || res.PublicKey != "age1pub" {
+	if err != nil || res.Method != keystore.MethodTOTP || res.RecoveryPath == "" || res.PublicKey != "age1pub" || res.ReauthWindowSec != 900 {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }

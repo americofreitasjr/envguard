@@ -27,6 +27,16 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// runReleaser is the releaser for run: the click alone inside the
+// reauthentication window, the configured method otherwise.
+func (a *App) runReleaser(cfg keystore.Config) release.Releaser {
+	if c := a.confirmReleaser(cfg, nil); c != nil {
+		return c
+	}
+	return a.releaser(cfg)
+}
+
+// releaser always authenticates (login or code); used by recipients and config.
 func (a *App) releaser(cfg keystore.Config) release.Releaser {
 	if a.Releaser != nil {
 		return a.Releaser(cfg)
@@ -35,6 +45,9 @@ func (a *App) releaser(cfg keystore.Config) release.Releaser {
 }
 
 func (a *App) editReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
+	if c := a.confirmReleaser(cfg, cont); c != nil {
+		return c
+	}
 	if a.EditReleaser != nil {
 		return a.EditReleaser(cfg, cont)
 	}

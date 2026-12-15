@@ -21,6 +21,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/runner"
@@ -165,6 +166,8 @@ func (a *App) Main(args []string) int {
 		return a.cmdRecovery(args[1:])
 	case "eventlog":
 		return a.cmdEventlog(args[1:])
+	case "config":
+		return a.cmdConfig(args[1:])
 	default:
 		fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[0])
 		a.printUsage(a.stderr())
@@ -524,7 +527,7 @@ func (a *App) cmdRun(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	releaser := a.releaser(dev.Config)
+	releaser := a.runReleaser(dev.Config)
 
 	grant, err := releaser.Release(ctx, req)
 	if err != nil {
@@ -735,6 +738,7 @@ func (a *App) cmdLog(args []string) int {
 	fs := a.flagSet("log")
 	verify := fs.Bool("verify", false, "verifica a integridade da auditoria")
 	n := fs.Int("n", 20, "número de eventos")
+	web := fs.Bool("web", false, "abre a auditoria numa página local do navegador")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -746,6 +750,20 @@ func (a *App) cmdLog(args []string) int {
 	if path == "" {
 		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo de auditoria")
 		return 1
+	}
+	if *web {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		open := a.OpenBrowser
+		if open == nil {
+			open = release.DefaultOpenBrowser
+		}
+		srv := &logpage.Server{Path: path, OpenBrowser: open, Out: stderr, Summary: shortField}
+		if err := srv.Run(ctx); err != nil {
+			fmt.Fprintf(stderr, "erro: %v\n", err)
+			return 1
+		}
+		return 0
 	}
 	if *verify {
 		count, err := audit.Verify(path)
@@ -994,10 +1012,18 @@ func shortField(ev audit.Event) string {
 	case "denied":
 		return fmt.Sprint(ev.Fields["reason"])
 	case "approved":
-		if ev.Fields["method"] == keystore.MethodTOTP {
+		switch ev.Fields["method"] {
+		case keystore.MethodTOTP:
 			return "app autenticador"
+		case release.MethodConfirm:
+			return "clique, dentro da janela sem reautenticação"
 		}
 		return fmt.Sprint(ev.Fields["email"])
+	case "config":
+		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
+			return "reautenticar depois de " + formatWindow(int(v))
+		}
+		return ""
 	case "setup":
 		if ev.Fields["method"] == keystore.MethodTOTP {
 			return "app autenticador"

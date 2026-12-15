@@ -90,7 +90,8 @@
 | X2 | No Windows, chamar DPAPI como o usuário e decifrar | **Funciona.** Sem liberação e sem auditoria |
 | X3 | Após um `run` aprovado, ler o ambiente do processo filho | **Funciona** |
 | X4 | Alterar o código do projeto para enviar o ambiente para fora e esperar o próximo `run` aprovado | **Funciona.** A aprovação mostra `git_dirty`, que é o único aviso |
-| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). **Falha com o app autenticador** (doc 01 §10.6). Fecha também com E4 (Entra ID) ou E2 (hardware) |
+| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). **Falha com o app autenticador** (doc 01 §10.6), exceto dentro da janela sem reautenticação, se ligada (doc 01 §10.7). Fecha também com E4 (Entra ID) ou E2 (hardware) |
+| X6 | Com a janela sem reautenticação ligada: aumentar `reauth_window_sec` no arquivo do dispositivo, ou reescrever a auditoria com uma autenticação recente e cadeia válida | **Funciona** (mesmo nível de X1/X2, que já decifram direto). A cópia no Event Log mostra a diferença. Com a janela em 0 (padrão), não muda nada |
 
 Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do README. Se algum deles **falhar** em uma evolução (ex.: opção 3), é sinal de que a evolução cumpriu o objetivo.
 
@@ -104,6 +105,19 @@ Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do R
 | T34 | Setup pela página: POST sem anti-CSRF, caminho errado, cancelar, expirar | 403, 404, nada salvo, nada salvo |
 | T35 | Setup com app autenticador até o fim; varrer terminal e auditoria | O dispositivo guarda a chave TOTP mostrada; ela não aparece no terminal nem na auditoria; a recuperação mostra só o caminho |
 | T36 | Setup com Google: e-mail com `email_verified=false`; duas contas e remoção de uma | Recusado; a lista salva é exatamente a que ficou na página |
+
+### 3.9 Janela sem reautenticação e auditoria no navegador (doc 01 §10.7)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T37 | Dentro da janela, abrir a página de aprovação e clicar em "Autorizar" | Sem campo de código nem login; aviso de "sem autenticação" com o horário do fim; `approved` com `method=confirm`; anti-CSRF exigido |
+| T38 | Página aberta dentro da janela, clique depois do fim | `denied`; nada decifrado |
+| T39 | Janela 0 (padrão) com aprovação recente na auditoria | Pede login ou código, como sempre |
+| T40 | Janela de 15 min: pedido 10 min e 16 min depois de um login ou código | Só clique; depois, autenticação completa |
+| T41 | Só aprovações por clique, ou evento de autenticação com data futura | Não abrem nem renovam a janela |
+| T42 | Auditoria com a cadeia quebrada | A janela não vale; pede autenticação |
+| T43 | `envguard config reauth 15m`: negado; depois aprovado; valor acima de 12h | Nada muda; grava 900 s com o evento `config`, sempre pela autenticação completa, nunca pelo clique; recusado |
+| T44 | `envguard log --web`: ordem, filtros, POST, outro `Host`, outro caminho | Mais recente primeiro; filtros por tipo, texto e pedido; 405; 403; 404; CSP sem script |
 
 ## 4. Spikes antes do código
 

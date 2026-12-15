@@ -20,7 +20,7 @@
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-O que **não** existe: processo residente, sessão, refresh token, arquivo temporário em texto puro, porta aberta fora da duração de um pedido.
+O que **não** existe: processo residente, sessão, refresh token, arquivo temporário em texto puro, porta aberta fora da duração de um pedido. A janela opcional sem reautenticação (doc 01 §10.7) não cria estado: é calculada a partir da auditoria.
 
 ## 2. Componentes
 
