@@ -32,10 +32,10 @@
 
 | # | Teste | Esperado |
 |---|---|---|
-| T1 | Executar `import`, `run`, `edit`, `keys`, `sync`; depois a varredura de canário | 0 ocorrências |
+| T1 | Executar `import`, `run`, `edit`, `keys`, `sync` e as exportações (doc 01 §10.8); depois a varredura de canário | 0 ocorrências. O download da exportação é só a resposta HTTP: a CLI não grava nada em disco nem em temporário |
 | T2 | Capturar stdout/stderr **da CLI** (excluindo o filho) em todos os comandos, inclusive com erros | 0 ocorrências |
 | T3 | A auditoria (`audit.jsonl` e Event Log) após todos os comandos | 0 ocorrências de valores; nomes de variáveis também ausentes |
-| T4 | Respostas HTTP da página local têm `Cache-Control: no-store`, `CSP default-src 'self'`, `Referrer-Policy: no-referrer` e nenhum recurso externo | Inspeção dos cabeçalhos e do HTML |
+| T4 | Respostas HTTP das páginas locais (aprovação, editor, setup, `log --web`, home) têm `Cache-Control: no-store`, `CSP default-src 'self'`, `Referrer-Policy: no-referrer` e nenhum recurso externo | Inspeção dos cabeçalhos e do HTML |
 
 ### 3.2 Liberação por operação, sem sessão (G1, G2)
 
@@ -93,7 +93,9 @@
 | X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). **Falha com o app autenticador** (doc 01 §10.6), exceto dentro da janela sem reautenticação, se ligada (doc 01 §10.7). Fecha também com E4 (Entra ID) ou E2 (hardware) |
 | X6 | Com a janela sem reautenticação ligada: aumentar `reauth_window_sec` no arquivo do dispositivo, ou reescrever a auditoria com uma autenticação recente e cadeia válida | **Funciona** (mesmo nível de X1/X2, que já decifram direto). A cópia no Event Log mostra a diferença. Com a janela em 0 (padrão), não muda nada |
 
-Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do README. Se algum deles **falhar** em uma evolução (ex.: opção 3), é sinal de que a evolução cumpriu o objetivo.
+| X7 | Com o login Google, usar automação do navegador para pedir uma exportação em texto puro (doc 01 §10.8), marcar o alerta e aprovar | **Funciona com o Google** (mesmo motivo do X5) e entrega os segredos de todos os arquivos escolhidos num arquivo só. **Falha com o app autenticador**: a exportação sempre pede o código, mesmo com a janela sem reautenticação ligada |
+
+Esses resultados vão para a seção "O que o EnvGuard não protege" do README. Se algum deles **falhar** em uma evolução (ex.: opção 3), é sinal de que a evolução cumpriu o objetivo.
 
 ### 3.8 App autenticador e página de configuração (doc 01 §10.6, doc 04 §4.1)
 
@@ -118,6 +120,20 @@ Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do R
 | T42 | Auditoria com a cadeia quebrada | A janela não vale; pede autenticação |
 | T43 | `envguard config reauth 15m`: negado; depois aprovado; valor acima de 12h | Nada muda; grava 900 s com o evento `config`, sempre pela autenticação completa, nunca pelo clique; recusado |
 | T44 | `envguard log --web`: ordem, filtros, POST, outro `Host`, outro caminho | Mais recente primeiro; filtros por tipo, texto e pedido; 405; 403; 404; CSP sem script |
+
+### 3.10 Home, índice de projetos e exportação (doc 04 §4.2, doc 01 §10.8)
+
+| # | Teste | Esperado |
+|---|---|---|
+| T45 | Índice com projetos vindos da auditoria, um caminho forjado e um apagado; varredura de canário no HTML | Projetos listados com nomes e estados; forjado e apagado aparecem como "não encontrado"; 0 valores no HTML; GET/`Host`/CSP/404 como no T44 |
+| T46 | Varredura de uma pasta com `node_modules`, `.git` e symlink para fora dela | Só os `.env.enc` da pasta; nada dentro de `node_modules` ou `.git`; symlink não seguido; nada gravado depois |
+| T47 | Ações da home (editar, exportar, recipients, `config reauth`): POST sem anti-CSRF; POST válido | 403; cada ação cria um pedido próprio com `origin_heuristic=home` e passa pela aprovação; nada é liberado só pela home |
+| T48 | Home sem uso por 30 min; Ctrl+C | Página encerrada e porta fechada nos dois casos |
+| T49 | Exportação dentro da janela sem reautenticação: aprovar só com o clique | Recusada; o código ou o login é pedido sempre; nenhum `exported` com `method=confirm` |
+| T50 | Exportação cifrada de um arquivo pelo editor; senhas diferentes nos dois campos | O zip abre com `age -d` e a senha, com os valores certos; senhas diferentes são recusadas; a senha não aparece na auditoria nem no terminal |
+| T51 | Exportação em texto puro de 3 arquivos: sem marcar o alerta; marcando; segunda requisição; arquivo alterado depois da aprovação | Recusada; zip com `<projeto>/.env…` e os valores certos; 410; recusada por divergência de hash. Nenhum arquivo em `%TEMP%`/`/tmp` |
+| T52 | Auditoria depois das exportações | `requested` → `approved` → `exported` com o formato, os arquivos e os nomes; 0 valores |
+| T53 | Respostas da exportação | `Cache-Control: no-store`, `Content-Disposition: attachment` e nome que nunca é `.env` |
 
 ## 4. Spikes antes do código
 

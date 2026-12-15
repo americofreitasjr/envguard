@@ -19,13 +19,14 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 - Formato: `.env.enc` versionado, cifra por valor, recipients no cabeçalho; o `.env` em texto puro é removido após o `init`/`encrypt` e nunca versionado (`04`).
 - Dispositivo: um único arquivo com a chave age + config OIDC, embrulhado (DPAPI/`0600`). Auditoria em JSONL, sem outra base de dados (`04` §3).
 - Janela sem reautenticação (`01` §10.7): opcional, padrão 0; dispensa só o login/código em `run` e `edit`, nunca o clique por operação; calculada da auditoria, sem estado novo. `recipients` e `config` sempre autenticam.
+- Home e exportação (`01` §10.8, `04` §4.2, aprovadas em 15/12/2026; telas na página "Home, índice e exportação" do Figma "EnvGuard — Editor (validação)"): `envguard home` com índice de projetos derivado da auditoria e de varredura explícita, sem estado novo e sem valores na tabela. Exportação (zip pelo índice ou um arquivo pelo editor) com formato escolhido na hora: cifrado com senha (padrão) ou texto puro; sempre autenticação completa, nunca pela janela. PWA no Windows é só expectativa futura, não decisão.
 - Licença: Apache-2.0.
 
 ## Regras invioláveis
 
 - Usar **apenas credenciais fictícias** (valores canário). Nunca ler, pedir ou commitar credenciais reais.
 - Não implementar criptografia própria. Não fazer parsing de JWT à mão.
-- Nenhum valor de segredo em stdout/stderr da CLI, logs, auditoria, mensagens de erro ou arquivos temporários.
+- Nenhum valor de segredo em stdout/stderr da CLI, logs, auditoria, mensagens de erro ou arquivos temporários. A única exceção é a exportação em texto puro pedida pelo usuário no navegador (`01` §10.8): a CLI entrega a resposta HTTP montada em memória e nunca grava o arquivo.
 - Nenhuma sessão, token ou cache de autorização persistido.
 - Toda mudança que afete uma garantia (G1–G4) ou um risco (R1–R18) precisa atualizar `docs/spec/` e os testes correspondentes em `03`.
 - Estas regras orientam agentes, mas **a segurança do EnvGuard não pode depender delas**: ela precisa ser imposta pelo código.

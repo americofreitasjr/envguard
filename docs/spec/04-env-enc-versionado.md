@@ -74,6 +74,8 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 | `envguard recipients add\|remove <age1...> [--all dir] [--identity arquivo]` | **Sim**, uma liberação por lote | Recifra um arquivo ou todos sob `dir`; `--identity` decifra com a chave de recuperação (dispositivo novo). Tudo é recifrado em memória antes de gravar |
 | `envguard log [--verify]` | Não | Igual ao doc 02 |
 | `envguard log --web` | Não | Página local só de leitura com a auditoria: mais recente primeiro, busca, filtro por tipo e por pedido, e o resultado do `--verify`. `127.0.0.1`, caminho imprevisível, só GET, confere o `Host`, CSP sem script; fica no ar 30 min ou até Ctrl+C |
+| `envguard home [--scan <dir>]` | Não | Home local da aplicação (§4.2): estado do dispositivo, índice de projetos, auditoria, recuperação e recipients, configuração. Ações que exigem liberação abrem um pedido próprio |
+| Exportar (pela home ou pelo editor) | **Sim**, sempre com autenticação completa | Baixa um ou mais arquivos decifrados num zip, cifrado com senha (padrão) ou em texto puro (doc 01 §10.8) |
 | `envguard config` | Não | Mostra a configuração do dispositivo |
 | `envguard config reauth <duração>` | **Sim**, sempre com autenticação completa | Muda a janela sem reautenticação (doc 01 §10.7); 0 = a cada solicitação; máximo 12 h |
 
@@ -89,6 +91,14 @@ Mesmas proteções da página de aprovação: `127.0.0.1` com porta aleatória, 
 
 A auditoria registra `setup` com o método, a chave pública e os e-mails (Google). A chave TOTP nunca sai do arquivo do dispositivo: não vai para o terminal, a auditoria nem o log.
 | `envguard eventlog install` | Não (exige administrador) | Windows: registra a fonte `EnvGuard`; cada evento da auditoria passa a ser copiado para o log Application |
+
+### 4.2 Home e índice de projetos (`envguard home`)
+
+Mesmas proteções do `log --web`: `127.0.0.1` com porta aleatória, caminho imprevisível, `Host` conferido, CSP sem script externo, `no-store`; POST só com anti-CSRF; fica no ar 30 minutos ou até Ctrl+C. A home **não libera nada sozinha**: "Abrir no editor", "Exportar", recipients e `config reauth` criam um pedido próprio, com `origin_heuristic=home`, e passam pela aprovação normal. `setup` e `eventlog install` continuam só no terminal.
+
+- **De onde vem o índice, sem estado novo:** dos caminhos dos eventos `init`, `encrypt` e `requested` da auditoria, mais as pastas que o usuário varrer (`--scan` ou o campo da página; ignora `node_modules` e `.git` e não segue symlinks). A lista é montada a cada abertura e nada é guardado. Um caminho que não existe mais aparece como "não encontrado"; um caminho forjado na auditoria só gera uma linha a mais.
+- **O que a tabela mostra:** projeto, arquivo, remote, número e nomes das variáveis (já legíveis no `.env.enc`, R16), estado do `check` (`.env` em texto puro, `.env.enc` não commitado, `.gitignore` incompleto) e último uso segundo a auditoria. **Nunca valores**, nem mascarados. Só o cabeçalho e os nomes de cada `.env.enc` são lidos.
+- **Seleção e zip:** o usuário marca arquivos na tabela e clica em "Baixar zip…"; a seleção vive só no formulário. O zip é organizado por projeto (`<projeto>/.env`, `<projeto>/.env.staging`) e segue o doc 01 §10.8.
 
 Saem: `import` (virou `init`/`encrypt`) e `keys` (os nomes já são legíveis no `.env.enc`).
 
@@ -117,6 +127,7 @@ envguard edit  →  navegador: página do pedido  →  login Google  →  editor
 - **Adicionar variável** cria uma linha sob demanda (até 200 por edição). O rodapé resume as alterações; "Salvar" fica desativado sem alterações ou com nome vazio, inválido ou repetido. O servidor repete essas validações.
 - **Salvar:** a CLI cifra só os valores alterados ou novos, preserva a ordem e os comentários, grava o `.env.enc` e encerra o servidor. Nenhum `.env` é criado.
 - **Sessão:** a página vale para uma edição; fechar ou salvar encerra tudo.
+- **Baixar:** o botão abre a aprovação de exportação (`op=export`) só com este arquivo, com os mesmos formatos e a mesma autenticação completa do doc 01 §10.8. Aprovar a edição não aprova a exportação.
 
 ## 6. `.gitignore`
 
@@ -137,6 +148,8 @@ Muitos templates de `.gitignore` têm `.env*` ou `.env.*`, padrões que **també
 | R15 (novo) | **Substituição de valor:** qualquer um com as chaves públicas, inclusive o agente, consegue cifrar um valor e trocar uma linha (ex.: apontar `API_URL` para um servidor do atacante) | A página de aprovação lista as variáveis alteradas em relação ao último commit e avisa se o `.env.enc` tem alterações não commitadas | Uma troca commitada pelo agente passa sem aviso. Evolução: MAC do arquivo com segredo compartilhado entre os recipients (modelo do sops) |
 | R16 (descartado) | Metadados expostos: nomes e quantidade de variáveis | Nenhuma necessária: os nomes já estão no código versionado (`process.env.STRIPE_SECRET_KEY`, `os.getenv(...)`), então o `.env.enc` não revela nada que quem lê o repositório já não saiba | Desprezível: só variáveis que não aparecem no código (usadas por ferramentas, ou sobras) |
 | R18 (novo) | `.env` em texto puro recriado no disco (você cola variáveis, ou uma ferramenta gera) e fica lá | `envguard check` acusa `.env` presente; `run` avisa na aprovação que existe um `.env` em texto puro no projeto | Até ser convertido, ele fica legível pelo agente, como hoje |
+| R19 (novo) | Texto puro exportado pelo navegador | Ver doc 01 §4 e §10.8 | O arquivo baixado fica fora do controle do EnvGuard |
+| R20 (novo) | Exportação em lote com um único gesto | Ver doc 01 §4 e §10.8 | Com o Google, X7 (doc 03) |
 
 O risco do app ler valores cifrados (R17 da versão anterior) **deixa de existir**: o app nunca encontra o `.env.enc` pelo nome padrão e recebe só as variáveis injetadas.
 

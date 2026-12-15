@@ -56,7 +56,7 @@ Consequências:
 |---|---|---|
 | G1 | Nenhuma decifração ocorre sem um gesto humano por operação | Real com Hello/YubiKey. Com diálogo simples, vale só contra acidente |
 | G2 | Cada gesto autoriza exatamente uma operação; não existe token reutilizável | Sempre |
-| G3 | A ferramenta nunca grava texto puro em disco nem em log | Sempre (verificável por teste com valores canário) |
+| G3 | A ferramenta nunca grava texto puro em disco nem em log. A única saída em texto puro é a exportação que você pede no navegador (§10.8), com autenticação completa e registrada | Sempre (verificável por teste com valores canário) |
 | G4 | Todo pedido, decisão e resultado fica registrado, com cópia que o agente não consegue apagar | Com cópia no Windows Event Log |
 
 ### O que o EnvGuard não garante (precisa estar escrito no README)
@@ -128,6 +128,8 @@ O **broker** (app desktop) é quem decifra e **executa o processo filho**; a CLI
 | R12 | `.env` em texto puro esquecido no diretório ou no histórico do Git | `envguard import` cifra o arquivo, remove o original e confere o `.gitignore`. Aviso se o `.env` aparecer no histórico |
 | R13 | Perder a chave e, com ela, todos os segredos | Cifrar para **dois recipients age**: a chave do dia a dia (Hello/YubiKey) e uma chave de recuperação gerada uma vez e guardada offline (impressa ou em cofre). Isso atende "backup e recuperação" sem mecanismo próprio |
 | R14 | Prompt injection no texto exibido na aprovação (nome de comando enganoso) | Exibir argv literal, sem interpretação, com caracteres de controle escapados |
+| R19 | Texto puro exportado (§10.8): o arquivo baixado fica legível por qualquer processo do usuário, sem aprovação nem auditoria | Cifrado com senha é o padrão; texto puro exige marcar o alerta e autenticação completa; o nome do arquivo nunca é `.env`; evento `exported` com o formato. **Residual aceito:** depois do download, o arquivo está fora do controle do EnvGuard |
+| R20 | Exportação em lote: um único gesto entrega os segredos de vários projetos | A aprovação lista cada arquivo com o hash e avisa que entrega tudo de uma vez; a janela sem reautenticação não vale; arquivo alterado depois da aprovação é recusado. Com o Google, o X5 vale também aqui (X7, doc 03) |
 
 ### Defesa em profundidade, sem depender dela
 
@@ -399,6 +401,18 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 - **O que piora, dentro da janela:**
   - o **X5 volta a valer também com o app autenticador**: um agente com automação de navegador pode clicar em "Autorizar";
   - **X6 (novo):** um agente que reescreva o arquivo do dispositivo pode aumentar a janela, e um que reescreva a auditoria inteira com uma cadeia válida pode forjar uma autenticação recente. Nos dois casos ele já está no nível de X1/X2 (lê a chave e decifra direto), e a cópia no Event Log mostra a diferença.
+
+### 10.8 Exportação pelo navegador
+
+> **Decidido (2026-12-15, pelo autor):** o índice de projetos (`envguard home`) permite escolher arquivos `.env.enc` e baixar um zip organizado por projeto; o editor permite baixar o arquivo aberto. Na hora da exportação, o usuário escolhe o formato: **cifrado com senha** (padrão) ou **texto puro**. Reverte em parte o G3: é a única saída em texto puro, e só por pedido explícito.
+
+- **Operação própria:** `op=export` (um arquivo, a partir do editor) ou `op=export_all` (vários, a partir do índice), com pedido, `nonce`, anti-CSRF e página de aprovação próprios. A página lista cada arquivo, o caminho dentro do zip e o hash, e avisa que o pedido entrega os valores de uma vez.
+- **Sempre autenticação completa:** login Google ou código do app autenticador. A janela sem reautenticação (§10.7) não vale, e uma aprovação por clique (`method=confirm`) é recusada.
+- **Cifrado com senha:** zip cifrado com age (scrypt, `filippo.io/age`), com a senha digitada duas vezes na página. Abre com `age -d`. A senha não é guardada nem registrada.
+- **Texto puro:** exige marcar "Entendo que os segredos ficarão legíveis no disco." O nome do arquivo nunca é `.env` (`envguard-export-<data>.zip` ou `<projeto>.env.txt`).
+- **O que a CLI garante nos dois formatos:** confere se os arquivos não mudaram depois da aprovação, decifra e monta o zip **em memória** (`archive/zip`, sem dependência nova), entrega a resposta uma única vez (`no-store`, `Content-Disposition`; a segunda requisição recebe 410) e não grava nada em disco nem em arquivo temporário. Quem grava o download é o navegador.
+- **Auditoria:** `exported` com o formato (`cifrado` ou `texto_puro`), os arquivos e os nomes das variáveis, nunca valores nem a senha.
+- **O que piora:** R19 e R20 (§4) e o residual X7 (doc 03): com o Google, um agente com automação de navegador pode pedir e aprovar uma exportação em texto puro. Com o app autenticador, não.
 
 ### 10.5 Spikes
 
