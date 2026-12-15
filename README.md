@@ -32,7 +32,7 @@ Windows (PowerShell, sem administrador):
 irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex
 ```
 
-O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). No Windows, ele também cria o atalho **EnvGuard** no Menu Iniciar, que abre a home (`envguard home`); para criá-lo também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`, e para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. O atalho abre uma janela minimizada; fechá-la encerra a home. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano. Prefere ver antes de rodar? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1) e leia. Outras opções em [Instalação manual](#instalação-manual).
+O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). No Windows, ele também cria o atalho **EnvGuard** no Menu Iniciar, que abre a home (`envguard home`); para criá-lo também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`, e para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. O atalho abre uma janela do terminal com o endereço da home; fechá-la encerra a home. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano. Prefere ver antes de rodar? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1) e leia. Outras opções em [Instalação manual](#instalação-manual).
 
 <details>
 <summary>Instalar uma versão de teste (pré-lançamento)</summary>
@@ -169,6 +169,7 @@ O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGua
 envguard setup                          # página no navegador: Google ou app autenticador
 
 # no projeto: cifra o .env em .env.enc, remove o .env, ajusta .gitignore e instala o hook
+# (sem .env, oferece começar do .env.example, .env.sample, .env.template ou .env.dist)
 envguard init
 
 # variáveis novas coladas num .env são juntadas ao .env.enc

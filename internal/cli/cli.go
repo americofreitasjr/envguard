@@ -322,14 +322,30 @@ func (a *App) cmdInit(args []string) int {
 		fmt.Fprintf(stderr, "erro: %s já existe; use: envguard encrypt %s\n", target, arquivo)
 		return 1
 	}
-	data, err := os.ReadFile(arquivo)
+	// Without .env, start from a template (.env.example etc.), after confirmation.
+	// The template stays: it is usually versioned and holds no real values.
+	source := arquivo
+	fromTemplate := false
+	if _, err := os.Stat(arquivo); errors.Is(err, os.ErrNotExist) && fs.NArg() == 0 {
+		tpl := findEnvTemplate()
+		if tpl == "" {
+			fmt.Fprintf(stderr, "erro: não há %s nesta pasta, nem um modelo (%s).\nCrie o %s com as variáveis, ou indique o arquivo: envguard init <arquivo>\n", arquivo, strings.Join(envTemplates, ", "), arquivo)
+			return 1
+		}
+		if !*yes && !a.askYes(fmt.Sprintf("Não há %s. Criar %s a partir de %s (o %s continua como está)?", arquivo, target, tpl, tpl)) {
+			fmt.Fprintln(stderr, "Nada foi criado.")
+			return 1
+		}
+		source, fromTemplate = tpl, true
+	}
+	data, err := os.ReadFile(source)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", arquivo, err)
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", source, err)
 		return 1
 	}
 	plain, err := envfile.ParsePlain(data)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", arquivo, err)
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", source, err)
 		return 1
 	}
 
@@ -357,11 +373,17 @@ func (a *App) cmdInit(args []string) int {
 
 	names := namesFromVars(plain.Vars())
 	auditLog := audit.Open(a.auditPath())
-	if err := auditLog.Append("init", "", map[string]any{"file": absPath(target), "vars": names, "var_count": len(names), "recipients": len(recipStrs)}); err != nil {
+	initFields := map[string]any{"file": absPath(target), "vars": names, "var_count": len(names), "recipients": len(recipStrs)}
+	if fromTemplate {
+		initFields["template"] = absPath(source)
+	}
+	if err := auditLog.Append("init", "", initFields); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 
-	if *yes {
+	if fromTemplate {
+		fmt.Fprintf(stderr, "Os valores vieram de %s; troque os de exemplo pelos reais com: envguard edit\n", source)
+	} else if *yes {
 		_ = os.Remove(arquivo)
 	} else if a.askRemove(arquivo) {
 		_ = os.Remove(arquivo)
@@ -830,8 +852,25 @@ func (a *App) warnGitHistory(root, plainFile string) {
 	}
 }
 
+// envTemplates are the names init tries, in order, when there is no .env.
+var envTemplates = []string{".env.example", ".env.sample", ".env.template", ".env.dist"}
+
+// findEnvTemplate returns the first template that is a regular file here.
+func findEnvTemplate() string {
+	for _, name := range envTemplates {
+		if info, err := os.Lstat(name); err == nil && info.Mode().IsRegular() {
+			return name
+		}
+	}
+	return ""
+}
+
 func (a *App) askRemove(path string) bool {
-	fmt.Fprintf(a.stderr(), "Remover %s? (s/N) ", path)
+	return a.askYes(fmt.Sprintf("Remover %s?", path))
+}
+
+func (a *App) askYes(question string) bool {
+	fmt.Fprintf(a.stderr(), "%s (s/N) ", question)
 	line, err := bufio.NewReader(a.stdin()).ReadString('\n')
 	if err != nil && line == "" {
 		return false

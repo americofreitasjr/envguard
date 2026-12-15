@@ -81,6 +81,11 @@ Opções (antes do nome do arquivo):
 Exemplos:
   envguard init
   envguard init --yes .env.test
+
+Sem .env na pasta, o init procura um modelo (.env.example, .env.sample,
+.env.template ou .env.dist), pergunta e cria o .env.enc a partir dele; o modelo
+não é apagado (--yes confirma sem perguntar). Depois, troque os valores de exemplo
+com envguard edit.
 `,
 	"encrypt": `Uso:
   envguard encrypt [--yes] [-f <destino>] [arquivo]
@@ -183,7 +188,7 @@ zip…" abrem uma aprovação própria. A exportação sempre pede login ou cód
 escolher o formato: cifrado com senha (padrão) ou texto puro.
 
 No Windows, o instalador cria o atalho "EnvGuard" no Menu Iniciar, que roda este
-comando numa janela minimizada (fechar a janela encerra a home). O atalho usa o
+comando numa janela do terminal (fechar a janela encerra a home). O atalho usa o
 EnvGuard do Windows: vê a auditoria e os projetos do lado Windows, não os do WSL.
 
 Opções:

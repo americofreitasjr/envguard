@@ -64,7 +64,8 @@ if (-not $env:ENVGUARD_NO_MODIFY_PATH) {
 if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
 
 # Atalho "EnvGuard" para a home (envguard home). Sem icone na bandeja: a home nao
-# e um processo residente. A janela abre minimizada; fechar encerra a home.
+# e um processo residente. A janela mostra o endereco da home; fechar encerra a home.
+# Se o envguard falhar, a janela espera uma tecla para a mensagem poder ser lida.
 if (-not $env:ENVGUARD_NO_SHORTCUT) {
   try {
     $title = 'EnvGuard - feche para encerrar'
@@ -74,10 +75,11 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
     foreach ($place in $places) {
       $lnk = $shell.CreateShortcut((Join-Path $place 'EnvGuard.lnk'))
       $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
-      $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home'
+      $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home || pause'
       $lnk.WorkingDirectory = $env:USERPROFILE
-      $lnk.WindowStyle = 7
-      $lnk.IconLocation = "$target,0"
+      $lnk.WindowStyle = 1
+      # O executavel nao tem icone proprio; usa o cadeado do Windows (shell32.dll).
+      $lnk.IconLocation = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',47'
       $lnk.Description = 'Home do EnvGuard no navegador (indice de projetos, auditoria, configuracao)'
       $lnk.Save()
       Write-Host "Atalho criado: $(Join-Path $place 'EnvGuard.lnk')"
