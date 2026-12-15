@@ -221,6 +221,13 @@ func (a *App) cmdSetup(args []string) int {
 		return 2
 	}
 
+	if *issuer == "https://accounts.google.com" && !*allowMissing {
+		// Spike S7: Google ignores max_age=0 and omits auth_time; without this every run is denied.
+		*allowMissing = true
+		fmt.Fprintln(stderr, "aviso: o Google não exige senha de novo nem informa auth_time (spike S7).")
+		fmt.Fprintln(stderr, "aviso: a aprovação vale pelo clique na página local; o login confirma a conta.")
+		fmt.Fprintln(stderr, "aviso: não deixe automação de navegador do agente no perfil logado no Google (residual X5).")
+	}
 	cfg := keystore.Config{
 		Issuer:               *issuer,
 		ClientID:             cid,

@@ -363,8 +363,8 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 
 | Risco | Mitigação |
 |---|---|
-| A sessão do Google no navegador faz login silencioso (um clique ou nenhum) | Forçar reautenticação (`max_age=0`) e rejeitar `auth_time` antigo. **Validar S7: o Google respeita isso?** Plano B: aceitar o clique em "Autorizar" na página local como o gesto e o login como confirmação de identidade |
-| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Exigir **passkey** ou 2FA na reautenticação do Google: biometria ou dispositivo, que o agente não reproduz. Senha preenchida automaticamente pelo gerenciador **não** basta |
+| A sessão do Google no navegador faz login silencioso (um clique ou nenhum) | Forçar reautenticação (`max_age=0`) e rejeitar `auth_time` antigo. **S7 (2026-12-14): o Google não respeita** — não pede senha e não devolve `auth_time`. **Vale o plano B:** o gesto é o clique em "Autorizar" na página local e o login confirma a identidade (conta e e-mail permitidos) e amarra o pedido pelo `nonce`. Com o Google, o `setup` liga `allow_missing_auth_time` e avisa |
+| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Com o Google, **sem mitigação** (S7 falhou): é o residual X5 (doc 03). Mitigações futuras: provedor com reautenticação forçada (E4, Entra ID com frequência de entrada) ou liberador de hardware (E2). Até lá: não deixar automação de navegador do agente ligada no perfil logado no Google, ou usar um perfil do navegador só para o EnvGuard |
 | Outro processo local acessa `127.0.0.1:<porta>` e aprova | Porta aleatória, `id` imprevisível na URL, PKCE e servidor encerrado após um uso. Sem o login Google válido com o `nonce` certo, nada é liberado |
 | Phishing: página falsa pedindo login | O login acontece no domínio do Google, e a página local não recebe senha |
 | Vários pedidos simultâneos (fadiga) | Uma aba por pedido, com o comando em destaque. Negar é a ação padrão |

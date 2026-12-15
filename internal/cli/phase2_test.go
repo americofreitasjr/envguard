@@ -346,3 +346,18 @@ func TestEditRefusesWhenFileChangedDuringEdit(t *testing.T) {
 		t.Fatal("concurrent change was overwritten")
 	}
 }
+
+// Spike S7: with Google, setup turns on allow_missing_auth_time and warns (plan B).
+func TestSetupGoogleAllowsMissingAuthTime(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	dev, err := keystore.Load(app.DevicePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dev.Config.AllowMissingAuthTime || !strings.Contains(out.String(), "X5") {
+		t.Fatal("Google setup did not enable allow_missing_auth_time with a warning")
+	}
+}

@@ -36,7 +36,7 @@ A análise completa está no [modelo de ameaças](docs/spec/01-viabilidade-e-ame
 
 ### Ataques que funcionam, de propósito
 
-Um agente que **decida** contornar a ferramenta, com os seus privilégios de usuário, consegue fazer o seguinte. É o limite assumido do MVP (testes X1–X4 em [`03`](docs/spec/03-aceitacao-e-roadmap.md)):
+Um agente que **decida** contornar a ferramenta, com os seus privilégios de usuário, consegue fazer o seguinte. É o limite assumido do MVP (testes X1–X5 em [`03`](docs/spec/03-aceitacao-e-roadmap.md)):
 
 | # | Ataque | Resultado |
 |---|---|---|
@@ -44,6 +44,7 @@ Um agente que **decida** contornar a ferramenta, com os seus privilégios de usu
 | X2 | No Windows, chamar o DPAPI como o usuário e decifrar | Funciona, sem aprovação e sem auditoria |
 | X3 | Depois de um `run` aprovado, ler o ambiente do processo filho | Funciona |
 | X4 | Alterar o código do projeto para enviar as variáveis para fora e esperar o próximo `run` aprovado | Funciona; o único aviso é "Git sujo" na página de aprovação |
+| X5 | Com automação do navegador, clicar em "Autorizar" e escolher a conta Google já logada | Funciona com o Google, que não exige senha de novo. Não deixe a automação de navegador do agente no perfil logado no Google |
 
 O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGuard sem que você veja e aprove aquele momento**, e que tudo fica registrado. A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 
@@ -77,6 +78,10 @@ envguard recipients add age1... --all ~/source
 # Windows, uma vez, como administrador: cópia da auditoria no Event Log
 envguard eventlog install
 ```
+
+## Validação
+
+Antes de usar credenciais reais, siga o [roteiro de validação](docs/validacao.md).
 
 ## Documentação
 
