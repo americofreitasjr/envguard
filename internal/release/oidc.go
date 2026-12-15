@@ -62,10 +62,15 @@ type approveData struct {
 	// window, until WindowUntil (HH:MM).
 	Confirm     bool
 	WindowUntil string
+	// Subject says what is asked, in plain words (doc 06 §13.2-16). KeyHead and
+	// KeyEnd split the key that gains or loses access, so its end stands out
+	// (doc 06 §13.2-1: the person compares it with the other computer).
+	Subject         string
+	KeyHead, KeyEnd string
 }
 
 func pageData(req *request.Request, pathID, csrf string) approveData {
-	return approveData{
+	d := approveData{
 		PathID:          pathID,
 		Csrf:            csrf,
 		Op:              req.Op,
@@ -86,7 +91,49 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		Twin:            req.Twin,
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
+		Subject:         subject(req),
 	}
+	if strings.HasPrefix(req.Op, "recipients-") && len(req.Argv) >= 3 && len(req.Argv[2]) > 8 {
+		k := req.Argv[2]
+		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
+	}
+	return d
+}
+
+// subject is the line under "Foi você que pediu isto?".
+func subject(req *request.Request) string {
+	name := ""
+	switch {
+	case req.Vault != "":
+		name = req.Vault
+		if i := strings.LastIndex(name, "/"); i > 0 {
+			name = name[:i]
+		}
+	case req.ProjectRoot != "":
+		name = req.ProjectRoot
+	}
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 && i < len(name)-1 {
+		name = name[i+1:]
+	}
+	switch req.Op {
+	case "run":
+		return "Usar os segredos de " + name
+	case "edit":
+		return "Abrir no editor os segredos de " + name
+	case "export":
+		return "Exportar os segredos de " + name
+	case "export_all":
+		return fmt.Sprintf("Exportar os segredos de %d arquivo(s)", len(req.Files))
+	case "config":
+		return "Mudar a configuração deste computador"
+	case "recipients-add":
+		return "Dar acesso ao cofre para outro computador"
+	case "recipients-remove":
+		return "Tirar o acesso de um computador"
+	case "vault-remove":
+		return "Remover um projeto do cofre"
+	}
+	return "Mudar quem tem acesso"
 }
 
 // waitOutcome waits for the page's decision, then for the continuation, if any.

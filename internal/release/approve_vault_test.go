@@ -18,7 +18,7 @@ func TestApprovePageVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.String()
-	for _, want := range []string{"<dt>Cofre</dt><dd>github.com/voce/api/.env.enc</dd>", `class="danger"`, "alterado fora do EnvGuard", "~STRIPE_SECRET_KEY", "/src/api"} {
+	for _, want := range []string{"No cofre</div><div class=\"v m\">github.com/voce/api/.env.enc</div>", "Usar os segredos de api", `class="danger"`, "alterado fora do EnvGuard", "~STRIPE_SECRET_KEY", "/src/api"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("página sem %q", want)
 		}
@@ -32,5 +32,22 @@ func TestApprovePageVault(t *testing.T) {
 	_ = approveTmpl.Execute(&b, pageData(req, "x", "y"))
 	if !strings.Contains(b.String(), "duas versões") || strings.Contains(b.String(), `class="danger"`) {
 		t.Fatal("aviso de duas versões ausente")
+	}
+}
+
+// doc 06 §13.2-1: giving access shows the key with its end apart, and the
+// warning to authorize only right after pasting it.
+func TestApprovePageGrantKey(t *testing.T) {
+	key := "age1q8w5d2c9xk0v4mzqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqa7k3"
+	req := &request.Request{Op: "recipients-add", Argv: []string{"recipients", "add", key}, Files: []request.FileRef{{Path: "/cofre/a/.env.enc"}}}
+	var b bytes.Buffer
+	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+		t.Fatal(err)
+	}
+	page := b.String()
+	for _, want := range []string{"Dar acesso ao cofre para outro computador", "Confira o final: <b>a7k3</b>", "acabou de colar a chave"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("página sem %q", want)
+		}
 	}
 }
