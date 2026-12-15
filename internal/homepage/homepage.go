@@ -74,6 +74,13 @@ type VaultRow struct {
 	Move   string // project file that can be moved into the vault
 }
 
+// ProtectPlan is what "Proteger um projeto" will do in a folder.
+type ProtectPlan struct {
+	Dir   string
+	Steps []string
+	Hint  string
+}
+
 // VaultConflict is a file whose variables changed here and on the remote.
 type VaultConflict struct{ File, What string }
 
@@ -92,6 +99,10 @@ type Server struct {
 	// they return when the operation ends. Nil hides the action.
 	Export func(files []string)
 	Edit   func(file string)
+	// ProtectPlan and Protect are "Proteger um projeto" (doc 06 §13.1): the plan
+	// changes nothing; Protect encrypts, like init, without approval.
+	ProtectPlan func(dir string) (ProtectPlan, error)
+	Protect     func(dir string) (string, error)
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
 	// remote (the connection asks for a full authentication in a new tab), link a
@@ -153,13 +164,17 @@ type pageData struct {
 	LastEvent   string
 
 	// Projetos
-	Rows    []row
-	Query   string
-	Filter  string
-	Folder  string
-	Scanned []string
-	Notes   []string
-	Total   int
+	Protect    string // folder chosen in the Proteger modal
+	Plan       *ProtectPlan
+	PlanError  string
+	CanProtect bool
+	Rows       []row
+	Query      string
+	Filter     string
+	Folder     string
+	Scanned    []string
+	Notes      []string
+	Total      int
 
 	// Início: what is left to do, pending first
 	Checklist []checkItem
@@ -330,6 +345,12 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		return "A aprovação da exportação abriu numa nova aba. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.start(func() { s.Export(files) })
+	}))
+	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+		if s.Protect == nil {
+			return "", errNotFound
+		}
+		return s.Protect(r.PostFormValue("pasta"))
 	}))
 	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Edit == nil {
@@ -555,6 +576,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				continue
 			}
 			d.Rows = append(d.Rows, rw)
+		}
+		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
+		if d.Protect = strings.TrimSpace(q.Get("proteger")); d.Protect != "" && d.CanProtect && r.Method == http.MethodGet {
+			plan, err := s.ProtectPlan(d.Protect)
+			if err != nil {
+				d.PlanError = err.Error()
+			} else {
+				d.Plan = &plan
+			}
 		}
 	case "/cofre":
 		d.Page, d.Title = "cofre", "Cofre"

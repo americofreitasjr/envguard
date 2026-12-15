@@ -544,3 +544,38 @@ func TestHomeChecklist(t *testing.T) {
 		t.Error("menu ainda aponta para a página Recuperação")
 	}
 }
+
+// doc 06 §13.1: the Proteger modal shows the plan, and only a POST with the
+// anti-CSRF token protects.
+func TestHomeProtect(t *testing.T) {
+	s, dir, _ := setup(t)
+	var done string
+	s.ProtectPlan = func(d string) (ProtectPlan, error) {
+		return ProtectPlan{Dir: d, Steps: []string{"Cifrar as 2 variáveis do .env e guardar no cofre"}}, nil
+	}
+	s.Protect = func(d string) (string, error) { done = d; return "Protegido: " + d + ".", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, "GET", u+"/projetos?proteger="+url.QueryEscape(dir), 200)
+	if !strings.Contains(body, `class="modal open" id="proteger"`) || !strings.Contains(body, "Cifrar as 2 variáveis") {
+		t.Fatal("modal do Proteger não veio aberto com o plano")
+	}
+	resp, err := http.PostForm(u+"/proteger", url.Values{"pasta": {dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || done != "" {
+		t.Fatalf("sem token: %d, protegeu %q", resp.StatusCode, done)
+	}
+	csrf := regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`).FindStringSubmatch(body)[1]
+	resp, err = http.PostForm(u+"/proteger", url.Values{"pasta": {dir}, "csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if done != dir || !strings.Contains(string(b), "Protegido: ") {
+		t.Fatalf("não protegeu: %q", done)
+	}
+}

@@ -82,6 +82,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .modal label.opt { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:12px 14px; cursor:pointer; }
 .modal input[type=text], .modal input[type=password] { font:inherit; font-size:13px; height:40px; padding:0 12px; border:1px solid var(--border); border-radius:8px; width:100%; }
 .btn.danger { background:var(--bad); border-color:var(--bad); color:#fff; } .btn.ghost { border-color:transparent; background:transparent; color:var(--primary); }
+.pagehead { display:flex; gap:12px; align-items:flex-start; } .pagehead .btn { align-self:center; }
+.check ul, .modal ul { margin:8px 0; padding-left:20px; color:#344054; }
 </style>
 </head>
 <body>
@@ -107,38 +109,52 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
 
 {{else if eq .Page "projetos"}}
-<h1>Projetos</h1>
-<p class="sub">Montado a cada abertura, a partir da auditoria e das pastas que você varrer. Nada é guardado. Só nomes e estados, nunca valores.</p>
+<div class="pagehead"><div class="grow"><h1>Projetos</h1>
+<p class="sub">Os projetos protegidos, vindos da auditoria e das pastas que você varrer. Só nomes e estados, nunca valores.</p></div>
+{{if .CanExport}}<a class="btn" href="#exportar">Exportar…</a>{{end}}{{if .CanProtect}}<a class="btn primary" href="#proteger">Proteger um projeto</a>{{end}}</div>
 <form class="bar" method="get" action="{{.Base}}/projetos">
 <input type="search" name="q" value="{{.Query}}" placeholder="Buscar projeto, arquivo ou variável">
 <span class="seg"><a href="{{.Base}}/projetos{{if .Folder}}?pasta={{.Folder}}{{end}}"{{if ne .Filter "aviso"}} class="on"{{end}}>Todos</a><a href="{{.Base}}/projetos?filtro=aviso{{if .Folder}}&amp;pasta={{.Folder}}{{end}}"{{if eq .Filter "aviso"}} class="on"{{end}}>Com aviso · {{.WithWarning}}</a></span>
 {{if eq .Filter "aviso"}}<input type="hidden" name="filtro" value="aviso">{{end}}
 <span class="grow"></span>
-<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para varrer">
-<button class="btn" type="submit">Buscar e varrer</button>
+<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para procurar projetos">
+<button class="btn" type="submit">Procurar</button>
 </form>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
-<form method="post" action="{{.Base}}/exportar">
+<form method="post" action="{{.Base}}/editar">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <table>
-<thead><tr>{{if .CanExport}}<th></th>{{end}}<th>PROJETO</th><th>ARQUIVO</th><th>REMOTE</th><th>VARIÁVEIS</th><th>ESTADO</th><th>ÚLTIMO USO</th></tr></thead>
+<thead><tr><th>PROJETO</th><th>ARQUIVO</th><th>VARIÁVEIS</th><th>ESTADO</th><th>ÚLTIMO USO</th><th></th></tr></thead>
 <tbody>
 {{range .Rows}}<tr{{if .Missing}} class="missing"{{end}}>
-{{if $.CanExport}}<td class="ck">{{if and (not .Missing) (not .Problem) (not .PlainValues)}}<input type="checkbox" name="f" value="{{.File}}" aria-label="Exportar {{.Name}} {{.Rel}}">{{end}}</td>{{end}}
 <td><div class="name">{{.Name}}</div><div class="path">{{.Root}}</div></td>
 <td class="mono">{{.Rel}}</td>
-<td class="mono">{{if .Remote}}{{.Remote}}{{else if .NotGit}}fora do git{{else}}sem remote{{end}}</td>
-<td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div>{{if .EditCmd}}{{if $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}" formaction="{{$.Base}}/editar">Abrir no editor</button>{{else}}<div class="path">Para editar ou ver os valores (pede aprovação):</div><pre>{{.EditCmd}}</pre>{{end}}{{end}}</details>{{else}}—{{end}}</td>
+<td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div></details>{{else}}—{{end}}</td>
 <td><div class="tags">{{range .Warn}}<span class="tag {{if or (eq . ".env em texto puro") (eq . "valor sem cifra") (eq . "ignorado pelo git")}}bad{{else if eq . "não encontrado"}}neutral{{else}}warn{{end}}">{{.}}</span>{{else}}<span class="tag ok">ok</span>{{end}}</div></td>
 <td class="path">{{.Last}}</td>
-</tr>{{else}}<tr><td colspan="7" class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum .env.enc conhecido ainda. Varra uma pasta (por exemplo ~/source) ou rode envguard init num projeto.{{end}}</td></tr>{{end}}
+<td>{{if and .PlainEnv $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Root}}#proteger">Proteger</a>{{else if and .EditCmd $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}">Editar</button>{{else if .EditCmd}}<details><summary>Editar</summary><pre>{{.EditCmd}}</pre></details>{{end}}</td>
+</tr>{{else}}<tr><td colspan="6" class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum projeto protegido ainda. Clique em Proteger um projeto, ou procure numa pasta (por exemplo ~/source).{{end}}</td></tr>{{end}}
 </tbody>
 </table>
-{{if .CanExport}}<div class="selbar"><span class="grow">Marque os arquivos e baixe um zip organizado por projeto. A aprovação abre numa nova aba, sempre com autenticação completa; depois você escolhe: cifrado com senha ou texto puro.</span><button class="btn primary" type="submit">Baixar zip…</button></div>{{end}}
 </form>
-<p class="note">{{len .Rows}} de {{.Total}} arquivos.{{if .Scanned}} Pastas varridas agora: {{join .Scanned ", "}}.{{end}} “não encontrado”: o caminho veio da auditoria, mas o arquivo não existe mais. Nada é lido além do cabeçalho e dos nomes de cada .env.enc.</p>
+<p class="note">{{len .Rows}} de {{.Total}} arquivos.{{if .Scanned}} Pastas procuradas agora: {{join .Scanned ", "}}.{{end}} “não encontrado”: o caminho veio da auditoria, mas o arquivo não existe mais. Nada é lido além do cabeçalho e dos nomes de cada arquivo.</p>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
+
+{{if .CanProtect}}<div class="modal{{if .Protect}} open{{end}}" id="proteger" role="dialog" aria-labelledby="proteger-t"><div class="box">
+<div class="top"><div><h2 id="proteger-t">Proteger um projeto</h2><p>Os valores do .env vão cifrados para o cofre e o .env sai da pasta. Não pede aprovação: cifrar não revela nada.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0"><input type="text" name="proteger" value="{{.Protect}}" placeholder="/home/voce/src/site" aria-label="Pasta do projeto" style="flex:1;font-family:var(--mono)"{{if not .Protect}} autofocus{{end}}><button class="btn" type="submit">Ver o que muda</button></form>
+{{if .PlanError}}<div class="err-msg" style="margin:0">{{.PlanError}}</div>{{end}}
+{{with .Plan}}<div><b>O que vai acontecer em {{.Dir}}</b><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{if .Hint}}<p class="note" style="margin:0">{{.Hint}}</p>{{end}}</div>
+<form method="post" action="{{$.Base}}/proteger" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.Dir}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Proteger</button></form>{{end}}
+</div></div>{{end}}
+
+{{if .CanExport}}<div class="modal" id="exportar" role="dialog" aria-labelledby="exportar-t"><div class="box">
+<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa numa nova aba; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/exportar" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<div style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px">{{range .Rows}}{{if and (not .Missing) (not .Problem) (not .PlainValues)}}<label class="opt"><input type="checkbox" name="f" value="{{.File}}" checked> <span><b>{{.Name}}</b> · <span class="mono">{{.Rel}}</span></span></label>{{end}}{{end}}</div>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Exportar</button></div></form>
+</div></div>{{end}}
 
 {{else if eq .Page "cofre"}}
 <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">

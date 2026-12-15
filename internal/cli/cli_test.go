@@ -54,7 +54,7 @@ func newTestApp(t *testing.T, tmp string) (*App, *bytes.Buffer, *bytes.Buffer) {
 		Stderr:     &out,
 		DevicePath: filepath.Join(tmp, "device"),
 		AuditPath:  filepath.Join(tmp, "audit.jsonl"),
-		Getwd:      func() (string, error) { return tmp, nil },
+		Getwd:      os.Getwd,
 		VaultPath:  filepath.Join(t.TempDir(), "cofre"),
 	}
 	return app, &out, &errb

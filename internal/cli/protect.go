@@ -1,0 +1,121 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+)
+
+// Proteger um projeto (doc 06 §13.1): the home runs the same init/encrypt as the
+// terminal, for the folder the person chose. Encrypting reveals nothing, so it
+// needs no approval, like init.
+
+// inFolder is a copy of the app working in dir, with its output captured.
+func (a *App) inFolder(dir string) (*App, *bytes.Buffer, *bytes.Buffer) {
+	var out, errb bytes.Buffer
+	child := *a
+	child.Getwd = func() (string, error) { return dir, nil }
+	child.Stdin = strings.NewReader("")
+	child.Stdout, child.Stderr = &out, &errb
+	return &child, &out, &errb
+}
+
+func checkFolder(dir string) (string, error) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return "", errors.New("informe a pasta do projeto")
+	}
+	if strings.HasPrefix(dir, "~") {
+		if home, err := os.UserHomeDir(); err == nil {
+			dir = filepath.Join(home, strings.TrimPrefix(dir, "~"))
+		}
+	}
+	if !filepath.IsAbs(dir) {
+		return "", errors.New("use o caminho completo da pasta (por exemplo, /home/voce/src/site ou C:\\src\\site)")
+	}
+	dir = filepath.Clean(dir)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("%s não é uma pasta", dir)
+	}
+	return dir, nil
+}
+
+// protectPlan says what Proteger will do in dir, without changing anything.
+func (a *App) protectPlan(dir string) (homepage.ProtectPlan, error) {
+	dir, err := checkFolder(dir)
+	plan := homepage.ProtectPlan{Dir: dir}
+	if err != nil {
+		return plan, err
+	}
+	child, _, _ := a.inFolder(dir)
+	existing, encErr := child.resolveEnc(".env.enc")
+	hasEnc := encErr == nil
+	plainPath := filepath.Join(dir, ".env")
+	if data, err := os.ReadFile(plainPath); err == nil {
+		f, err := envfile.ParsePlain(data)
+		if err != nil {
+			return plan, fmt.Errorf("o .env desta pasta não pôde ser lido como .env: %v", err)
+		}
+		n := len(namesFromVars(f.Vars()))
+		if hasEnc {
+			where := existing.VaultRel
+			if where == "" {
+				where = existing.Path
+			}
+			plan.Steps = append(plan.Steps, fmt.Sprintf("Juntar as %d variáveis do .env ao arquivo protegido (%s)", n, where))
+		} else {
+			plan.Steps = append(plan.Steps, fmt.Sprintf("Cifrar as %d variáveis do .env e guardar no cofre", n))
+		}
+		plan.Steps = append(plan.Steps, "Apagar o .env em texto puro desta pasta")
+	} else if hasEnc {
+		return plan, errors.New("este projeto já está protegido. Para mudar valores, use Editar na lista")
+	} else if tpl := child.findEnvTemplate(); tpl != "" {
+		plan.Steps = append(plan.Steps, fmt.Sprintf("Começar a partir do %s (o %s continua como está; troque os valores de exemplo no editor)", tpl, tpl))
+	} else {
+		return plan, errors.New("não há .env nem .env.example nesta pasta. Crie o .env com as variáveis e tente de novo")
+	}
+	if gi, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); !strings.Contains(string(gi), "!.env.enc") {
+		plan.Steps = append(plan.Steps, "Fazer o git ignorar o .env (.gitignore)")
+	}
+	if root := gitRoot(dir); root != "" {
+		if hd, err := gitHooksDir(root); err == nil {
+			if _, err := os.Stat(filepath.Join(hd, "pre-commit")); err != nil {
+				plan.Steps = append(plan.Steps, "Instalar a verificação antes de cada commit (hook de pre-commit)")
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "package.json")); err == nil {
+		plan.Hint = "Depois, nos scripts do package.json, use envguard run -- antes do comando (por exemplo: envguard run -- nest start --watch)."
+	}
+	return plan, nil
+}
+
+// protect runs init (or encrypt, when the project already has a protected file).
+func (a *App) protect(dir string) (string, error) {
+	plan, err := a.protectPlan(dir)
+	if err != nil {
+		return "", err
+	}
+	child, out, errb := a.inFolder(plan.Dir)
+	code := 0
+	if _, err := child.resolveEnc(".env.enc"); err == nil {
+		code = child.cmdEncrypt([]string{"--yes"})
+	} else {
+		code = child.cmdInit([]string{"--yes"})
+	}
+	msg := strings.TrimSpace(out.String())
+	warn := strings.TrimSpace(errb.String())
+	if code != 0 {
+		return "", errors.New(strings.TrimPrefix(warn, "erro: "))
+	}
+	if warn != "" {
+		msg += " " + warn
+	}
+	return "Protegido: " + plan.Dir + ". " + strings.ReplaceAll(msg, "\n", " "), nil
+}

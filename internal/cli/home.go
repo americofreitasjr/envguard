@@ -56,6 +56,8 @@ func (a *App) cmdHome(args []string) int {
 		VaultLink:      hv.link,
 		VaultMove:      hv.move,
 		LinkCandidates: hv.linkCandidates,
+		ProtectPlan:    a.protectPlan,
+		Protect:        a.protect,
 		AuditPath:      path,
 		Status:         a.homeStatus,
 		Scan:           scan,

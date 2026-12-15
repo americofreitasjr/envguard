@@ -325,7 +325,7 @@ func (a *App) cmdInit(args []string) int {
 	}
 
 	target := arquivo + ".enc"
-	if _, err := os.Stat(target); err == nil {
+	if _, err := os.Stat(a.at(target)); err == nil {
 		fmt.Fprintf(stderr, "erro: %s já existe no projeto; use: envguard encrypt %s (ou envguard vault move, para levá-lo ao cofre)\n", target, arquivo)
 		return 1
 	}
@@ -367,8 +367,8 @@ func (a *App) cmdInit(args []string) int {
 	// The template stays: it is usually versioned and holds no real values.
 	source := arquivo
 	fromTemplate := false
-	if _, err := os.Stat(arquivo); errors.Is(err, os.ErrNotExist) && fs.NArg() == 0 {
-		tpl := findEnvTemplate()
+	if _, err := os.Stat(a.at(arquivo)); errors.Is(err, os.ErrNotExist) && fs.NArg() == 0 {
+		tpl := a.findEnvTemplate()
 		if tpl == "" {
 			fmt.Fprintf(stderr, "erro: não há %s nesta pasta, nem um modelo (%s).\nCrie o %s com as variáveis, ou indique o arquivo: envguard init <arquivo>\n", arquivo, strings.Join(envTemplates, ", "), arquivo)
 			return 1
@@ -379,7 +379,7 @@ func (a *App) cmdInit(args []string) int {
 		}
 		source, fromTemplate = tpl, true
 	}
-	data, err := os.ReadFile(source)
+	data, err := os.ReadFile(a.at(source))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s\n", readErr(source, err))
 		return 1
@@ -420,6 +420,9 @@ func (a *App) cmdInit(args []string) int {
 		}
 		written = vt.Path
 	}
+	if !vt.InVault {
+		written = a.at(target)
+	}
 	if err := writeFileAtomic(written, plain.MarshalEnc(), 0o644); err != nil {
 		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", written, err)
 		return 1
@@ -440,7 +443,7 @@ func (a *App) cmdInit(args []string) int {
 		initFields["project"] = vt.ProjectDir
 	}
 	if fromTemplate {
-		initFields["template"] = absPath(source)
+		initFields["template"] = a.at(source)
 	}
 	if err := auditLog.Append("init", "", initFields); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
@@ -449,9 +452,9 @@ func (a *App) cmdInit(args []string) int {
 	if fromTemplate {
 		fmt.Fprintf(stderr, "Os valores vieram de %s; troque os de exemplo pelos reais com: envguard edit\n", source)
 	} else if *yes {
-		_ = os.Remove(arquivo)
+		_ = os.Remove(a.at(arquivo))
 	} else if a.askRemove(arquivo) {
-		_ = os.Remove(arquivo)
+		_ = os.Remove(a.at(arquivo))
 	} else {
 		fmt.Fprintf(stderr, "aviso: o arquivo %s ainda existe em texto puro no disco. Remova-o ou proteja-o.\n", arquivo)
 	}
@@ -460,7 +463,7 @@ func (a *App) cmdInit(args []string) int {
 	ensureGitignore(cwd)
 	if root := gitRoot(cwd); root != "" {
 		a.installHookIfMissing(root)
-		a.warnGitHistory(root, arquivo)
+		a.warnGitHistory(root, a.at(arquivo))
 	}
 	if vt.InVault {
 		a.commitVault(dev, "init", vt.Path)
@@ -521,7 +524,7 @@ func (a *App) cmdEncrypt(args []string) int {
 		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", target, err)
 		return 1
 	}
-	plainData, err := os.ReadFile(arquivo)
+	plainData, err := os.ReadFile(a.at(arquivo))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s\n", readErr(arquivo, err))
 		return 1
@@ -559,9 +562,9 @@ func (a *App) cmdEncrypt(args []string) int {
 	}
 
 	if *yes {
-		_ = os.Remove(arquivo)
+		_ = os.Remove(a.at(arquivo))
 	} else if a.askRemove(arquivo) {
-		_ = os.Remove(arquivo)
+		_ = os.Remove(a.at(arquivo))
 	} else {
 		fmt.Fprintf(stderr, "aviso: o arquivo %s ainda existe em texto puro no disco. Remova-o ou proteja-o.\n", arquivo)
 	}
@@ -989,9 +992,9 @@ func (a *App) warnGitHistory(root, plainFile string) {
 var envTemplates = []string{".env.example", ".env.sample", ".env.template", ".env.dist"}
 
 // findEnvTemplate returns the first template that is a regular file here.
-func findEnvTemplate() string {
+func (a *App) findEnvTemplate() string {
 	for _, name := range envTemplates {
-		if info, err := os.Lstat(name); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Lstat(a.at(name)); err == nil && info.Mode().IsRegular() {
 			return name
 		}
 	}
@@ -1010,6 +1013,15 @@ func (a *App) askYes(question string) bool {
 	}
 	line = strings.ToLower(strings.TrimSpace(line))
 	return line == "s" || line == "sim" || line == "y" || line == "yes"
+}
+
+// at resolves a path given on the command line against the working folder, so
+// the home can run the same commands for a folder it was given.
+func (a *App) at(p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(a.cwd(), p)
 }
 
 func (a *App) cwd() string {
