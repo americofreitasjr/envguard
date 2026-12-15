@@ -268,7 +268,11 @@ func TestHomeActions(t *testing.T) {
 		return string(b)
 	}
 	postForm("/exportar", url.Values{"f": {enc}}, http.StatusForbidden)
-	postForm("/exportar", url.Values{"csrf": {"0" + csrf[1:]}, "f": {enc}}, http.StatusForbidden)
+	wrong := "0"
+	if csrf[0] == '0' {
+		wrong = "1"
+	}
+	postForm("/exportar", url.Values{"csrf": {wrong + csrf[1:]}, "f": {enc}}, http.StatusForbidden)
 	do(t, http.MethodGet, u+"/exportar", http.StatusMethodNotAllowed)
 	postForm("/exportar", url.Values{"csrf": {csrf}}, http.StatusBadRequest)
 	postForm("/exportar", url.Values{"csrf": {csrf}, "f": {"relativo/.env.enc"}}, http.StatusBadRequest)
