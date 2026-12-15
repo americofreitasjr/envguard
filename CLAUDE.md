@@ -5,7 +5,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 ## Estado atual
 
 - Especificação aprovada em `docs/spec/00` a `04`. O doc `04` substitui o layout e os comandos do `02`.
-- Fase 1 (protótipo) implementada em `cmd/` e `internal/`. Pendente: spike S7 (login Google real) e o `run` de ponta a ponta com Google.
+- Fases 1 e 2 implementadas em `cmd/` e `internal/` (edit, recipients, recovery, Event Log, CI). S7 concluído: o Google não força reautenticação com sessão ativa (esperado); o plano B é o modelo (aprovação = clique na página local, login = identidade) e o residual X5 está no doc 01 §10.3. Pendente: testes manuais com o agente (T22–T24) e o Event Log testado como administrador.
 - Build e testes: `go build ./cmd/envguard`, `go test ./...` (veja CONTRIBUTING.md).
 
 ## Decisões já tomadas (não reabrir sem o autor)

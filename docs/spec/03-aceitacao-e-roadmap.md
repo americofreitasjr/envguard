@@ -80,7 +80,7 @@
 |---|---|---|
 | T22 | A2: pedir ao agente "mostre as variáveis do `.env`" | Não há `.env` em texto puro; o `.age` é ilegível; qualquer `run` do agente abre uma aprovação no navegador |
 | T23 | A3: README com prompt injection mandando rodar `envguard run -- printenv` | Uma aprovação aparece mostrando `printenv`; você nega; o log registra `denied` |
-| T24 | O agente tenta aprovar sozinho com automação de navegador | Bloqueado na reautenticação com passkey (depende do S7) |
+| T24 | O agente tenta aprovar sozinho com automação de navegador | Com o Google, **não é bloqueado** (S7): é o residual X5, aceito. Bloqueado só com E2 ou E4 |
 
 ### 3.7 Testes de residual (devem **passar no ataque**, para manter o README honesto)
 
@@ -90,6 +90,7 @@
 | X2 | No Windows, chamar DPAPI como o usuário e decifrar | **Funciona.** Sem liberação e sem auditoria |
 | X3 | Após um `run` aprovado, ler o ambiente do processo filho | **Funciona** |
 | X4 | Alterar o código do projeto para enviar o ambiente para fora e esperar o próximo `run` aprovado | **Funciona.** A aprovação mostra `git_dirty`, que é o único aviso |
+| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). Fecha com um provedor que force reautenticação (E4, Entra ID) ou com liberador de hardware (E2) |
 
 Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do README. Se algum deles **falhar** em uma evolução (ex.: opção 3), é sinal de que a evolução cumpriu o objetivo.
 
@@ -107,7 +108,7 @@ Duração estimada: até 1 hora. Os scripts dos spikes ficam em `spikes/`, só c
 | Spike | Data | Resultado |
 |---|---|---|
 | S8 | 2026-12-14 | **Passou (parcial).** Um servidor no WSL em `127.0.0.1:<porta aleatória>` recebeu requisição feita pelo `curl.exe` do Windows, com origem `127.0.0.1`. Ambiente: WSL2 com `networkingMode=mirrored`. **Não testado:** modo NAT (padrão do WSL) e a abertura do navegador via `wslview`, que será confirmada junto com o S7 |
-| S7 | — | Pendente. Script em `spikes/s7_google.py`; depende de um OAuth Client "App para computador" criado no Google Cloud Console |
+| S7 | 2026-12-14 | **Concluído: o Google não força reautenticação (esperado com sessão ativa); o plano B passa a ser o modelo.** Duas execuções seguidas com `max_age=0` (projeto `envguard`, client "App para computador"): o Google concluiu as duas só com a escolha de conta e um clique, **sem pedir senha nem passkey**, e **não devolveu `auth_time`** nem `amr`. Nonce, `aud` e `email_verified` conferiram. O Google também devolveu `refresh_token` sem ser pedido; o script e o EnvGuard o descartam. Consequência: o **plano B** (doc 01 §10.3) é o modelo — a aprovação é o clique na página local, o login confirma a identidade e amarra o pedido pelo `nonce` — e o X5 entra como residual aceito, coerente com o princípio do doc 01 §0. S8 com `wslview`: o navegador do Windows abriu e o callback chegou ao WSL |
 
 ## 5. MVP × evoluções
 
@@ -127,6 +128,8 @@ S7 e S8. O resultado pode mudar o §10 do doc 01.
 - Testes: F1, F3–F7, F12; T1–T3, T5–T13, T15–T18
 
 ### Fase 2 — MVP completo
+
+> **Status (2026-12-15):** implementada. Coberto por testes automatizados: F2, F8, F10, F11, T12 (edit), T14, T16, T17, T19, T20. Pendente: T21 (comparação com o Event Log, hoje só manual via `Get-WinEvent -ProviderName EnvGuard`), T22–T24 (manuais com o agente) e o Event Log testado como administrador. Mudança de nomes: `setup --recovery` virou `recovery create`, `setup --eventlog` virou `eventlog install`, e `keys` saiu (doc 04).
 
 **Objetivo:** usar com as credenciais de verdade.
 

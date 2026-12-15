@@ -114,8 +114,11 @@ func (l *Log) Append(typ, requestID string, fields map[string]any) error {
 		return err
 	}
 	defer f.Close()
-	_, err = f.Write(append(line, '\n'))
-	return err
+	if _, err = f.Write(append(line, '\n')); err != nil {
+		return err
+	}
+	mirror(line)
+	return nil
 }
 
 // Verify checks the hash chain and returns the number of valid events.

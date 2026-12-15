@@ -1,0 +1,545 @@
+package cli
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+
+	"filippo.io/age"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/editor"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
+)
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func (a *App) releaser(cfg keystore.Config) release.Releaser {
+	if a.Releaser != nil {
+		return a.Releaser(cfg)
+	}
+	return &release.OIDC{Config: cfg, Out: a.stderr()}
+}
+
+func (a *App) editReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
+	if a.EditReleaser != nil {
+		return a.EditReleaser(cfg, cont)
+	}
+	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont}
+}
+
+// releaseFailed records and reports a failed release; returns the exit code.
+func (a *App) releaseFailed(log *audit.Log, reqID string, err error) int {
+	stderr := a.stderr()
+	switch {
+	case errors.Is(err, release.ErrExpired), errors.Is(err, editor.ErrExpired):
+		_ = log.Append("expired", reqID, map[string]any{"reason": err.Error()})
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 3
+	case errors.Is(err, release.ErrDenied):
+		reason := "negado"
+		var de *release.DenyError
+		if errors.As(err, &de) {
+			reason = de.Reason
+		}
+		_ = log.Append("denied", reqID, map[string]any{"reason": reason})
+		fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
+		return 3
+	default:
+		_ = log.Append("error", reqID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+}
+
+func auditFailed(w interface{ Write([]byte) (int, error) }, err error) int {
+	fmt.Fprintf(w, "erro: não foi possível gravar a auditoria (%v); operação cancelada\n", err)
+	return 1
+}
+
+// ---------------------------------------------------------------- edit
+
+func (a *App) cmdEdit(args []string) int {
+	stderr, stdout := a.stderr(), a.stdout()
+	fset := a.flagSet("edit")
+	file := fset.String("f", ".env.enc", "arquivo .env.enc")
+	if err := fset.Parse(args); err != nil {
+		return 2
+	}
+	if fset.NArg() > 1 {
+		fmt.Fprintln(stderr, "erro: argumentos em excesso")
+		return 2
+	}
+	if fset.NArg() == 1 {
+		*file = fset.Arg(0)
+	}
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	data, err := os.ReadFile(*file)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", *file, err)
+		return 1
+	}
+	enc, err := envfile.ParseEnc(data)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", *file, err)
+		return 1
+	}
+	if keys := enc.PlainKeys(); len(keys) > 0 {
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); execute antes: envguard encrypt\n", *file, strings.Join(keys, ", "))
+		return 1
+	}
+	recips, err := envfile.ParseRecipients(enc.Recipients)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro nos recipients de %s: %v\n", *file, err)
+		return 1
+	}
+	id, err := dev.AgeIdentity()
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao carregar identidade: %v\n", err)
+		return 1
+	}
+	req, err := request.New("edit", *file, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return 1
+	}
+	if req.FileSHA256 != sha256Hex(data) {
+		fmt.Fprintln(stderr, "erro: o arquivo mudou enquanto o pedido era preparado; tente de novo")
+		return 1
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+
+	var changes editor.Changes
+	saved := false
+	cont := func(ctx context.Context, g *release.Grant, mount release.Mount, base string) (string, <-chan error, error) {
+		if err := log.Append("approved", req.ID, g.AuditFields()); err != nil {
+			return "", nil, errors.New("auditoria indisponível")
+		}
+		cur, err := os.ReadFile(*file)
+		if err != nil || sha256Hex(cur) != req.FileSHA256 {
+			return "", nil, &release.DenyError{Reason: "arquivo alterado após a aprovação"}
+		}
+		kvs, err := enc.DecryptAll(id)
+		if err != nil {
+			return "", nil, err
+		}
+		values := make(map[string]string, len(kvs))
+		for _, kv := range kvs {
+			values[kv.Key] = kv.Value
+		}
+		s := &editor.Session{
+			FileLabel: filepath.Base(*file),
+			File:      enc,
+			Values:    values,
+			Recips:    recips,
+			Save: func(newData []byte, ch editor.Changes) error {
+				cur, err := os.ReadFile(*file)
+				if err != nil || sha256Hex(cur) != req.FileSHA256 {
+					return errors.New("o arquivo foi alterado por outro processo durante a edição")
+				}
+				if err := log.Append("edited", req.ID, map[string]any{
+					"added": ch.Added, "changed": ch.Changed, "removed": ch.Removed,
+				}); err != nil {
+					return errors.New("auditoria indisponível")
+				}
+				if err := writeFileAtomic(*file, newData, 0o644); err != nil {
+					_ = log.Append("error", req.ID, map[string]any{"error": err.Error()})
+					return err
+				}
+				changes, saved = ch, true
+				return nil
+			},
+		}
+		return s.Continue(ctx, g, mount, base)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	_, err = a.editReleaser(dev.Config, cont).Release(ctx, req)
+	if errors.Is(err, editor.ErrCancelled) {
+		_ = log.Append("cancelled", req.ID, nil)
+		fmt.Fprintln(stdout, "Edição cancelada; nada foi alterado.")
+		return 0
+	}
+	if err != nil {
+		return a.releaseFailed(log, req.ID, err)
+	}
+	if !saved {
+		fmt.Fprintln(stdout, "Nenhuma alteração.")
+		return 0
+	}
+	fmt.Fprintf(stdout, "Salvo %s. Adicionadas: %s. Alteradas: %s. Removidas: %s.\n", *file,
+		listOrNone(changes.Added), listOrNone(changes.Changed), listOrNone(changes.Removed))
+	return 0
+}
+
+func listOrNone(s []string) string {
+	if len(s) == 0 {
+		return "nenhuma"
+	}
+	return strings.Join(s, ", ")
+}
+
+// ---------------------------------------------------------------- recipients
+
+func (a *App) cmdRecipients(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(a.stderr(), "erro: use: envguard recipients list|add|remove")
+		return 2
+	}
+	switch args[0] {
+	case "list":
+		return a.recipientsList(args[1:])
+	case "add", "remove":
+		return a.recipientsChange(args[0], args[1:])
+	default:
+		fmt.Fprintf(a.stderr(), "erro: subcomando desconhecido: %s\n", args[0])
+		return 2
+	}
+}
+
+func (a *App) recipientsList(args []string) int {
+	fset := a.flagSet("recipients list")
+	file := fset.String("f", ".env.enc", "arquivo .env.enc")
+	if err := fset.Parse(args); err != nil {
+		return 2
+	}
+	data, err := os.ReadFile(*file)
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "erro ao ler %s: %v\n", *file, err)
+		return 1
+	}
+	enc, err := envfile.ParseEnc(data)
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "erro ao interpretar %s: %v\n", *file, err)
+		return 1
+	}
+	var self, recovery string
+	if dev, err := keystore.Load(a.devicePath()); err == nil {
+		self, recovery = dev.Recipient(), dev.Config.RecoveryRecipient
+	}
+	for _, r := range enc.Recipients {
+		label := ""
+		switch r {
+		case self:
+			label = "  (este dispositivo)"
+		case recovery:
+			label = "  (recuperação)"
+		}
+		fmt.Fprintf(a.stdout(), "%s%s\n", r, label)
+	}
+	return 0
+}
+
+// findEncFiles walks root for .env.enc and .env.*.enc, skipping heavy or VCS dirs.
+func findEncFiles(root string) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "vendor", ".venv", "venv", "dist", "build":
+				if p != root {
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		n := d.Name()
+		if n == ".env.enc" || (strings.HasPrefix(n, ".env.") && strings.HasSuffix(n, ".enc")) {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
+}
+
+func loadIdentityFile(path string) (age.Identity, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	ids, err := age.ParseIdentities(f)
+	if err != nil {
+		return nil, errors.New("arquivo de identidade inválido")
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("nenhuma identidade no arquivo")
+	}
+	return ids[0], nil
+}
+
+type recipientPlan struct {
+	path    string
+	data    []byte
+	newList []string
+}
+
+func (a *App) recipientsChange(action string, args []string) int {
+	stderr, stdout := a.stderr(), a.stdout()
+	fset := a.flagSet("recipients " + action)
+	file := fset.String("f", ".env.enc", "arquivo .env.enc")
+	all := fset.String("all", "", "aplica a todos os .env.enc e .env.*.enc sob este diretório")
+	identity := fset.String("identity", "", "arquivo de identidade age para decifrar (ex.: chave de recuperação)")
+	if err := fset.Parse(args); err != nil {
+		return 2
+	}
+	// Accept flags both before and after the public key.
+	rest := fset.Args()
+	if len(rest) == 0 {
+		fmt.Fprintf(stderr, "erro: use: envguard recipients %s <age1...> [-f arquivo | --all diretório] [--identity arquivo]\n", action)
+		return 2
+	}
+	pub := rest[0]
+	if err := fset.Parse(rest[1:]); err != nil {
+		return 2
+	}
+	if fset.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: argumentos em excesso")
+		return 2
+	}
+	if _, err := age.ParseX25519Recipient(pub); err != nil {
+		fmt.Fprintln(stderr, "erro: chave pública age inválida")
+		return 2
+	}
+
+	files := []string{*file}
+	if *all != "" {
+		found, err := findEncFiles(*all)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao procurar arquivos: %v\n", err)
+			return 1
+		}
+		files = found
+	}
+
+	var plans []recipientPlan
+	for _, p := range files {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao ler %s: %v\n", p, err)
+			return 1
+		}
+		enc, err := envfile.ParseEnc(data)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", p, err)
+			return 1
+		}
+		has := false
+		var newList []string
+		for _, r := range enc.Recipients {
+			if r == pub {
+				has = true
+				if action == "remove" {
+					continue
+				}
+			}
+			newList = append(newList, r)
+		}
+		if action == "add" && !has {
+			newList = append(newList, pub)
+		}
+		if (action == "add" && has) || (action == "remove" && !has) {
+			fmt.Fprintf(stdout, "%s: nada a fazer\n", p)
+			continue
+		}
+		if len(newList) == 0 {
+			fmt.Fprintf(stderr, "erro: %s ficaria sem nenhum recipient\n", p)
+			return 1
+		}
+		plans = append(plans, recipientPlan{path: p, data: data, newList: newList})
+	}
+	if len(plans) == 0 {
+		fmt.Fprintln(stdout, "Nenhum arquivo para alterar.")
+		return 0
+	}
+
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	var id age.Identity
+	if *identity != "" {
+		var err error
+		if id, err = loadIdentityFile(*identity); err != nil {
+			fmt.Fprintf(stderr, "erro em --identity: %v\n", err)
+			return 1
+		}
+	} else {
+		x, err := dev.AgeIdentity()
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao carregar identidade: %v\n", err)
+			return 1
+		}
+		id = x
+	}
+
+	paths := make([]string, len(plans))
+	for i, pl := range plans {
+		paths[i] = pl.path
+	}
+	req, err := request.NewBatch("recipients-"+action, paths, []string{"recipients", action, pub})
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return 1
+	}
+	for i, ref := range req.Files {
+		if ref.SHA256 != sha256Hex(plans[i].data) {
+			fmt.Fprintln(stderr, "erro: um arquivo mudou enquanto o pedido era preparado; tente de novo")
+			return 1
+		}
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	grant, err := a.releaser(dev.Config).Release(ctx, req)
+	if err != nil {
+		return a.releaseFailed(log, req.ID, err)
+	}
+	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+
+	// Re-encrypt everything in memory first; write only if all files succeed.
+	outputs := make([][]byte, len(plans))
+	for i, pl := range plans {
+		cur, err := os.ReadFile(pl.path)
+		if err != nil || sha256Hex(cur) != req.Files[i].SHA256 {
+			_ = log.Append("denied", req.ID, map[string]any{"reason": "arquivo alterado após a aprovação", "file": pl.path})
+			fmt.Fprintf(stderr, "pedido negado: %s foi alterado após a aprovação\n", pl.path)
+			return 3
+		}
+		enc, err := envfile.ParseEnc(cur)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", pl.path, err)
+			return 1
+		}
+		if err := enc.Reencrypt(id, pl.newList); err != nil {
+			_ = log.Append("error", req.ID, map[string]any{"error": "não foi possível decifrar", "file": pl.path})
+			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta identidade (%v); nada foi gravado\n", pl.path, err)
+			return 1
+		}
+		outputs[i] = enc.MarshalEnc()
+	}
+	if err := log.Append("reencrypted", req.ID, map[string]any{"action": action, "recipient": pub, "files": paths}); err != nil {
+		return auditFailed(stderr, err)
+	}
+	for i, pl := range plans {
+		if err := writeFileAtomic(pl.path, outputs[i], 0o644); err != nil {
+			_ = log.Append("error", req.ID, map[string]any{"error": err.Error(), "file": pl.path})
+			fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", pl.path, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "%s: recifrado (%d recipients)\n", pl.path, len(pl.newList))
+	}
+	return 0
+}
+
+// ---------------------------------------------------------------- recovery
+
+func (a *App) cmdRecovery(args []string) int {
+	stderr, stdout := a.stderr(), a.stdout()
+	if len(args) == 0 || args[0] != "create" {
+		fmt.Fprintln(stderr, "erro: use: envguard recovery create --out <arquivo>")
+		return 2
+	}
+	fset := a.flagSet("recovery create")
+	out := fset.String("out", "", "onde gravar a chave de recuperação (leve para fora da máquina depois)")
+	force := fset.Bool("force", false, "substitui a chave de recuperação já registrada neste dispositivo")
+	if err := fset.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if *out == "" || fset.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: use: envguard recovery create --out <arquivo>")
+		return 2
+	}
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	if dev.Config.RecoveryRecipient != "" && !*force {
+		fmt.Fprintf(stderr, "erro: este dispositivo já tem chave de recuperação (%s); use --force para substituir\n", dev.Config.RecoveryRecipient)
+		return 1
+	}
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	pub := id.Recipient().String()
+	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao criar %s: %v\n", *out, err)
+		return 1
+	}
+	content := "# EnvGuard — chave de RECUPERAÇÃO.\n" +
+		"# Guarde fora desta máquina (papel ou cofre) e apague este arquivo daqui.\n" +
+		"# public key: " + pub + "\n" + id.String() + "\n"
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		os.Remove(*out)
+		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", *out, err)
+		return 1
+	}
+	if err := f.Close(); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", *out, err)
+		return 1
+	}
+	dev.Config.RecoveryRecipient = pub
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		os.Remove(*out)
+		fmt.Fprintf(stderr, "erro ao atualizar o dispositivo: %v\n", err)
+		return 1
+	}
+	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub})
+	fmt.Fprintf(stdout, "Chave de recuperação gravada em %s\n", *out)
+	fmt.Fprintf(stdout, "Chave pública de recuperação: %s\n", pub)
+	fmt.Fprintln(stdout, "Novos `envguard init` já incluem essa chave. Para projetos existentes:")
+	fmt.Fprintf(stdout, "  envguard recipients add %s --all <diretório dos projetos>\n", pub)
+	fmt.Fprintln(stderr, "aviso: leve o arquivo para fora da máquina e apague-o daqui; enquanto estiver no disco, o agente pode lê-lo")
+	return 0
+}
+
+// ---------------------------------------------------------------- eventlog
+
+func (a *App) cmdEventlog(args []string) int {
+	if len(args) != 1 || args[0] != "install" {
+		fmt.Fprintln(a.stderr(), "erro: use: envguard eventlog install (como administrador, no Windows)")
+		return 2
+	}
+	if !audit.EventLogSupported {
+		fmt.Fprintln(a.stderr(), "erro: o Event Log só existe no Windows")
+		return 1
+	}
+	if err := audit.InstallEventSource(); err != nil {
+		fmt.Fprintf(a.stderr(), "erro ao registrar a fonte %q (execute como administrador): %v\n", audit.EventSource, err)
+		return 1
+	}
+	fmt.Fprintf(a.stdout(), "Fonte %q registrada. Cada evento da auditoria também irá para o log Application.\n", audit.EventSource)
+	return 0
+}

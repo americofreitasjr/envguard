@@ -62,15 +62,18 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 
 | Comando | Exige liberação? | O que faz |
 |---|---|---|
-| `envguard setup [--recovery]` | Não | Uma vez por dispositivo: cria o arquivo único (chave + config) |
+| `envguard setup` | Não | Uma vez por dispositivo: cria o arquivo único (chave + config) |
+| `envguard recovery create --out <arquivo>` | Não | Gera a chave de recuperação offline e registra a chave pública no dispositivo; o `init` passa a incluí-la |
 | `envguard init [.env]` | Não | Cria o `.env.enc` com o cabeçalho (dispositivo + recuperação), cifra todos os valores, **remove o `.env`** após confirmação, ajusta o `.gitignore` (ver §6) e instala o hook de pre-commit. Avisa se o histórico do Git já contém o `.env` |
 | `envguard encrypt [.env]` | Não | Para quando um `.env` em texto puro aparecer de novo (ex.: você colou variáveis novas). Junta ao `.env.enc`, adicionando ou substituindo variáveis, e remove o `.env` |
 | `envguard edit [.env.enc]` | **Sim** | Abre o editor visual após o login. Grava direto no `.env.enc` |
 | `envguard run [-f .env.enc] -- <cmd>` | **Sim** | Lê o `.env.enc` (padrão), pede liberação, decifra e executa |
 | `envguard check` | Não | Falha se: o `.env` estiver rastreado pelo Git, o `.env.enc` tiver valor sem cifra, ou o `.env.enc` estiver ignorado. Usado no hook e no CI |
 | `envguard hook install` | Não | Instala o pre-commit que roda `check` |
-| `envguard recipients add/sync` | **Sim** | Recifra os valores para a nova lista de recipients |
+| `envguard recipients list` | Não | Lista os recipients, marcando este dispositivo e a recuperação |
+| `envguard recipients add\|remove <age1...> [--all dir] [--identity arquivo]` | **Sim**, uma liberação por lote | Recifra um arquivo ou todos sob `dir`; `--identity` decifra com a chave de recuperação (dispositivo novo). Tudo é recifrado em memória antes de gravar |
 | `envguard log [--verify]` | Não | Igual ao doc 02 |
+| `envguard eventlog install` | Não (exige administrador) | Windows: registra a fonte `EnvGuard`; cada evento da auditoria passa a ser copiado para o log Application |
 
 Saem: `import` (virou `init`/`encrypt`) e `keys` (os nomes já são legíveis no `.env.enc`).
 

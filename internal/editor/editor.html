@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>EnvGuard — editar {{.FileLabel}}</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: .35rem .4rem; border-bottom: 1px solid #ddd; text-align: left; vertical-align: middle; }
+input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; padding: .3rem; }
+.err { background: #fde8e8; border: 1px solid #e0a0a0; padding: .6rem; margin-bottom: 1rem; }
+.note { color: #666; font-size: .9rem; }
+.actions { margin-top: 1rem; display: flex; gap: .6rem; justify-content: flex-end; }
+button { padding: .45rem 1rem; }
+</style>
+</head>
+<body>
+<h2>EnvGuard · {{.FileLabel}}</h2>
+<p class="note">Valores mascarados. "Mostrar" revela um valor por vez. Esta página vale para uma edição; salvar ou cancelar encerra tudo.</p>
+{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+<form method="post" action="{{.Base}}/save" autocomplete="off">
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+<table>
+<tr><th>Variável</th><th>Valor</th><th></th><th>Remover</th></tr>
+{{range .Rows}}
+<tr>
+<td><input type="hidden" name="o{{.Index}}" value="{{.Key}}"><input type="text" name="k{{.Index}}" value="{{.Key}}" spellcheck="false"></td>
+<td><input type="{{if .Show}}text{{else}}password{{end}}" name="v{{.Index}}" value="{{.Value}}" autocomplete="new-password" spellcheck="false"></td>
+<td>{{if not .Show}}<a href="{{$.Base}}?show={{.Key}}">mostrar</a>{{end}}</td>
+<td><input type="checkbox" name="d{{.Index}}" value="1"></td>
+</tr>
+{{end}}
+{{range .NewRows}}
+<tr>
+<td><input type="text" name="nk{{.}}" placeholder="NOVA_VARIAVEL" spellcheck="false"></td>
+<td><input type="password" name="nv{{.}}" autocomplete="new-password" spellcheck="false"></td>
+<td></td><td></td>
+</tr>
+{{end}}
+</table>
+<div class="actions">
+<button type="submit" formaction="{{.Base}}/cancel">Cancelar</button>
+<button type="submit">Salvar</button>
+</div>
+</form>
+<p class="note">"Mostrar" recarrega a página e descarta alterações ainda não salvas.</p>
+</body>
+</html>

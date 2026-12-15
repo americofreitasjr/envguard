@@ -35,8 +35,10 @@ type App struct {
 	DevicePath string
 	AuditPath  string
 	Releaser   func(cfg keystore.Config) release.Releaser
-	Exec       func(argv, env []string) (int, error)
-	Getwd      func() (string, error)
+	// EditReleaser builds the releaser for `edit`; nil => OIDC with the editor continuation.
+	EditReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
+	Exec         func(argv, env []string) (int, error)
+	Getwd        func() (string, error)
 }
 
 type stringList []string
@@ -123,6 +125,14 @@ func (a *App) Main(args []string) int {
 		return a.cmdHook(args[1:])
 	case "log":
 		return a.cmdLog(args[1:])
+	case "edit":
+		return a.cmdEdit(args[1:])
+	case "recipients":
+		return a.cmdRecipients(args[1:])
+	case "recovery":
+		return a.cmdRecovery(args[1:])
+	case "eventlog":
+		return a.cmdEventlog(args[1:])
 	default:
 		fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[0])
 		a.printUsage(a.stderr())
@@ -136,6 +146,11 @@ func (a *App) printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  init [.env] [--yes] [--recipient age1...]")
 	fmt.Fprintln(w, "  encrypt [.env] [--yes] [-f destino]")
 	fmt.Fprintln(w, "  run [-f .env.enc] -- <comando> [argumentos...]")
+	fmt.Fprintln(w, "  edit [.env.enc]                       editor visual após aprovação")
+	fmt.Fprintln(w, "  recipients list [-f .env.enc]")
+	fmt.Fprintln(w, "  recipients add|remove <age1...> [-f arquivo | --all diretório] [--identity arquivo]")
+	fmt.Fprintln(w, "  recovery create --out <arquivo>       chave de recuperação offline")
+	fmt.Fprintln(w, "  eventlog install                      (Windows, como administrador)")
 	fmt.Fprintln(w, "  check [arquivos...]")
 	fmt.Fprintln(w, "  hook install [--force]")
 	fmt.Fprintln(w, "  log [--verify] [-n N]")
@@ -206,6 +221,13 @@ func (a *App) cmdSetup(args []string) int {
 		return 2
 	}
 
+	if *issuer == "https://accounts.google.com" && !*allowMissing {
+		// Spike S7: Google ignores max_age=0 and omits auth_time; without this every run is denied.
+		*allowMissing = true
+		fmt.Fprintln(stderr, "aviso: o Google não exige senha de novo nem informa auth_time (spike S7).")
+		fmt.Fprintln(stderr, "aviso: a aprovação vale pelo clique na página local; o login confirma a conta.")
+		fmt.Fprintln(stderr, "aviso: não deixe automação de navegador do agente no perfil logado no Google (residual X5).")
+	}
 	cfg := keystore.Config{
 		Issuer:               *issuer,
 		ClientID:             cid,
@@ -279,7 +301,13 @@ func (a *App) cmdInit(args []string) int {
 		return 1
 	}
 
-	recipStrs := dedupeStrings(append([]string{dev.Recipient()}, recipients...))
+	base := []string{dev.Recipient()}
+	if dev.Config.RecoveryRecipient != "" {
+		base = append(base, dev.Config.RecoveryRecipient)
+	} else {
+		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este dispositivo, perde os segredos. Execute: envguard recovery create --out <arquivo>")
+	}
+	recipStrs := dedupeStrings(append(base, recipients...))
 	ageRecips, err := envfile.ParseRecipients(recipStrs)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro nos recipients: %v\n", err)

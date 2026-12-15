@@ -39,6 +39,36 @@ type Request struct {
 	EncUncommitted  bool      `json:"enc_uncommitted"`
 	PlainEnvPresent bool      `json:"plain_env_present"`
 	Origin          []string  `json:"origin,omitempty"`
+	// Files lists every file of a batch operation (e.g. recipients over many projects).
+	Files []FileRef `json:"files,omitempty"`
+}
+
+type FileRef struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
+// NewBatch describes one operation over several files; git details come from the first.
+func NewBatch(op string, files []string, argv []string) (*Request, error) {
+	if len(files) == 0 {
+		return nil, os.ErrNotExist
+	}
+	r, err := New(op, files[0], argv)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		abs, err := filepath.Abs(f)
+		if err != nil {
+			return nil, err
+		}
+		h, err := FileHash(abs)
+		if err != nil {
+			return nil, err
+		}
+		r.Files = append(r.Files, FileRef{Path: abs, SHA256: h})
+	}
+	return r, nil
 }
 
 func newID() (string, error) {
@@ -225,5 +255,6 @@ func (r *Request) AuditFields() map[string]any {
 		"origin_heuristic":  r.Origin,
 		"plain_env_present": r.PlainEnvPresent,
 		"request_hash":      r.Hash(),
+		"files":             r.Files,
 	}
 }
