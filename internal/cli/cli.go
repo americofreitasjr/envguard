@@ -1,0 +1,975 @@
+package cli
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/runner"
+)
+
+var Version = "0.1.0-dev"
+
+type App struct {
+	Stdin      io.Reader
+	Stdout     io.Writer
+	Stderr     io.Writer
+	DevicePath string
+	AuditPath  string
+	Releaser   func(cfg keystore.Config) release.Releaser
+	Exec       func(argv, env []string) (int, error)
+	Getwd      func() (string, error)
+}
+
+type stringList []string
+
+func (s *stringList) String() string { return strings.Join(*s, ", ") }
+func (s *stringList) Set(v string) error {
+	*s = append(*s, v)
+	return nil
+}
+
+func (a *App) stdin() io.Reader {
+	if a.Stdin != nil {
+		return a.Stdin
+	}
+	return os.Stdin
+}
+
+func (a *App) stdout() io.Writer {
+	if a.Stdout != nil {
+		return a.Stdout
+	}
+	return os.Stdout
+}
+
+func (a *App) stderr() io.Writer {
+	if a.Stderr != nil {
+		return a.Stderr
+	}
+	return os.Stderr
+}
+
+func (a *App) devicePath() string {
+	if a.DevicePath != "" {
+		return a.DevicePath
+	}
+	p, _ := keystore.DefaultPath()
+	return p
+}
+
+func (a *App) auditPath() string {
+	if a.AuditPath != "" {
+		return a.AuditPath
+	}
+	p, _ := audit.DefaultPath()
+	return p
+}
+
+func (a *App) getwd() (string, error) {
+	if a.Getwd != nil {
+		return a.Getwd()
+	}
+	return os.Getwd()
+}
+
+func (a *App) flagSet(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(a.stderr())
+	return fs
+}
+
+func (a *App) Main(args []string) int {
+	if len(args) == 0 {
+		a.printUsage(a.stdout())
+		return 0
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		a.printUsage(a.stdout())
+		return 0
+	case "version":
+		fmt.Fprintf(a.stdout(), "EnvGuard versão %s\n", Version)
+		return 0
+	case "setup":
+		return a.cmdSetup(args[1:])
+	case "init":
+		return a.cmdInit(args[1:])
+	case "encrypt":
+		return a.cmdEncrypt(args[1:])
+	case "run":
+		return a.cmdRun(args[1:])
+	case "check":
+		return a.cmdCheck(args[1:])
+	case "hook":
+		return a.cmdHook(args[1:])
+	case "log":
+		return a.cmdLog(args[1:])
+	default:
+		fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[0])
+		a.printUsage(a.stderr())
+		return 2
+	}
+}
+
+func (a *App) printUsage(w io.Writer) {
+	fmt.Fprintln(w, "EnvGuard — comandos:")
+	fmt.Fprintln(w, "  setup --client-id X --client-secret Y --email E [opções]")
+	fmt.Fprintln(w, "  init [.env] [--yes] [--recipient age1...]")
+	fmt.Fprintln(w, "  encrypt [.env] [--yes] [-f destino]")
+	fmt.Fprintln(w, "  run [-f .env.enc] -- <comando> [argumentos...]")
+	fmt.Fprintln(w, "  check [arquivos...]")
+	fmt.Fprintln(w, "  hook install [--force]")
+	fmt.Fprintln(w, "  log [--verify] [-n N]")
+	fmt.Fprintln(w, "  version")
+	fmt.Fprintln(w, "  help")
+}
+
+func (a *App) loadDevice() *keystore.Device {
+	path := a.devicePath()
+	if path == "" {
+		fmt.Fprintln(a.stderr(), "erro: não foi possível determinar o arquivo do dispositivo")
+		return nil
+	}
+	dev, err := keystore.Load(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			fmt.Fprintln(a.stderr(), "erro: dispositivo não configurado; execute: envguard setup")
+		} else {
+			fmt.Fprintf(a.stderr(), "erro ao carregar dispositivo: %v\n", err)
+		}
+		return nil
+	}
+	return dev
+}
+
+func (a *App) cmdSetup(args []string) int {
+	stderr := a.stderr()
+	stdout := a.stdout()
+	fs := a.flagSet("setup")
+	clientFile := fs.String("client-file", "", "arquivo JSON do cliente OAuth")
+	clientID := fs.String("client-id", "", "client_id OAuth")
+	clientSecret := fs.String("client-secret", "", "client_secret OAuth")
+	var emails stringList
+	fs.Var(&emails, "email", "e-mail permitido (pode repetir)")
+	issuer := fs.String("issuer", "https://accounts.google.com", "issuer OIDC")
+	maxAuthAge := fs.Int("max-auth-age", 300, "idade máxima do login em segundos")
+	allowMissing := fs.Bool("allow-missing-auth-time", false, "permitir auth_time ausente")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: argumentos inesperados")
+		return 2
+	}
+
+	cid, csecret := *clientID, *clientSecret
+	if *clientFile != "" && (cid != "" || csecret != "") {
+		fmt.Fprintln(stderr, "erro: use --client-file ou --client-id/--client-secret, não ambos")
+		return 2
+	}
+	if *clientFile != "" {
+		data, err := os.ReadFile(*clientFile)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao ler --client-file: %v\n", err)
+			return 1
+		}
+		cid, csecret, err = parseClientJSON(data)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro ao interpretar --client-file: %v\n", err)
+			return 1
+		}
+	} else if cid == "" || csecret == "" {
+		fmt.Fprintln(stderr, "erro: informe --client-file ou --client-id e --client-secret")
+		return 2
+	}
+	if len(emails) == 0 {
+		fmt.Fprintln(stderr, "erro: ao menos um --email é obrigatório")
+		return 2
+	}
+
+	cfg := keystore.Config{
+		Issuer:               *issuer,
+		ClientID:             cid,
+		ClientSecret:         csecret,
+		AllowedEmails:        append([]string(nil), emails...),
+		MaxAuthAgeSec:        *maxAuthAge,
+		AllowMissingAuthTime: *allowMissing,
+	}
+	dev, err := keystore.New(cfg)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao criar dispositivo: %v\n", err)
+		return 1
+	}
+	path := a.devicePath()
+	if path == "" {
+		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo do dispositivo")
+		return 1
+	}
+	err = keystore.Save(path, dev)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			fmt.Fprintf(stderr, "erro: dispositivo já configurado em %s\n", path)
+			return 1
+		}
+		fmt.Fprintf(stderr, "erro ao salvar dispositivo: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Dispositivo configurado em %s\n", path)
+	fmt.Fprintf(stdout, "Chave pública deste dispositivo: %s\n", dev.Recipient())
+	fmt.Fprintln(stderr, "aviso: execute o setup fora do agente de IA")
+	return 0
+}
+
+func (a *App) cmdInit(args []string) int {
+	stderr := a.stderr()
+	stdout := a.stdout()
+	fs := a.flagSet("init")
+	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
+	var recipients stringList
+	fs.Var(&recipients, "recipient", "recipient age adicional (pode repetir)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	arquivo := ".env"
+	if fs.NArg() > 0 {
+		arquivo = fs.Arg(0)
+	}
+	if fs.NArg() > 1 {
+		fmt.Fprintln(stderr, "erro: argumentos em excesso")
+		return 2
+	}
+
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+
+	target := arquivo + ".enc"
+	if _, err := os.Stat(target); err == nil {
+		fmt.Fprintf(stderr, "erro: %s já existe; use: envguard encrypt %s\n", target, arquivo)
+		return 1
+	}
+	data, err := os.ReadFile(arquivo)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", arquivo, err)
+		return 1
+	}
+	plain, err := envfile.ParsePlain(data)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", arquivo, err)
+		return 1
+	}
+
+	recipStrs := dedupeStrings(append([]string{dev.Recipient()}, recipients...))
+	ageRecips, err := envfile.ParseRecipients(recipStrs)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro nos recipients: %v\n", err)
+		return 1
+	}
+	plain.Recipients = append([]string(nil), recipStrs...)
+	if err := plain.EncryptAll(ageRecips); err != nil {
+		fmt.Fprintf(stderr, "erro ao cifrar variáveis: %v\n", err)
+		return 1
+	}
+	if err := writeFileAtomic(target, plain.MarshalEnc(), 0o644); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", target, err)
+		return 1
+	}
+
+	names := namesFromVars(plain.Vars())
+	auditLog := audit.Open(a.auditPath())
+	if err := auditLog.Append("init", "", map[string]any{"file": target, "vars": names, "var_count": len(names), "recipients": len(recipStrs)}); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+
+	if *yes {
+		_ = os.Remove(arquivo)
+	} else if a.askRemove(arquivo) {
+		_ = os.Remove(arquivo)
+	} else {
+		fmt.Fprintf(stderr, "aviso: o arquivo %s ainda existe em texto puro no disco. Remova-o ou proteja-o.\n", arquivo)
+	}
+
+	cwd := a.cwd()
+	ensureGitignore(cwd)
+	if root := gitRoot(cwd); root != "" {
+		a.installHookIfMissing(root)
+		a.warnGitHistory(root, arquivo)
+	}
+	fmt.Fprintf(stdout, "Criado %s com %d variáveis e %d recipients.\n", target, len(names), len(recipStrs))
+	return 0
+}
+
+func (a *App) cmdEncrypt(args []string) int {
+	stderr := a.stderr()
+	stdout := a.stdout()
+	fs := a.flagSet("encrypt")
+	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
+	dest := fs.String("f", "", "arquivo .env.enc de destino")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	arquivo := ".env"
+	if fs.NArg() > 0 {
+		arquivo = fs.Arg(0)
+	}
+	if fs.NArg() > 1 {
+		fmt.Fprintln(stderr, "erro: argumentos em excesso")
+		return 2
+	}
+	target := *dest
+	if target == "" {
+		target = arquivo + ".enc"
+	}
+	if _, err := os.Stat(target); err != nil {
+		fmt.Fprintf(stderr, "erro: %s não existe; use: envguard init %s\n", target, arquivo)
+		return 1
+	}
+
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+
+	encData, err := os.ReadFile(target)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", target, err)
+		return 1
+	}
+	enc, err := envfile.ParseEnc(encData)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", target, err)
+		return 1
+	}
+	plainData, err := os.ReadFile(arquivo)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", arquivo, err)
+		return 1
+	}
+	plain, err := envfile.ParsePlain(plainData)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", arquivo, err)
+		return 1
+	}
+	ageRecips, err := envfile.ParseRecipients(enc.Recipients)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro nos recipients do arquivo existente: %v\n", err)
+		return 1
+	}
+	added, replaced, err := enc.MergePlain(plain, ageRecips)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao mesclar variáveis: %v\n", err)
+		return 1
+	}
+	if err := writeFileAtomic(target, enc.MarshalEnc(), 0o644); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", target, err)
+		return 1
+	}
+
+	auditLog := audit.Open(a.auditPath())
+	if err := auditLog.Append("encrypt", "", map[string]any{"file": target, "added": added, "replaced": replaced}); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+
+	if *yes {
+		_ = os.Remove(arquivo)
+	} else if a.askRemove(arquivo) {
+		_ = os.Remove(arquivo)
+	} else {
+		fmt.Fprintf(stderr, "aviso: o arquivo %s ainda existe em texto puro no disco. Remova-o ou proteja-o.\n", arquivo)
+	}
+	if len(added) > 0 {
+		fmt.Fprintf(stdout, "variáveis adicionadas: %s\n", strings.Join(added, ", "))
+	}
+	if len(replaced) > 0 {
+		fmt.Fprintf(stdout, "variáveis substituídas: %s\n", strings.Join(replaced, ", "))
+	}
+	return 0
+}
+
+func (a *App) cmdRun(args []string) int {
+	stderr := a.stderr()
+	idx := -1
+	for i, arg := range args {
+		if arg == "--" {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		fmt.Fprintln(stderr, "erro: use: envguard run [-f .env.enc] -- <comando> [argumentos...]")
+		return 2
+	}
+	pre := args[:idx]
+	argv := append([]string(nil), args[idx+1:]...)
+	if len(argv) == 0 {
+		fmt.Fprintln(stderr, "erro: nenhum comando após --")
+		return 2
+	}
+
+	fs := a.flagSet("run")
+	file := fs.String("f", ".env.enc", "arquivo .env.enc")
+	if err := fs.Parse(pre); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: argumentos inesperados antes de --")
+		return 2
+	}
+
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+
+	data, err := os.ReadFile(*file)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler %s: %v\n", *file, err)
+		return 1
+	}
+	encFile, err := envfile.ParseEnc(data)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", *file, err)
+		return 1
+	}
+	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); re-criptografe com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
+		return 1
+	}
+
+	req, err := request.New("run", *file, argv)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return 1
+	}
+
+	auditLog := audit.Open(a.auditPath())
+	// Fail closed: nothing is released or executed without being recorded first (G4).
+	if err := auditLog.Append("requested", req.ID, req.AuditFields()); err != nil {
+		fmt.Fprintf(stderr, "erro: não foi possível gravar a auditoria (%v); operação cancelada\n", err)
+		return 1
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	var releaser release.Releaser
+	if a.Releaser != nil {
+		releaser = a.Releaser(dev.Config)
+	} else {
+		releaser = &release.OIDC{Config: dev.Config, Out: stderr}
+	}
+
+	grant, err := releaser.Release(ctx, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, release.ErrExpired):
+			_ = auditLog.Append("expired", req.ID, nil)
+			fmt.Fprintln(stderr, "erro: pedido expirou sem resposta")
+			return 3
+		case errors.Is(err, release.ErrDenied):
+			reason := "negado"
+			var de *release.DenyError
+			if errors.As(err, &de) {
+				reason = de.Reason
+			}
+			_ = auditLog.Append("denied", req.ID, map[string]any{"reason": reason})
+			fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
+			return 3
+		default:
+			_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+			fmt.Fprintf(stderr, "erro: %v\n", err)
+			return 1
+		}
+	}
+	if err := auditLog.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		fmt.Fprintf(stderr, "erro: não foi possível gravar a auditoria (%v); operação cancelada\n", err)
+		return 1
+	}
+
+	data2, err := os.ReadFile(*file)
+	if err != nil {
+		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro ao reler %s: %v\n", *file, err)
+		return 1
+	}
+	sum := sha256.Sum256(data2)
+	if hex.EncodeToString(sum[:]) != req.FileSHA256 {
+		reason := "arquivo alterado após a aprovação"
+		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": reason})
+		fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
+		return 3
+	}
+
+	encFile, err = envfile.ParseEnc(data2)
+	if err != nil {
+		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", *file, err)
+		return 1
+	}
+	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
+		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": "valores sem cifra", "keys": plainKeys})
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); re-criptografe com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
+		return 1
+	}
+	id, err := dev.AgeIdentity()
+	if err != nil {
+		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro ao carregar identidade: %v\n", err)
+		return 1
+	}
+	kvs, err := encFile.DecryptAll(id)
+	if err != nil {
+		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro ao decifrar valores: %v\n", err)
+		return 1
+	}
+
+	env := runner.MergeEnv(os.Environ(), kvs)
+	if err := auditLog.Append("executed", req.ID, map[string]any{"argv": argv, "replaces_process": runner.ReplacesProcess}); err != nil {
+		fmt.Fprintf(stderr, "erro: não foi possível gravar a auditoria (%v); operação cancelada\n", err)
+		return 1
+	}
+
+	execFn := a.Exec
+	if execFn == nil {
+		execFn = runner.Run
+	}
+	code, err := execFn(argv, env)
+	if err != nil {
+		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 127
+	}
+	if !runner.ReplacesProcess {
+		_ = auditLog.Append("exited", req.ID, map[string]any{"code": code})
+	}
+	return code
+}
+
+func (a *App) cmdCheck(args []string) int {
+	stderr := a.stderr()
+	stdout := a.stdout()
+	cwd := a.cwd()
+
+	var files []string
+	if len(args) == 0 {
+		a1, _ := filepath.Glob(".env.enc")
+		a2, _ := filepath.Glob(".env.*.enc")
+		files = append(a1, a2...)
+	} else {
+		files = append([]string(nil), args...)
+	}
+
+	var errs []string
+	if out, err := runGit(cwd, "ls-files"); err == nil {
+		for _, line := range strings.Split(out, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			base := filepath.Base(line)
+			if strings.HasPrefix(base, ".env") && !strings.HasSuffix(base, ".enc") {
+				errs = append(errs, "arquivo .env rastreado pelo git: "+line)
+			}
+		}
+	}
+
+	for _, f := range files {
+		if ignored, _ := isGitIgnored(cwd, f); ignored {
+			errs = append(errs, "arquivo ignorado pelo git: "+f)
+		}
+		data, err := os.ReadFile(f)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("falha ao ler %s: %v", f, err))
+			continue
+		}
+		enc, err := envfile.ParseEnc(data)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("falha ao interpretar %s: %v", f, err))
+			continue
+		}
+		if pk := enc.PlainKeys(); len(pk) > 0 {
+			errs = append(errs, fmt.Sprintf("valores sem cifra em %s: %s", f, strings.Join(pk, ", ")))
+		}
+	}
+
+	if _, err := os.Stat(".env"); err == nil {
+		fmt.Fprintln(stderr, "AVISO: arquivo .env em texto puro existe no diretório")
+	}
+	matches, _ := filepath.Glob(".env.*")
+	for _, m := range matches {
+		if !strings.HasSuffix(m, ".enc") {
+			fmt.Fprintf(stderr, "AVISO: arquivo %s em texto puro existe no diretório\n", m)
+		}
+	}
+
+	for _, e := range errs {
+		fmt.Fprintf(stderr, "ERRO: %s\n", e)
+	}
+	if len(errs) > 0 {
+		return 1
+	}
+	fmt.Fprintln(stdout, "OK")
+	return 0
+}
+
+func (a *App) cmdHook(args []string) int {
+	stderr := a.stderr()
+	stdout := a.stdout()
+	if len(args) < 1 || args[0] != "install" {
+		fmt.Fprintln(stderr, "erro: uso: envguard hook install [--force]")
+		return 2
+	}
+	fs := a.flagSet("hook install")
+	force := fs.Bool("force", false, "substituir hook existente")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: argumentos inesperados")
+		return 2
+	}
+
+	cwd := a.cwd()
+	root := gitRoot(cwd)
+	if root == "" {
+		fmt.Fprintln(stderr, "erro: não está em um repositório git")
+		return 1
+	}
+	hooksDir, err := gitHooksDir(root)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao localizar hooks: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+		fmt.Fprintf(stderr, "erro ao criar diretório de hooks: %v\n", err)
+		return 1
+	}
+	hookPath := filepath.Join(hooksDir, "pre-commit")
+	if existing, err := os.ReadFile(hookPath); err == nil {
+		if !strings.Contains(string(existing), "# envguard-hook") && !*force {
+			fmt.Fprintln(stderr, "erro: hook pre-commit já existe sem o marcador do EnvGuard; use --force")
+			return 1
+		}
+	}
+
+	content := "#!/bin/sh\n# envguard-hook\nexec envguard check\n"
+	if err := writeFileAtomic(hookPath, []byte(content), 0o755); err != nil {
+		fmt.Fprintf(stderr, "erro ao instalar hook: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "hook instalado em %s\n", hookPath)
+	return 0
+}
+
+func (a *App) cmdLog(args []string) int {
+	stderr := a.stderr()
+	stdout := a.stdout()
+	fs := a.flagSet("log")
+	verify := fs.Bool("verify", false, "verifica a integridade da auditoria")
+	n := fs.Int("n", 20, "número de eventos")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "erro: argumentos inesperados")
+		return 2
+	}
+	path := a.auditPath()
+	if path == "" {
+		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo de auditoria")
+		return 1
+	}
+	if *verify {
+		count, err := audit.Verify(path)
+		if err != nil {
+			fmt.Fprintf(stderr, "erro: auditoria inválida: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "auditoria íntegra: %d eventos\n", count)
+		return 0
+	}
+
+	events, err := audit.ReadAll(path)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao ler auditoria: %v\n", err)
+		return 1
+	}
+	limit := *n
+	if limit < 0 {
+		limit = 0
+	}
+	if len(events) > limit {
+		events = events[len(events)-limit:]
+	}
+	for _, ev := range events {
+		fmt.Fprintln(stdout, formatAuditEvent(ev))
+	}
+	return 0
+}
+
+func (a *App) installHookIfMissing(root string) {
+	hooksDir, err := gitHooksDir(root)
+	if err != nil {
+		return
+	}
+	hookPath := filepath.Join(hooksDir, "pre-commit")
+	if existing, err := os.ReadFile(hookPath); err == nil {
+		if !strings.Contains(string(existing), "# envguard-hook") {
+			fmt.Fprintf(a.stderr(), "aviso: hook pre-commit já existe; use envguard hook install --force para substituir\n")
+		}
+		return
+	}
+	if err := writeFileAtomic(hookPath, []byte("#!/bin/sh\n# envguard-hook\nexec envguard check\n"), 0o755); err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: não foi possível instalar o hook: %v\n", err)
+	}
+}
+
+func (a *App) warnGitHistory(root, plainFile string) {
+	absPlain, err := filepath.Abs(plainFile)
+	if err != nil {
+		absPlain = plainFile
+	}
+	rel, err := filepath.Rel(root, absPlain)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		rel = plainFile
+	}
+	out, err := runGit(root, "log", "--all", "--format=%h", "--", filepath.ToSlash(rel))
+	if err == nil && strings.TrimSpace(out) != "" {
+		fmt.Fprintf(a.stderr(), "aviso: o histórico do Git já contém %s: rotacione esses segredos\n", plainFile)
+	}
+}
+
+func (a *App) askRemove(path string) bool {
+	fmt.Fprintf(a.stderr(), "Remover %s? (s/N) ", path)
+	line, err := bufio.NewReader(a.stdin()).ReadString('\n')
+	if err != nil && line == "" {
+		return false
+	}
+	line = strings.ToLower(strings.TrimSpace(line))
+	return line == "s" || line == "sim" || line == "y" || line == "yes"
+}
+
+func (a *App) cwd() string {
+	d, _ := a.getwd()
+	return d
+}
+
+type clientJSONAuth struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+}
+
+func parseClientJSON(data []byte) (string, string, error) {
+	var doc struct {
+		Installed *clientJSONAuth `json:"installed"`
+		Web       *clientJSONAuth `json:"web"`
+		ClientID  string          `json:"client_id"`
+		Secret    string          `json:"client_secret"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return "", "", err
+	}
+	pick := func(p *clientJSONAuth) (string, string, bool) {
+		if p == nil || p.ClientID == "" || p.ClientSecret == "" {
+			return "", "", false
+		}
+		return p.ClientID, p.ClientSecret, true
+	}
+	if id, sec, ok := pick(doc.Installed); ok {
+		return id, sec, nil
+	}
+	if id, sec, ok := pick(doc.Web); ok {
+		return id, sec, nil
+	}
+	if doc.ClientID != "" && doc.Secret != "" {
+		return doc.ClientID, doc.Secret, nil
+	}
+	return "", "", errors.New("formato inválido")
+}
+
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".envguard-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
+
+func namesFromVars(lines []envfile.Line) []string {
+	var out []string
+	for _, l := range lines {
+		if l.IsVar {
+			out = append(out, l.Key)
+		}
+	}
+	return out
+}
+
+func dedupeStrings(in []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, s := range in {
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}
+
+func ensureGitignore(dir string) {
+	path := filepath.Join(dir, ".gitignore")
+	content, _ := os.ReadFile(path)
+	lines := strings.Split(string(content), "\n")
+	present := map[string]bool{}
+	for _, l := range lines {
+		present[strings.TrimSpace(l)] = true
+	}
+	need := []string{".env", ".env.*", "!.env.enc", "!.env.*.enc"}
+	var missing []string
+	for _, n := range need {
+		if !present[n] {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if len(strings.TrimSpace(string(content))) > 0 {
+		_, _ = f.WriteString("\n")
+	}
+	_, _ = f.WriteString("# EnvGuard\n")
+	for _, n := range missing {
+		_, _ = f.WriteString(n + "\n")
+	}
+}
+
+func gitRoot(cwd string) string {
+	out, err := runGit(cwd, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+func gitHooksDir(root string) (string, error) {
+	out, err := runGit(root, "rev-parse", "--git-path", "hooks")
+	if err != nil {
+		return "", err
+	}
+	if filepath.IsAbs(out) {
+		return out, nil
+	}
+	return filepath.Join(root, out), nil
+}
+
+func runGit(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = io.Discard
+	err := cmd.Run()
+	return strings.TrimSpace(out.String()), err
+}
+
+func isGitIgnored(cwd, file string) (bool, error) {
+	cmd := exec.Command("git", "-C", cwd, "check-ignore", "-q", "--", file)
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	err := cmd.Run()
+	if err == nil {
+		return true, nil
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, err
+}
+
+func formatAuditEvent(ev audit.Event) string {
+	ts := ev.Time.Format(time.RFC3339)
+	return fmt.Sprintf("%s %s %s %s", ts, ev.Type, ev.RequestID, shortField(ev))
+}
+
+func shortField(ev audit.Event) string {
+	switch ev.Type {
+	case "requested", "executed":
+		return joinAny(ev.Fields["argv"])
+	case "denied":
+		return fmt.Sprint(ev.Fields["reason"])
+	case "approved":
+		return fmt.Sprint(ev.Fields["email"])
+	case "exited":
+		return fmt.Sprint(ev.Fields["code"])
+	case "error":
+		return fmt.Sprint(ev.Fields["error"])
+	default:
+		return ""
+	}
+}
+
+func joinAny(v any) string {
+	switch t := v.(type) {
+	case []string:
+		return strings.Join(t, " ")
+	case []any:
+		parts := make([]string, 0, len(t))
+		for _, x := range t {
+			parts = append(parts, fmt.Sprint(x))
+		}
+		return strings.Join(parts, " ")
+	case nil:
+		return ""
+	default:
+		return fmt.Sprint(v)
+	}
+}

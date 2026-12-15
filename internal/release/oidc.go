@@ -1,0 +1,415 @@
+package release
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/request"
+)
+
+//go:embed approve.html
+var approveHTML string
+
+var approveTmpl = template.Must(template.New("approve").Funcs(template.FuncMap{
+	"visible": visible,
+}).Parse(approveHTML))
+
+type approveData struct {
+	PathID          string
+	Csrf            string
+	Op              string
+	ProjectRoot     string
+	GitRemote       string
+	File            string
+	Argv            []string
+	Cwd             string
+	HostUser        string
+	Origin          []string
+	GitHead         string
+	GitDirty        bool
+	DirtyFiles      []string
+	EncUncommitted  bool
+	ChangedVars     []string
+	PlainEnvPresent bool
+	RequestHash     string
+}
+
+type releaseOutcome struct {
+	grant *Grant
+	err   error
+}
+
+type OIDC struct {
+	Config      keystore.Config
+	OpenBrowser func(url string) error
+	Out         io.Writer
+	HTTPClient  *http.Client
+	Now         func() time.Time
+}
+
+func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error) {
+	client := o.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	out := o.Out
+	if out == nil {
+		out = os.Stderr
+	}
+	nowFunc := o.Now
+	if nowFunc == nil {
+		nowFunc = time.Now
+	}
+	maxAuthAge := o.Config.MaxAuthAgeSec
+	if maxAuthAge <= 0 {
+		maxAuthAge = 300
+	}
+	timeoutSec := o.Config.TimeoutSec
+	if timeoutSec <= 0 {
+		timeoutSec = 120
+	}
+
+	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), o.Config.Issuer)
+	if err != nil {
+		return nil, fmt.Errorf("descoberta do provedor OIDC: %w", err)
+	}
+
+	pathID, err := randomHex(32)
+	if err != nil {
+		return nil, err
+	}
+	csrf, err := randomHex(32)
+	if err != nil {
+		return nil, err
+	}
+	state, err := randomHex(32)
+	if err != nil {
+		return nil, err
+	}
+	verifier := oauth2.GenerateVerifier()
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	redirect := fmt.Sprintf("http://127.0.0.1:%d/cb/%s", port, pathID)
+
+	authEndpointOrigin := ""
+	if u, err := url.Parse(provider.Endpoint().AuthURL); err == nil {
+		authEndpointOrigin = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+	}
+	headersCSP := buildCSP(authEndpointOrigin)
+
+	oauthCfg := oauth2.Config{
+		ClientID:     o.Config.ClientID,
+		ClientSecret: o.Config.ClientSecret,
+		Endpoint:     provider.Endpoint(),
+		RedirectURL:  redirect,
+		Scopes:       []string{oidc.ScopeOpenID, "email"},
+	}
+
+	pathBase := "/a/" + pathID
+	cbPath := "/cb/" + pathID
+	approvalURL := fmt.Sprintf("http://127.0.0.1:%d/a/%s", port, pathID)
+
+	mux := http.NewServeMux()
+	setHeaders := func(w http.ResponseWriter) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", headersCSP)
+	}
+
+	var decisionMade atomic.Bool
+	var callbackDone atomic.Bool
+	var outcomeSent atomic.Bool
+	outcomeCh := make(chan releaseOutcome, 1)
+	sendOutcome := func(outcome releaseOutcome) {
+		if outcomeSent.CompareAndSwap(false, true) {
+			outcomeCh <- outcome
+		}
+	}
+
+	deny := func(w http.ResponseWriter, reason string) {
+		de := &DenyError{Reason: reason}
+		sendOutcome(releaseOutcome{err: de})
+		writeResultPage(w, http.StatusOK, "Pedido negado", de.Error())
+	}
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		w.WriteHeader(http.StatusNotFound)
+	})
+
+	mux.HandleFunc(pathBase, func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		data := approveData{
+			PathID:          pathID,
+			Csrf:            csrf,
+			Op:              req.Op,
+			ProjectRoot:     req.ProjectRoot,
+			GitRemote:       req.GitRemote,
+			File:            req.File,
+			Argv:            append([]string(nil), req.Argv...),
+			Cwd:             req.Cwd,
+			HostUser:        req.Host + " / " + req.User,
+			Origin:          append([]string(nil), req.Origin...),
+			GitHead:         req.GitHead,
+			GitDirty:        req.GitDirty,
+			DirtyFiles:      append([]string(nil), req.DirtyFiles...),
+			EncUncommitted:  req.EncUncommitted,
+			ChangedVars:     append([]string(nil), req.ChangedVars...),
+			PlainEnvPresent: req.PlainEnvPresent,
+			RequestHash:     req.Hash(),
+		}
+		_ = approveTmpl.Execute(w, data)
+	})
+
+	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !constantTimeEqual(r.PostFormValue("csrf"), csrf) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if !decisionMade.CompareAndSwap(false, true) {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		opts := []oauth2.AuthCodeOption{
+			oidc.Nonce(req.Hash()),
+			oauth2.S256ChallengeOption(verifier),
+			oauth2.SetAuthURLParam("max_age", "0"),
+		}
+		if len(o.Config.AllowedEmails) > 0 {
+			opts = append(opts, oauth2.SetAuthURLParam("login_hint", o.Config.AllowedEmails[0]))
+		}
+		loc := oauthCfg.AuthCodeURL(state, opts...)
+		http.Redirect(w, r, loc, http.StatusSeeOther)
+	})
+
+	mux.HandleFunc(pathBase+"/deny", func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !constantTimeEqual(r.PostFormValue("csrf"), csrf) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if !decisionMade.CompareAndSwap(false, true) {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		deny(w, "negado pelo usuário")
+	})
+
+	mux.HandleFunc(cbPath, func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if !callbackDone.CompareAndSwap(false, true) {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		q := r.URL.Query()
+		if !constantTimeEqual(q.Get("state"), state) {
+			deny(w, "state inválido")
+			return
+		}
+		if e := q.Get("error"); e != "" {
+			deny(w, "provedor retornou erro: "+e)
+			return
+		}
+
+		oauthCtx := context.WithValue(ctx, oauth2.HTTPClient, client)
+		token, err := oauthCfg.Exchange(oauthCtx, q.Get("code"), oauth2.VerifierOption(verifier))
+		if err != nil {
+			deny(w, "troca de código falhou")
+			return
+		}
+		rawID, ok := token.Extra("id_token").(string)
+		if !ok || rawID == "" {
+			deny(w, "token de identidade ausente")
+			return
+		}
+
+		oidcVerifier := provider.Verifier(&oidc.Config{ClientID: o.Config.ClientID, Now: nowFunc})
+		idToken, err := oidcVerifier.Verify(ctx, rawID)
+		if err != nil {
+			deny(w, "token de identidade inválido")
+			return
+		}
+
+		var claims struct {
+			Email         string   `json:"email"`
+			EmailVerified *bool    `json:"email_verified"`
+			AuthTime      *float64 `json:"auth_time"`
+			Nonce         string   `json:"nonce"`
+		}
+		if err := idToken.Claims(&claims); err != nil {
+			deny(w, "token de identidade inválido")
+			return
+		}
+
+		if claims.Nonce != req.Hash() {
+			deny(w, "nonce não confere")
+			return
+		}
+		if claims.EmailVerified == nil || !*claims.EmailVerified {
+			deny(w, "e-mail não verificado")
+			return
+		}
+		if len(o.Config.AllowedEmails) == 0 {
+			deny(w, "nenhum e-mail permitido configurado")
+			return
+		}
+		allowed := false
+		for _, ae := range o.Config.AllowedEmails {
+			if strings.EqualFold(ae, claims.Email) {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			deny(w, "e-mail não permitido")
+			return
+		}
+
+		var authTime time.Time
+		if claims.AuthTime == nil {
+			if !o.Config.AllowMissingAuthTime {
+				deny(w, "auth_time ausente")
+				return
+			}
+		} else {
+			authTime = time.Unix(int64(*claims.AuthTime), 0)
+			if nowFunc().Sub(authTime) > time.Duration(maxAuthAge)*time.Second {
+				deny(w, "autenticação antiga")
+				return
+			}
+		}
+
+		grant := &Grant{
+			Method:   "oidc",
+			Issuer:   o.Config.Issuer,
+			Subject:  idToken.Subject,
+			Email:    claims.Email,
+			AuthTime: authTime,
+			Nonce:    claims.Nonce,
+		}
+		sendOutcome(releaseOutcome{grant: grant})
+		writeResultPage(w, http.StatusOK, "Autorizado", "Autorizado. Pode fechar esta aba.")
+	})
+
+	server := &http.Server{Handler: mux}
+	go func() { _ = server.Serve(l) }()
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = server.Shutdown(shutdownCtx)
+		cancel()
+	}()
+
+	fmt.Fprintf(out, "EnvGuard: aprove ou negue no navegador: %s\n", approvalURL)
+	openBrowser := o.OpenBrowser
+	if openBrowser == nil {
+		openBrowser = DefaultOpenBrowser
+	}
+	if err := openBrowser(approvalURL); err != nil {
+		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
+	}
+
+	timer := time.NewTimer(time.Duration(timeoutSec) * time.Second)
+	defer timer.Stop()
+	select {
+	case outcome := <-outcomeCh:
+		return outcome.grant, outcome.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, ErrExpired
+	}
+}
+
+func randomHex(chars int) (string, error) {
+	b := make([]byte, chars/2)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func constantTimeEqual(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func visible(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x20 {
+			fmt.Fprintf(&b, `\x%02X`, r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func buildCSP(origin string) string {
+	csp := "default-src 'none'; style-src 'unsafe-inline'; "
+	if origin != "" {
+		csp += "form-action 'self' " + origin + "; "
+	} else {
+		csp += "form-action 'self'; "
+	}
+	csp += "frame-ancestors 'none'; base-uri 'none'"
+	return csp
+}
+
+func writeResultPage(w http.ResponseWriter, status int, title, message string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	io.WriteString(w, "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>"+
+		template.HTMLEscapeString(title)+"</title></head><body>"+template.HTMLEscapeString(message)+"</body></html>")
+}
