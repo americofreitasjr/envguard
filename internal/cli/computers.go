@@ -1,0 +1,189 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// Computers with access (doc 06 §7-2, option a): names live in the vault, in
+// computadores.json (public key → name). No secret; it changes only inside an
+// approved operation (dar acesso, tirar acesso) or in this computer's setup.
+const computersFile = "computadores.json"
+
+func loadComputerNames(vaultDir string) map[string]string {
+	names := map[string]string{}
+	data, err := os.ReadFile(filepath.Join(vaultDir, computersFile))
+	if err == nil {
+		_ = json.Unmarshal(data, &names)
+	}
+	return names
+}
+
+// setComputerName writes (or, with an empty name, removes) one name and commits.
+func (a *App) setComputerName(repo *vault.Repo, pub, name string) {
+	names := loadComputerNames(repo.Dir)
+	name = cleanComputerName(name)
+	if name == "" {
+		delete(names, pub)
+	} else {
+		names[pub] = name
+	}
+	data, _ := json.MarshalIndent(names, "", "  ")
+	p := filepath.Join(repo.Dir, computersFile)
+	if err := writeFileAtomic(p, append(data, '\n'), 0o644); err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: não foi possível gravar o nome do computador: %v\n", err)
+		return
+	}
+	if err := repo.Commit("computadores", []string{computersFile}); err == nil {
+		_ = repo.PushQuiet()
+	}
+}
+
+func cleanComputerName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	if r := []rune(s); len(r) > 60 {
+		s = string(r[:60])
+	}
+	return s
+}
+
+// computers lists the keys that open vault files, with their names. The
+// recovery key is not a computer and is left out.
+func computers(repo *vault.Repo, files []string, self, recovery string) []homepage.Computer {
+	names := loadComputerNames(repo.Dir)
+	count := map[string]int{}
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
+		if err != nil {
+			continue
+		}
+		enc, err := envfile.ParseEnc(data)
+		if err != nil {
+			continue
+		}
+		for _, r := range enc.Recipients {
+			count[r]++
+		}
+	}
+	var out []homepage.Computer
+	for key, n := range count {
+		if key == recovery {
+			continue
+		}
+		c := homepage.Computer{Key: key, Name: names[key], Files: n, Total: len(files), This: key == self}
+		c.Short = key
+		if len(key) > 16 {
+			c.Short = key[:10] + "…" + key[len(key)-6:]
+		}
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].This != out[j].This {
+			return out[i].This
+		}
+		return out[i].Name+out[i].Key < out[j].Name+out[j].Key
+	})
+	return out
+}
+
+// revoke takes a computer's key out of every vault file (recipients remove
+// --cofre, with approval), then drops its name.
+func (h *homeVault) revoke(pub string) {
+	if code := h.a.cmdRecipients([]string{"remove", pub, "--cofre"}); code != 0 {
+		fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi tirado.")
+		return
+	}
+	if dev := h.device(); dev != nil {
+		h.a.setComputerName(h.a.vaultRepo(dev), pub, "")
+	}
+}
+
+// removeEntry takes a project out of the vault (doc 06 §13.2-5): approval with
+// full authentication, then git rm of its files, one commit and the push. The
+// copy in the remote's history stays; the files are only gone from now on.
+func (h *homeVault) removeEntry(entry string) {
+	a := h.a
+	stderr := a.stderr()
+	dev := h.device()
+	if dev == nil {
+		return
+	}
+	repo := a.vaultRepo(dev)
+	var files []string
+	for _, f := range repo.Files() {
+		if path.Dir(f) == entry || strings.HasPrefix(f, entry+"/") {
+			files = append(files, f)
+		}
+	}
+	if len(files) == 0 {
+		fmt.Fprintf(stderr, "EnvGuard: %s não está no cofre.\n", entry)
+		return
+	}
+	if code := a.authorizeNoFile("vault-remove", []string{"vault", "remove", entry}, func() (map[string]any, error) {
+		for _, f := range files {
+			if err := os.Remove(filepath.Join(repo.Dir, filepath.FromSlash(f))); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+		}
+		if err := repo.Commit("remove "+entry, files); err != nil {
+			return nil, err
+		}
+		_ = repo.PushQuiet()
+		return map[string]any{"action": "remove", "entry": entry, "files": len(files)}, nil
+	}); code != 0 {
+		fmt.Fprintln(stderr, "EnvGuard: o projeto não foi removido do cofre.")
+	}
+}
+
+// authorizeNoFile asks for a full authentication (like a configuration change)
+// and then runs fn, recording the result in the audit.
+func (a *App) authorizeNoFile(op string, argv []string, fn func() (map[string]any, error)) int {
+	stderr := a.stderr()
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	req, err := request.NewNoFile(op, argv)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return 1
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+	grant, err := a.releaser(dev.Config).Release(context.Background(), req)
+	if err != nil {
+		return a.releaseFailed(log, req.ID, err)
+	}
+	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		return auditFailed(stderr, err)
+	}
+	fields, err := fn()
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	if err := log.Append("vault", req.ID, fields); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+	return 0
+}

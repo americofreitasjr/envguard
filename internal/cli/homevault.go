@@ -155,6 +155,12 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 		v.Rows = append(v.Rows, row)
 	}
 
+	recovery := ""
+	if dev != nil {
+		recovery = dev.Config.RecoveryRecipient
+	}
+	v.Computers = computers(repo, st.Files, self, recovery)
+
 	// Project files outside the vault (doc 04 model): offered to move.
 	list, _ := projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan})
 	for _, p := range list {
@@ -372,9 +378,13 @@ func (h *homeVault) checkKey(pub string) error {
 
 // grant gives another device access to every vault file (recipients add
 // --cofre): approval in the browser, re-encryption, one commit and the push.
-func (h *homeVault) grant(pub string) {
+func (h *homeVault) grant(pub, name string) {
 	if code := h.a.cmdRecipients([]string{"add", pub, "--cofre"}); code != 0 {
 		fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")
+		return
+	}
+	if dev := h.device(); dev != nil && cleanComputerName(name) != "" {
+		h.a.setComputerName(h.a.vaultRepo(dev), pub, name)
 	}
 }
 

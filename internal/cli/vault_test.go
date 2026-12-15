@@ -528,7 +528,7 @@ func TestVaultGrantFromHome(t *testing.T) {
 	if err := hvA.checkKey(pubB); err != nil {
 		t.Fatal(err)
 	}
-	hvA.grant(pubB)
+	hvA.grant(pubB, "Notebook novo")
 
 	mustRun(t, appB, 0, "vault", "sync")
 	if v := hvB.view(nil); v.NoAccess != 0 || v.Readable != 1 {
@@ -540,4 +540,33 @@ func TestVaultGrantFromHome(t *testing.T) {
 	if !envContains(env, "SECRET", canary) {
 		t.Fatal("B não leu depois do acesso")
 	}
+	// The name travels with the vault (computadores.json) and shows on both sides.
+	var named bool
+	for _, c := range hvB.view(nil).Computers {
+		if c.Key == pubB && c.Name == "Notebook novo" && c.This && c.Files == 1 {
+			named = true
+		}
+	}
+	if !named {
+		t.Fatalf("B não aparece com nome: %+v", hvB.view(nil).Computers)
+	}
+	// Tirar acesso: B no longer opens the vault, and its name is gone.
+	hvA.revoke(pubB)
+	for _, c := range hvA.view(nil).Computers {
+		if c.Key == pubB {
+			t.Fatal("B continua com acesso")
+		}
+	}
+	if _, ok := loadComputerNames(app.VaultPath)[pubB]; ok {
+		t.Fatal("nome de B continua no cofre")
+	}
+	// Remover do cofre: approved, files gone, one commit.
+	hvA.removeEntry("github.com/voce/api")
+	if files := (&vault.Repo{Dir: app.VaultPath}).Files(); len(files) != 0 {
+		t.Fatalf("arquivos continuam no cofre: %v", files)
+	}
+	if msg := gitT(t, app.VaultPath, "log", "-1", "--format=%s"); msg != "remove github.com/voce/api" {
+		t.Fatalf("commit = %q", msg)
+	}
+	assertNoCanaryInAudit(t, app, canary)
 }

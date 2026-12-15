@@ -84,13 +84,15 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .btn.danger { background:var(--bad); border-color:var(--bad); color:#fff; } .btn.ghost { border-color:transparent; background:transparent; color:var(--primary); }
 .pagehead { display:flex; gap:12px; align-items:flex-start; } .pagehead .btn { align-self:center; }
 .check ul, .modal ul { margin:8px 0; padding-left:20px; color:#344054; }
+.state { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px 24px; margin-bottom:24px; display:flex; flex-direction:column; gap:12px; }
+.state.warn { background:var(--warn-bg); border-color:#FEDF89; } .state p { margin:0; color:#344054; }
 </style>
 </head>
 <body>
 <div class="app">
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
-{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "cofre") (eq $.Page "ligar"))}} class="on"{{end}}>{{.Label}}</a>{{end}}
+{{range .Nav}}<a href="{{.URL}}"{{if eq .Key $.Page}} class="on"{{end}}>{{.Label}}</a>{{end}}
 <div class="foot">127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal encerra a home</div>
 </aside>
 <main>
@@ -157,119 +159,130 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div></div>{{end}}
 
 {{else if eq .Page "cofre"}}
-<div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
-<div class="grow"><h1>Cofre</h1>
-<p class="sub">Repositório git deste computador com os seus .env.enc. Cada alteração vira um commit; com remote, também um push. Só nomes e estados, nunca valores.</p></div>
-{{if and .Vault.Exists .Vault.Remote}}<form method="post" action="{{.Base}}/cofre/sincronizar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Sincronizar</button></form>{{end}}
-</div>
+<div class="pagehead"><div class="grow"><h1>Cofre</h1>
+<p class="sub">A cópia cifrada dos seus segredos, sincronizada com o seu repositório privado. Só nomes e estados, nunca valores.</p></div>
+{{if and .Vault.Exists .Vault.Remote}}<form method="post" action="{{.Base}}/cofre/sincronizar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn{{if .Vault.Pending}} primary{{end}}" type="submit">{{if .Vault.Pending}}Tentar de novo{{else}}Sincronizar{{end}}</button></form>{{end}}</div>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Vault.Error}}<div class="err-msg">{{.Vault.Error}}</div>{{end}}
-{{if .Vault.SyncNote}}<div class="alert">{{.Vault.SyncNote}}</div>{{end}}
-{{if .Conflicts}}
-<h2 style="margin-bottom:8px">Sincronização parou: a mesma variável mudou aqui e no remote</h2>
-<p class="sub">Mudanças em variáveis diferentes se juntam sozinhas. Quando a mesma variável muda nos dois lados, o EnvGuard não escolhe por você. Nada foi alterado: o cofre continua como estava, e as suas mudanças continuam aqui, sem envio.</p>
-<table><thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th></tr></thead><tbody>
-{{range .Conflicts}}<tr><td class="mono">{{.File}}</td><td class="mono">{{.What}}</td></tr>{{end}}
-</tbody></table>
-<form method="post" action="{{.Base}}/cofre/sincronizar" class="bar" style="margin-top:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<button class="btn" type="submit" name="manter" value="ours">Manter os valores daqui</button>
-<button class="btn" type="submit" name="manter" value="theirs">Manter os valores do remote</button>
-<span class="note" style="margin:0">A escolha vale só para as variáveis acima; as outras mudanças se juntam. Os valores continuam cifrados: nada é decifrado para escolher. Para conferir um valor antes, abra o arquivo no editor (pede aprovação).</span></form>
-{{end}}
-{{if .Vault.NoAccess}}<div class="card" style="max-width:820px;margin-bottom:24px;border-color:#FEDF89">
-<h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} arquivo(s) do{{else}}o{{end}} cofre</h2>
-<p>Cada computador tem a própria chave, e a chave privada nunca sai dele. Sincronizar traz os arquivos cifrados; para abri-los, um computador que já lê o cofre precisa incluir a chave pública deste.</p>
-<label class="k" for="minha-chave">Chave pública deste computador (não é segredo)</label>
-<input id="minha-chave" class="keybox" type="text" readonly value="{{.Vault.Device}}" aria-label="Chave pública deste computador">
-<p>1. Copie a chave acima. &nbsp;2. No outro computador, abra <b>envguard home → Cofre → Dar acesso a outro computador</b>, cole e aprove. &nbsp;3. Aqui, clique em <b>Sincronizar</b>.</p>
-<p class="note">Sem outro computador: rode aqui <code>envguard recipients add {{.Vault.Device}} --cofre --identity &lt;chave de recuperação&gt;</code>.</p>
-</div>{{end}}
-{{if not .Vault.Exists}}<h2 style="margin-bottom:6px">Configurar o cofre</h2>
-<p class="sub">Este computador ainda não tem cofre (atualizou de uma versão anterior, ou ainda não rodou <code>envguard init</code>). Escolha como começar. Ele fica em <code class="mono">{{.Vault.Dir}}</code>.</p>
-<div class="choices">
-<div class="card choice">
-<h2>Começar um cofre novo</h2>
-<p>Primeiro computador com o cofre. Ele começa vazio e recebe os arquivos a cada <code>envguard init</code>. Depois você conecta um repositório privado para ter cópia fora deste computador.</p>
-<form method="post" action="{{.Base}}/cofre/criar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<button class="btn primary" type="submit">Criar cofre</button></form>
-<p class="note">Criar não decifra nada e não pede aprovação.</p>
-</div>
-<div class="card choice">
-<h2>Já tenho um cofre</h2>
-<p>Outro computador seu já usa o EnvGuard com um remote privado. O cofre é trazido de lá. Se o repositório estiver vazio, o cofre é criado aqui e enviado.</p>
-<form method="post" action="{{.Base}}/cofre/remote" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<input type="text" name="url" value="{{.Vault.Remote}}" placeholder="git@github.com:voce/envguard-cofre.git" style="width:100%;font-family:var(--mono);margin-bottom:12px" aria-label="Endereço do remote do cofre">
-<button class="btn primary" type="submit">Testar e trazer</button></form>
-<p class="note">Usa as credenciais do seu git (chave SSH, credential helper). Gravar o remote pede login ou código. Depois, dê acesso a este computador num que já lê o cofre: <code>envguard recipients add &lt;chave&gt; --cofre</code>.</p>
-</div>
-</div>
-{{else}}
-{{if not .Vault.Remote}}<div class="alert"><b>Sem remote.</b> Se perder este computador, perde os arquivos do cofre. A chave de recuperação sozinha não recupera nada: ela abre os arquivos, mas eles precisam existir em outro lugar.</div>
-<div class="card" style="max-width:720px;margin-bottom:24px">
-<h2>Conectar remote</h2>
-<p>Crie um repositório vazio e privado (GitHub, GitLab, um servidor seu) e cole o endereço. O EnvGuard faz o push a cada alteração e o pull ao abrir a home e antes de editar.</p>
-<form method="post" action="{{.Base}}/cofre/remote" class="bar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="width:420px;font-family:var(--mono)" aria-label="Endereço do repositório">
-<button class="btn primary" type="submit">Testar e conectar</button></form>
-<p>· O EnvGuard usa as credenciais do seu git (chave SSH, credential helper). Nenhum token é pedido nem guardado.<br>
-· O endereço fica na configuração deste computador, protegida junto com a chave. Trocar o remote no .git/config não desvia o push.<br>
-· Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis. Os valores continuam cifrados.<br>
-· Conectar pede login ou código, como toda mudança de configuração.</p>
-</div>{{end}}
 
-<div class="strip">
-<div class="kv"><div class="k">Local</div><div class="v mono">{{.Vault.Dir}}</div></div>
-<div class="kv"><div class="k">Remote</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} <span class="tag ok">privado</span>{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
-<div class="kv"><div class="k">Último commit</div><div class="v mono">{{if .Vault.LastCommit}}{{.Vault.LastCommit}} · {{.Vault.LastTime}}{{else}}—{{end}}</div></div>
-{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Pending}}{{.Vault.Pending}} alteração(ões) não enviada(s) <span class="tag warn">pendente</span>{{else}}em dia <span class="tag ok">enviado</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} no remote</span>{{end}}</div></div>{{end}}
+{{if .Conflicts}}<div class="state warn">
+<h2>A sincronização parou: a mesma variável mudou aqui e no outro computador</h2>
+<p>Nada foi alterado. Mudanças em variáveis diferentes se juntam sozinhas; quando é a mesma, você escolhe. Os valores continuam cifrados.</p>
+<table><tbody>{{range .Conflicts}}<tr><td class="mono">{{.File}}</td><td class="mono">{{.What}}</td></tr>{{end}}</tbody></table>
+<form method="post" action="{{.Base}}/cofre/sincronizar" class="bar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<button class="btn" type="submit" name="manter" value="ours">Ficar com os valores daqui</button>
+<button class="btn" type="submit" name="manter" value="theirs">Ficar com os do outro computador</button>
+<span class="note" style="margin:0">Quer conferir um valor antes? Abra o arquivo no editor (pede aprovação).</span></form>
 </div>
-<form class="bar" method="get" action="{{.Base}}/cofre" id="varrer"><span class="grow">Pasta não encontrada aqui? Varra a pasta onde ficam os seus projetos: a ligação vem do remote git de cada um.</span>
-<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para varrer">
-<button class="btn" type="submit">Varrer pasta</button></form>
+{{else if not .Vault.Exists}}<div class="state">
+<h2>Escolha como começar</h2>
+<p>Os segredos dos projetos ficam num cofre deste computador, em <code class="mono">{{.Vault.Dir}}</code>.</p>
+<div class="choices" style="margin:0">
+<div class="card choice"><h2>Começar um cofre novo</h2><p>Primeiro computador com o cofre. Seus projetos protegidos entram nele.</p>
+<form method="post" action="{{.Base}}/cofre/criar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Criar cofre</button></form></div>
+<div class="card choice"><h2>Já tenho um cofre em outro computador</h2><p>Traz o cofre do seu repositório privado.</p>
+<form method="post" action="{{.Base}}/cofre/remote" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="width:100%;font-family:var(--mono);margin-bottom:12px" aria-label="Endereço do repositório do cofre">
+<button class="btn primary" type="submit">Trazer</button></form></div>
+</div>
+<p class="note">Criar não decifra nada e não pede aprovação. Trazer pede o código do app ou o login.</p>
+</div>
+{{else if .Vault.NoAccess}}<div class="state warn">
+<h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} arquivo(s) do{{else}}o{{end}} cofre</h2>
+<p>Cada computador tem a própria chave. Para este abrir o cofre, o computador que já lê precisa dar acesso a ele.</p>
+<label class="k" for="minha-chave">Chave deste computador (pública, não é segredo)</label>
+<input id="minha-chave" class="keybox" type="text" readonly value="{{.Vault.Device}}">
+<p>1. Copie a chave acima. 2. No outro computador, abra a home → Cofre → <b>Dar acesso a outro computador</b>, cole e aprove. 3. Aqui, clique em <b>Sincronizar</b>.</p>
+<p class="note">Perdeu o outro computador? Rode <code>envguard</code> e escolha <b>Perdi meu computador</b>: a chave de recuperação abre o cofre.</p>
+</div>
+{{else if not .Vault.Remote}}<div class="state warn">
+<h2>O cofre ainda não tem cópia fora deste computador</h2>
+<p>Conecte um repositório privado (GitHub, GitLab ou um servidor seu). Sem ele, perder este computador é perder os arquivos do cofre, e o outro computador não recebe os segredos.</p>
+<a class="btn primary" href="#conectar">Conectar repositório</a>
+</div>
+{{else if .Vault.Pending}}<div class="state warn">
+<h2>{{.Vault.Pending}} alteração(ões) ainda não enviada(s)</h2>
+<p>As alterações estão seguras neste computador e vão no próximo envio.{{if .Vault.SyncNote}} {{.Vault.SyncNote}}{{end}}</p>
+</div>
+{{else if .Vault.SyncNote}}<div class="alert">{{.Vault.SyncNote}}</div>{{end}}
+
+{{if .Vault.Exists}}
+<div class="strip">
+<div class="kv"><div class="k">Repositório</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} <span class="tag ok">conectado</span>{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
+<div class="kv"><div class="k">Última alteração</div><div class="v mono">{{if .Vault.LastTime}}{{.Vault.LastTime}}{{else}}—{{end}}</div></div>
+{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Pending}}<span class="tag warn">{{.Vault.Pending}} pendente(s)</span>{{else}}<span class="tag ok">em dia</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} para trazer</span>{{end}}</div></div>{{end}}
+</div>
+
+<h2 style="margin:0 0 12px">Projetos no cofre</h2>
 <table>
-<thead><tr><th>ENTRADA DO COFRE</th><th>ARQUIVOS</th><th>PASTA NESTA MÁQUINA</th><th>ESTADO</th></tr></thead>
+<thead><tr><th>PROJETO</th><th>ARQUIVOS</th><th>PASTA NESTE COMPUTADOR</th><th>ESTADO</th><th></th></tr></thead>
 <tbody>
-{{range .Vault.Rows}}<tr>
-<td class="mono">{{.Entry}}</td>
-<td class="mono">{{join .Files ", "}}</td>
-<td class="path">{{if .Folder}}{{.Folder}}{{else}}—{{end}}</td>
-<td><div class="tags" style="align-items:center"><span class="tag {{.Class}}">{{.State}}</span>
-{{if .Link}}<a class="btn" href="{{$.Base}}/cofre/ligar?entrada={{.Link}}">Procurar pasta</a>{{else if .Search}}<a class="btn" href="#varrer">Procurar pasta</a>{{end}}
-{{if .Move}}<form method="post" action="{{$.Base}}/cofre/mover" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{.Move}}"><button class="btn" type="submit">Mover para o cofre</button></form>{{end}}</div></td>
-</tr>{{else}}<tr><td colspan="4" class="empty">O cofre ainda não tem arquivos. Rode <code>envguard init</code> num projeto.</td></tr>{{end}}
+{{range $i, $r := .Vault.Rows}}<tr>
+<td class="mono">{{$r.Entry}}</td>
+<td class="mono">{{join $r.Files ", "}}</td>
+<td class="path">{{if $r.Folder}}{{$r.Folder}}{{else}}—{{end}}</td>
+<td><span class="tag {{$r.Class}}">{{$r.State}}</span></td>
+<td><div class="tags" style="justify-content:flex-end">
+{{if $r.Link}}<a class="btn" href="{{$.Base}}/cofre?entrada={{$r.Link}}#ligar">Escolher a pasta</a>{{else if $r.Search}}<a class="btn" href="#procurar">Procurar</a>{{end}}
+{{if $r.Move}}<form method="post" action="{{$.Base}}/cofre/mover" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{$r.Move}}"><button class="btn" type="submit">Mover para o cofre</button></form>{{end}}
+{{if not $r.Move}}<a class="btn ghost" href="#remover-{{$i}}">Remover…</a>{{end}}</div></td>
+</tr>{{else}}<tr><td colspan="5" class="empty">O cofre ainda não tem arquivos. Use <b>Proteger um projeto</b> em Projetos.</td></tr>{{end}}
 </tbody>
 </table>
-<p class="note">“Alterado fora do EnvGuard”: o arquivo do cofre não bate com o último commit. O commit automático não inclui essa mudança, e a próxima aprovação mostra as variáveis alteradas em vermelho. “Mover para o cofre” copia o arquivo, faz o commit no cofre e tira o arquivo do projeto com <code>git rm</code>; faça o commit no projeto depois. A pasta vem do remote git dos projetos conhecidos (auditoria e pastas varridas); projetos sem remote são ligados à mão.</p>
-{{if .Vault.Readable}}<div class="card" style="max-width:820px;margin-top:24px" id="acesso">
-<h2>Dar acesso a outro computador</h2>
-<p>Para outro computador seu ler o cofre, cole aqui a chave pública dele. Ela aparece em Configuração na home daquele computador, e começa com <code>age1</code>.</p>
-<form method="post" action="{{.Base}}/cofre/acesso" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<input class="keybox" type="text" name="chave" placeholder="age1…" aria-label="Chave pública do outro computador">
-<button class="btn primary" type="submit">Dar acesso</button></form>
-<p class="note">Pede aprovação. Todos os arquivos do cofre são cifrados de novo, também para essa chave, num único commit enviado ao remote. Para tirar um computador (vendeu, perdeu): <code>envguard recipients remove age1… --cofre</code>, e troque as credenciais na origem.</p>
-</div>{{end}}
+<form class="bar" method="get" action="{{.Base}}/cofre" id="procurar" style="margin-top:12px"><span class="grow note" style="margin:0">Pasta não encontrada? Procure onde ficam os seus projetos: a ligação vem do remote git de cada um.</span>
+<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para procurar projetos"><button class="btn" type="submit">Procurar</button></form>
+
+<div class="pagehead" style="margin-top:28px"><h2 class="grow" style="margin:0">Computadores com acesso</h2>{{if .Vault.Readable}}<a class="btn" href="#dar-acesso">Dar acesso a outro computador</a>{{end}}</div>
+<table style="margin-top:12px">
+<tbody>
+{{range $i, $c := .Vault.Computers}}<tr>
+<td><div class="name">{{if $c.Name}}{{$c.Name}}{{else}}Sem nome{{end}}{{if $c.This}} <span class="tag ok">este computador</span>{{end}}</div><div class="path">{{$c.Short}}</div></td>
+<td class="path">abre {{$c.Files}} de {{$c.Total}} arquivo(s)</td>
+<td style="text-align:right">{{if not $c.This}}<a class="btn" href="#tirar-{{$i}}">Tirar acesso</a>{{end}}</td>
+</tr>{{else}}<tr><td class="empty">Nenhum arquivo no cofre ainda.</td></tr>{{end}}
+</tbody>
+</table>
+<p class="note">A chave de recuperação também abre todos os arquivos e não aparece nesta lista. Dar e tirar acesso pedem o código do app ou o login.</p>
 {{end}}
 
-{{else if eq .Page "ligar"}}
-<p class="path" style="margin:0"><a href="{{.Base}}/cofre" style="color:var(--primary);text-decoration:none">Cofre ›</a></p>
-<h1>Ligar {{.LinkEntry}} a uma pasta</h1>
-<p class="sub">Esta entrada não tem remote git, então o EnvGuard não acha a pasta sozinho. Escolha a pasta deste computador onde o projeto está.</p>
-{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
-<div class="card" style="max-width:760px">
-<form class="bar" method="get" action="{{.Base}}/cofre/ligar" style="margin:0"><input type="hidden" name="entrada" value="{{.LinkEntry}}">
-<input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para varrer"><button class="btn" type="submit">Varrer pasta</button></form>
-<form method="post" action="{{.Base}}/cofre/ligar" style="display:flex;flex-direction:column;gap:12px">
-<input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="entrada" value="{{.LinkEntry}}">
-<h2>Pastas encontradas na varredura</h2>
-{{range $i, $c := .Candidates}}<label style="display:flex;gap:10px;align-items:flex-start"><input type="radio" name="pasta" value="{{$c.Path}}"{{if eq $i 0}} checked{{end}}><span><span class="mono">{{$c.Path}}</span><br><span class="path">{{$c.Note}}</span></span></label>
-{{else}}<p>Nenhuma pasta candidata. Varra uma pasta acima ou informe o caminho.</p>{{end}}
-<label style="display:flex;flex-direction:column;gap:6px"><b>Ou informe o caminho</b>
-<input type="text" name="outra" placeholder="C:\…  ou  ~/…" style="font:13px var(--mono);height:38px;padding:0 12px;border:1px solid var(--border);border-radius:8px"></label>
-<p>· A ligação fica só neste computador, num arquivo sem segredo (ligacoes.json). No WSL ou em outra máquina, você liga de novo.<br>· Cada aprovação de run e edit mostra a entrada do cofre e a pasta, para você conferir se a ligação está certa.</p>
-<div style="display:flex;gap:12px;align-items:center"><span class="grow note" style="margin:0">Ligar não decifra nada e não pede aprovação.</span><a class="btn" href="{{.Base}}/cofre">Cancelar</a><button class="btn primary" type="submit">Ligar</button></div>
-</form>
-</div>
+{{if .Vault.Exists}}{{if not .Vault.Remote}}<div class="modal" id="conectar" role="dialog" aria-labelledby="conectar-t"><div class="box">
+<div class="top"><div><h2 id="conectar-t">Conectar o repositório do cofre</h2><p>Crie um repositório vazio e <b>privado</b> e cole o endereço. Pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/cofre/remote" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="font-family:var(--mono)" aria-label="Endereço do repositório">
+<p class="note" style="margin:0">Usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Mesmo privado, o repositório mostra os nomes dos projetos e das variáveis; os valores vão cifrados.</p>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Testar e conectar</button></div></form>
+</div></div>{{end}}
+
+{{if .Vault.Readable}}<div class="modal" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
+<div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/cofre/acesso" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<label><b>Chave do outro computador</b><input type="text" name="chave" placeholder="age1…" style="font-family:var(--mono);margin-top:6px"></label>
+<label><b>Nome</b><input type="text" name="nome" placeholder="Notebook do trabalho" maxlength="60" style="margin-top:6px"></label>
+<p class="note" style="margin:0">A aprovação mostra o final da chave: confira com o que aparece no outro computador. Todos os arquivos do cofre são cifrados de novo, também para essa chave.</p>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Dar acesso</button></div></form>
+</div></div>{{end}}
+
+{{range $i, $c := .Vault.Computers}}{{if not $c.This}}<div class="modal" id="tirar-{{$i}}" role="dialog" aria-labelledby="tirar-t-{{$i}}"><div class="box">
+<div class="top"><div><h2 id="tirar-t-{{$i}}">Tirar o acesso de {{if $c.Name}}{{$c.Name}}{{else}}{{$c.Short}}{{end}}</h2><p>Os arquivos do cofre são cifrados de novo sem essa chave. Pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="alert" style="margin:0">Se o computador foi perdido ou vendido, troque também as senhas e chaves dos projetos na origem: ele ainda tem as versões antigas dos arquivos.</div>
+<form method="post" action="{{$.Base}}/cofre/tirar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="chave" value="{{$c.Key}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Tirar acesso</button></form>
+</div></div>{{end}}{{end}}
+
+{{range $i, $r := .Vault.Rows}}{{if not $r.Move}}<div class="modal" id="remover-{{$i}}" role="dialog" aria-labelledby="remover-t-{{$i}}"><div class="box">
+<div class="top"><div><h2 id="remover-t-{{$i}}">Remover {{$r.Entry}} do cofre</h2><p>Para projetos encerrados. Os arquivos saem do cofre em todos os computadores; o histórico do repositório continua com as versões cifradas. Pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<p class="note" style="margin:0">Vai precisar dos valores? Exporte antes, em Projetos → Exportar.</p>
+<form method="post" action="{{$.Base}}/cofre/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="entrada" value="{{$r.Entry}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover do cofre</button></form>
+</div></div>{{end}}{{end}}
+
+{{if .LinkEntry}}<div class="modal open" id="ligar" role="dialog" aria-labelledby="ligar-t"><div class="box">
+<div class="top"><div><h2 id="ligar-t">Escolher a pasta de {{.LinkEntry}}</h2><p>Este projeto não tem remote git, então o EnvGuard não acha a pasta sozinho. A escolha vale só neste computador.</p></div><a class="x" href="{{.Base}}/cofre" aria-label="Fechar">✕</a></div>
+<form class="bar" method="get" action="{{.Base}}/cofre" style="margin:0"><input type="hidden" name="entrada" value="{{.LinkEntry}}"><input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para procurar" style="flex:1"><button class="btn" type="submit">Procurar</button></form>
+<form method="post" action="{{.Base}}/cofre/ligar" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="entrada" value="{{.LinkEntry}}">
+{{range $i, $c := .Candidates}}<label class="opt"><input type="radio" name="pasta" value="{{$c.Path}}"{{if eq $i 0}} checked{{end}}><span><span class="mono">{{$c.Path}}</span><br><span class="path">{{$c.Note}}</span></span></label>{{end}}
+<label><b>Ou informe o caminho</b><input type="text" name="outra" placeholder="C:\…  ou  ~/…" style="font-family:var(--mono);margin-top:6px"></label>
+<div class="actions"><span class="grow">Não decifra nada e não pede aprovação.</span><a class="btn ghost" href="{{.Base}}/cofre">Cancelar</a><button class="btn primary" type="submit">Usar esta pasta</button></div></form>
+</div></div>{{end}}{{end}}
 
 {{else if eq .Page "configuracao"}}
 <h1>Configuração</h1>

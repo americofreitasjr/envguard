@@ -59,7 +59,15 @@ type VaultView struct {
 	Device               string // this device's public key
 	NoAccess             int    // vault files this device cannot read
 	Readable             int    // vault files this device can read
+	Computers            []Computer
 	Error                string
+}
+
+// Computer is a key that opens vault files, with the name kept in the vault.
+type Computer struct {
+	Key, Short, Name string
+	Files, Total     int // vault files it opens, of all
+	This             bool
 }
 
 // VaultRow is one folder of the vault, or a project file still outside it.
@@ -113,7 +121,9 @@ type Server struct {
 	VaultConnect   func(url string)
 	VaultCreate    func() (string, error) // empty vault, no remote
 	VaultCheckKey  func(pub string) error // validates a public key before VaultGrant
-	VaultGrant     func(pub string)       // recipients add --cofre, with approval
+	VaultGrant     func(pub, name string) // recipients add --cofre, with approval
+	VaultRevoke    func(pub string)       // recipients remove --cofre, with approval
+	VaultRemove    func(entry string)     // a project out of the vault, with approval
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
@@ -288,7 +298,31 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultCheckKey(pub); err != nil {
 			return "", err
 		}
-		return "A aprovação abriu numa nova aba. Depois de aprovar, todos os arquivos do cofre são cifrados também para essa chave e enviados ao remote; no outro computador, clique em Sincronizar.", s.start(func() { s.VaultGrant(pub) })
+		name := strings.TrimSpace(r.PostFormValue("nome"))
+		return "A aprovação abriu numa nova aba: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", s.start(func() { s.VaultGrant(pub, name) })
+	}))
+	mux.HandleFunc(base+"/cofre/tirar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultRevoke == nil {
+			return "", errNotFound
+		}
+		pub := strings.TrimSpace(r.PostFormValue("chave"))
+		if !strings.HasPrefix(pub, "age1") {
+			return "", fmt.Errorf("chave inválida")
+		}
+		if st := s.status(); st.DeviceRecipient == pub {
+			return "", fmt.Errorf("este computador não pode tirar o próprio acesso por aqui; use Desinstalar em Configuração")
+		}
+		return "A aprovação abriu numa nova aba. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", s.start(func() { s.VaultRevoke(pub) })
+	}))
+	mux.HandleFunc(base+"/cofre/remover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultRemove == nil {
+			return "", errNotFound
+		}
+		entry := strings.TrimSpace(r.PostFormValue("entrada"))
+		if entry == "" || strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") {
+			return "", fmt.Errorf("entrada inválida")
+		}
+		return "A aprovação abriu numa nova aba. Depois de aprovar, os arquivos de " + entry + " saem do cofre (o histórico do repositório continua com as versões cifradas).", s.start(func() { s.VaultRemove(entry) })
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {
@@ -304,6 +338,9 @@ func (s *Server) Run(ctx context.Context) error {
 				return
 			}
 			d := s.build(r, base, "/cofre/ligar", time.Time{})
+			if d.LinkEntry == "" {
+				d.Error = "escolha o projeto na lista do cofre"
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = pageTmpl.Execute(w, d)
 			return
@@ -586,31 +623,25 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				d.Plan = &plan
 			}
 		}
-	case "/cofre":
+	case "/cofre", "/cofre/ligar":
 		d.Page, d.Title = "cofre", "Cofre"
-		d.Folder = strings.TrimSpace(r.URL.Query().Get("pasta"))
+		q := r.URL.Query()
+		d.Folder = strings.TrimSpace(q.Get("pasta"))
+		scan := append([]string(nil), s.Scan...)
+		if d.Folder != "" {
+			scan = append(scan, d.Folder)
+		}
 		if s.Vault != nil {
-			scan := append([]string(nil), s.Scan...)
-			if d.Folder != "" {
-				scan = append(scan, d.Folder)
-			}
 			d.Vault = s.Vault(scan)
 		}
 		s.mu.Lock()
 		d.Conflicts, s.conflicts = s.conflicts, nil
 		s.mu.Unlock()
-	case "/cofre/ligar":
-		d.Page, d.Title = "ligar", "Ligar projeto"
-		d.LinkEntry = r.URL.Query().Get("entrada")
+		d.LinkEntry = q.Get("entrada")
 		if r.Method == http.MethodPost {
 			d.LinkEntry = r.PostFormValue("entrada")
 		}
-		d.Folder = strings.TrimSpace(r.URL.Query().Get("pasta"))
-		if s.LinkCandidates != nil {
-			scan := append([]string(nil), s.Scan...)
-			if d.Folder != "" {
-				scan = append(scan, d.Folder)
-			}
+		if d.LinkEntry != "" && s.LinkCandidates != nil {
 			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
 		}
 	case "/configuracao":

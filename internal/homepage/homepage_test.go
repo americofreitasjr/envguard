@@ -347,7 +347,7 @@ func TestHomeVault(t *testing.T) {
 	defer stop()
 
 	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
-	for _, want := range []string{"Sem remote.", "Conectar remote", "Procurar pasta", "Mover para o cofre", "github.com/voce/api"} {
+	for _, want := range []string{"ainda não tem cópia fora deste computador", "Conectar repositório", `id="conectar"`, "Escolher a pasta", "Mover para o cofre", "Remover do cofre", "github.com/voce/api"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("página do cofre sem %q", want)
 		}
@@ -382,8 +382,8 @@ func TestHomeVault(t *testing.T) {
 		t.Fatalf("sync = %v", synced)
 	}
 
-	lb, _ := do(t, http.MethodGet, u+"/cofre/ligar?entrada=local/scripts", http.StatusOK)
-	if !strings.Contains(lb, "Ligar local/scripts a uma pasta") || !strings.Contains(lb, "/src/scripts") {
+	lb, _ := do(t, http.MethodGet, u+"/cofre?entrada=local/scripts", http.StatusOK)
+	if !strings.Contains(lb, `class="modal open" id="ligar"`) || !strings.Contains(lb, "Escolher a pasta de local/scripts") || !strings.Contains(lb, "/src/scripts") {
 		t.Fatal("página de ligação sem a entrada ou os candidatos")
 	}
 	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}}, http.StatusBadRequest)
@@ -414,7 +414,7 @@ func TestHomeVaultNotCreated(t *testing.T) {
 	defer stop()
 
 	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
-	for _, want := range []string{"Começar um cofre novo", "Já tenho um cofre", "/cofre/criar", "Testar e trazer"} {
+	for _, want := range []string{"Começar um cofre novo", "Já tenho um cofre", "/cofre/criar", ">Trazer<"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("página sem %q", want)
 		}
@@ -432,7 +432,7 @@ func TestHomeVaultNotCreated(t *testing.T) {
 	}
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if created != 1 || !strings.Contains(string(b), "Cofre criado") || !strings.Contains(string(b), "Conectar remote") {
+	if created != 1 || !strings.Contains(string(b), "Cofre criado") || !strings.Contains(string(b), "Conectar repositório") {
 		t.Fatalf("criar: %d %q", created, string(b))
 	}
 	resp, err = http.PostForm(u+"/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}})
@@ -462,7 +462,7 @@ func TestHomeVaultAccess(t *testing.T) {
 		}
 		return nil
 	}
-	s.VaultGrant = func(pub string) { mu.Lock(); granted = append(granted, pub); mu.Unlock() }
+	s.VaultGrant = func(pub, _ string) { mu.Lock(); granted = append(granted, pub); mu.Unlock() }
 	u, stop := serve(t, s)
 	defer stop()
 
@@ -578,4 +578,68 @@ func TestHomeProtect(t *testing.T) {
 	if done != dir || !strings.Contains(string(b), "Protegido: ") {
 		t.Fatalf("não protegeu: %q", done)
 	}
+}
+
+// doc 06 §13.2-5 and J5: Tirar acesso and Remover do cofre need the token,
+// refuse this computer's own key and odd entries, and start the approval.
+func TestHomeVaultRevokeRemove(t *testing.T) {
+	s, _, _ := setup(t)
+	self := s.Status().DeviceRecipient
+	var revoked, removed []string
+	var mu sync.Mutex
+	s.Vault = func([]string) VaultView {
+		return VaultView{Exists: true, Remote: "x", Readable: 1, Device: self,
+			Rows:      []VaultRow{{Entry: "github.com/voce/api", Files: []string{".env.enc"}, State: "ok", Class: "ok"}},
+			Computers: []Computer{{Key: self, This: true, Files: 1, Total: 1}, {Key: "age1outro", Short: "age1outro", Name: "Notebook antigo", Files: 1, Total: 1}}}
+	}
+	s.VaultRevoke = func(p string) { mu.Lock(); revoked = append(revoked, p); mu.Unlock() }
+	s.VaultRemove = func(e string) { mu.Lock(); removed = append(removed, e); mu.Unlock() }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	for _, want := range []string{"Notebook antigo", "este computador", `href="#tirar-1"`, `id="remover-0"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("cofre sem %q", want)
+		}
+	}
+	if strings.Contains(body, `href="#tirar-0"`) {
+		t.Fatal("oferece tirar o acesso deste computador")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	post := func(path string, form url.Values) int {
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if post("/cofre/tirar", url.Values{"chave": {"age1outro"}}) != http.StatusForbidden {
+		t.Fatal("tirar sem token")
+	}
+	if post("/cofre/tirar", url.Values{"csrf": {csrf}, "chave": {self}}) != http.StatusBadRequest {
+		t.Fatal("aceitou tirar a própria chave")
+	}
+	if post("/cofre/remover", url.Values{"csrf": {csrf}, "entrada": {"../fora"}}) != http.StatusBadRequest {
+		t.Fatal("aceitou entrada inválida")
+	}
+	post("/cofre/tirar", url.Values{"csrf": {csrf}, "chave": {"age1outro"}})
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(revoked) == 1 })
+	post("/cofre/remover", url.Values{"csrf": {csrf}, "entrada": {"github.com/voce/api"}})
+	waitFor(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(removed) == 1 && removed[0] == "github.com/voce/api"
+	})
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("tempo esgotado")
 }

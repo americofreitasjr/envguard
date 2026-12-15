@@ -53,6 +53,8 @@ func (a *App) cmdHome(args []string) int {
 		VaultCreate:    hv.create,
 		VaultCheckKey:  hv.checkKey,
 		VaultGrant:     hv.grant,
+		VaultRevoke:    hv.revoke,
+		VaultRemove:    hv.removeEntry,
 		VaultLink:      hv.link,
 		VaultMove:      hv.move,
 		LinkCandidates: hv.linkCandidates,
