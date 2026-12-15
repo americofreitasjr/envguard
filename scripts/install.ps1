@@ -1,0 +1,65 @@
+# Instalador do EnvGuard para Windows (arquivo so com ASCII: o PowerShell 5.1 nao le UTF-8 sem BOM).
+#   irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex
+# Variaveis opcionais: $env:ENVGUARD_VERSION (ex.: v0.1.2; padrao: ultima) e
+# $env:ENVGUARD_INSTALL_DIR (padrao: %LOCALAPPDATA%\Programs\envguard) e
+# $env:ENVGUARD_NO_MODIFY_PATH=1 (nao mexe no PATH). Nao exige administrador.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$repo = 'americofreitasjr/envguard'
+$version = if ($env:ENVGUARD_VERSION) { $env:ENVGUARD_VERSION } else { 'latest' }
+$dir = if ($env:ENVGUARD_INSTALL_DIR) { $env:ENVGUARD_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\envguard' }
+
+$arch = switch ($env:PROCESSOR_ARCHITECTURE) {
+  'AMD64' { 'amd64' }
+  'ARM64' { 'arm64' }
+  default { throw "arquitetura nao suportada: $env:PROCESSOR_ARCHITECTURE" }
+}
+$base = if ($version -eq 'latest') { "https://github.com/$repo/releases/latest/download" } else { "https://github.com/$repo/releases/download/$version" }
+$bin = "envguard-windows-$arch.exe"
+
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("envguard-" + [Guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+  Write-Host "Baixando $bin ($version)..."
+  Invoke-WebRequest -UseBasicParsing "$base/$bin" -OutFile (Join-Path $tmp $bin)
+  Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS')
+
+  $want = $null
+  foreach ($line in Get-Content (Join-Path $tmp 'SHA256SUMS')) {
+    $parts = $line -split '\s+', 2
+    if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $bin) { $want = $parts[0].ToLower() }
+  }
+  if (-not $want) { throw "$bin nao esta no SHA256SUMS" }
+  $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $bin)).Hash.ToLower()
+  if ($want -ne $got) { throw "hash nao confere para $bin (esperado $want, obtido $got)" }
+  Write-Host 'Hash SHA-256 conferido.'
+
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $target = Join-Path $dir 'envguard.exe'
+  Move-Item -Force (Join-Path $tmp $bin) $target
+  Unblock-File $target
+  Write-Host "Instalado em $target"
+} finally {
+  Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}
+
+if (-not $env:ENVGUARD_NO_MODIFY_PATH) {
+  # Le e grava no registro preservando o tipo (REG_EXPAND_SZ), para nao quebrar entradas com %VAR%.
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+  $raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+  $entries = @($raw -split ';' | Where-Object { $_ })
+  if ($entries -notcontains $dir) {
+    $key.SetValue('Path', (($entries + $dir) -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    # Avisa o Windows da mudanca (terminais novos passam a ver o PATH atualizado).
+    [Environment]::SetEnvironmentVariable('ENVGUARD_PATH_REFRESH', '1', 'User')
+    [Environment]::SetEnvironmentVariable('ENVGUARD_PATH_REFRESH', $null, 'User')
+    Write-Host 'Pasta adicionada ao PATH do usuario (vale para terminais novos).'
+  }
+  $key.Close()
+}
+if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
+
+& $target version
+Write-Host ''
+Write-Host 'Proximo passo (fora do agente de IA): envguard setup --email voce@gmail.com --client-file <client_secret.json>'

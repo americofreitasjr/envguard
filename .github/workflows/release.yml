@@ -57,7 +57,8 @@ jobs:
               -ldflags "-s -w -X main.version=${version}" \
               -o "dist/envguard-${os}-${arch}${ext}" ./cmd/envguard
           done
-          (cd dist && sha256sum envguard-* > SHA256SUMS)
+          cp scripts/install.sh scripts/install.ps1 dist/
+          (cd dist && sha256sum envguard-* install.sh install.ps1 > SHA256SUMS)
           cat dist/SHA256SUMS
 
       - name: Atestado de origem
