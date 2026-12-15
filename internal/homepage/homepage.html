@@ -49,6 +49,7 @@ th { background:#F9FAFB; color:var(--muted); font-size:11px; font-weight:600; le
 details summary { cursor:pointer; color:var(--primary); font-size:12px; font-weight:500; margin-top:6px; }
 .names { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; } .names span { font:12px var(--mono); padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
 .note { font-size:12px; color:var(--soft); margin-top:12px; }
+.keybox { display:block; width:100%; box-sizing:border-box; font:inherit; font-family:var(--mono); font-size:12px; height:38px; padding:0 12px; margin:6px 0 12px; border:1px solid var(--border); border-radius:8px; background:#fff; }
 .choices { display:grid; grid-template-columns:1fr 1fr; gap:16px; max-width:1000px; margin-bottom:24px; }
 .choice h2 { margin-top:0; }
 .choice .note { margin:10px 0 0; }
@@ -154,6 +155,14 @@ envguard eventlog install   # Windows, admin</pre></div>
 <button class="btn" type="submit" name="manter" value="theirs">Manter os valores do remote</button>
 <span class="note" style="margin:0">A escolha vale só para as variáveis acima; as outras mudanças se juntam. Os valores continuam cifrados: nada é decifrado para escolher. Para conferir um valor antes, abra o arquivo no editor (pede aprovação).</span></form>
 {{end}}
+{{if .Vault.NoAccess}}<div class="card" style="max-width:820px;margin-bottom:24px;border-color:#FEDF89">
+<h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} arquivo(s) do{{else}}o{{end}} cofre</h2>
+<p>Cada computador tem a própria chave, e a chave privada nunca sai dele. Sincronizar traz os arquivos cifrados; para abri-los, um computador que já lê o cofre precisa incluir a chave pública deste.</p>
+<label class="k" for="minha-chave">Chave pública deste computador (não é segredo)</label>
+<input id="minha-chave" class="keybox" type="text" readonly value="{{.Vault.Device}}" aria-label="Chave pública deste computador">
+<p>1. Copie a chave acima. &nbsp;2. No outro computador, abra <b>envguard home → Cofre → Dar acesso a outro computador</b>, cole e aprove. &nbsp;3. Aqui, clique em <b>Sincronizar</b>.</p>
+<p class="note">Sem outro computador: rode aqui <code>envguard recipients add {{.Vault.Device}} --cofre --identity &lt;chave de recuperação&gt;</code>.</p>
+</div>{{end}}
 {{if not .Vault.Exists}}<h2 style="margin-bottom:6px">Configurar o cofre</h2>
 <p class="sub">Este computador ainda não tem cofre (atualizou de uma versão anterior, ou ainda não rodou <code>envguard init</code>). Escolha como começar. Ele fica em <code class="mono">{{.Vault.Dir}}</code>.</p>
 <div class="choices">
@@ -186,6 +195,7 @@ envguard eventlog install   # Windows, admin</pre></div>
 · Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis. Os valores continuam cifrados.<br>
 · Conectar pede login ou código, como toda mudança de configuração.</p>
 </div>{{end}}
+
 <div class="strip">
 <div class="kv"><div class="k">Local</div><div class="v mono">{{.Vault.Dir}}</div></div>
 <div class="kv"><div class="k">Remote</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} <span class="tag ok">privado</span>{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
@@ -209,6 +219,14 @@ envguard eventlog install   # Windows, admin</pre></div>
 </tbody>
 </table>
 <p class="note">“Alterado fora do EnvGuard”: o arquivo do cofre não bate com o último commit. O commit automático não inclui essa mudança, e a próxima aprovação mostra as variáveis alteradas em vermelho. “Mover para o cofre” copia o arquivo, faz o commit no cofre e tira o arquivo do projeto com <code>git rm</code>; faça o commit no projeto depois. A pasta vem do remote git dos projetos conhecidos (auditoria e pastas varridas); projetos sem remote são ligados à mão.</p>
+{{if .Vault.Readable}}<div class="card" style="max-width:820px;margin-top:24px" id="acesso">
+<h2>Dar acesso a outro computador</h2>
+<p>Para outro computador seu ler o cofre, cole aqui a chave pública dele. Ela aparece na página Cofre ou em Configuração da home daquele computador, e começa com <code>age1</code>.</p>
+<form method="post" action="{{.Base}}/cofre/acesso" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<input class="keybox" type="text" name="chave" placeholder="age1…" aria-label="Chave pública do outro computador">
+<button class="btn primary" type="submit">Dar acesso</button></form>
+<p class="note">Pede aprovação. Todos os arquivos do cofre são cifrados de novo, também para essa chave, num único commit enviado ao remote. Para tirar um computador (vendeu, perdeu): <code>envguard recipients remove age1… --cofre</code>, e troque as credenciais na origem.</p>
+</div>{{end}}
 {{end}}
 
 {{else if eq .Page "ligar"}}

@@ -443,3 +443,58 @@ func TestHomeVaultNotCreated(t *testing.T) {
 		t.Fatal("trazer não testou o endereço")
 	}
 }
+
+// Two devices: the one without access sees its own key and what to do; the
+// one that reads gets "Dar acesso a outro computador", behind anti-CSRF and a
+// key check.
+func TestHomeVaultAccess(t *testing.T) {
+	s, _, _ := setup(t)
+	const self = "age1selfselfselfselfselfselfselfselfselfselfselfselfselfsel"
+	view := VaultView{Dir: "/cofre", Exists: true, Remote: "git@github.com:voce/cofre.git", Device: self, NoAccess: 2}
+	s.Vault = func([]string) VaultView { return view }
+	var granted []string
+	s.VaultCheckKey = func(pub string) error {
+		if !strings.HasPrefix(pub, "age1") {
+			return errors.New("chave pública inválida")
+		}
+		return nil
+	}
+	s.VaultGrant = func(pub string) { granted = append(granted, pub) }
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	for _, want := range []string{"Este computador ainda não lê", self, "Sincronizar"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("página sem %q", want)
+		}
+	}
+	if strings.Contains(body, "/cofre/acesso") {
+		t.Fatal("cartão de dar acesso num computador que não lê nada")
+	}
+
+	view = VaultView{Dir: "/cofre", Exists: true, Remote: "git@github.com:voce/cofre.git", Device: self, Readable: 3}
+	body, _ = do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	if !strings.Contains(body, "/cofre/acesso") || strings.Contains(body, "Este computador ainda não lê") {
+		t.Fatal("cartão de dar acesso ausente")
+	}
+	if resp, err := http.PostForm(u+"/cofre/acesso", url.Values{"chave": {"age1x"}}); err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatal("dar acesso sem token")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, _ := http.PostForm(u+"/cofre/acesso", url.Values{"csrf": {csrf}, "chave": {"xyz"}})
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(b), "chave pública inválida") || len(granted) != 0 {
+		t.Fatal("chave inválida aceita")
+	}
+	other := "age1otherotherotherotherotherotherotherotherotherotherothe"
+	resp, _ = http.PostForm(u+"/cofre/acesso", url.Values{"csrf": {csrf}, "chave": {other}})
+	resp.Body.Close()
+	for i := 0; i < 50 && len(granted) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(granted) != 1 || granted[0] != other {
+		t.Fatalf("acesso não pedido: %v", granted)
+	}
+}

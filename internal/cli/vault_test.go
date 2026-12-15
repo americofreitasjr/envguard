@@ -489,3 +489,55 @@ func TestVaultRemoteOnUpdatedDevice(t *testing.T) {
 		t.Fatal("cofre não enviado ao remote")
 	}
 }
+
+// Two devices with different keys on the same remote: the second does not read
+// until the first gives it access from the home, then reads after a sync.
+func TestVaultGrantFromHome(t *testing.T) {
+	canary := "EGCAN-64gr00aa11bb22cc"
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+
+	tmpB := t.TempDir()
+	appB, _, _ := newTestApp(t, tmpB)
+	approveAll(appB)
+	chdirTemp(t, tmpB)
+	gitT(t, tmpB, "init", "-q")
+	gitT(t, tmpB, "remote", "add", "origin", "https://github.com/voce/api.git")
+	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	mustRun(t, appB, 0, "vault", "remote", bare)
+	hvB := &homeVault{a: appB}
+	if v := hvB.view(nil); v.NoAccess != 1 || v.Readable != 0 || v.Device == "" {
+		t.Fatalf("B: NoAccess=%d Readable=%d", v.NoAccess, v.Readable)
+	}
+
+	hvA := &homeVault{a: app}
+	if v := hvA.view(nil); v.Readable != 1 {
+		t.Fatalf("A: Readable=%d", v.Readable)
+	}
+	pubB := mustDevice(t, appB).Recipient()
+	if err := hvA.checkKey(mustDevice(t, app).Recipient()); err == nil {
+		t.Fatal("aceitou a própria chave")
+	}
+	if err := hvA.checkKey("age1invalida"); err == nil {
+		t.Fatal("aceitou chave inválida")
+	}
+	if err := hvA.checkKey(pubB); err != nil {
+		t.Fatal(err)
+	}
+	hvA.grant(pubB)
+
+	mustRun(t, appB, 0, "vault", "sync")
+	if v := hvB.view(nil); v.NoAccess != 0 || v.Readable != 1 {
+		t.Fatalf("B depois do acesso: NoAccess=%d Readable=%d", v.NoAccess, v.Readable)
+	}
+	var env []string
+	appB.Exec = func(argv, e []string) (int, error) { env = e; return 0, nil }
+	mustRun(t, appB, 0, "run", "--", "node")
+	if !envContains(env, "SECRET", canary) {
+		t.Fatal("B não leu depois do acesso")
+	}
+}

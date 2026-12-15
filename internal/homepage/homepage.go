@@ -55,6 +55,9 @@ type VaultView struct {
 	Dirty                []string
 	Rows                 []VaultRow
 	SyncNote             string // result of the sync made when the home opened
+	Device               string // this device's public key
+	NoAccess             int    // vault files this device cannot read
+	Readable             int    // vault files this device can read
 	Error                string
 }
 
@@ -97,6 +100,8 @@ type Server struct {
 	VaultTest      func(url string) error
 	VaultConnect   func(url string)
 	VaultCreate    func() (string, error) // empty vault, no remote
+	VaultCheckKey  func(pub string) error // validates a public key before VaultGrant
+	VaultGrant     func(pub string)       // recipients add --cofre, with approval
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
@@ -241,6 +246,19 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		return "O endereço responde. A aprovação para gravar o remote abriu numa nova aba (pede login ou código, como toda mudança de configuração).", s.start(func() { s.VaultConnect(u) })
+	}))
+	mux.HandleFunc(base+"/cofre/acesso", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		if s.VaultCheckKey == nil || s.VaultGrant == nil {
+			return "", errNotFound
+		}
+		pub := strings.TrimSpace(r.PostFormValue("chave"))
+		if pub == "" {
+			return "", fmt.Errorf("cole a chave pública do outro computador (age1…)")
+		}
+		if err := s.VaultCheckKey(pub); err != nil {
+			return "", err
+		}
+		return "A aprovação abriu numa nova aba. Depois de aprovar, todos os arquivos do cofre são cifrados também para essa chave e enviados ao remote; no outro computador, clique em Sincronizar.", s.start(func() { s.VaultGrant(pub) })
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {

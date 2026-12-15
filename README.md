@@ -238,7 +238,7 @@ O EnvGuard é de uso pessoal: cada instalação sua é um dispositivo com a pró
 
 **1. No dispositivo novo**, rode `envguard setup` e escolha **Já tenho um cofre**, com o endereço do remote (ou, depois do setup, `envguard vault clone <url>`). No fim ele mostra a chave pública deste dispositivo (`age1…`), que não é segredo.
 
-**2. Num dispositivo que já lê o cofre**, inclua a chave e cifre de novo:
+**2. Num dispositivo que já lê o cofre**, inclua a chave e cifre de novo. Pela web: `envguard home` → **Cofre** → **Dar acesso a outro computador**, cole a chave e aprove (o dispositivo novo mostra a chave dele na mesma página). Pelo terminal:
 
 ```bash
 envguard recipients add age1...chave-nova --cofre
@@ -246,7 +246,7 @@ envguard recipients add age1...chave-nova --cofre
 
 O comando pede aprovação, regrava todos os arquivos do cofre num único commit e faz o push. Sem outro dispositivo, rode o mesmo comando no novo, com `--identity recuperacao.txt`.
 
-**3. No dispositivo novo**, `envguard vault sync`.
+**3. No dispositivo novo**, `envguard vault sync` (ou **Sincronizar** na página Cofre).
 
 - **Tirar um dispositivo** (vendeu o computador): `envguard recipients remove age1... --cofre`. Ele deixa de ler as próximas versões; os valores que já passaram por ele podem ter sido copiados, então troque as credenciais na origem.
 - **A mesma variável mudou em dois computadores:** o `sync` para e mostra o arquivo e a variável, sem alterar nada. Escolha o lado com `envguard vault sync --manter aqui` ou `--manter remote` (ou pela home); a escolha vale só para essas variáveis.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"filippo.io/age"
 	"fmt"
 	"io/fs"
 	"os"
@@ -102,6 +103,7 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 	if dev != nil {
 		self = dev.Recipient()
 	}
+	v.Device = self
 
 	groups := map[string][]string{}
 	var order []string
@@ -133,6 +135,9 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 			}
 			if self != "" && !hasRecipient(filepath.Join(st.Dir, filepath.FromSlash(rel)), self) {
 				noAccess = true
+				v.NoAccess++
+			} else if self != "" {
+				v.Readable++
 			}
 		}
 		switch {
@@ -351,6 +356,25 @@ func (h *homeVault) test(url string) error {
 func (h *homeVault) connect(url string) {
 	if code := h.a.vaultRemote(url); code != 0 {
 		fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
+	}
+}
+
+// checkKey validates a public key pasted in the home.
+func (h *homeVault) checkKey(pub string) error {
+	if _, err := age.ParseX25519Recipient(pub); err != nil {
+		return errors.New("chave pública inválida: ela começa com age1 e aparece em Configuração no outro computador")
+	}
+	if dev := h.device(); dev != nil && dev.Recipient() == pub {
+		return errors.New("essa é a chave deste computador; cole a do outro")
+	}
+	return nil
+}
+
+// grant gives another device access to every vault file (recipients add
+// --cofre): approval in the browser, re-encryption, one commit and the push.
+func (h *homeVault) grant(pub string) {
+	if code := h.a.cmdRecipients([]string{"add", pub, "--cofre"}); code != 0 {
+		fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")
 	}
 }
 
