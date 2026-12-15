@@ -88,6 +88,10 @@ jobs:
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           cat > notes.md <<EOF
+          **▶ Passo a passo em 80 s** (instalar, configurar, cifrar e rodar com Node), narrado e legendado em português:
+
+          [![Vídeo: EnvGuard passo a passo](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/assets/video-poster.jpg)](https://americofreitasjr.github.io/envguard/#video)
+
           Binários da versão ${TAG#v}. Confira o hash antes de usar:
 
           \`\`\`bash
