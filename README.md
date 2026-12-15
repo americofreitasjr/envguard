@@ -34,6 +34,23 @@ irm https://github.com/americofreitasjr/envguard/releases/latest/download/instal
 
 O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). No Windows, ele também cria o atalho **EnvGuard** no Menu Iniciar, que abre a home (`envguard home`); para criá-lo também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`, e para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. O atalho abre uma janela minimizada; fechá-la encerra a home. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano. Prefere ver antes de rodar? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1) e leia. Outras opções em [Instalação manual](#instalação-manual).
 
+<details>
+<summary>Instalar uma versão de teste (pré-lançamento)</summary>
+
+Versões com hífen na tag (por exemplo `v0.2.0-rc.1`) saem como **pré-lançamento** em [Releases](https://github.com/americofreitasjr/envguard/releases): o comando acima continua instalando a última versão estável. Para testar uma pré-release, use o instalador da própria tag e diga a versão (troque `v0.2.0-rc.1` pela tag que quer):
+
+```bash
+curl -fsSL https://github.com/americofreitasjr/envguard/releases/download/v0.2.0-rc.1/install.sh | ENVGUARD_VERSION=v0.2.0-rc.1 sh
+```
+
+```powershell
+$env:ENVGUARD_VERSION='v0.2.0-rc.1'; irm https://github.com/americofreitasjr/envguard/releases/download/v0.2.0-rc.1/install.ps1 | iex
+```
+
+Uma pré-release pode mudar antes da versão final. Use com credenciais fictícias ou tenha a chave de recuperação e uma cópia dos segredos. Para voltar à estável, rode de novo o comando da última versão.
+
+</details>
+
 **2. Configure a máquina (uma vez, fora do agente de IA)**
 
 ```bash

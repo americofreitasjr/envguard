@@ -106,5 +106,20 @@ jobs:
 
           Instruções de instalação no [README](https://github.com/${GITHUB_REPOSITORY}#instalação).
           EOF
+          if [ -n "$pre" ]; then
+            base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+            cat >> notes.md <<EOF
+
+          **Pré-lançamento:** pode mudar antes da versão final. O instalador padrão continua na última versão estável; para instalar esta:
+
+          \`\`\`bash
+          curl -fsSL ${base}/install.sh | ENVGUARD_VERSION=${TAG} sh
+          \`\`\`
+
+          \`\`\`powershell
+          \$env:ENVGUARD_VERSION='${TAG}'; irm ${base}/install.ps1 | iex
+          \`\`\`
+          EOF
+          fi
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "EnvGuard ${TAG}" --notes-file notes.md --verify-tag $pre
