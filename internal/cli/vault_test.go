@@ -160,7 +160,7 @@ func TestVaultRunResolution(t *testing.T) {
 		t.Fatal("sem aviso de duas versões")
 	}
 	mustRun(t, app, 0, "check") // aviso, não erro (doc 05 §4)
-	if !strings.Contains(app.Stdout.(interface{ String() string }).String(), "vault move") {
+	if !strings.Contains(app.Stdout.(interface{ String() string }).String(), "Cofre → Mover") {
 		t.Fatal("check não sugere vault move")
 	}
 }
@@ -446,7 +446,7 @@ func TestVaultRemoteOnUpdatedDevice(t *testing.T) {
 	// Setup again is refused, with the way to the vault.
 	b, outB := newDevice()
 	mustRun(t, b, 1, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
-	if !strings.Contains(outB.String(), "envguard vault remote") {
+	if !strings.Contains(outB.String(), "→ Cofre") {
 		t.Fatalf("setup recusado sem caminho para o cofre: %q", outB.String())
 	}
 	// No vault here, remote with files: brought from the remote.

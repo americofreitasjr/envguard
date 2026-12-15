@@ -310,7 +310,7 @@ func (a *App) captured(fn func(*App) int) (string, int) {
 func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error) {
 	dev := h.device()
 	if dev == nil {
-		return "", nil, errors.New("este computador ainda não foi configurado: rode envguard setup")
+		return "", nil, errors.New("este computador ainda não foi configurado: rode envguard num terminal fora do agente de IA")
 	}
 	repo := h.a.vaultRepo(dev)
 	res, err := repo.SyncPrefer(context.Background(), prefer)
@@ -393,7 +393,7 @@ func (h *homeVault) grant(pub, name string) {
 func (h *homeVault) create() (string, error) {
 	dev := h.device()
 	if dev == nil {
-		return "", errors.New("este computador ainda não foi configurado: rode envguard setup")
+		return "", errors.New("este computador ainda não foi configurado: rode envguard num terminal fora do agente de IA")
 	}
 	repo := h.a.vaultRepo(dev)
 	if repo.Exists() {

@@ -72,10 +72,10 @@ func TestNoJargonInUserText(t *testing.T) {
 
 func TestReadErr(t *testing.T) {
 	missing := readErr(".env.enc", fs.ErrNotExist)
-	if !strings.Contains(missing, "não existe") || !strings.Contains(missing, "envguard home") {
+	if !strings.Contains(missing, "não existe") || !strings.Contains(missing, "na home: envguard") {
 		t.Errorf("arquivo cifrado ausente: %q", missing)
 	}
-	if got := readErr(".env", fs.ErrNotExist); strings.Contains(got, "envguard home") {
+	if got := readErr(".env", fs.ErrNotExist); strings.Contains(got, "na home") {
 		t.Errorf(".env ausente não deveria apontar o cofre: %q", got)
 	}
 	if got := readErr("x", fs.ErrPermission); !strings.Contains(got, "sem permissão") {

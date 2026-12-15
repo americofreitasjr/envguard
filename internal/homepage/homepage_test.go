@@ -797,3 +797,55 @@ func TestHomeUninstall(t *testing.T) {
 		t.Fatal("tela final ausente")
 	}
 }
+
+// One home per computer: a second home on the same port asks the first to
+// open the page again (with its start path) and returns at once.
+func TestHomeSingle(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	s, _, _ := setup(t)
+	s.SinglePort = port
+	opened := make(chan string, 4)
+	s.OpenBrowser = func(u string) error { opened <- u; return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = s.Run(ctx) }()
+	first := <-opened
+
+	s2, _, _ := setup(t)
+	s2.SinglePort = port
+	s2.StartPath = ProtectStart("/src/api")
+	s2.OpenBrowser = func(string) error { t.Error("a segunda home abriu outra página"); return nil }
+	done := make(chan error, 1)
+	go func() { done <- s2.Run(context.Background()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a segunda home não reaproveitou a primeira")
+	}
+	again := <-opened
+	if again != first+"/projetos?proteger=%2Fsrc%2Fapi#proteger" {
+		t.Fatalf("reaberta em %q", again)
+	}
+	// A page in the browser cannot ask (no custom header), nor send another host.
+	resp, err := http.Post(fmt.Sprintf("http://127.0.0.1:%d/abrir", port), "application/x-www-form-urlencoded", strings.NewReader("p=/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("sem o cabeçalho = %d", resp.StatusCode)
+	}
+	for _, p := range []string{"//evil.example", "http://evil.example/", "/../x"} {
+		if safeStart(p) {
+			t.Errorf("aceitou %q", p)
+		}
+	}
+}

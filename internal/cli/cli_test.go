@@ -56,6 +56,7 @@ func newTestApp(t *testing.T, tmp string) (*App, *bytes.Buffer, *bytes.Buffer) {
 		AuditPath:  filepath.Join(tmp, "audit.jsonl"),
 		Getwd:      os.Getwd,
 		VaultPath:  filepath.Join(t.TempDir(), "cofre"),
+		HomePort:   -1,
 	}
 	return app, &out, &errb
 }

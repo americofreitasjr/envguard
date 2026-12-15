@@ -31,7 +31,7 @@ type TOTP struct {
 
 func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error) {
 	if o.Config.TOTPSecret == "" {
-		return nil, fmt.Errorf("app autenticador não configurado; execute envguard setup")
+		return nil, fmt.Errorf("app autenticador não configurado; rode envguard num terminal fora do agente de IA")
 	}
 	la := &localApproval{
 		TimeoutSec:  o.Config.TimeoutSec,

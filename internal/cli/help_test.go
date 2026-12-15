@@ -11,15 +11,19 @@ func helpApp() (*App, *bytes.Buffer, *bytes.Buffer) {
 	return &App{Stdout: &out, Stderr: &errb}, &out, &errb
 }
 
-func TestHelpSemArgumentosListaComandos(t *testing.T) {
-	for _, args := range [][]string{nil, {"help"}, {"-h"}, {"--help"}} {
+// The help lists only the commands that stay in the console (doc 06,
+// decision 5); the retired ones keep their own help for two versions.
+func TestHelpListaSoOsComandosQueFicam(t *testing.T) {
+	for _, args := range [][]string{{"help"}, {"-h"}, {"--help"}} {
 		a, out, _ := helpApp()
 		if code := a.Main(args); code != 0 {
 			t.Fatalf("%v: código %d", args, code)
 		}
 		for cmd := range commandHelp {
-			if !strings.Contains(out.String(), "  "+cmd+" ") {
-				t.Errorf("%v: ajuda geral não lista %q", args, cmd)
+			_, gone := retired[cmd]
+			listed := strings.Contains(out.String(), "  "+cmd+" ") || strings.Contains(out.String(), "envguard "+cmd+" ")
+			if gone == listed && cmd != "setup" && cmd != "home" {
+				t.Errorf("%v: %q listado=%v", args, cmd, listed)
 			}
 		}
 	}

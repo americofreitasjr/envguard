@@ -130,7 +130,7 @@ func (a *App) resolveEnc(name string) (encTarget, error) {
 
 // twinWarning is shown when the project and the vault both hold the file.
 func twinWarning(t encTarget) string {
-	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: envguard vault move", filepath.Base(t.ProjectFile))
+	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: home → Cofre → Mover", filepath.Base(t.ProjectFile))
 }
 
 // newRequest describes an operation on t, with the vault details (doc 05).
@@ -171,7 +171,7 @@ func (a *App) commitVault(dev *keystore.Device, op string, files ...string) {
 		return
 	}
 	if err := repo.PushQuiet(); err != nil {
-		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao remote (%v); vai no próximo envio ou em: envguard vault sync\n", err)
+		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao remote (%v); vai no próximo envio ou em Sincronizar, na home (Cofre)\n", err)
 	}
 }
 
@@ -188,7 +188,7 @@ func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
 	var ce *vault.ConflictError
 	switch {
 	case errors.As(err, &ce):
-		fmt.Fprintf(a.stderr(), "erro: %v\nResolva com: envguard vault sync\n", err)
+		fmt.Fprintf(a.stderr(), "erro: %v\nResolva na home (envguard → Cofre).\n", err)
 		return false
 	case err != nil:
 		fmt.Fprintf(a.stderr(), "aviso: não foi possível sincronizar o cofre antes de editar (%v); editando a versão local\n", err)
@@ -529,7 +529,7 @@ func (a *App) vaultMove(args []string) int {
 	}
 	vt, ok := a.vaultTarget(src)
 	if !ok {
-		fmt.Fprintln(stderr, "erro: este projeto não tem remote git; ligue-o a uma entrada do cofre antes: envguard vault link local/<nome>")
+		fmt.Fprintln(stderr, "erro: este projeto não tem remote git; escolha a pasta dele na home: Cofre → Escolher a pasta")
 		return 1
 	}
 	if existing, err := os.ReadFile(vt.Path); err == nil && string(existing) != string(data) {

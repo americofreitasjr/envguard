@@ -165,6 +165,10 @@ type Server struct {
 	UninstallRun  func(all, revoke bool)
 	RemoveHook    func(dir string) error
 	Uninstalled   func() string // non-empty once uninstalled: every page shows it
+	// StartPath is opened instead of Início, e.g. ProtectStart(dir).
+	StartPath string
+	// SinglePort, when > 0, keeps one home per computer (see single.go).
+	SinglePort int
 	// Stop closes the home (after an update, so that the new version reopens it).
 	Stop            <-chan struct{}
 	NewRecovery     func() (string, error)
@@ -283,6 +287,20 @@ func (s *Server) Run(ctx context.Context) error {
 	timeout := s.Timeout
 	if timeout <= 0 {
 		timeout = 30 * time.Minute
+	}
+	if !safeStart(s.StartPath) {
+		return fmt.Errorf("caminho inicial inválido")
+	}
+	var single net.Listener
+	if s.SinglePort > 0 {
+		var err error
+		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
+			single = nil
+			if openExisting(s.SinglePort, s.StartPath) {
+				fmt.Fprintln(out, "EnvGuard: a home já está aberta em outro terminal; abri de novo no navegador.")
+				return nil
+			}
+		}
 	}
 	token, err := randomHex(32)
 	if err != nil {
@@ -563,8 +581,13 @@ func (s *Server) Run(ctx context.Context) error {
 
 	fmt.Fprintf(out, "EnvGuard: home no navegador: %s\n", url)
 	fmt.Fprintf(out, "A página fica disponível por %s; Ctrl+C encerra antes.\n", timeout.Round(time.Minute))
+	if single != nil {
+		sctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go s.serveSingle(sctx, single, url)
+	}
 	if s.OpenBrowser != nil {
-		if err := s.OpenBrowser(url); err != nil {
+		if err := s.OpenBrowser(url + s.StartPath); err != nil {
 			fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
 		}
 	}

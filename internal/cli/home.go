@@ -16,7 +16,30 @@ import (
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
 // editing and exporting start their own request, approved in a new tab.
-func (a *App) cmdHome(args []string) int {
+func (a *App) cmdHome(args []string) int { return a.runHome(args, "") }
+
+// start is `envguard` without arguments: the setup on a computer not yet
+// configured, otherwise the home (doc 06, decision 5).
+func (a *App) start() int {
+	if p := a.devicePath(); p != "" {
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			return a.setupWeb()
+		}
+	}
+	return a.runHome(nil, "")
+}
+
+// initFromHome is `envguard init` without options: the home opens "Proteger
+// um projeto" for the current folder (doc 06 §13.1); nothing is done here.
+func (a *App) initFromHome() int {
+	if a.loadDeviceQuiet() == nil {
+		fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado. Comece com: envguard (num terminal fora do agente de IA)")
+		return 1
+	}
+	return a.runHome(nil, homepage.ProtectStart(a.cwd()))
+}
+
+func (a *App) runHome(args []string, startPath string) int {
 	stderr := a.stderr()
 	fs := a.flagSet("home")
 	var scan stringList
@@ -82,6 +105,8 @@ func (a *App) cmdHome(args []string) int {
 		RemoveHook:      un.removeHook,
 		Uninstalled:     un.finished,
 		Stop:            closeHome,
+		StartPath:       startPath,
+		SinglePort:      a.homePort(),
 		NewRecovery:     a.newRecoveryKey,
 		IncludeRecovery: a.includeRecovery,
 		Protect:         a.protect,
@@ -115,11 +140,21 @@ func (a *App) cmdHome(args []string) int {
 	return 0
 }
 
+func (a *App) homePort() int {
+	switch {
+	case a.HomePort < 0:
+		return 0
+	case a.HomePort > 0:
+		return a.HomePort
+	}
+	return defaultHomePort
+}
+
 // reopenHome starts the updated executable's home in this terminal.
 func (a *App) reopenHome(args []string) int {
 	exe, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(a.stderr(), "EnvGuard: atualizado. Abra a home de novo: envguard home")
+		fmt.Fprintln(a.stderr(), "EnvGuard: atualizado. Abra a home de novo: envguard")
 		return 0
 	}
 	cmd := exec.Command(exe, append([]string{"home"}, args...)...)
@@ -128,7 +163,7 @@ func (a *App) reopenHome(args []string) int {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode()
 		}
-		fmt.Fprintf(a.stderr(), "EnvGuard: atualizado, mas a home nova não abriu (%v). Rode: envguard home\n", err)
+		fmt.Fprintf(a.stderr(), "EnvGuard: atualizado, mas a home nova não abriu (%v). Rode: envguard\n", err)
 		return 1
 	}
 	return 0

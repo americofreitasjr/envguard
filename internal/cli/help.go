@@ -12,41 +12,29 @@ import (
 
 const usageText = `EnvGuard — segredos do .env cifrados num cofre local e liberados só com a sua aprovação.
 
-Uso: envguard <comando> [opções]
+Uso:
+  envguard                abre a home no navegador (ou a configuração, na primeira vez)
+  envguard run -- <cmd>   pede aprovação e roda o comando com os segredos
+  envguard init           abre "Proteger um projeto" na home, para a pasta atual
+  envguard edit           abre o editor visual dos valores, após aprovação
 
-Primeiros passos:
-  setup         configura este computador pelo navegador (uma vez por máquina, fora do agente de IA)
-  init          cifra o .env no cofre e remove o .env em texto puro
-  run           pede aprovação no navegador e roda um comando com os segredos
-
-Dia a dia:
-  edit          abre o editor visual dos valores, após aprovação
-  encrypt       junta ao .env.enc as variáveis novas ou alteradas de um .env
-  home          página no navegador com os projetos, a auditoria e a configuração
-  log           mostra as operações registradas na auditoria (--web abre no navegador)
-  config        mostra a configuração; muda o intervalo sem reautenticação
-  vault         cofre: estado, sincronização, remote, clone, migração
-
-Dispositivos e recuperação:
-  recipients    lista, adiciona ou remove as chaves que decifram (seus computadores)
-  recovery      cria a chave de recuperação offline
-
-Repositório:
+Repositório e CI:
   check         confere se nenhum segredo em texto puro vai para o git
   hook          instala o hook de pre-commit que roda o check
 
 Outros:
   eventlog      registra o EnvGuard no Event Log (Windows, como administrador)
-  version       mostra a versão e se o login Google oficial está incluído
+  version       mostra a versão
   help          mostra esta ajuda, ou a de um comando
 
+Configuração, cofre, outros computadores, recuperação, auditoria, atualização
+e desinstalação ficam na home.
+
 Exemplos:
-  envguard setup
-  envguard init
   envguard run -- npm run start:dev
   envguard run -f .env.test.enc -- npm test
 
-Detalhes de um comando: envguard help <comando>  ou  envguard <comando> --help
+Detalhes de um comando: envguard help <comando>
 Documentação: https://github.com/americofreitasjr/envguard#readme
 `
 

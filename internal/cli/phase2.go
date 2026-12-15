@@ -166,7 +166,7 @@ func (a *App) editFile(path, origin string) int {
 		return 1
 	}
 	if keys := enc.PlainKeys(); len(keys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); cifre antes com: envguard encrypt\n", *file, strings.Join(keys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo na home: Projetos → Proteger\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
 	recips, err := envfile.ParseRecipients(enc.Recipients)

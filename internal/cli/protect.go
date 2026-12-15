@@ -117,5 +117,5 @@ func (a *App) protect(dir string) (string, error) {
 	if warn != "" {
 		msg += " " + warn
 	}
-	return "Protegido: " + plan.Dir + ". " + strings.ReplaceAll(msg, "\n", " "), nil
+	return strings.ReplaceAll(strings.TrimSpace(msg), "\n", " "), nil
 }

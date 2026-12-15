@@ -61,6 +61,23 @@ type App struct {
 	Now         func() time.Time
 	// VaultPath is the vault folder (doc 05); empty means vault.DefaultDir.
 	VaultPath string
+	// HomePort is the fixed port that keeps one home per computer; 0 means
+	// the default, negative turns it off (tests).
+	HomePort int
+}
+
+// defaultHomePort is where the open home answers "open the page again".
+const defaultHomePort = 47613
+
+// retired are the commands that leave the console (doc 06, decision 5): they
+// still work for two versions, with a warning that points to the home page.
+var retired = map[string]string{
+	"config":     "Configuração",
+	"recipients": "Cofre → Computadores com acesso",
+	"recovery":   "Configuração → Recuperação",
+	"vault":      "Cofre",
+	"log":        "Auditoria",
+	"encrypt":    "Projetos → Proteger",
 }
 
 type stringList []string
@@ -123,8 +140,13 @@ func (a *App) flagSet(name string) *flag.FlagSet {
 
 func (a *App) Main(args []string) int {
 	if len(args) == 0 {
-		a.printUsage(a.stdout())
-		return 0
+		return a.start()
+	}
+	if page, ok := retired[args[0]]; ok && !wantsHelp(args[1:]) {
+		fmt.Fprintf(a.stderr(), "aviso: envguard %s sai do terminal numa próxima versão; use a home (envguard) → %s.\n", args[0], page)
+	}
+	if args[0] == "setup" && len(args) > 1 && !wantsHelp(args[1:]) {
+		fmt.Fprintln(a.stderr(), "aviso: as opções do envguard setup saem numa próxima versão; rode envguard e configure pela página.")
 	}
 	if _, known := commandHelp[args[0]]; known && wantsHelp(args[1:]) {
 		a.printCommandHelp(a.stdout(), args[0])
@@ -147,12 +169,16 @@ func (a *App) Main(args []string) int {
 		if DefaultClientID != "" {
 			fmt.Fprintln(a.stdout(), "Login Google oficial: incluído")
 		} else {
-			fmt.Fprintln(a.stdout(), "Login Google oficial: não incluído (use o app autenticador no envguard setup, ou setup --client-file)")
+			fmt.Fprintln(a.stdout(), "Login Google oficial: não incluído (use o app autenticador ao configurar)")
 		}
 		return 0
 	case "setup":
 		return a.cmdSetup(args[1:])
 	case "init":
+		if len(args) == 1 {
+			return a.initFromHome()
+		}
+		fmt.Fprintln(a.stderr(), "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.")
 		return a.cmdInit(args[1:])
 	case "encrypt":
 		return a.cmdEncrypt(args[1:])
@@ -207,7 +233,7 @@ func (a *App) loadDevice() *keystore.Device {
 	dev, err := keystore.Load(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado. Comece com: envguard setup")
+			fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado. Comece com: envguard (num terminal fora do agente de IA)")
 		} else {
 			fmt.Fprintf(a.stderr(), "erro: não foi possível abrir a configuração deste computador (%v)\n", err)
 		}
@@ -299,7 +325,7 @@ func (a *App) cmdSetup(args []string) int {
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
 			fmt.Fprintf(stderr, "erro: este computador já está configurado (%s)\n", path)
-			fmt.Fprintln(stderr, "Para o cofre local: envguard vault remote <url> (cria ou traz o cofre) ou a página Cofre de envguard home.")
+			fmt.Fprintln(stderr, "Para o cofre, abra a home (envguard) → Cofre.")
 			return 1
 		}
 		fmt.Fprintf(stderr, "erro ao salvar a configuração deste computador: %v\n", err)
@@ -339,7 +365,7 @@ func (a *App) cmdInit(args []string) int {
 
 	target := arquivo + ".enc"
 	if _, err := os.Stat(a.at(target)); err == nil {
-		fmt.Fprintf(stderr, "erro: %s já existe no projeto; use: envguard encrypt %s (ou envguard vault move, para levá-lo ao cofre)\n", target, arquivo)
+		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use a home: Projetos → Proteger (para levá-lo ao cofre: Cofre → Mover)\n", target)
 		return 1
 	}
 	// Doc 05: by default the file goes to the vault, at the project's entry.
@@ -407,7 +433,7 @@ func (a *App) cmdInit(args []string) int {
 	if dev.Config.RecoveryRecipient != "" {
 		base = append(base, dev.Config.RecoveryRecipient)
 	} else {
-		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie com: envguard recovery create --out <arquivo>")
+		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie na home: Configuração → Recuperação")
 	}
 	recipStrs := dedupeStrings(append(base, recipients...))
 	ageRecips, err := envfile.ParseRecipients(recipStrs)
@@ -480,14 +506,15 @@ func (a *App) cmdInit(args []string) int {
 	}
 	if vt.InVault {
 		a.commitVault(dev, "init", vt.Path)
-		fmt.Fprintf(stdout, "Criado no cofre: %s, com %d variáveis e %d recipients.\n", vt.VaultRel, len(names), len(recipStrs))
-		fmt.Fprintln(stdout, "Nada do EnvGuard vai para o repositório do projeto.")
+		fmt.Fprintf(stdout, "Feito: %s no cofre, com %d variáveis. Nada do EnvGuard vai para o repositório do projeto.\n", vt.VaultRel, len(names))
 		if a.vaultRepo(dev).Remote == "" {
-			fmt.Fprintln(stdout, "O cofre não tem remote: se perder este computador, perde os arquivos. Conecte um repositório privado: envguard vault remote <url>")
+			fmt.Fprintln(stdout, "Atenção: o cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre.")
 		}
+		fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
 		return 0
 	}
-	fmt.Fprintf(stdout, "Criado %s com %d variáveis e %d recipients.\n", target, len(names), len(recipStrs))
+	fmt.Fprintf(stdout, "Feito: %s, com %d variáveis.\n", target, len(names))
+	fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
 	return 0
 }
 
@@ -645,7 +672,7 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); cifre de novo com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo na home: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 
@@ -716,7 +743,7 @@ func (a *App) cmdRun(args []string) int {
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
 		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": "valores sem cifra", "keys": plainKeys})
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); cifre de novo com: envguard encrypt\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo na home: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 	id, err := dev.AgeIdentity()
