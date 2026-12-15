@@ -100,7 +100,14 @@ Esses quatro resultados vão para a seção "O que o EnvGuard não protege" do R
 | S7 | Google pede reautenticação a cada pedido com `max_age=0` e devolve `auth_time` | Plano B: o gesto é o clique em "Autorizar" na página local e o login confirma a identidade. Avaliar outro provedor (Entra ID tem controles de reautenticação) |
 | S8 | No WSL2, o navegador do Windows abre e o callback chega em `127.0.0.1` sem configuração | Plano B: a CLI no WSL aponta o redirect para o IP do host ou imprime a URL para copiar |
 
-Duração estimada: até 1 hora, com um script descartável fora do repositório principal.
+Duração estimada: até 1 hora. Os scripts dos spikes ficam em `spikes/`, só com Python padrão, e não fazem parte do produto.
+
+### Resultados
+
+| Spike | Data | Resultado |
+|---|---|---|
+| S8 | 2026-12-14 | **Passou (parcial).** Um servidor no WSL em `127.0.0.1:<porta aleatória>` recebeu requisição feita pelo `curl.exe` do Windows, com origem `127.0.0.1`. Ambiente: WSL2 com `networkingMode=mirrored`. **Não testado:** modo NAT (padrão do WSL) e a abertura do navegador via `wslview`, que será confirmada junto com o S7 |
+| S7 | — | Pendente. Script em `spikes/s7_google.py`; depende de um OAuth Client "App para computador" criado no Google Cloud Console |
 
 ## 5. MVP × evoluções
 

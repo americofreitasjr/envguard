@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnvGuard — aprovação</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a1a; background:#f6f8fa; }
+.wrap { max-width: 900px; margin: 0 auto; background:#fff; border:1px solid #d0d7de; border-radius:8px; padding:2rem; }
+h1 { font-size:1.5rem; margin-top:0; }
+code { background:#f0f3f6; padding:0.1rem 0.35rem; border-radius:4px; font-size:0.9em; }
+ul.args { list-style:none; padding-left:0; }
+ul.args li { margin:0.3rem 0; }
+.warn { background:#fff8c5; border:1px solid #d4a72c; padding:0.75rem 1rem; border-radius:6px; margin:1rem 0; }
+table { border-collapse: collapse; width:100%; }
+td,th { text-align:left; padding:0.4rem 0.6rem; border-bottom:1px solid #eaeef2; vertical-align:top; }
+button { font: inherit; padding:0.6rem 1.2rem; border-radius:6px; cursor:pointer; border:1px solid #d0d7de; background:#f6f8fa; }
+button.approve { background:#1f883d; color:#fff; border-color:#1f883d; }
+.actions { display:flex; gap:1rem; margin-top:2rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>EnvGuard — aprovação</h1>
+<p>Um comando pediu acesso a variáveis de ambiente protegidas.</p>
+<table>
+<tr><th>Operação</th><td>{{.Op}}</td></tr>
+<tr><th>Projeto</th><td>{{.ProjectRoot}}</td></tr>
+<tr><th>Git remote</th><td>{{.GitRemote}}</td></tr>
+<tr><th>Arquivo</th><td><code>{{.File}}</code></td></tr>
+<tr><th>Comando</th><td><ul class="args">{{range .Argv}}<li><code>{{visible .}}</code></li>{{end}}</ul></td></tr>
+<tr><th>Diretório</th><td>{{.Cwd}}</td></tr>
+<tr><th>Host / usuário</th><td>{{.HostUser}}</td></tr>
+<tr><th>Origem</th><td>{{range .Origin}}<code>{{visible .}}</code> {{end}}<em>heurística, não confiável</em></td></tr>
+<tr><th>Git HEAD</th><td><code>{{.GitHead}}</code></td></tr>
+<tr><th>Git sujo</th><td>{{if .GitDirty}}sim{{else}}não{{end}}{{if .DirtyFiles}}: {{range .DirtyFiles}}<code>{{visible .}}</code> {{end}}{{end}}</td></tr>
+<tr><th>.env.enc não commitado</th><td>{{if .EncUncommitted}}sim{{else}}não{{end}}</td></tr>
+{{if .ChangedVars}}<tr><th>Variáveis alteradas</th><td><div class="warn">Variáveis alteradas desde o último commit:<ul>{{range .ChangedVars}}<li><code>{{visible .}}</code></li>{{end}}</ul></div></td></tr>{{end}}
+{{if .PlainEnvPresent}}<tr><th>Aviso</th><td><div class="warn">Existe um <code>.env</code> em texto puro no projeto.</div></td></tr>{{end}}
+<tr><th>Hash do pedido</th><td><code>{{.RequestHash}}</code></td></tr>
+</table>
+<div class="actions">
+<form method="post" action="/a/{{.PathID}}/deny"><input type="hidden" name="csrf" value="{{.Csrf}}"><button type="submit">Negar</button></form>
+<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="approve" type="submit">Aprovar</button></form>
+</div>
+</div>
+</body>
+</html>

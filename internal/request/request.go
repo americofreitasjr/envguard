@@ -1,0 +1,229 @@
+// Package request builds the canonical, immutable description of an operation.
+// Its hash is the OIDC nonce, binding the human approval to this exact request.
+package request
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
+)
+
+type Request struct {
+	ID              string    `json:"id"`
+	Op              string    `json:"op"`
+	Created         time.Time `json:"created"`
+	Host            string    `json:"host"`
+	User            string    `json:"user"`
+	File            string    `json:"file"`
+	FileSHA256      string    `json:"file_sha256"`
+	Argv            []string  `json:"argv,omitempty"`
+	Cwd             string    `json:"cwd"`
+	ProjectRoot     string    `json:"project_root,omitempty"`
+	GitRemote       string    `json:"git_remote,omitempty"`
+	GitHead         string    `json:"git_head,omitempty"`
+	GitDirty        bool      `json:"git_dirty"`
+	DirtyFiles      []string  `json:"dirty_files,omitempty"`
+	ChangedVars     []string  `json:"changed_vars,omitempty"`
+	EncUncommitted  bool      `json:"enc_uncommitted"`
+	PlainEnvPresent bool      `json:"plain_env_present"`
+	Origin          []string  `json:"origin,omitempty"`
+}
+
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func FileHash(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func gitBytes(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = io.Discard
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func gitString(dir string, args ...string) string {
+	b, err := gitBytes(dir, args...)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func gitDirtyFiles(dir string) []string {
+	b, err := gitBytes(dir, "status", "--porcelain")
+	if err != nil {
+		return nil
+	}
+	var files []string
+	for _, line := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+		if len(line) > 3 {
+			files = append(files, line[3:])
+		}
+	}
+	return files
+}
+
+func currentUser() string {
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		return u.Username
+	}
+	for _, k := range []string{"USER", "USERNAME"} {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+	}
+	return "desconhecido"
+}
+
+func diffVars(head, current *envfile.File) []string {
+	h, c := map[string]string{}, map[string]string{}
+	keys := map[string]bool{}
+	for _, l := range head.Vars() {
+		h[l.Key] = l.Value
+		keys[l.Key] = true
+	}
+	for _, l := range current.Vars() {
+		c[l.Key] = l.Value
+		keys[l.Key] = true
+	}
+	sorted := make([]string, 0, len(keys))
+	for k := range keys {
+		sorted = append(sorted, k)
+	}
+	sort.Strings(sorted)
+	var out []string
+	for _, k := range sorted {
+		hv, hOK := h[k]
+		cv, cOK := c[k]
+		switch {
+		case hOK && !cOK:
+			out = append(out, "-"+k)
+		case !hOK && cOK:
+			out = append(out, "+"+k)
+		case hv != cv:
+			out = append(out, "~"+k)
+		}
+	}
+	return out
+}
+
+// New describes an operation on file. Git information is best effort.
+func New(op, file string, argv []string) (*Request, error) {
+	absFile, err := filepath.Abs(file)
+	if err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(absFile)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(content)
+	id, err := newID()
+	if err != nil {
+		return nil, err
+	}
+	host, _ := os.Hostname()
+	cwd, _ := os.Getwd()
+	r := &Request{
+		ID:         id,
+		Op:         op,
+		Created:    time.Now().UTC().Truncate(time.Millisecond),
+		Host:       host,
+		User:       currentUser(),
+		File:       absFile,
+		FileSHA256: hex.EncodeToString(sum[:]),
+		Argv:       argv,
+		Cwd:        cwd,
+		Origin:     currentOrigin(),
+	}
+	if _, err := os.Stat(strings.TrimSuffix(absFile, ".enc")); err == nil && strings.HasSuffix(absFile, ".enc") {
+		r.PlainEnvPresent = true
+	}
+
+	root := gitString(filepath.Dir(absFile), "rev-parse", "--show-toplevel")
+	if root == "" {
+		return r, nil
+	}
+	r.ProjectRoot = root
+	r.GitRemote = gitString(root, "remote", "get-url", "origin")
+	r.GitHead = gitString(root, "rev-parse", "HEAD")
+	dirty := gitDirtyFiles(root)
+	r.GitDirty = len(dirty) > 0
+	if len(dirty) > 20 {
+		dirty = dirty[:20]
+	}
+	r.DirtyFiles = dirty
+
+	rel, err := filepath.Rel(root, absFile)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return r, nil
+	}
+	headBytes, err := gitBytes(root, "show", "HEAD:"+filepath.ToSlash(rel))
+	if err != nil {
+		r.EncUncommitted = true
+		return r, nil
+	}
+	r.EncUncommitted = !bytes.Equal(headBytes, content)
+	if r.EncUncommitted {
+		headFile, err1 := envfile.ParseEnc(headBytes)
+		curFile, err2 := envfile.ParseEnc(content)
+		if err1 == nil && err2 == nil {
+			r.ChangedVars = diffVars(headFile, curFile)
+		}
+	}
+	return r, nil
+}
+
+// Hash is the hex SHA-256 of the canonical JSON of the request.
+func (r *Request) Hash() string {
+	b, _ := json.Marshal(r)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func (r *Request) AuditFields() map[string]any {
+	return map[string]any{
+		"op":                r.Op,
+		"file":              r.File,
+		"file_sha256":       r.FileSHA256,
+		"argv":              r.Argv,
+		"cwd":               r.Cwd,
+		"project_root":      r.ProjectRoot,
+		"git_remote":        r.GitRemote,
+		"git_head":          r.GitHead,
+		"git_dirty":         r.GitDirty,
+		"enc_uncommitted":   r.EncUncommitted,
+		"changed_vars":      r.ChangedVars,
+		"origin_heuristic":  r.Origin,
+		"plain_env_present": r.PlainEnvPresent,
+		"request_hash":      r.Hash(),
+	}
+}

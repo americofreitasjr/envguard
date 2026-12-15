@@ -24,7 +24,15 @@ Obrigado pelo interesse. O EnvGuard é uma ferramenta de segurança pequena de p
 
 ## Ambiente de desenvolvimento
 
-A ser definido junto com o primeiro código (Go 1.x, comandos de build e teste).
+Requer Go 1.24 ou mais recente.
+
+```bash
+go build -o bin/envguard ./cmd/envguard
+go test ./...
+go vet ./... && GOOS=windows go vet ./... && GOOS=darwin go vet ./...
+```
+
+Os testes usam um provedor OIDC falso local e valores canário; nenhum acessa a rede externa.
 
 ## Idioma
 

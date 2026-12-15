@@ -2,7 +2,7 @@
 
 Proteção para arquivos `.env`: os segredos ficam cifrados no repositório, e cada uso exige a sua liberação explícita, feita fora do terminal.
 
-> **Status:** em especificação. Ainda não há código. Não use com credenciais reais.
+> **Status:** protótipo (Fase 1) em desenvolvimento. O login Google ainda não foi validado de ponta a ponta. **Não use com credenciais reais.**
 
 ## O problema
 
@@ -33,6 +33,27 @@ O mesmo binário roda em Windows, WSL2/Linux e macOS. A criptografia usa [age](h
 | Reaproveitar uma autorização para outra operação | Código do projeto alterado para vazar segredos no próximo `run` aprovado |
 
 A análise completa está no [modelo de ameaças](docs/spec/01-viabilidade-e-ameacas.md).
+
+## Uso (protótipo)
+
+```bash
+go build -o bin/envguard ./cmd/envguard
+
+# uma vez por máquina, fora do agente de IA
+envguard setup --client-file client_secret.json --email voce@gmail.com
+
+# no projeto: cifra o .env em .env.enc, remove o .env, ajusta .gitignore e instala o hook
+envguard init
+
+# variáveis novas coladas num .env são juntadas ao .env.enc
+envguard encrypt
+
+# executa com aprovação no navegador
+envguard run -- npm run dev
+
+envguard check          # usado pelo hook de pre-commit e no CI
+envguard log --verify   # confere a integridade da auditoria
+```
 
 ## Documentação
 
