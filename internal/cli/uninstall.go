@@ -1,0 +1,278 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// hookScript is the pre-commit hook. Without envguard on the PATH (after
+// uninstalling) it warns and lets the commit go on (doc 06 §11).
+const hookScript = "#!/bin/sh\n# envguard-hook\nif command -v envguard >/dev/null 2>&1; then exec envguard check; fi\necho \"aviso: envguard não encontrado; o check do EnvGuard foi pulado\" >&2\n"
+
+const hookMarker = "# envguard-hook"
+
+// homeUninstall is "Desinstalar" on the Configuração page (doc 06 §11).
+type homeUninstall struct {
+	a       *App
+	exe     func() (string, error)
+	mu      sync.Mutex
+	done    string
+	stopped chan struct{}
+	once    sync.Once
+}
+
+func newHomeUninstall(a *App) *homeUninstall {
+	return &homeUninstall{a: a, exe: currentExecutable, stopped: make(chan struct{})}
+}
+
+func currentExecutable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
+
+func (u *homeUninstall) finished() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.done
+}
+
+// view lists what each option removes and the projects that still use envguard.
+func (u *homeUninstall) view(roots []string) homepage.UninstallView {
+	a := u.a
+	v := homepage.UninstallView{Which: whichExecutable()}
+	if exe, err := u.exe(); err == nil {
+		v.Program = append(v.Program, exe)
+		if old := oldExecutable(exe); fileExists(old) {
+			v.Program = append(v.Program, old)
+		}
+	}
+	v.Program = append(v.Program, shortcuts()...)
+	for _, p := range []string{a.devicePath(), a.vaultDir(), a.linksPath(), a.auditPath()} {
+		if p != "" && fileExists(p) {
+			v.Data = append(v.Data, p)
+		}
+	}
+	dev := a.loadDeviceQuiet()
+	if dev != nil {
+		v.HasRemote = dev.Config.VaultRemote != ""
+	}
+	v.Projects = u.cleanups(roots)
+	return v
+}
+
+// cleanups returns the folders (from the home's index and the audit) whose
+// pre-commit hook or package.json still call envguard.
+func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
+	seen := map[string]bool{}
+	var dirs []string
+	add := func(d string) {
+		if d == "" || seen[d] || !filepath.IsAbs(d) {
+			return
+		}
+		seen[d] = true
+		dirs = append(dirs, d)
+	}
+	for _, r := range roots {
+		add(r)
+	}
+	if events, err := audit.ReadAll(u.a.auditPath()); err == nil {
+		for _, ev := range events {
+			if s, ok := ev.Fields["project_root"].(string); ok {
+				add(s)
+			}
+		}
+	}
+	vdir := u.a.vaultDir()
+	var out []homepage.Cleanup
+	for _, d := range dirs {
+		if vdir != "" && (d == vdir || strings.HasPrefix(d, vdir+string(filepath.Separator))) {
+			continue
+		}
+		c := homepage.Cleanup{Dir: d}
+		if hook := hookPathFor(d); hook != "" {
+			if b, err := os.ReadFile(hook); err == nil && bytes.Contains(b, []byte(hookMarker)) {
+				c.Hook = true
+			}
+		}
+		if b, err := os.ReadFile(filepath.Join(d, "package.json")); err == nil && bytes.Contains(b, []byte("envguard run")) {
+			c.Scripts = true
+		}
+		if c.Hook || c.Scripts {
+			out = append(out, c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Dir < out[j].Dir })
+	return out
+}
+
+func hookPathFor(dir string) string {
+	if gitRoot(dir) == "" {
+		return ""
+	}
+	hooks, err := gitHooksDir(dir)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(hooks, "pre-commit")
+}
+
+// removeHook deletes the EnvGuard pre-commit hook of dir; another hook is kept.
+func (u *homeUninstall) removeHook(dir string) error {
+	hook := hookPathFor(dir)
+	if hook == "" {
+		return fmt.Errorf("%s não é um repositório git", dir)
+	}
+	b, err := os.ReadFile(hook)
+	if err != nil {
+		return fmt.Errorf("não há hook em %s", dir)
+	}
+	if !bytes.Contains(b, []byte(hookMarker)) {
+		return fmt.Errorf("o hook de %s não é do EnvGuard; nada foi mudado", dir)
+	}
+	return os.Remove(hook)
+}
+
+// run removes the program (all=false) or everything on this computer. It asks
+// for the code or the login first; with revoke, this computer's key also
+// leaves the vault files (one more approval), so the remote copy no longer
+// opens with it.
+func (u *homeUninstall) run(all, revoke bool) {
+	a := u.a
+	stderr := a.stderr()
+	dev := a.loadDevice()
+	if dev == nil {
+		return
+	}
+	if all && revoke && dev.Config.VaultRemote != "" && len((&vault.Repo{Dir: a.vaultDir()}).Files()) > 0 {
+		if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
+			fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
+			return
+		}
+	}
+	mode := "programa"
+	if all {
+		mode = "tudo"
+	}
+	code := a.authorizeNoFile("uninstall", "uninstalled", []string{"uninstall", mode}, func() (map[string]any, error) {
+		return map[string]any{"mode": mode}, nil
+	})
+	if code != 0 {
+		return
+	}
+	var removed, failed []string
+	rm := func(p string, dir bool) {
+		var err error
+		if dir {
+			err = os.RemoveAll(p)
+		} else {
+			err = os.Remove(p)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			failed = append(failed, p)
+			return
+		}
+		removed = append(removed, p)
+	}
+	if all {
+		if vdir := a.vaultDir(); vdir != "" && fileExists(vdir) {
+			if fileExists(filepath.Join(vdir, ".git")) || isEmptyDir(vdir) {
+				rm(vdir, true)
+			} else {
+				failed = append(failed, vdir+" (não parece o cofre; apague você)")
+			}
+		}
+		for _, p := range []string{a.linksPath(), a.devicePath(), a.auditPath()} {
+			if p != "" && fileExists(p) {
+				rm(p, false)
+				_ = os.Remove(filepath.Dir(p)) // only if empty
+			}
+		}
+	}
+	for _, s := range shortcuts() {
+		rm(s, false)
+	}
+	exe, err := u.exe()
+	if err == nil {
+		if old := oldExecutable(exe); fileExists(old) {
+			rm(old, false)
+		}
+		if runtime.GOOS == "windows" {
+			// The running executable cannot be deleted: delete it after the home closes.
+			_ = exec.Command("cmd", "/c", "timeout /t 5 /nobreak >nul & del /f /q \""+exe+"\"").Start()
+			removed = append(removed, exe)
+		} else {
+			rm(exe, false)
+		}
+	}
+	for _, p := range removed {
+		fmt.Fprintf(stderr, "EnvGuard: removido %s\n", p)
+	}
+	for _, p := range failed {
+		fmt.Fprintf(stderr, "EnvGuard: não foi possível remover %s\n", p)
+	}
+	msg := "O EnvGuard foi removido deste computador."
+	if !all {
+		msg = "O programa foi removido. A chave deste computador, o cofre e a auditoria continuam; reinstalar continua de onde parou."
+	}
+	if len(failed) > 0 {
+		msg += " Alguns itens não puderam ser removidos; veja o terminal."
+	}
+	u.mu.Lock()
+	u.done = msg
+	u.mu.Unlock()
+	go func() {
+		time.Sleep(time.Minute)
+		u.once.Do(func() { close(u.stopped) })
+	}()
+}
+
+func oldExecutable(exe string) string {
+	ext := filepath.Ext(exe)
+	return filepath.Join(filepath.Dir(exe), strings.TrimSuffix(filepath.Base(exe), ext)+".old"+ext)
+}
+
+// shortcuts are the Windows Start menu and desktop shortcuts made by install.ps1.
+func shortcuts() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	var out []string
+	if d := os.Getenv("APPDATA"); d != "" {
+		out = append(out, filepath.Join(d, "Microsoft", "Windows", "Start Menu", "Programs", "EnvGuard.lnk"))
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		out = append(out, filepath.Join(h, "Desktop", "EnvGuard.lnk"))
+	}
+	var have []string
+	for _, p := range out {
+		if fileExists(p) {
+			have = append(have, p)
+		}
+	}
+	return have
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+func isEmptyDir(p string) bool {
+	entries, err := os.ReadDir(p)
+	return err == nil && len(entries) == 0
+}

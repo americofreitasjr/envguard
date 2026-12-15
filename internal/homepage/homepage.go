@@ -63,6 +63,22 @@ type UpdateView struct {
 	CheckOnOpen bool
 }
 
+// UninstallView is the Desinstalar page (doc 06 §11).
+type UninstallView struct {
+	Which     string
+	Program   []string // removed by both options
+	Data      []string // also removed by "Remover tudo"
+	HasRemote bool
+	Projects  []Cleanup
+}
+
+// Cleanup is a project that still calls envguard.
+type Cleanup struct {
+	Dir     string
+	Hook    bool // EnvGuard pre-commit hook installed
+	Scripts bool // package.json mentions "envguard run"
+}
+
 // WindowChoice is one option of "sem novo código por".
 type WindowChoice struct {
 	Sec   int
@@ -145,6 +161,10 @@ type Server struct {
 	UpdateCheck   func()
 	UpdateInstall func()
 	UpdateAuto    func(on bool) error
+	Uninstall     func(roots []string) UninstallView
+	UninstallRun  func(all, revoke bool)
+	RemoveHook    func(dir string) error
+	Uninstalled   func() string // non-empty once uninstalled: every page shows it
 	// Stop closes the home (after an update, so that the new version reopens it).
 	Stop            <-chan struct{}
 	NewRecovery     func() (string, error)
@@ -233,6 +253,8 @@ type pageData struct {
 
 	Windows   []WindowChoice
 	Update    *UpdateView
+	Uninstall *UninstallView
+	Done      string
 	CanConfig bool
 
 	// seconds until the closing warning and the end of the home (CSS, no script)
@@ -244,11 +266,12 @@ type pageData struct {
 	LinkEntry  string
 	Candidates []LinkCandidate
 
-	Csrf      string
-	CanExport bool
-	CanEdit   bool
-	Notice    string
-	Error     string
+	Csrf         string
+	CanExport    bool
+	CanEdit      bool
+	CanUninstall bool
+	Notice       string
+	Error        string
 }
 
 // Run serves the page until ctx ends or the timeout passes.
@@ -284,7 +307,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	logSrv := &logpage.Server{Path: s.AuditPath, Summary: s.Summary, HomeURL: base}
 	mux.HandleFunc(base+"/auditoria", logSrv.Handler(host, base+"/auditoria"))
-	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao"} {
+	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao", "/desinstalar"} {
 		page := p
 		mux.HandleFunc(base+page, func(w http.ResponseWriter, r *http.Request) {
 			logpage.SetHeaders(w)
@@ -490,6 +513,34 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return "A home não vai mais verificar atualização ao abrir.", nil
 	}))
+	mux.HandleFunc(base+"/desinstalar/hook", s.action(host, base, "/desinstalar", func(r *http.Request) (string, error) {
+		if s.RemoveHook == nil || s.Uninstall == nil {
+			return "", errNotFound
+		}
+		dir := r.PostFormValue("pasta")
+		known := false
+		for _, c := range s.Uninstall(s.roots(s.status())).Projects {
+			known = known || (c.Dir == dir && c.Hook)
+		}
+		if !known {
+			return "", fmt.Errorf("pasta fora da lista")
+		}
+		if err := s.RemoveHook(dir); err != nil {
+			return "", err
+		}
+		return "Hook removido de " + dir + ".", nil
+	}))
+	mux.HandleFunc(base+"/desinstalar/remover", s.action(host, base, "/desinstalar", func(r *http.Request) (string, error) {
+		if s.UninstallRun == nil {
+			return "", errNotFound
+		}
+		all := r.PostFormValue("modo") == "tudo"
+		if all && (r.PostFormValue("li") != "1" || strings.TrimSpace(strings.ToLower(r.PostFormValue("confirma"))) != "remover") {
+			return "", fmt.Errorf("para remover tudo, marque que leu a lista e digite remover")
+		}
+		revoke := all && r.PostFormValue("tirar") == "1"
+		return "A aprovação abriu numa nova aba. Depois, esta página mostra o resultado.", s.start(func() { s.UninstallRun(all, revoke) })
+	}))
 	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Edit == nil {
 			return "", errNotFound
@@ -648,15 +699,53 @@ func (s *Server) index(st Status, extra string) ([]projects.Project, []string, [
 	return list, notes, scan
 }
 
+// roots are the project folders of the index, for the uninstall cleanup list.
+func (s *Server) roots(st Status) []string {
+	list, _, _ := s.index(st, "")
+	var out []string
+	for _, p := range list {
+		out = append(out, p.Root)
+	}
+	return out
+}
+
+// uninstallChecks is what to confirm before removing everything (doc 06 §11).
+func uninstallChecks(base string, st Status, v *VaultView) []checkItem {
+	rec := checkItem{Title: "Chave de recuperação fora deste computador", Done: st.RecoveryRecipient != "" && st.RecoveryFile == "",
+		Text: "Sem ela e sem outro computador, os segredos do cofre não abrem mais.", Link: base + "/configuracao#recuperacao", Label: "Ver"}
+	if st.RecoveryRecipient == "" {
+		rec.Text, rec.Label, rec.Bad = "Ainda não foi criada.", "Criar", true
+	}
+	items := []checkItem{rec}
+	if v != nil && v.Exists {
+		c := checkItem{Title: "Cofre com cópia em dia no repositório privado", Done: v.Remote != "" && v.Pending == 0 && len(v.Dirty) == 0,
+			Text: "Remover tudo apaga o cofre deste computador.", Link: base + "/projetos#exportar", Label: "Exportar antes"}
+		if v.Remote == "" {
+			c.Text = "O cofre não tem cópia fora deste computador. Exporte antes ou conecte um repositório."
+		}
+		items = append(items, c)
+		others := 0
+		for _, k := range v.Computers {
+			if !k.This {
+				others++
+			}
+		}
+		items = append(items, checkItem{Title: "Outro computador com acesso", Done: others > 0,
+			Text: fmt.Sprintf("%d outro(s) computador(es) abrem o cofre.", others)})
+	}
+	return items
+}
+
 func (s *Server) build(r *http.Request, base, page string, expires time.Time) pageData {
 	st := s.status()
 	d := pageData{
-		Base:      base,
-		Status:    st,
-		Expires:   s.expires.Format("15:04"),
-		Csrf:      s.csrf,
-		CanExport: s.Export != nil && st.Configured,
-		CanEdit:   s.Edit != nil && st.Configured,
+		Base:         base,
+		Status:       st,
+		Expires:      s.expires.Format("15:04"),
+		Csrf:         s.csrf,
+		CanExport:    s.Export != nil && st.Configured,
+		CanUninstall: s.UninstallRun != nil && st.Configured,
+		CanEdit:      s.Edit != nil && st.Configured,
 		Nav: []nav{
 			{"inicio", "Início", base},
 			{"projetos", "Projetos", base + "/projetos"},
@@ -668,6 +757,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	left := int(time.Until(s.expires).Seconds())
 	d.EndIn = max(left, 0)
 	d.WarnIn = max(left-120, 0)
+	if s.Uninstalled != nil {
+		if msg := s.Uninstalled(); msg != "" {
+			d.Page, d.Title, d.Done, d.Nav = "fim", "Desinstalado", msg, nil
+			return d
+		}
+	}
 	switch page {
 	case "":
 		d.Page, d.Title = "inicio", "Início"
@@ -753,6 +848,19 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if d.LinkEntry != "" && s.LinkCandidates != nil {
 			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
 		}
+	case "/desinstalar":
+		if s.Uninstall == nil {
+			break
+		}
+		d.Page, d.Title = "desinstalar", "Desinstalar"
+		u := s.Uninstall(s.roots(st))
+		d.Uninstall = &u
+		var vault *VaultView
+		if s.Vault != nil && st.Configured {
+			v := s.Vault(append([]string(nil), s.Scan...))
+			vault = &v
+		}
+		d.Checklist = uninstallChecks(base, st, vault)
 	case "/configuracao":
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices

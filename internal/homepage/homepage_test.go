@@ -3,6 +3,7 @@ package homepage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -741,5 +742,58 @@ func TestHomeUpdate(t *testing.T) {
 	mu.Unlock()
 	if !off {
 		t.Fatal("não desligou a verificação ao abrir")
+	}
+}
+
+// Desinstalar: "tudo" needs the list read and "remover" typed; afterwards
+// every page shows the final screen.
+func TestHomeUninstall(t *testing.T) {
+	s, _, _ := setup(t)
+	var mu sync.Mutex
+	var runs []string
+	done := ""
+	s.Uninstall = func([]string) UninstallView {
+		return UninstallView{Which: "WSL", Program: []string{"/home/voce/.local/bin/envguard"}, Projects: []Cleanup{{Dir: "/p/api", Hook: true}}}
+	}
+	s.UninstallRun = func(all, revoke bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		runs = append(runs, fmt.Sprint(all, revoke))
+		done = "O EnvGuard foi removido deste computador."
+	}
+	hooks := 0
+	s.RemoveHook = func(string) error { hooks++; return nil }
+	s.Uninstalled = func() string { mu.Lock(); defer mu.Unlock(); return done }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/desinstalar", http.StatusOK)
+	if !strings.Contains(body, "Remover só o programa") || !strings.Contains(body, "Remover hook") {
+		t.Fatal("página de desinstalação incompleta")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	post := func(path string, form url.Values, want int) {
+		t.Helper()
+		form.Set("csrf", csrf)
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("POST %s %v = %d, esperado %d", path, form, resp.StatusCode, want)
+		}
+	}
+	post("/desinstalar/hook", url.Values{"pasta": {"/outra"}}, http.StatusBadRequest)
+	post("/desinstalar/hook", url.Values{"pasta": {"/p/api"}}, http.StatusOK)
+	post("/desinstalar/remover", url.Values{"modo": {"tudo"}, "confirma": {"remover"}}, http.StatusBadRequest)
+	post("/desinstalar/remover", url.Values{"modo": {"tudo"}, "li": {"1"}, "confirma": {"sim"}}, http.StatusBadRequest)
+	post("/desinstalar/remover", url.Values{"modo": {"tudo"}, "li": {"1"}, "confirma": {"Remover"}, "tirar": {"1"}}, http.StatusOK)
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(runs) == 1 && runs[0] == "true true" })
+	if hooks != 1 {
+		t.Fatal("hook não removido")
+	}
+	body, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(body, "O EnvGuard foi removido deste computador.") || strings.Contains(body, `href="`+strings.TrimPrefix(u, "http://127.0.0.1")+`/cofre"`) {
+		t.Fatal("tela final ausente")
 	}
 }

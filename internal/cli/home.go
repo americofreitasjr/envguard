@@ -49,6 +49,15 @@ func (a *App) cmdHome(args []string) int {
 	hv.startSync()
 	hu := newHomeUpdate(a)
 	hu.checkOnOpen()
+	un := newHomeUninstall(a)
+	closeHome := make(chan struct{})
+	go func() {
+		select {
+		case <-hu.done:
+		case <-un.stopped:
+		}
+		close(closeHome)
+	}()
 	srv := &homepage.Server{
 		Vault:           hv.view,
 		VaultSync:       hv.sync,
@@ -68,7 +77,11 @@ func (a *App) cmdHome(args []string) int {
 		UpdateCheck:     hu.check,
 		UpdateInstall:   hu.install,
 		UpdateAuto:      hu.setCheckOnOpen,
-		Stop:            hu.done,
+		Uninstall:       un.view,
+		UninstallRun:    un.run,
+		RemoveHook:      un.removeHook,
+		Uninstalled:     un.finished,
+		Stop:            closeHome,
 		NewRecovery:     a.newRecoveryKey,
 		IncludeRecovery: a.includeRecovery,
 		Protect:         a.protect,

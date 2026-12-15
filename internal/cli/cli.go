@@ -899,7 +899,7 @@ func (a *App) cmdHook(args []string) int {
 		}
 	}
 
-	content := "#!/bin/sh\n# envguard-hook\nexec envguard check\n"
+	content := hookScript
 	if err := writeFileAtomic(hookPath, []byte(content), 0o755); err != nil {
 		fmt.Fprintf(stderr, "erro ao instalar hook: %v\n", err)
 		return 1
@@ -976,12 +976,15 @@ func (a *App) installHookIfMissing(root string) {
 	}
 	hookPath := filepath.Join(hooksDir, "pre-commit")
 	if existing, err := os.ReadFile(hookPath); err == nil {
-		if !strings.Contains(string(existing), "# envguard-hook") {
+		switch {
+		case !strings.Contains(string(existing), hookMarker):
 			fmt.Fprintf(a.stderr(), "aviso: hook pre-commit já existe; use envguard hook install --force para substituir\n")
+		case string(existing) != hookScript:
+			_ = writeFileAtomic(hookPath, []byte(hookScript), 0o755) // older EnvGuard hook
 		}
 		return
 	}
-	if err := writeFileAtomic(hookPath, []byte("#!/bin/sh\n# envguard-hook\nexec envguard check\n"), 0o755); err != nil {
+	if err := writeFileAtomic(hookPath, []byte(hookScript), 0o755); err != nil {
 		fmt.Fprintf(a.stderr(), "aviso: não foi possível instalar o hook: %v\n", err)
 	}
 }

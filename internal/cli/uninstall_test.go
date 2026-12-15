@@ -1,0 +1,88 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Desinstalar (doc 06 §11): "só o programa" keeps the key, the vault and the
+// audit; "tudo" removes them; both need the approval, and a denied one removes
+// nothing. The hook is removed only when it is EnvGuard's.
+func TestUninstallFromHome(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-80un00aa11bb22cc\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	bin := filepath.Join(t.TempDir(), "envguard")
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	_ = os.WriteFile(oldExecutable(bin), []byte("anterior"), 0o755)
+
+	u := newHomeUninstall(app)
+	u.exe = func() (string, error) { return bin, nil }
+	v := u.view([]string{tmp})
+	if len(v.Program) != 2 || len(v.Data) < 3 {
+		t.Fatalf("listas inesperadas: %+v", v)
+	}
+	found := false
+	for _, c := range v.Projects {
+		found = found || (c.Dir == tmp && c.Hook)
+	}
+	if !found {
+		t.Fatalf("projeto com hook ausente: %+v", v.Projects)
+	}
+	hook := hookPathFor(tmp)
+	if b, _ := os.ReadFile(hook); !strings.Contains(string(b), "command -v envguard") {
+		t.Fatal("hook não tolera a falta do envguard")
+	}
+
+	app.Releaser = countingReleaser(new(int), errors.New("negado"))
+	u.run(false, false)
+	if !fileExists(bin) || u.finished() != "" {
+		t.Fatal("aprovação negada, mas removeu")
+	}
+	approveAll(app)
+	u.run(false, false)
+	if fileExists(bin) || fileExists(oldExecutable(bin)) || !fileExists(app.devicePath()) || !fileExists(app.vaultDir()) {
+		t.Fatal("só o programa: removeu demais ou de menos")
+	}
+	if !strings.Contains(u.finished(), "reinstalar continua") {
+		t.Fatalf("mensagem final: %q", u.finished())
+	}
+
+	// A foreign hook stays; EnvGuard's goes.
+	if err := u.removeHook(tmp); err != nil || fileExists(hook) {
+		t.Fatalf("hook do EnvGuard não removido: %v", err)
+	}
+	_ = os.WriteFile(hook, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	if err := u.removeHook(tmp); err == nil || !fileExists(hook) {
+		t.Fatal("removeu hook de outra ferramenta")
+	}
+
+	u2 := newHomeUninstall(app)
+	u2.exe = func() (string, error) { return bin, nil }
+	u2.run(true, false)
+	for _, p := range []string{app.devicePath(), app.vaultDir(), app.auditPath()} {
+		if fileExists(p) {
+			t.Fatalf("tudo: %s ficou", p)
+		}
+	}
+}
+
+// Without envguard on the PATH, the hook warns and the commit goes on.
+func TestHookToleratesMissingEnvguard(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sem sh")
+	}
+	dir := t.TempDir()
+	hook := filepath.Join(dir, "pre-commit")
+	_ = os.WriteFile(hook, []byte(hookScript), 0o755)
+	cmd := exec.Command("sh", hook)
+	cmd.Env = []string{"PATH=" + dir}
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "envguard não encontrado") {
+		t.Fatalf("hook: %v %s", err, out)
+	}
+}
