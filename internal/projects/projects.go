@@ -83,6 +83,26 @@ type Options struct {
 }
 
 // IsEncName reports whether name is .env.enc or .env.<something>.enc.
+// RelPath is file relative to root, resolving links on both sides first: git
+// returns the real path (/private/var on macOS, long names on Windows), which may
+// differ from the path recorded. Falls back to the base name.
+func RelPath(root, file string) string {
+	if root == "" {
+		return filepath.Base(file)
+	}
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
+	}
+	if d, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
+		file = filepath.Join(d, filepath.Base(file))
+	}
+	rel, err := filepath.Rel(root, file)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.Base(file)
+	}
+	return rel
+}
+
 func IsEncName(name string) bool {
 	return name == ".env.enc" || (strings.HasPrefix(name, ".env.") && strings.HasSuffix(name, ".enc") && len(name) > len(".env.enc"))
 }
@@ -231,11 +251,7 @@ func inspect(path string, opt Options) Project {
 		p.NotGit = true
 	}
 	p.Name = filepath.Base(p.Root)
-	if rel, err := filepath.Rel(p.Root, path); err == nil {
-		p.Rel = rel
-	} else {
-		p.Rel = filepath.Base(path)
-	}
+	p.Rel = RelPath(p.Root, path)
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		p.Problem = "link simbólico ignorado"

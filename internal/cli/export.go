@@ -12,6 +12,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/export"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
@@ -194,9 +195,6 @@ func zipPath(file string) string {
 	if root == "" {
 		root = dir
 	}
-	rel, err := filepath.Rel(root, file)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		rel = filepath.Base(file)
-	}
+	rel := projects.RelPath(root, file)
 	return filepath.Base(root) + "/" + strings.TrimSuffix(filepath.ToSlash(rel), ".enc")
 }
