@@ -28,6 +28,18 @@ import (
 
 var Version = "0.1.0-dev"
 
+// Official OAuth client of the release binaries, injected at build time via
+// -ldflags -X (GitHub secrets), never committed. Google treats the secret of a
+// desktop ("installed") client as non-confidential: it ships inside every copy of
+// the app, and the login redirect only goes to 127.0.0.1 on the user's machine.
+// Empty in source builds: those need --client-file.
+var (
+	DefaultClientID     = ""
+	DefaultClientSecret = ""
+)
+
+const googleIssuer = "https://accounts.google.com"
+
 type App struct {
 	Stdin      io.Reader
 	Stdout     io.Writer
@@ -110,6 +122,11 @@ func (a *App) Main(args []string) int {
 		return 0
 	case "version":
 		fmt.Fprintf(a.stdout(), "EnvGuard versão %s\n", Version)
+		if DefaultClientID != "" {
+			fmt.Fprintln(a.stdout(), "Login Google oficial: incluído")
+		} else {
+			fmt.Fprintln(a.stdout(), "Login Google oficial: não incluído (use setup --client-file)")
+		}
 		return 0
 	case "setup":
 		return a.cmdSetup(args[1:])
@@ -142,7 +159,7 @@ func (a *App) Main(args []string) int {
 
 func (a *App) printUsage(w io.Writer) {
 	fmt.Fprintln(w, "EnvGuard — comandos:")
-	fmt.Fprintln(w, "  setup --client-id X --client-secret Y --email E [opções]")
+	fmt.Fprintln(w, "  setup --email E [--client-file F | --client-id X --client-secret Y] [opções]")
 	fmt.Fprintln(w, "  init [.env] [--yes] [--recipient age1...]")
 	fmt.Fprintln(w, "  encrypt [.env] [--yes] [-f destino]")
 	fmt.Fprintln(w, "  run [-f .env.enc] -- <comando> [argumentos...]")
@@ -185,7 +202,7 @@ func (a *App) cmdSetup(args []string) int {
 	clientSecret := fs.String("client-secret", "", "client_secret OAuth")
 	var emails stringList
 	fs.Var(&emails, "email", "e-mail permitido (pode repetir)")
-	issuer := fs.String("issuer", "https://accounts.google.com", "issuer OIDC")
+	issuer := fs.String("issuer", googleIssuer, "issuer OIDC")
 	maxAuthAge := fs.Int("max-auth-age", 300, "idade máxima do login em segundos")
 	allowMissing := fs.Bool("allow-missing-auth-time", false, "permitir auth_time ausente")
 	if err := fs.Parse(args); err != nil {
@@ -212,8 +229,15 @@ func (a *App) cmdSetup(args []string) int {
 			fmt.Fprintf(stderr, "erro ao interpretar --client-file: %v\n", err)
 			return 1
 		}
+	} else if cid == "" && csecret == "" && *issuer == googleIssuer && DefaultClientID != "" && DefaultClientSecret != "" {
+		cid, csecret = DefaultClientID, DefaultClientSecret
+		fmt.Fprintln(stderr, "Usando o login Google oficial do EnvGuard (use --client-file para o seu próprio cliente OAuth).")
 	} else if cid == "" || csecret == "" {
-		fmt.Fprintln(stderr, "erro: informe --client-file ou --client-id e --client-secret")
+		if DefaultClientID == "" {
+			fmt.Fprintln(stderr, "erro: este binário não traz o login oficial; informe --client-file ou --client-id e --client-secret")
+		} else {
+			fmt.Fprintln(stderr, "erro: informe --client-file ou --client-id e --client-secret")
+		}
 		return 2
 	}
 	if len(emails) == 0 {
@@ -221,7 +245,7 @@ func (a *App) cmdSetup(args []string) int {
 		return 2
 	}
 
-	if *issuer == "https://accounts.google.com" && !*allowMissing {
+	if *issuer == googleIssuer && !*allowMissing {
 		// Spike S7: Google ignores max_age=0 and omits auth_time; without this every run is denied.
 		*allowMissing = true
 		fmt.Fprintln(stderr, "aviso: o Google não exige senha de novo nem informa auth_time (spike S7).")

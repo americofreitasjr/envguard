@@ -341,6 +341,7 @@ Características:
 - **O `nonce` vincula o token assinado pelo Google a uma operação específica.** Reaproveitar um token para outro comando falha na validação.
 - **Genérico:** é OIDC padrão, e funciona igual com Microsoft Entra ID ou outro provedor OIDC. O Google é só a primeira configuração.
 - **Requisito:** registrar um OAuth Client do tipo "Desktop app" no Google Cloud Console. É gratuito, e o client secret desse tipo não é considerado secreto.
+- **Cliente oficial (v0.1.3+):** os binários do release trazem um OAuth Client "Desktop app" do projeto Google do EnvGuard, injetado no build a partir de secrets do GitHub (nunca no código). Assim `envguard setup --email` basta. O dono do projeto não recebe tokens nem dados de login (o redirect vai para `127.0.0.1`). Riscos aceitos: se o projeto Google for suspenso, o login para até o usuário usar `--client-file`; um terceiro pode copiar o client ID para um app falso, o que não afeta o EnvGuard (nonce = hash do pedido, redirect local, e-mails permitidos definidos pelo usuário). `--client-file` continua disponível e é obrigatório em builds do código-fonte.
 - **WSL:** a CLI roda no WSL, abre o navegador do Windows (`wslview`/`explorer.exe`), e o `127.0.0.1` do WSL2 é acessível pelo Windows (localhost forwarding). Validar (S8).
 
 ### 10.2 A pergunta que define a segurança: onde fica a chave?

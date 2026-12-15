@@ -46,20 +46,33 @@ jobs:
       - name: Compilar
         env:
           TAG: ${{ github.ref_name }}
+          # Cliente OAuth "App para computador" do projeto Google do EnvGuard. Não é
+          # confidencial para o Google (vai dentro de todo app instalado), mas fica fora
+          # do código para não acionar o secret scanning e poder ser trocado sem commit.
+          OAUTH_CLIENT_ID: ${{ secrets.ENVGUARD_GOOGLE_CLIENT_ID }}
+          OAUTH_CLIENT_SECRET: ${{ secrets.ENVGUARD_GOOGLE_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
+          pkg=github.com/americofreitasjr/envguard/internal/cli
+          oauth=""
+          if [ -n "$OAUTH_CLIENT_ID" ] && [ -n "$OAUTH_CLIENT_SECRET" ]; then
+            oauth="-X $pkg.DefaultClientID=$OAUTH_CLIENT_ID -X $pkg.DefaultClientSecret=$OAUTH_CLIENT_SECRET"
+          else
+            echo "::warning::secrets ENVGUARD_GOOGLE_CLIENT_ID/SECRET ausentes: binários sem login oficial"
+          fi
           mkdir -p dist
           for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
             os="${target%/*}"; arch="${target#*/}"
             ext=""; [ "$os" = windows ] && ext=".exe"
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
-              -ldflags "-s -w -X main.version=${version}" \
+              -ldflags "-s -w -X main.version=${version} $oauth" \
               -o "dist/envguard-${os}-${arch}${ext}" ./cmd/envguard
           done
           cp scripts/install.sh scripts/install.ps1 dist/
           (cd dist && sha256sum envguard-* install.sh install.ps1 > SHA256SUMS)
           cat dist/SHA256SUMS
+          ./dist/envguard-linux-amd64 version
 
       - name: Atestado de origem
         uses: actions/attest-build-provenance@v2

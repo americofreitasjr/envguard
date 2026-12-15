@@ -375,3 +375,53 @@ func TestSetupGoogleAllowsMissingAuthTime(t *testing.T) {
 		t.Fatal("Google setup did not enable allow_missing_auth_time with a warning")
 	}
 }
+
+func TestSetupUsesEmbeddedClient(t *testing.T) {
+	defer func(id, sec string) { DefaultClientID, DefaultClientSecret = id, sec }(DefaultClientID, DefaultClientSecret)
+
+	// Without an embedded client, --email alone is refused.
+	DefaultClientID, DefaultClientSecret = "", ""
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 2, "setup", "--email", "dev@example.com")
+	if !strings.Contains(out.String(), "não traz o login oficial") {
+		t.Fatalf("unexpected error: %q", out.String())
+	}
+
+	// With it, --email alone works and stores the embedded client.
+	DefaultClientID, DefaultClientSecret = "embedded-id.apps.googleusercontent.com", "embedded-secret"
+	tmp = t.TempDir()
+	app, out, _ = newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "setup", "--email", "dev@example.com")
+	dev, err := keystore.Load(app.DevicePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.Config.ClientID != DefaultClientID || dev.Config.ClientSecret != DefaultClientSecret {
+		t.Fatal("embedded client not stored")
+	}
+	if strings.Contains(out.String(), "embedded-secret") {
+		t.Fatal("client secret printed")
+	}
+
+	// A custom issuer never falls back to the embedded Google client.
+	tmp = t.TempDir()
+	app, _, _ = newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 2, "setup", "--email", "dev@example.com", "--issuer", "https://idp.example.com")
+
+	// An explicit client wins over the embedded one.
+	tmp = t.TempDir()
+	app, _, _ = newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "setup", "--email", "dev@example.com", "--client-id", "own", "--client-secret", "own-s")
+	dev, err = keystore.Load(app.DevicePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.Config.ClientID != "own" {
+		t.Fatal("explicit client not used")
+	}
+}

@@ -59,4 +59,4 @@ case ":$PATH:" in
      echo "  export PATH=\"$dir:\$PATH\"" ;;
 esac
 echo
-echo "Próximo passo (fora do agente de IA): envguard setup --email voce@gmail.com --client-file <client_secret.json>"
+echo "Próximo passo (fora do agente de IA): envguard setup --email voce@gmail.com"

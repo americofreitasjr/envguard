@@ -62,4 +62,4 @@ if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
 
 & $target version
 Write-Host ''
-Write-Host 'Proximo passo (fora do agente de IA): envguard setup --email voce@gmail.com --client-file <client_secret.json>'
+Write-Host 'Proximo passo (fora do agente de IA): envguard setup --email voce@gmail.com'

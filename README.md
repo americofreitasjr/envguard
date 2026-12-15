@@ -26,21 +26,27 @@ irm https://github.com/americofreitasjr/envguard/releases/latest/download/instal
 
 O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). Prefere ver antes de rodar? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1) e leia. Outras opções em [Instalação manual](#instalação-manual).
 
-**2. Crie o login (uma vez)**
-
-O EnvGuard usa o seu login Google para confirmar quem aprova. No [Google Cloud Console](https://console.cloud.google.com/), num projeto só para o EnvGuard:
-
-1. **Google Auth Platform → Público-alvo:** tipo Externo, modo Teste, e adicione o seu Gmail em *Usuários de teste*.
-2. **Clientes → Criar cliente → App para computador**, e baixe o JSON. Guarde fora de qualquer repositório.
-
-**3. Configure a máquina (uma vez, fora do agente de IA)**
+**2. Configure a máquina (uma vez, fora do agente de IA)**
 
 ```bash
-envguard setup --client-file ~/Downloads/client_secret_XXX.json --email voce@gmail.com
+envguard setup --email voce@gmail.com
 envguard recovery create --out recuperacao.txt   # guarde fora da máquina e apague o arquivo
 ```
 
-**4. Use no projeto**
+O `--email` define quais contas Google podem aprovar (repita para mais de uma). Os binários do release já trazem o login Google do EnvGuard: ele só confirma quem aprova e não acessa mais nada da conta ([privacidade](PRIVACY.md)).
+
+<details>
+<summary>Usar o seu próprio cliente OAuth (opcional; obrigatório se você compilou do código-fonte)</summary>
+
+No [Google Cloud Console](https://console.cloud.google.com/), num projeto só para o EnvGuard:
+
+1. **Google Auth Platform → Público-alvo:** tipo Externo, modo Teste, e adicione o seu Gmail em *Usuários de teste*.
+2. **Clientes → Criar cliente → App para computador**, e baixe o JSON. Guarde fora de qualquer repositório.
+3. `envguard setup --email voce@gmail.com --client-file ~/Downloads/client_secret_XXX.json`
+
+</details>
+
+**3. Use no projeto**
 
 ```bash
 envguard init                  # cifra o .env em .env.enc, apaga o .env, ajusta o .gitignore
@@ -92,7 +98,7 @@ O que o EnvGuard garante é que **nenhum processo recebe os segredos pelo EnvGua
 
 ```bash
 # uma vez por máquina, fora do agente de IA
-envguard setup --client-file client_secret.json --email voce@gmail.com
+envguard setup --email voce@gmail.com   # ou --client-file client_secret.json
 
 # no projeto: cifra o .env em .env.enc, remove o .env, ajusta .gitignore e instala o hook
 envguard init
