@@ -24,3 +24,14 @@ Thumbs.db
 
 # Claude Code (configuração local)
 .claude/settings.local.json
+
+# Vídeo (fontes versionadas; saídas e caches não)
+video/renders/
+video/.media/
+video/.review/
+video/boards/
+video/node_modules/
+recuperacao-envguard*.txt
+video/.hyperframes/
+# Efeitos da licença Pixabay: podem ir no vídeo, não soltos no repositório (veja video/SCRIPT.md)
+video/assets/sfx/

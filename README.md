@@ -10,6 +10,10 @@ Proteção para arquivos `.env` contra agentes de IA. Os segredos ficam cifrados
 
 > **Status:** MVP (Fases 1 e 2) em validação. O fluxo com o login Google foi testado de ponta a ponta; falta o período de uso só com valores de teste ([roteiro](docs/validacao.md)). **Ainda não use com credenciais reais.**
 
+**▶ Passo a passo em 80 s** (instalar, configurar, cifrar e rodar com Node), narrado e legendado em português:
+
+[![Vídeo: EnvGuard passo a passo](assets/video-poster.jpg)](https://americofreitasjr.github.io/envguard/#video)
+
 ## Início rápido
 
 **1. Instale**

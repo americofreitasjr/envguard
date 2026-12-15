@@ -1,0 +1,65 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #F2F4F7; overflow: hidden; font-family: Inter, sans-serif; }
+    .ini-h { position: absolute; left: 140px; top: 96px; font: 900 76px Inter, sans-serif; letter-spacing: -0.02em; color: #101828; }
+    .ini-h b { color: #0F766E; }
+    #ini-term { position: absolute; left: 140px; top: 240px; width: 1640px; height: 200px; background: #0D1117; border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(16,24,40,.18); padding: 70px 44px 0; font: 400 32px/52px "JetBrains Mono", monospace; color: #E6EDF3; }
+    #ini-term .bar { position: absolute; left: 24px; top: 24px; display: flex; gap: 10px; }
+    .ini-dot { width: 14px; height: 14px; border-radius: 50%; background: #30363D; }
+    .ini-l { white-space: pre; }
+    .ini-p { color: #2DD4BF; }
+    .ini-o { color: #8B949E; }
+    .ini-card { position: absolute; top: 500px; width: 780px; height: 330px; background: #fff; border-radius: 18px; border: 1px solid #E4E7EC;
+      box-shadow: 0 20px 50px rgba(16,24,40,.14); overflow: hidden; }
+    .ini-card .nm { height: 72px; display: flex; align-items: center; padding: 0 30px; font: 700 32px "JetBrains Mono", monospace; color: #101828;
+      border-bottom: 1px solid #E4E7EC; background: #F9FAFB; gap: 18px; }
+    .ini-card .body { padding: 34px 30px; font: 400 30px/60px "JetBrains Mono", monospace; color: #101828; white-space: pre; }
+    .ini-k { color: #0F766E; }
+    .ini-red { color: #B42318; }
+    .ini-enc { color: #0F766E; }
+    #ini-plain { left: 140px; }
+    #ini-encf { left: 1000px; border: 2px solid #0F766E; }
+    #ini-git { position: absolute; left: 1000px; top: 870px; padding: 16px 26px; background: #101828; color: #fff; border-radius: 12px;
+      font: 400 28px "JetBrains Mono", monospace; white-space: nowrap; }
+    #ini-git b { color: #2DD4BF; font-weight: 700; }
+    #ini-strike { position: absolute; left: 140px; top: 664px; width: 780px; height: 6px; background: #B42318; border-radius: 3px; transform-origin: left center; }
+    .ini-lock { width: 30px; height: 34px; }
+  </style>
+  <div id="root" data-composition-id="init" data-width="1920" data-height="1080">
+    <div class="ini-h"><b>Passo 3</b> · Cifrar</div>
+    <div id="ini-term">
+      <div class="bar"><span class="ini-dot"></span><span class="ini-dot"></span><span class="ini-dot"></span></div>
+      <div class="ini-l"><span class="ini-p">~/projetos/api $ </span><span id="ini-cmd">envguard init</span>   <span class="ini-o" id="ini-o1">Criado .env.enc com 2 variáveis.</span></div>
+    </div>
+    <div class="ini-card" id="ini-plain">
+      <div class="nm">.env</div>
+      <div class="body"><span class="ini-k">API_KEY</span>=<span class="ini-red">EGCAN-7f3a91c2d4e5b6a8</span>
+<span class="ini-k">DATABASE_URL</span>=<span class="ini-red">postgres://dev:EGCAN-1b…</span></div>
+    </div>
+    <div class="ini-card" id="ini-encf">
+      <div class="nm"><svg class="ini-lock" viewBox="0 0 30 34"><rect x="3" y="14" width="24" height="18" rx="4" fill="#0F766E"/><path d="M8 14V10a7 7 0 0 1 14 0v4" fill="none" stroke="#0F766E" stroke-width="4"/></svg>.env.enc</div>
+      <div class="body"><span class="ini-k">API_KEY</span>=<span class="ini-enc" id="ini-e1">envguard:v1:YWdlLWVu…</span>
+<span class="ini-k">DATABASE_URL</span>=<span class="ini-enc" id="ini-e2">envguard:v1:Y3J5cHRp…</span></div>
+    </div>
+    <div id="ini-strike"></div>
+    <div id="ini-git"><b>git commit</b> -m "segredos cifrados"   .env.enc ✓</div>
+  </div>
+  <script>
+    const split = (el) => { const t = el.textContent; el.textContent = ""; return [...t].map((c) => { const s = document.createElement("span"); s.textContent = c; el.appendChild(s); return s; }); };
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(".ini-h", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0);
+    tl.fromTo("#ini-term", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.15);
+    tl.fromTo("#ini-plain", { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.4);
+    tl.fromTo(split(document.querySelector("#ini-cmd")), { opacity: 0 }, { opacity: 1, duration: 0.001, stagger: 1 / 18, ease: "none" }, 1.6);
+    tl.fromTo("#ini-o1", { opacity: 0 }, { opacity: 1, duration: 0.05 }, 2.6);
+    tl.fromTo("#ini-encf", { x: 200, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, 3.0);
+    tl.fromTo(split(document.querySelector("#ini-e1")), { opacity: 0 }, { opacity: 1, duration: 0.001, stagger: 0.04, ease: "none" }, 3.6);
+    tl.fromTo(split(document.querySelector("#ini-e2")), { opacity: 0 }, { opacity: 1, duration: 0.001, stagger: 0.04, ease: "none" }, 4.4);
+    tl.fromTo("#ini-git", { y: 80, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 5.6);
+    tl.fromTo("#ini-strike", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power2.out" }, 7.3);
+    tl.to(["#ini-plain", "#ini-strike"], { opacity: 0, y: 40, duration: 0.5, ease: "power2.in" }, 7.8);
+    tl.to(["#ini-encf", "#ini-git"], { x: -430, duration: 0.8, ease: "power2.inOut" }, 8.2);
+    window.__timelines["init"] = tl;
+  </script>
+</template>

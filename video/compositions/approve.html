@@ -1,0 +1,98 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #F2F4F7; overflow: hidden; font-family: Inter, sans-serif; }
+    #apr-win { position: absolute; left: 860px; top: 50px; width: 850px; height: 990px; background: #F2F4F7; border-radius: 16px;
+      box-shadow: 0 30px 80px rgba(16,24,40,.25); border: 1px solid #E4E7EC; overflow: hidden; }
+    #apr-win .addr { height: 60px; background: #fff; border-bottom: 1px solid #E4E7EC; display: flex; align-items: center; gap: 10px; padding: 0 20px; }
+    .apr-dot { width: 14px; height: 14px; border-radius: 50%; background: #D0D5DD; }
+    #apr-win .url { margin-left: 16px; flex: 1; height: 36px; border-radius: 18px; background: #F2F4F7; font: 400 28px "JetBrains Mono", monospace;
+      color: #475467; display: flex; align-items: center; padding: 0 18px; }
+    #apr-win img { position: absolute; left: 15px; top: 66px; width: 820px; height: 917px; }
+    #apr-digits { position: absolute; left: 60px; top: 737px; width: 730px; height: 64px; background: #fff; border-radius: 8px; display: flex;
+      align-items: center; justify-content: center; font: 500 40px "JetBrains Mono", monospace; letter-spacing: 0.4em; color: #101828; }
+    #apr-phone { position: absolute; left: 230px; top: 120px; width: 440px; height: 860px; background: #101828; border-radius: 56px; padding: 18px;
+      box-shadow: 0 30px 80px rgba(16,24,40,.25); }
+    #apr-screen { width: 100%; height: 100%; background: #fff; border-radius: 40px; overflow: hidden; }
+    #apr-screen .hd { padding: 70px 32px 18px; font: 900 36px Inter, sans-serif; color: #101828; border-bottom: 1px solid #E4E7EC; }
+    #apr-screen .it { padding: 28px 32px; }
+    #apr-screen .n { font: 700 26px Inter, sans-serif; color: #101828; }
+    #apr-screen .s { font: 400 28px Inter, sans-serif; color: #475467; margin-top: 4px; }
+    #apr-screen .code { margin-top: 18px; font: 700 64px "JetBrains Mono", monospace; color: #0F766E; }
+    #apr-node { position: absolute; left: 520px; top: 250px; width: 1260px; height: 470px; background: #0D1117; border-radius: 18px; border: 3px solid #0F766E;
+      box-shadow: 0 24px 60px rgba(16,24,40,.2); padding: 90px 44px 0; font: 400 30px/54px "JetBrains Mono", monospace; color: #E6EDF3; }
+    #apr-node .t { position: absolute; left: 0; top: 0; right: 0; height: 64px; display: flex; align-items: center; padding: 0 28px; background: #0F766E;
+      font: 700 26px Inter, sans-serif; color: #fff; }
+    .apr-g { color: #3FB950; }
+    .apr-l { white-space: pre; }
+    .apr-chip { position: absolute; padding: 12px 22px; background: #ECFDF5; border: 2px solid #0F766E; border-radius: 10px; font: 700 28px "JetBrains Mono", monospace;
+      color: #0F766E; white-space: nowrap; }
+    #apr-c1 { left: 600px; top: 560px; }
+    #apr-c2 { left: 900px; top: 560px; }
+    #apr-mini { position: absolute; left: 140px; top: 640px; width: 700px; height: 300px; background: #fff; border-radius: 16px; border: 1px solid #E4E7EC;
+      box-shadow: 0 24px 60px rgba(16,24,40,.22); padding: 30px 34px; }
+    #apr-mini .h { font: 700 30px Inter, sans-serif; color: #101828; }
+    #apr-mini .cmd { margin-top: 18px; background: #101828; color: #E6EDF3; border-radius: 10px; padding: 14px 20px; font: 400 28px "JetBrains Mono", monospace; }
+    #apr-mini .btns { position: absolute; right: 34px; bottom: 28px; display: flex; gap: 16px; }
+    #apr-mini .b { padding: 12px 26px; border-radius: 10px; font: 700 26px Inter, sans-serif; border: 2px solid #D0D5DD; color: #101828; background: #fff; }
+    #apr-mini .b.p { background: #0F766E; border-color: #0F766E; color: #fff; }
+    #apr-stamp { position: absolute; left: 420px; top: 690px; padding: 10px 30px; border: 6px solid #B42318; color: #B42318; border-radius: 12px;
+      font: 900 64px Inter, sans-serif; letter-spacing: 0.04em; transform: rotate(-8deg); background: rgba(255,255,255,.9); }
+    .apr-cur { position: absolute; left: 0; top: 0; width: 240px; height: 100px; }
+    .apr-cur .tag { position: absolute; left: 40px; top: 46px; color: #fff; font: 700 28px Inter, sans-serif; padding: 6px 14px; border-radius: 10px; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="approve" data-width="1920" data-height="1080">
+    <div id="apr-node">
+      <div class="t">processo do Node · nest start --watch</div>
+      <div class="apr-l apr-g" id="apr-n1">[Nest] LOG  Starting Nest application...</div>
+      <div class="apr-l apr-g" id="apr-n2">[Nest] LOG  Nest application successfully started</div>
+    </div>
+    <div class="apr-chip" id="apr-c1">API_KEY ✓</div>
+    <div class="apr-chip" id="apr-c2">DATABASE_URL ✓</div>
+    <div id="apr-win">
+      <div class="addr"><span class="apr-dot"></span><span class="apr-dot"></span><span class="apr-dot"></span><span class="url">127.0.0.1:38211/a/5d0b…</span></div>
+      <img src="assets/screens/approve.png" alt="" />
+      <div id="apr-digits">315702</div>
+    </div>
+    <div id="apr-phone"><div id="apr-screen"><div class="hd">Autenticador</div>
+      <div class="it"><div class="n">EnvGuard</div><div class="s">notebook</div><div class="code">315 702</div></div></div></div>
+    <div id="apr-mini">
+      <div class="h">Pedido para usar segredos</div>
+      <div class="cmd">printenv</div>
+      <div class="btns"><span class="b">Negar</span><span class="b p">Autorizar</span></div>
+    </div>
+    <div id="apr-stamp">NEGADO</div>
+    <div class="apr-cur" id="apr-agent">
+      <svg width="40" height="52" viewBox="0 0 44 56"><path d="M4 3 L4 46 L15 35 L23 53 L31 49 L23 32 L39 32 Z" fill="#101828" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>
+      <span class="tag" style="background:#B42318">agente de IA</span>
+    </div>
+    <div class="apr-cur" id="apr-you">
+      <svg width="40" height="52" viewBox="0 0 44 56"><path d="M4 3 L4 46 L15 35 L23 53 L31 49 L23 32 L39 32 Z" fill="#fff" stroke="#101828" stroke-width="3" stroke-linejoin="round"/></svg>
+      <span class="tag" style="background:#0F766E">você</span>
+    </div>
+  </div>
+  <script>
+    const split = (el) => { const t = el.textContent; el.textContent = ""; return [...t].map((c) => { const s = document.createElement("span"); s.textContent = c; el.appendChild(s); return s; }); };
+    const click = (tl, sel, at) => tl.to(sel, { scale: 0.85, duration: 0.08, yoyo: true, repeat: 1 }, at);
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#apr-phone", { x: -700 }, { x: 0, duration: 0.7, ease: "power3.out" }, 0);
+    tl.fromTo(split(document.querySelector("#apr-digits")), { opacity: 0 }, { opacity: 1, duration: 0.001, stagger: 0.12, ease: "none" }, 0.9);
+    tl.fromTo("#apr-you", { x: 2000, y: 1150 }, { x: 1580, y: 975, duration: 0.9, ease: "power2.inOut" }, 1.0);
+    click(tl, "#apr-you", 2.1);
+    tl.to("#apr-win", { x: 1100, duration: 0.7, ease: "power2.in" }, 2.4);
+    tl.to("#apr-phone", { x: -800, duration: 0.6, ease: "power2.in" }, 2.4);
+    tl.to("#apr-you", { opacity: 0, duration: 0.2 }, 2.4);
+    tl.fromTo("#apr-node", { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power3.out" }, 2.9);
+    tl.fromTo("#apr-c1", { x: -700, opacity: 0 }, { x: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, 3.3);
+    tl.fromTo("#apr-c2", { x: -900, opacity: 0 }, { x: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, 3.5);
+    tl.fromTo("#apr-n1", { opacity: 0 }, { opacity: 1, duration: 0.05 }, 3.6);
+    tl.fromTo("#apr-n2", { opacity: 0 }, { opacity: 1, duration: 0.05 }, 3.9);
+    tl.to(["#apr-node", "#apr-c1", "#apr-c2"], { x: 180, y: -150, scale: 0.8, duration: 0.8, ease: "power2.inOut" }, 4.3);
+    tl.fromTo("#apr-mini", { y: 500 }, { y: 0, duration: 0.7, ease: "power3.out" }, 4.7);
+    tl.fromTo("#apr-agent", { x: 1000, y: 1100 }, { x: 760, y: 900, duration: 0.8, ease: "power2.inOut" }, 4.5);
+    tl.fromTo("#apr-you", { x: 200, y: 1100, opacity: 1 }, { x: 590, y: 885, duration: 0.9, ease: "power2.inOut", immediateRender: false }, 5.6);
+    click(tl, "#apr-you", 6.5);
+    tl.fromTo("#apr-stamp", { scale: 2, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "power3.in" }, 6.65);
+    tl.to("#apr-agent", { x: 1100, y: 1150, duration: 0.7, ease: "power2.in" }, 7.4);
+    window.__timelines["approve"] = tl;
+  </script>
+</template>

@@ -1,0 +1,102 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; pointer-events: none; }
+    .cap { position: absolute; left: 0; right: 0; bottom: 56px; text-align: center; opacity: 0; visibility: hidden; }
+    .cap span { display: inline-block; background: rgba(255,255,255,.94); color: #101828; font: 700 46px Inter, sans-serif; padding: 10px 26px;
+      border-radius: 12px; box-shadow: 0 6px 20px rgba(16,24,40,.12); }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="1920" data-height="1080">
+    <div class="cap" id="cap-0"><span>Seu agente de IA lê</span></div>
+    <div class="cap" id="cap-1"><span>os arquivos do projeto.</span></div>
+    <div class="cap" id="cap-2"><span>Inclusive o .env</span></div>
+    <div class="cap" id="cap-3"><span>com as suas senhas.</span></div>
+    <div class="cap" id="cap-4"><span>O EnvGuard cifra esses valores e</span></div>
+    <div class="cap" id="cap-5"><span>só libera quando você aprova.</span></div>
+    <div class="cap" id="cap-6"><span>Passo 1: instale com uma linha.</span></div>
+    <div class="cap" id="cap-7"><span>No Linux, macOS ou WSL</span></div>
+    <div class="cap" id="cap-8"><span>use o curl.</span></div>
+    <div class="cap" id="cap-9"><span>No Windows, o PowerShell.</span></div>
+    <div class="cap" id="cap-10"><span>Passo 2: rode envguard setup</span></div>
+    <div class="cap" id="cap-11"><span>fora do agente.</span></div>
+    <div class="cap" id="cap-12"><span>Abre uma página</span></div>
+    <div class="cap" id="cap-13"><span>escolha o login do Google</span></div>
+    <div class="cap" id="cap-14"><span>ou um app autenticador.</span></div>
+    <div class="cap" id="cap-15"><span>Com o app</span></div>
+    <div class="cap" id="cap-16"><span>escaneie o QR e</span></div>
+    <div class="cap" id="cap-17"><span>digite o código.</span></div>
+    <div class="cap" id="cap-18"><span>Depois</span></div>
+    <div class="cap" id="cap-19"><span>crie a chave de recuperação</span></div>
+    <div class="cap" id="cap-20"><span>e guarde fora do computador.</span></div>
+    <div class="cap" id="cap-21"><span>Passo 3: na pasta do projeto</span></div>
+    <div class="cap" id="cap-22"><span>envguard init.</span></div>
+    <div class="cap" id="cap-23"><span>Cada valor vai cifrado</span></div>
+    <div class="cap" id="cap-24"><span>para o .env.enc</span></div>
+    <div class="cap" id="cap-25"><span>que entra no git.</span></div>
+    <div class="cap" id="cap-26"><span>O .env some.</span></div>
+    <div class="cap" id="cap-27"><span>Passo 4: no package.json</span></div>
+    <div class="cap" id="cap-28"><span>coloque envguard run antes do comando.</span></div>
+    <div class="cap" id="cap-29"><span>Ao rodar npm run start:dev</span></div>
+    <div class="cap" id="cap-30"><span>a aprovação abre no navegador</span></div>
+    <div class="cap" id="cap-31"><span>com o comando em destaque.</span></div>
+    <div class="cap" id="cap-32"><span>Aprove</span></div>
+    <div class="cap" id="cap-33"><span>e os segredos chegam só</span></div>
+    <div class="cap" id="cap-34"><span>ao processo do Node.</span></div>
+    <div class="cap" id="cap-35"><span>Se aparecer um pedido</span></div>
+    <div class="cap" id="cap-36"><span>que você não fez</span></div>
+    <div class="cap" id="cap-37"><span>negue.</span></div>
+    <div class="cap" id="cap-38"><span>EnvGuard.</span></div>
+    <div class="cap" id="cap-39"><span>Seus segredos longe do agente</span></div>
+    <div class="cap" id="cap-40"><span>e cada uso passa por você.</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const show = (sel, a, b) => {
+      tl.set(sel, { visibility: "visible" }, a);
+      tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "power2.out", immediateRender: false }, a);
+      tl.to(sel, { opacity: 0, duration: 0.12, ease: "power2.in" }, b - 0.12);
+      tl.set(sel, { opacity: 0, visibility: "hidden" }, b);
+    };
+    show("#cap-0", 0.45, 1.40);
+    show("#cap-1", 1.42, 2.92);
+    show("#cap-2", 2.94, 4.19);
+    show("#cap-3", 4.21, 5.68);
+    show("#cap-4", 8.45, 10.24);
+    show("#cap-5", 10.26, 12.35);
+    show("#cap-6", 14.45, 16.54);
+    show("#cap-7", 16.56, 18.04);
+    show("#cap-8", 18.06, 18.94);
+    show("#cap-9", 18.96, 20.85);
+    show("#cap-10", 24.45, 26.47);
+    show("#cap-11", 26.49, 27.57);
+    show("#cap-12", 27.59, 28.66);
+    show("#cap-13", 28.68, 29.87);
+    show("#cap-14", 29.89, 31.51);
+    show("#cap-15", 34.45, 35.23);
+    show("#cap-16", 35.25, 36.10);
+    show("#cap-17", 36.12, 37.37);
+    show("#cap-18", 37.39, 38.00);
+    show("#cap-19", 38.02, 39.52);
+    show("#cap-20", 39.54, 41.62);
+    show("#cap-21", 43.45, 45.42);
+    show("#cap-22", 45.44, 46.51);
+    show("#cap-23", 46.53, 47.58);
+    show("#cap-24", 47.60, 49.03);
+    show("#cap-25", 49.05, 50.22);
+    show("#cap-26", 50.24, 51.58);
+    show("#cap-27", 53.45, 55.41);
+    show("#cap-28", 55.43, 57.80);
+    show("#cap-29", 57.82, 59.37);
+    show("#cap-30", 59.39, 61.15);
+    show("#cap-31", 61.17, 63.05);
+    show("#cap-32", 64.95, 65.51);
+    show("#cap-33", 65.53, 66.65);
+    show("#cap-34", 66.67, 67.99);
+    show("#cap-35", 68.01, 69.04);
+    show("#cap-36", 69.06, 70.09);
+    show("#cap-37", 70.11, 70.94);
+    show("#cap-38", 73.95, 74.77);
+    show("#cap-39", 74.79, 76.47);
+    show("#cap-40", 76.49, 78.30);
+    window.__timelines["captions"] = tl;
+  </script>
+</template>

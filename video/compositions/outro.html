@@ -1,0 +1,31 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #F2F4F7; overflow: hidden; font-family: Inter, sans-serif; }
+    #out-line { position: absolute; left: 0; top: 539px; width: 1920px; height: 4px; background: #0F766E; transform-origin: left center; }
+    #out-brand { position: absolute; left: 0; right: 0; top: 330px; display: flex; justify-content: center; align-items: center; gap: 44px; }
+    #out-shield { width: 220px; height: 220px; }
+    #out-word { font: 900 160px Inter, sans-serif; letter-spacing: -0.03em; color: #101828; }
+    #out-sub { position: absolute; left: 0; right: 0; top: 640px; text-align: center; font: 700 52px Inter, sans-serif; color: #475467; }
+    #out-url { position: absolute; left: 0; right: 0; top: 760px; text-align: center; font: 400 42px "JetBrains Mono", monospace; color: #0F766E; }
+  </style>
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div id="out-line"></div>
+    <div id="out-brand">
+      <svg id="out-shield" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/>
+        <path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span id="out-word">EnvGuard</span>
+    </div>
+    <div id="out-sub">Seus segredos longe do agente de IA</div>
+    <div id="out-url">github.com/americofreitasjr/envguard</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#out-line", { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "power2.inOut" }, 0);
+    tl.fromTo("#out-shield", { x: -900, rotation: -20 }, { x: 0, rotation: 0, duration: 0.9, ease: "power3.out" }, 0.2);
+    tl.to("#out-line", { opacity: 0, duration: 0.3 }, 1.0);
+    tl.fromTo("#out-word", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.9);
+    tl.fromTo("#out-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 1.6);
+    tl.fromTo("#out-url", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, 2.4);
+    window.__timelines["outro"] = tl;
+  </script>
+</template>

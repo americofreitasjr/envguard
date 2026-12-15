@@ -1,0 +1,65 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #F2F4F7; overflow: hidden; font-family: Inter, sans-serif; }
+    #app-win { position: absolute; left: 900px; top: 110px; width: 880px; height: 884px; background: #F2F4F7; border-radius: 16px;
+      box-shadow: 0 30px 80px rgba(16,24,40,.22); border: 1px solid #E4E7EC; overflow: hidden; }
+    #app-win .addr { height: 60px; background: #fff; border-bottom: 1px solid #E4E7EC; display: flex; align-items: center; gap: 10px; padding: 0 20px; }
+    .app-dot { width: 14px; height: 14px; border-radius: 50%; background: #D0D5DD; }
+    #app-win .url { margin-left: 16px; flex: 1; height: 36px; border-radius: 18px; background: #F2F4F7; font: 400 28px "JetBrains Mono", monospace;
+      color: #475467; display: flex; align-items: center; padding: 0 18px; }
+    #app-totp { position: absolute; left: 30px; top: 62px; width: 820px; height: 820px; }
+    #app-rec { position: absolute; left: 30px; top: 62px; width: 820px; height: 562px; }
+    #app-digits { position: absolute; left: 74px; top: 591px; width: 734px; height: 69px; background: #fff; border-radius: 8px; display: flex;
+      align-items: center; justify-content: center; font: 500 40px "JetBrains Mono", monospace; letter-spacing: 0.4em; color: #101828; }
+    #app-phone { position: absolute; left: 230px; top: 120px; width: 440px; height: 860px; background: #101828; border-radius: 56px; padding: 18px;
+      box-shadow: 0 30px 80px rgba(16,24,40,.25); }
+    #app-screen { position: relative; width: 100%; height: 100%; background: #fff; border-radius: 40px; overflow: hidden; }
+    #app-screen .hd { padding: 70px 32px 18px; font: 900 36px Inter, sans-serif; color: #101828; border-bottom: 1px solid #E4E7EC; }
+    #app-item { padding: 28px 32px; }
+    #app-item .n { font: 700 26px Inter, sans-serif; color: #101828; }
+    #app-item .s { font: 400 28px Inter, sans-serif; color: #475467; margin-top: 4px; }
+    #app-item .code { margin-top: 18px; font: 700 64px "JetBrains Mono", monospace; color: #0F766E; letter-spacing: 0.04em; }
+    #app-qr { position: absolute; left: 983px; top: 381px; width: 194px; height: 194px; }
+    #app-file { position: absolute; left: 1000px; top: 470px; padding: 18px 26px; background: #fff; border: 2px solid #0F766E; border-radius: 12px;
+      font: 700 28px "JetBrains Mono", monospace; color: #101828; box-shadow: 0 16px 40px rgba(16,24,40,.18); white-space: nowrap; }
+    #app-usb { position: absolute; left: 300px; top: 560px; width: 380px; height: 170px; }
+    #app-usb .body { position: absolute; left: 100px; top: 0; width: 280px; height: 170px; background: #0F766E; border-radius: 24px; }
+    #app-usb .plug { position: absolute; left: 0; top: 35px; width: 110px; height: 100px; background: #D0D5DD; border-radius: 8px 0 0 8px; }
+    #app-usb .lbl { position: absolute; left: 130px; top: 62px; font: 700 34px Inter, sans-serif; color: #fff; }
+  </style>
+  <div id="root" data-composition-id="app" data-width="1920" data-height="1080">
+    <div id="app-win">
+      <div class="addr"><span class="app-dot"></span><span class="app-dot"></span><span class="app-dot"></span><span class="url">127.0.0.1:43117/s/9c1e…</span></div>
+      <img id="app-totp" src="assets/screens/totp.png" alt="" />
+      <div id="app-digits">482913</div>
+      <img id="app-rec" src="assets/screens/recovery2.png" alt="" />
+    </div>
+    <div id="app-phone"><div id="app-screen">
+      <div class="hd">Autenticador</div>
+      <div id="app-item"><div class="n">EnvGuard</div><div class="s">notebook</div><div class="code">482 913</div></div>
+    </div></div>
+    <img id="app-qr" src="assets/screens/qr.png" alt="" />
+    <div id="app-usb"><div class="plug"></div><div class="body"></div><span class="lbl">pendrive</span></div>
+    <div id="app-file">recuperacao-envguard.txt</div>
+  </div>
+  <script>
+    const split = (el) => { const t = el.textContent; el.textContent = ""; return [...t].map((c) => { const s = document.createElement("span"); s.textContent = c; el.appendChild(s); return s; }); };
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#app-win", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0);
+    tl.fromTo("#app-phone", { x: -700 }, { x: 0, duration: 0.8, ease: "power3.out" }, 0.6);
+    tl.fromTo("#app-qr", { x: 0, y: 0, scale: 1, opacity: 1 }, { x: -640, y: 100, scale: 1.4, duration: 1.0, ease: "power2.inOut" }, 1.3);
+    tl.to("#app-qr", { opacity: 0, scale: 0.6, duration: 0.3, ease: "power2.in" }, 2.3);
+    tl.fromTo("#app-item", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 2.5);
+    tl.fromTo(split(document.querySelector("#app-digits")), { opacity: 0 }, { opacity: 1, duration: 0.001, stagger: 0.12, ease: "none" }, 3.6);
+    tl.fromTo("#app-digits", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 3.55);
+    tl.fromTo("#app-rec", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 4.0);
+    tl.to(["#app-digits", "#app-totp"], { opacity: 0, duration: 0.3 }, 4.0);
+    tl.to("#app-phone", { x: -800, duration: 0.6, ease: "power2.in" }, 4.0);
+    tl.fromTo("#app-usb", { y: 700 }, { y: 0, duration: 0.7, ease: "power3.out" }, 4.6);
+    tl.fromTo("#app-file", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" }, 5.4);
+    tl.to("#app-file", { x: -620, y: 150, scale: 0.8, duration: 1.0, ease: "power2.inOut" }, 6.6);
+    tl.to("#app-file", { opacity: 0, duration: 0.25, ease: "power2.in" }, 7.5);
+    tl.to("#app-usb .body", { backgroundColor: "#115E59", duration: 0.15, yoyo: true, repeat: 1 }, 7.6);
+    window.__timelines["app"] = tl;
+  </script>
+</template>

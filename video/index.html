@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #F2F4F7; }
+      #root { position: relative; width: 100%; height: 100%; font-family: Inter, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="80.5" data-width="1920" data-height="1080">
+      <div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="8" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="cipher" data-composition-id="cipher" data-composition-src="compositions/cipher.html" data-start="8" data-duration="6" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="install" data-composition-id="install" data-composition-src="compositions/install.html" data-start="14" data-duration="10" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="setup" data-composition-id="setup" data-composition-src="compositions/setup.html" data-start="24" data-duration="10" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="app" data-composition-id="app" data-composition-src="compositions/app.html" data-start="34" data-duration="9" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="init" data-composition-id="init" data-composition-src="compositions/init.html" data-start="43" data-duration="10" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="run" data-composition-id="run" data-composition-src="compositions/run.html" data-start="53" data-duration="11.5" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="approve" data-composition-id="approve" data-composition-src="compositions/approve.html" data-start="64.5" data-duration="9" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="outro" data-composition-id="outro" data-composition-src="compositions/outro.html" data-start="73.5" data-duration="7" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="80.5" data-track-index="1" data-track-kind="captions" data-width="1920" data-height="1080"></div>
+      <audio id="vo-hook" src="assets/voice/hook.wav" data-start="0.40" data-duration="5.23" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-cipher" src="assets/voice/cipher.wav" data-start="8.40" data-duration="3.90" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-install" src="assets/voice/install.wav" data-start="14.40" data-duration="6.40" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-setup" src="assets/voice/setup.wav" data-start="24.40" data-duration="7.06" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-app" src="assets/voice/app.wav" data-start="34.40" data-duration="7.17" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-init" src="assets/voice/init.wav" data-start="43.40" data-duration="8.13" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-run" src="assets/voice/run.wav" data-start="53.40" data-duration="9.60" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-approve" src="assets/voice/approve.wav" data-start="64.90" data-duration="5.99" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-outro" src="assets/voice/outro.wav" data-start="73.90" data-duration="4.35" data-track-index="2" data-volume="1"></audio>
+      <audio id="sfx-0" src="assets/sfx/whoosh.mp3" data-start="27.00" data-duration="0.57" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-1" src="assets/sfx/click.mp3" data-start="31.70" data-duration="0.37" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-2" src="assets/sfx/click.mp3" data-start="33.40" data-duration="0.37" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-3" src="assets/sfx/whoosh-short.mp3" data-start="34.60" data-duration="0.57" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-4" src="assets/sfx/whoosh-short.mp3" data-start="60.00" data-duration="0.57" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-5" src="assets/sfx/click.mp3" data-start="66.60" data-duration="0.37" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-6" src="assets/sfx/click.mp3" data-start="71.00" data-duration="0.37" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-7" src="assets/sfx/pop.mp3" data-start="71.15" data-duration="0.72" data-track-index="4" data-volume="0.5"></audio>
+      <audio id="sfx-8" src="assets/sfx/impact-bass-1.mp3" data-start="74.35" data-duration="2.12" data-track-index="3" data-volume="0.5"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

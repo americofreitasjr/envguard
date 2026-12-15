@@ -16,6 +16,11 @@
 <p class="lead">O EnvGuard protege arquivos <code>.env</code> contra agentes de IA. Os segredos ficam cifrados no repositório (<code>.env.enc</code>) e, cada vez que um processo precisa deles, você aprova no navegador. Tudo fica registrado.</p>
 <p class="note"><strong>Em validação.</strong> Ainda não use com credenciais reais.</p>
 
+<h2 id="video">Passo a passo em 80 segundos</h2>
+<video class="demo" controls preload="metadata" playsinline poster="video/poster.jpg" src="video/envguard-passo-a-passo.mp4">
+<a href="video/envguard-passo-a-passo.mp4">Baixar o vídeo</a>
+</video>
+
 <h2>Instalar</h2>
 <p>Linux, WSL ou macOS:</p>
 <pre><code>curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh</code></pre>
@@ -30,7 +35,7 @@ envguard run -- npm run dev             # aprova no navegador e roda com os segr
 <h2>Como funciona</h2>
 <ol>
 <li><code>envguard run</code> abre uma página local com o pedido: comando, diretório, projeto e estado do Git.</li>
-<li>Você clica em <strong>Autorizar</strong> e entra com o Google. O login confirma que é você e fica amarrado àquele pedido.</li>
+<li>Você confirma em <strong>Autorizar</strong>: com o login Google ou com o código do app autenticador do celular. A confirmação fica amarrada àquele pedido.</li>
 <li>Os segredos são decifrados só na memória, entregues ao processo, e a operação é registrada.</li>
 <li>Não fica sessão, token nem arquivo em texto puro. O próximo comando pede aprovação de novo.</li>
 </ol>

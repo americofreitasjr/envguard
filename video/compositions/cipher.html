@@ -1,0 +1,34 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #F2F4F7; overflow: hidden; font-family: Inter, sans-serif; }
+    #cipher-line { position: absolute; left: 0; right: 0; top: 300px; text-align: center; font: 400 64px "JetBrains Mono", monospace; color: #101828; white-space: pre; }
+    #cipher-line .k { color: #0F766E; }
+    #cipher-val { position: relative; display: inline-block; }
+    #cipher-plain span { color: #B42318; }
+    #cipher-enc { position: absolute; left: 0; top: 0; color: #0F766E; }
+    #cipher-brand { position: absolute; left: 0; right: 0; top: 520px; display: flex; justify-content: center; align-items: center; gap: 40px; }
+    #cipher-shield { width: 200px; height: 200px; }
+    #cipher-word { font: 900 150px Inter, sans-serif; letter-spacing: -0.03em; color: #101828; }
+  </style>
+  <div id="root" data-composition-id="cipher" data-width="1920" data-height="1080">
+    <div id="cipher-line"><span class="k">API_KEY</span>=<span id="cipher-val"><span id="cipher-plain">EGCAN-7f3a91c2d4e5b6a8</span><span id="cipher-enc">YWdlLWVuY3J5cHRpb24u</span></span></div>
+    <div id="cipher-brand">
+      <svg id="cipher-shield" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/>
+        <path id="cipher-check" d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span id="cipher-word">EnvGuard</span>
+    </div>
+  </div>
+  <script>
+    const split = (el) => { const t = el.textContent; el.textContent = ""; return [...t].map((c) => { const s = document.createElement("span"); s.textContent = c; el.appendChild(s); return s; }); };
+    const plain = split(document.querySelector("#cipher-plain"));
+    const enc = split(document.querySelector("#cipher-enc"));
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#cipher-line", { scale: 1.25, y: 40 }, { scale: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0);
+    tl.fromTo(enc, { opacity: 0 }, { opacity: 1, duration: 0.08, stagger: 0.045, ease: "none" }, 0.5);
+    tl.fromTo(plain, { opacity: 1 }, { opacity: 0, duration: 0.08, stagger: 0.045, ease: "none" }, 0.5);
+    tl.fromTo("#cipher-shield", { scale: 0.4, opacity: 0, rotation: -12 }, { scale: 1, opacity: 1, rotation: 0, duration: 0.6, ease: "back.out(1.6)" }, 1.7);
+    tl.fromTo("#cipher-check", { strokeDasharray: 40, strokeDashoffset: 40 }, { strokeDashoffset: 0, duration: 0.4, ease: "power2.out" }, 2.1);
+    tl.fromTo("#cipher-word", { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 2.0);
+    window.__timelines["cipher"] = tl;
+  </script>
+</template>

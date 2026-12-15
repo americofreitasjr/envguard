@@ -1,0 +1,63 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #F2F4F7; overflow: hidden; font-family: Inter, sans-serif; }
+    .run-h { position: absolute; left: 140px; top: 96px; font: 900 76px Inter, sans-serif; letter-spacing: -0.02em; color: #101828; }
+    .run-h b { color: #0F766E; }
+    #run-pkg { position: absolute; left: 140px; top: 240px; width: 1300px; height: 420px; background: #fff; border-radius: 18px; border: 1px solid #E4E7EC;
+      box-shadow: 0 20px 50px rgba(16,24,40,.14); overflow: hidden; }
+    #run-pkg .nm { height: 72px; display: flex; align-items: center; padding: 0 30px; font: 700 30px "JetBrains Mono", monospace; color: #101828;
+      border-bottom: 1px solid #E4E7EC; background: #F9FAFB; }
+    #run-pkg .body { padding: 30px 30px; font: 400 32px/56px "JetBrains Mono", monospace; color: #101828; white-space: pre; }
+    .run-s { color: #0F766E; }
+    #run-ins { color: #fff; background: #0F766E; border-radius: 8px; display: inline-block; overflow: hidden; vertical-align: top; white-space: pre; }
+    #run-term { position: absolute; left: 140px; top: 700px; width: 1300px; height: 300px; background: #0D1117; border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(16,24,40,.18); padding: 70px 44px 0; font: 400 30px/50px "JetBrains Mono", monospace; color: #E6EDF3; }
+    #run-term .bar { position: absolute; left: 24px; top: 24px; display: flex; gap: 10px; }
+    .run-dot { width: 14px; height: 14px; border-radius: 50%; background: #30363D; }
+    .run-l { white-space: pre; }
+    .run-p { color: #2DD4BF; }
+    .run-o { color: #8B949E; font-size: 28px; }
+    #run-win { position: absolute; left: 1060px; top: 70px; width: 780px; height: 960px; background: #F2F4F7; border-radius: 16px;
+      box-shadow: 0 30px 80px rgba(16,24,40,.25); border: 1px solid #E4E7EC; overflow: hidden; }
+    #run-win .addr { height: 60px; background: #fff; border-bottom: 1px solid #E4E7EC; display: flex; align-items: center; gap: 10px; padding: 0 20px; }
+    #run-win .url { margin-left: 16px; flex: 1; height: 36px; border-radius: 18px; background: #F2F4F7; font: 400 28px "JetBrains Mono", monospace;
+      color: #475467; display: flex; align-items: center; padding: 0 18px; }
+    #run-win img { position: absolute; left: 14px; top: 66px; width: 750px; height: 838px; }
+    #run-ring { position: absolute; left: 44px; top: 193px; width: 690px; height: 64px; border: 4px solid #0F766E; border-radius: 12px; box-shadow: 0 0 0 8px rgba(15,118,110,.2); }
+  </style>
+  <div id="root" data-composition-id="run" data-width="1920" data-height="1080">
+    <div class="run-h"><b>Passo 4</b> · Rodar</div>
+    <div id="run-pkg">
+      <div class="nm">package.json</div>
+      <div class="body">"scripts": {
+  <span class="run-s">"start"</span>: "node dist/main.js",
+  <span class="run-s">"start:dev"</span>: "<span id="run-ins">envguard run -- </span>nest start --watch"
+}</div>
+    </div>
+    <div id="run-term">
+      <div class="bar"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></div>
+      <div class="run-l"><span class="run-p">~/projetos/api $ </span><span id="run-cmd">npm run start:dev</span></div>
+      <div class="run-l run-o" id="run-o1">&gt; envguard run -- nest start --watch</div>
+      <div class="run-l run-o" id="run-o2">EnvGuard: aprove no navegador…</div>
+    </div>
+    <div id="run-win">
+      <div class="addr"><span class="run-dot" style="background:#D0D5DD"></span><span class="run-dot" style="background:#D0D5DD"></span><span class="run-dot" style="background:#D0D5DD"></span><span class="url">127.0.0.1:38211/a/5d0b…</span></div>
+      <img src="assets/screens/approve.png" alt="" />
+      <div id="run-ring"></div>
+    </div>
+  </div>
+  <script>
+    const split = (el) => { const t = el.textContent; el.textContent = ""; return [...t].map((c) => { const s = document.createElement("span"); s.textContent = c; el.appendChild(s); return s; }); };
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(".run-h", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0);
+    tl.fromTo("#run-pkg", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.15);
+    tl.fromTo("#run-ins", { maxWidth: 0 }, { maxWidth: 420, duration: 0.9, ease: "power2.out" }, 2.6);
+    tl.fromTo("#run-term", { y: 360 }, { y: 0, duration: 0.7, ease: "power3.out" }, 4.2);
+    tl.fromTo(split(document.querySelector("#run-cmd")), { opacity: 0 }, { opacity: 1, duration: 0.001, stagger: 1 / 18, ease: "none" }, 4.8);
+    tl.fromTo("#run-o1", { opacity: 0 }, { opacity: 1, duration: 0.05 }, 6.0);
+    tl.fromTo("#run-o2", { opacity: 0 }, { opacity: 1, duration: 0.05 }, 6.4);
+    tl.fromTo("#run-win", { x: 1000 }, { x: 0, duration: 0.9, ease: "power3.out" }, 7.0);
+    tl.fromTo("#run-ring", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 9.0);
+    window.__timelines["run"] = tl;
+  </script>
+</template>
