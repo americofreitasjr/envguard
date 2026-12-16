@@ -128,7 +128,29 @@ func (a *App) cmdEdit(args []string) int {
 		return 2
 	}
 	if fset.NArg() == 1 {
+		if looksLikeTag(fset.Arg(0)) {
+			if flagSet(fset, "f") {
+				fmt.Fprintln(stderr, "erro: use a tag ou -f, não os dois")
+				return 2
+			}
+			if a.loadDevice() == nil {
+				return 1
+			}
+			t, err := a.resolveTag(strings.ToLower(fset.Arg(0)))
+			if err != nil {
+				fmt.Fprintf(stderr, "erro: %v\n", err)
+				return 1
+			}
+			return a.editFile(t.Path, "")
+		}
 		*file = fset.Arg(0)
+	} else if !flagSet(fset, "f") {
+		if _, err := a.resolveEnc(*file); err != nil {
+			if hint := a.noDefaultHint("edit"); hint != "" {
+				fmt.Fprintf(stderr, "erro: %s\n", hint)
+				return 1
+			}
+		}
 	}
 	return a.editFile(*file, "")
 }

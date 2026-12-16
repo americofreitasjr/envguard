@@ -360,9 +360,15 @@ func (a *App) cmdInit(args []string) int {
 	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
 	noVault := fs.Bool("no-cofre", false, "grava o .env.enc no projeto (modelo antigo), não no cofre")
 	nome := fs.String("nome", "", "nome da entrada no cofre para projeto sem remote git (padrão: nome da pasta)")
+	tagFlag := fs.String("tag", "", "tag do arquivo (dev, prd...); padrão: sugerida pelo nome")
 	var recipients stringList
 	fs.Var(&recipients, "recipient", "recipient age adicional (pode repetir)")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	tag, err := envfile.NormalizeTag(*tagFlag)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 2
 	}
 	arquivo := ".env"
@@ -434,6 +440,22 @@ func (a *App) cmdInit(args []string) int {
 		}
 		source, fromTemplate = tpl, true
 	}
+	// Doc 06 §15.1: the tag is suggested by the name; a suggested tag that is
+	// already used in the project is dropped, a chosen one is an error.
+	if tag != "" {
+		if other := a.tagOwner(a.cwd(), tag, filepath.Base(target)); other != "" {
+			fmt.Fprintf(stderr, "erro: a tag %s já é de %s neste projeto; escolha outra\n", tag, other)
+			return 1
+		}
+	} else if !flagSet(fs, "tag") {
+		if t := envfile.SuggestTag(filepath.Base(arquivo)); t != "" {
+			if other := a.tagOwner(a.cwd(), t, filepath.Base(target)); other == "" {
+				tag = t
+			} else {
+				fmt.Fprintf(stderr, "aviso: a tag %s já é de %s; %s fica sem tag (troque na home: Projetos → Trocar tag)\n", t, other, filepath.Base(target))
+			}
+		}
+	}
 	data, err := a.readPlain(source)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s\n", readErr(source, err))
@@ -458,6 +480,7 @@ func (a *App) cmdInit(args []string) int {
 		return 1
 	}
 	plain.Recipients = append([]string(nil), recipStrs...)
+	plain.SetTag(tag)
 	if err := plain.EncryptAll(ageRecips); err != nil {
 		fmt.Fprintf(stderr, "erro ao cifrar variáveis: %v\n", err)
 		return 1
@@ -493,6 +516,9 @@ func (a *App) cmdInit(args []string) int {
 	names := namesFromVars(plain.Vars())
 	auditLog := audit.Open(a.auditPath())
 	initFields := map[string]any{"file": absPath(written), "vars": names, "var_count": len(names), "recipients": len(recipStrs)}
+	if tag != "" {
+		initFields["tag"] = tag
+	}
 	if vt.InVault {
 		initFields["vault"] = vt.VaultRel
 		initFields["project"] = vt.ProjectDir
@@ -655,7 +681,7 @@ func (a *App) cmdRun(args []string) int {
 		}
 	}
 	if idx < 0 {
-		fmt.Fprintln(stderr, "erro: uso: envguard run [-f .env.enc] -- <comando> [argumentos...]")
+		fmt.Fprintln(stderr, "erro: uso: envguard run [tag] -- <comando> [argumentos...]")
 		return 2
 	}
 	pre := args[:idx]
@@ -670,16 +696,29 @@ func (a *App) cmdRun(args []string) int {
 	if err := fs.Parse(pre); err != nil {
 		return 2
 	}
-	if fs.NArg() > 0 {
+	if fs.NArg() > 1 {
 		fmt.Fprintln(stderr, "erro: argumentos inesperados antes de --")
 		return 2
+	}
+	tag := ""
+	if fs.NArg() == 1 {
+		t, err := envfile.NormalizeTag(fs.Arg(0))
+		if err != nil || t == "" {
+			fmt.Fprintf(stderr, "erro: %q não é uma tag; uso: envguard run [tag] -- <comando>\n", fs.Arg(0))
+			return 2
+		}
+		if flagSet(fs, "f") {
+			fmt.Fprintln(stderr, "erro: use a tag ou -f, não os dois")
+			return 2
+		}
+		tag = t
 	}
 
 	dev := a.loadDevice()
 	if dev == nil {
 		return 1
 	}
-	target, err := a.resolveEnc(*file)
+	target, err := a.pickEnc(*file, tag, flagSet(fs, "f"), "run")
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1

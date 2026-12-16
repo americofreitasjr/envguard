@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -50,8 +51,11 @@ type approveData struct {
 	PlainEnvPresent bool
 	// Vault is the file's path in the vault (doc 05); Twin, the vault copy when
 	// the project also has the file.
-	Vault       string
-	Twin        string
+	Vault string
+	Twin  string
+	// Tag is the tag of the file used (doc 06 §15.4); FileName its base name.
+	Tag         string
+	FileName    string
 	RequestHash string
 	Files       []request.FileRef
 	// TOTP shows a code field instead of the login button.
@@ -89,9 +93,13 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		PlainEnvPresent: req.PlainEnvPresent,
 		Vault:           req.Vault,
 		Twin:            req.Twin,
+		Tag:             req.Tag,
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
 		Subject:         subject(req),
+	}
+	if req.File != "" && len(req.Files) == 0 {
+		d.FileName = filepath.Base(req.File)
 	}
 	if strings.HasPrefix(req.Op, "recipients-") && len(req.Argv) >= 3 && len(req.Argv[2]) > 8 {
 		k := req.Argv[2]
@@ -114,6 +122,9 @@ func subject(req *request.Request) string {
 	}
 	if i := strings.LastIndexAny(name, `/\`); i >= 0 && i < len(name)-1 {
 		name = name[i+1:]
+	}
+	if req.Tag != "" && (req.Op == "run" || req.Op == "edit" || req.Op == "export") {
+		name += " · " + req.Tag
 	}
 	switch req.Op {
 	case "run":

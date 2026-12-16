@@ -13,10 +13,10 @@ import (
 const usageText = `EnvGuard — segredos do .env cifrados num cofre local e liberados só com a sua aprovação.
 
 Uso:
-  envguard                abre a home no navegador (ou a configuração, na primeira vez)
-  envguard run -- <cmd>   pede aprovação e roda o comando com os segredos
-  envguard init           abre "Proteger um projeto" na home, para a pasta atual
-  envguard edit           abre o editor visual dos valores, após aprovação
+  envguard                     abre a home no navegador (ou a configuração, na primeira vez)
+  envguard run [tag] -- <cmd>  pede aprovação e roda o comando com os segredos
+  envguard init                abre "Proteger um projeto" na home, para a pasta atual
+  envguard edit [tag]          abre o editor visual dos valores, após aprovação
 
 Repositório e CI:
   check         confere se nenhum segredo em texto puro vai para o git
@@ -31,6 +31,7 @@ Configuração, cofre, outros computadores, recuperação, auditoria, atualizaç
 e desinstalação ficam na home.
 
 Exemplos:
+  envguard run dev -- nest start --watch
   envguard run -- npm run start:dev
   envguard run -f .env.test.enc -- npm test
 
@@ -95,22 +96,28 @@ Opções (antes do nome do arquivo):
   -f <destino>     arquivo .env.enc de destino (padrão: nome do arquivo + .enc)
 `,
 	"run": `Uso:
-  envguard run [-f <arquivo.env.enc>] -- <comando> [argumentos...]
+  envguard run [tag] -- <comando> [argumentos...]
+  envguard run [-f <arquivo.enc>] -- <comando> [argumentos...]
 
-Abre a aprovação no navegador com o pedido (comando, pasta, projeto, Git). Se
-você aprovar, decifra os valores só na memória e roda o comando com eles no
-ambiente. Cada execução pede aprovação de novo.
+Abre a aprovação no navegador com o pedido (comando, arquivo e tag, pasta,
+projeto, Git). Se você aprovar, decifra os valores só na memória e roda o
+comando com eles no ambiente. Cada execução pede aprovação de novo.
+
+A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
+nome dele. Sem tag, usa o .env.enc. A tag de cada arquivo aparece e se troca
+na home (Projetos).
 
 Opções (antes do --):
-  -f <arquivo>     arquivo cifrado (padrão: .env.enc)
+  -f <arquivo>     arquivo cifrado pelo nome (padrão: .env.enc)
 
 Exemplos:
+  envguard run dev -- nest start --watch
   envguard run -- npm run start:dev
   envguard run -f .env.test.enc -- npm test
   envguard run -- npm start -- --port 3001    (o segundo -- passa argumentos ao script)
 `,
 	"edit": `Uso:
-  envguard edit [-f <arquivo.env.enc>] [arquivo.env.enc]
+  envguard edit [tag | arquivo.enc]
 
 Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
 salvar, grava o .env.enc cifrado; nada fica em texto puro no disco.

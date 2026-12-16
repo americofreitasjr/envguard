@@ -51,3 +51,24 @@ func TestApprovePageGrantKey(t *testing.T) {
 		}
 	}
 }
+
+// T72 (page): the approval shows the file and tag used, and the subject names
+// the tag.
+func TestApprovePageTag(t *testing.T) {
+	req := &request.Request{Op: "run", File: "/cofre/github.com/voce/api/prd.env.enc", Vault: "github.com/voce/api/prd.env.enc", ProjectRoot: "/src/api", Tag: "prd", Argv: []string{"nest", "start"}}
+	var b bytes.Buffer
+	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Usar os segredos de api · prd", "Arquivo e tag", "prd.env.enc · tag prd"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("página sem %q", want)
+		}
+	}
+	req.Tag = ""
+	b.Reset()
+	_ = approveTmpl.Execute(&b, pageData(req, "x", "y"))
+	if !strings.Contains(b.String(), "prd.env.enc · sem tag") {
+		t.Fatal("arquivo sem tag não indicado")
+	}
+}

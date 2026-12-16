@@ -47,6 +47,9 @@ type Request struct {
 	Vault string `json:"vault,omitempty"`
 	// Twin is set when the project and the vault both hold this file.
 	Twin string `json:"twin,omitempty"`
+	// Tag is the file's tag, read from the file itself when the request is
+	// made (doc 06 §15.4, R28): the page shows the tag actually used.
+	Tag string `json:"tag,omitempty"`
 }
 
 // SetProject fills the project details (root, remote, head, dirty files) for a
@@ -251,6 +254,11 @@ func New(op, file string, argv []string) (*Request, error) {
 		Argv:       argv,
 		Cwd:        cwd,
 		Origin:     currentOrigin(),
+	}
+	if envfile.IsEnc(content) {
+		if f, err := envfile.ParseEnc(content); err == nil {
+			r.Tag = f.Tag()
+		}
 	}
 	if _, err := os.Stat(strings.TrimSuffix(absFile, ".enc")); err == nil && strings.HasSuffix(absFile, ".enc") {
 		r.PlainEnvPresent = true
