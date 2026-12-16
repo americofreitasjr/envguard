@@ -1,0 +1,379 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// "A organizar" (doc 06 §15.2, §15.3): files sent from the home are encrypted
+// at once into a-organizar/ in the vault, with their original name. Linking one
+// to a project moves it inside the vault; nothing is decrypted.
+
+func (a *App) homeDevice() (*keystore.Device, error) {
+	var dev *keystore.Device
+	msg, _ := a.captured(func(sub *App) int {
+		dev = sub.loadDevice()
+		return 0
+	})
+	if dev == nil {
+		return nil, errors.New(strings.TrimPrefix(msg, "erro: "))
+	}
+	return dev, nil
+}
+
+func validFileName(name string) error {
+	if name == "" || name == "." || name == ".." || name != filepath.Base(name) || strings.ContainsAny(name, `/\`) {
+		return fmt.Errorf("nome de arquivo inválido: %q", name)
+	}
+	if len(name) > 120 {
+		return errors.New("nome de arquivo longo demais")
+	}
+	return nil
+}
+
+// numbered gives name a suffix: dev.env → dev-2.env, .env → .env-2.
+func numbered(name string, n int) string {
+	suffix := "-" + strconv.Itoa(n)
+	if i := strings.Index(name, "."); i > 0 {
+		return name[:i] + suffix + name[i:]
+	}
+	return name + suffix
+}
+
+// freeName returns name+".enc", or a numbered variant, that does not exist in dir.
+func freeName(dir, name string, taken func(string) bool) string {
+	for n := 1; ; n++ {
+		cand := name
+		if n > 1 {
+			cand = numbered(name, n)
+		}
+		enc := cand + ".enc"
+		if _, err := os.Stat(filepath.Join(dir, enc)); errors.Is(err, os.ErrNotExist) && (taken == nil || !taken(enc)) {
+			return enc
+		}
+	}
+}
+
+// uploadStore encrypts a sent file into a-organizar/ (doc 06 §15.2) with the
+// tag suggested by its name. data is only read; the caller wipes it.
+func (a *App) uploadStore(name string, data []byte) (rel, tag string, err error) {
+	if err := validFileName(name); err != nil {
+		return "", "", err
+	}
+	dev, err := a.homeDevice()
+	if err != nil {
+		return "", "", err
+	}
+	plain, err := envfile.ParsePlain(data)
+	if err != nil {
+		return "", "", fmt.Errorf("não é um .env válido (%v)", err)
+	}
+	recips := []string{dev.Recipient()}
+	if dev.Config.RecoveryRecipient != "" {
+		recips = append(recips, dev.Config.RecoveryRecipient)
+	}
+	ageRecips, err := envfile.ParseRecipients(recips)
+	if err != nil {
+		return "", "", err
+	}
+	tag = envfile.SuggestTag(name)
+	plain.Recipients = recips
+	plain.SetTag(tag)
+	if err := plain.EncryptAll(ageRecips); err != nil {
+		return "", "", fmt.Errorf("erro ao cifrar: %v", err)
+	}
+	repo := a.vaultRepo(dev)
+	if err := repo.Ensure(); err != nil {
+		return "", "", err
+	}
+	dir := filepath.Join(repo.Dir, projects.OrganizeDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", fmt.Errorf("erro ao criar a pasta no cofre: %v", err)
+	}
+	enc := freeName(dir, name, nil)
+	file := filepath.Join(dir, enc)
+	if err := writeFileAtomic(file, plain.MarshalEnc(), 0o644); err != nil {
+		return "", "", fmt.Errorf("erro ao gravar no cofre: %v", err)
+	}
+	rel = projects.OrganizeDir + "/" + enc
+	names := namesFromVars(plain.Vars())
+	fields := map[string]any{"file": absPath(file), "vault": rel, "vars": names, "var_count": len(names), "recipients": len(recips), "upload": true}
+	if tag != "" {
+		fields["tag"] = tag
+	}
+	if err := audit.Open(a.auditPath()).Append("init", "", fields); err != nil {
+		_ = os.Remove(file)
+		return "", "", fmt.Errorf("não foi possível gravar a auditoria (%v); nada foi guardado", err)
+	}
+	a.captured(func(sub *App) int { sub.commitVault(dev, "organizar", file); return 0 })
+	return rel, tag, nil
+}
+
+// organizeList lists the files waiting in a-organizar/.
+func (a *App) organizeList() []homepage.OrganizeFile {
+	dir := filepath.Join(a.vaultDir(), projects.OrganizeDir)
+	var out []homepage.OrganizeFile
+	for _, n := range encNames(dir) {
+		enc, _, err := readEnc(filepath.Join(dir, n))
+		if err != nil {
+			continue
+		}
+		out = append(out, homepage.OrganizeFile{Rel: projects.OrganizeDir + "/" + n, Name: n, Tag: enc.Tag(), Count: len(enc.Vars())})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// organizeSource checks that rel is a file of a-organizar/ and reads it.
+func (a *App) organizeSource(rel string) (string, *envfile.File, error) {
+	rel = path.Clean(strings.ReplaceAll(rel, `\`, "/"))
+	dirPart, name := path.Split(rel)
+	if dirPart != projects.OrganizeDir+"/" || validFileName(name) != nil {
+		return "", nil, errors.New("este arquivo não está em A organizar")
+	}
+	file := filepath.Join(a.vaultDir(), filepath.FromSlash(rel))
+	enc, _, err := readEnc(file)
+	if err != nil {
+		return "", nil, fmt.Errorf("%s não está mais em A organizar", name)
+	}
+	return file, enc, nil
+}
+
+// vaultPlace is where projectFile goes in the vault: its project's entry, or a
+// new local entry named after the folder (like init). newLink is that entry.
+func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
+	vt, ok := a.vaultTarget(projectFile)
+	if ok {
+		return vt, "", nil
+	}
+	entry := vault.LocalEntry(filepath.Base(vt.ProjectDir))
+	if entry == "" {
+		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; ligue a pasta pelo Cofre")
+	}
+	if f, taken := a.loadLinks()[entry]; taken && f != vt.ProjectDir {
+		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, ligado a %s", entry, f)
+	}
+	rel := projects.RelPath(vt.ProjectDir, projectFile)
+	vt.Path = (&vault.Repo{Dir: a.vaultDir()}).Path(entry, rel)
+	vt.InVault, vt.VaultRel = true, entry+"/"+filepath.ToSlash(rel)
+	return vt, entry, nil
+}
+
+// organizeLink moves a file of a-organizar/ to the project in dir, as name and
+// with tag (doc 06 §15.3). A file with the same name in the project is a
+// *homepage.NameConflict unless merge; a tag already used is an error.
+func (a *App) organizeLink(rel, dir, name, tag string, merge bool) (string, error) {
+	src, enc, err := a.organizeSource(rel)
+	if err != nil {
+		return "", err
+	}
+	if dir, err = checkFolder(dir); err != nil {
+		return "", err
+	}
+	if name == "" {
+		name = filepath.Base(src)
+	}
+	if !strings.HasSuffix(name, ".enc") {
+		name += ".enc"
+	}
+	if err := validFileName(name); err != nil {
+		return "", err
+	}
+	if tag, err = envfile.NormalizeTag(tag); err != nil {
+		return "", err
+	}
+	dev, err := a.homeDevice()
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+		return "", fmt.Errorf("a pasta do projeto já tem %s fora do cofre; guarde com outro nome", name)
+	}
+	vt, newLink, err := a.vaultPlace(filepath.Join(dir, name))
+	if err != nil {
+		return "", err
+	}
+	if other := a.tagOwner(dir, tag, name); other != "" {
+		return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, other)
+	}
+	out := enc
+	merged := false
+	if existing, _, err := readEnc(vt.Path); err == nil {
+		added, replaced := mergeCounts(existing, enc)
+		if !merge {
+			return "", &homepage.NameConflict{Name: name, Suggest: freeName(filepath.Dir(vt.Path), strings.TrimSuffix(name, ".enc"), nil), Added: added, Replaced: replaced}
+		}
+		if !sameSet(existing.Recipients, enc.Recipients) {
+			return "", errors.New("os dois arquivos estão cifrados para chaves diferentes; guarde com outro nome")
+		}
+		if tag == "" {
+			tag = existing.Tag()
+		}
+		mergeCipher(existing, enc)
+		out, merged = existing, true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("não foi possível ler %s no cofre: %v", name, err)
+	}
+	out.SetTag(tag)
+	if err := os.MkdirAll(filepath.Dir(vt.Path), 0o700); err != nil {
+		return "", fmt.Errorf("erro ao criar a pasta no cofre: %v", err)
+	}
+	if err := writeFileAtomic(vt.Path, out.MarshalEnc(), 0o644); err != nil {
+		return "", fmt.Errorf("erro ao gravar no cofre: %v", err)
+	}
+	if err := os.Remove(src); err != nil {
+		return "", fmt.Errorf("o arquivo foi copiado, mas não saiu de A organizar: %v", err)
+	}
+	if newLink != "" {
+		links := a.loadLinks()
+		links[newLink] = vt.ProjectDir
+		_ = links.Save(a.linksPath())
+	}
+	fields := map[string]any{"file": absPath(vt.Path), "from": rel, "vault": vt.VaultRel, "project": vt.ProjectDir, "merged": merged}
+	if tag != "" {
+		fields["tag"] = tag
+	}
+	_ = audit.Open(a.auditPath()).Append("organize", "", fields)
+	a.captured(func(sub *App) int { sub.commitVault(dev, "organizar", vt.Path, src); return 0 })
+	what := "ligado a"
+	if merged {
+		what = "juntado em " + name + " de"
+	}
+	return fmt.Sprintf("%s %s %s", filepath.Base(src), what, vt.VaultRel[:strings.LastIndex(vt.VaultRel, "/")]), nil
+}
+
+// mergeCounts says how many variables of src are new in dst and how many
+// replace one.
+func mergeCounts(dst, src *envfile.File) (added, replaced int) {
+	have := map[string]bool{}
+	for _, l := range dst.Vars() {
+		have[l.Key] = true
+	}
+	for _, l := range src.Vars() {
+		if have[l.Key] {
+			replaced++
+		} else {
+			added++
+		}
+	}
+	return
+}
+
+// mergeCipher puts the encrypted values of src into dst, without decrypting:
+// both are encrypted to the same keys.
+func mergeCipher(dst, src *envfile.File) {
+	idx := map[string]int{}
+	for i, l := range dst.Lines {
+		if l.IsVar {
+			idx[l.Key] = i
+		}
+	}
+	for _, l := range src.Lines {
+		if !l.IsVar {
+			continue
+		}
+		if i, ok := idx[l.Key]; ok {
+			dst.Lines[i] = l
+		} else {
+			dst.Lines = append(dst.Lines, l)
+		}
+	}
+}
+
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	m := map[string]bool{}
+	for _, x := range a {
+		m[x] = true
+	}
+	for _, x := range b {
+		if !m[x] {
+			return false
+		}
+	}
+	return true
+}
+
+// organizeTag changes the tag of a file in "A organizar".
+func (a *App) organizeTag(rel, tag string) (string, error) {
+	src, _, err := a.organizeSource(rel)
+	if err != nil {
+		return "", err
+	}
+	return a.setTag(src, tag)
+}
+
+// setTag changes the tag of a protected file (doc 06 §15.3, decision 15): it
+// reveals no value, so it needs no approval; the audit records it.
+func (a *App) setTag(file, tag string) (string, error) {
+	file = filepath.Clean(file)
+	if !filepath.IsAbs(file) {
+		return "", errors.New("arquivo inválido")
+	}
+	enc, _, err := readEnc(file)
+	if err != nil {
+		return "", err
+	}
+	if tag, err = envfile.NormalizeTag(tag); err != nil {
+		return "", err
+	}
+	old := enc.Tag()
+	if old == tag {
+		return "", nil
+	}
+	name := filepath.Base(file)
+	repo := &vault.Repo{Dir: a.vaultDir()}
+	vrel, inVault := repo.Contains(file)
+	if tag != "" && !(inVault && strings.HasPrefix(vrel, projects.OrganizeDir+"/")) {
+		for _, n := range encNames(filepath.Dir(file)) {
+			if n == name {
+				continue
+			}
+			if f, _, err := readEnc(filepath.Join(filepath.Dir(file), n)); err == nil && f.Tag() == tag {
+				return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, n)
+			}
+		}
+		if !inVault {
+			if other := a.tagOwner(filepath.Dir(file), tag, name); other != "" {
+				return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, other)
+			}
+		}
+	}
+	var dev *keystore.Device
+	if inVault {
+		if dev, err = a.homeDevice(); err != nil {
+			return "", err
+		}
+	}
+	enc.SetTag(tag)
+	if err := writeFileAtomic(file, enc.MarshalEnc(), 0o644); err != nil {
+		return "", fmt.Errorf("erro ao gravar %s: %v", name, err)
+	}
+	fields := map[string]any{"file": absPath(file), "from": old, "to": tag}
+	if inVault {
+		fields["vault"] = vrel
+	}
+	_ = audit.Open(a.auditPath()).Append("tag", "", fields)
+	if inVault {
+		a.captured(func(sub *App) int { sub.commitVault(dev, "tag", file); return 0 })
+	}
+	if tag == "" {
+		return name + " ficou sem tag", nil
+	}
+	return fmt.Sprintf("%s agora tem a tag %s", name, tag), nil
+}

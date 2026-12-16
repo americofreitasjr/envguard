@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/projects"
 )
 
 // maxEncRead bounds what is read to find a file's tag.
@@ -55,23 +56,11 @@ func encNames(dir string) []string {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".enc") {
 			continue
 		}
-		if isEncFile(filepath.Join(dir, e.Name())) {
+		if projects.HasHeader(filepath.Join(dir, e.Name())) {
 			out = append(out, e.Name())
 		}
 	}
 	return out
-}
-
-// isEncFile reads only the first bytes of path to check the header.
-func isEncFile(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	head := make([]byte, 256)
-	n, _ := io.ReadFull(f, head)
-	return envfile.IsEnc(head[:n])
 }
 
 // projectFiles lists the protected files of the folder dir: the ones in the

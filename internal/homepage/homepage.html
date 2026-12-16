@@ -34,6 +34,13 @@ h2 { font-size:16px; font-weight:600; margin:0; }
 .tag.ok { color:var(--ok); background:var(--ok-bg); } .tag.warn { color:var(--warn); background:var(--warn-bg); }
 .tag.bad { color:var(--bad); background:var(--bad-bg); } .tag.neutral { color:var(--muted); background:var(--bg); }
 .tags { display:flex; flex-wrap:wrap; gap:6px; }
+.tag.env { color:var(--primary); background:#F0FDFA; font-family:var(--mono); }
+.tagline { margin-top:4px; font-size:12px; display:flex; gap:8px; align-items:center; }
+.org { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:16px; background:#fff; }
+.orghead { display:flex; gap:12px; align-items:baseline; margin-bottom:8px; } .orghead h2 { font-size:15px; margin:0; }
+.modal label.field { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:500; }
+.modal label.field input { height:36px; border:1px solid var(--border); border-radius:8px; padding:0 10px; font:inherit; font-weight:400; }
+.warnbox label.opt { margin-top:8px; background:#fff; }
 pre { margin:0; background:#101828; color:#ECFDF5; border-radius:8px; padding:10px 12px; font:12px/1.7 var(--mono); white-space:pre-wrap; word-break:break-all; }
 form.bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:16px; }
 .bar input { font:inherit; font-size:13px; height:38px; padding:0 12px; border:1px solid var(--border); border-radius:8px; background:#fff; }
@@ -139,6 +146,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </form>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{if .Organize}}<section class="org" aria-labelledby="org-t"><div class="orghead"><h2 id="org-t">A organizar · {{len .Organize}}</h2><span class="note">Arquivos enviados que ainda não têm projeto. Já estão cifrados no cofre.</span></div>
+<table><thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th><th>TAG</th><th></th></tr></thead><tbody>
+{{range .Organize}}<tr><td class="mono">{{.Name}}</td><td>{{.Count}}</td><td>{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}</td>
+<td><a class="btn" href="{{$.Base}}/projetos?ligar={{.Rel}}#ligar-projeto">Ligar a um projeto…</a></td></tr>{{end}}
+</tbody></table></section>{{end}}
 <form method="post" action="{{.Base}}/editar">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <table>
@@ -146,7 +158,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <tbody>
 {{range .Rows}}<tr{{if .Missing}} class="missing"{{end}}>
 <td><div class="name">{{.Name}}</div><div class="path">{{.Root}}</div></td>
-<td class="mono">{{.Rel}}</td>
+<td><span class="mono">{{.Rel}}</span>{{if not .Missing}}<div class="tagline">{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}{{if $.CanTag}} <a href="{{$.Base}}/projetos?tag={{.File}}#trocar-tag">Trocar tag…</a>{{end}}</div>{{end}}</td>
 <td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div></details>{{else}}—{{end}}</td>
 <td><div class="tags">{{range .Warn}}<span class="tag {{if or (eq . ".env em texto puro") (eq . "valor sem cifra") (eq . "ignorado pelo git")}}bad{{else if eq . "não encontrado"}}neutral{{else}}warn{{end}}">{{.}}</span>{{else}}<span class="tag ok">ok</span>{{end}}</div></td>
 <td class="path">{{.Last}}</td>
@@ -176,34 +188,55 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <div class="drop"><b>Arraste os arquivos .env para cá</b><span class="note">ou clique para escolher. Um ou vários; até 20 arquivos de até 256 KB.</span>
 <input type="file" name="arquivo" multiple required aria-label="Arquivos .env"></div>
-<div class="memo">Os valores ficam só na memória até você proteger. Nada é gravado em texto puro; o envio é descartado em 10 minutos.</div>
+<div class="memo">Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original. Nada é gravado em texto puro. Depois você escolhe a tag e, se quiser, o projeto.</div>
 <div class="actions"><span class="grow">Não decifra nada e não pede aprovação.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Continuar</button></div>
 </form>
 </div></div>{{end}}
 {{with .Upload}}<div class="modal open" id="enviar-destino" role="dialog" aria-labelledby="destino-t"><div class="box{{if not .Done}} wide{{end}}">
-{{if .Done}}<div class="top"><div><h2 id="destino-t">{{.OK}} {{if eq .OK 1}}arquivo protegido{{else}}arquivos protegidos{{end}}</h2><p>Os valores estão cifrados no cofre.</p></div></div>
+{{if .Done}}<div class="top"><div><h2 id="destino-t">{{if .OK}}{{.OK}} {{if eq .OK 1}}arquivo ligado a projeto{{else}}arquivos ligados a projetos{{end}}{{else}}Arquivos guardados{{end}}</h2><p>Os valores estão cifrados no cofre.{{if .Left}} {{.Left}} {{if eq .Left 1}}ficou{{else}}ficaram{{end}} em A organizar.{{end}}</p></div></div>
 <ul class="donelist">{{range .Done}}<li>{{.}}</li>{{end}}</ul>
 <div class="warnbox"><b>Apague os arquivos originais.</b> Eles continuam em texto puro onde estavam (Downloads, área de trabalho, pasta do projeto). O navegador não diz ao EnvGuard onde estão, por isso ele não pode apagá-los.</div>
-<p class="note" style="margin:0">Para usar: <code>envguard run -- &lt;comando&gt;</code>; para um arquivo que não é o .env.enc: <code>envguard run -f .env.production.enc -- &lt;comando&gt;</code>.</p>
+<p class="note" style="margin:0">Para usar: <code>envguard run &lt;tag&gt; -- &lt;comando&gt;</code>, na pasta do projeto. Por exemplo: <code>envguard run dev -- nest start --watch</code>.</p>
 <div class="actions"><a class="btn primary" href="{{$.Base}}/projetos">Concluir</a></div>
-{{else}}<div class="top"><div><h2 id="destino-t">Para onde vai cada um</h2><p>Escolha a pasta do projeto de cada arquivo (da lista ou outra) e confira o nome protegido. Só contamos as variáveis; nomes e valores não aparecem aqui.</p></div></div>
+{{else}}<div class="top"><div><h2 id="destino-t">Conferir: tag e projeto</h2><p>Os arquivos já estão cifrados no cofre, com o nome original. Confira a tag de cada um; o projeto é opcional: sem ele, o arquivo fica em A organizar. Só contamos as variáveis.</p></div></div>
 {{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/enviar/destino?envio={{.ID}}" style="display:flex;flex-direction:column;gap:16px">
 <input type="hidden" name="csrf" value="{{$.Csrf}}">
 <datalist id="pastas">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
-<table class="up"><thead><tr><th>Arquivo</th><th>Variáveis</th><th>Pasta do projeto</th><th>Nome protegido</th><th>Situação</th></tr></thead><tbody>
+<table class="up"><thead><tr><th>Arquivo</th><th>Variáveis</th><th>Projeto (opcional)</th><th>Tag</th></tr></thead><tbody>
 {{range $i, $f := .Rows}}<tr><td><code>{{$f.Name}}</code></td>
-{{if $f.Err}}<td class="muted">—</td><td colspan="2" class="bad">{{$f.Err}}: fica de fora</td><td><span class="tag neutral">ignorado</span></td>
-{{else}}<td>{{$f.Count}}</td><td><input type="text" name="pasta-{{$i}}" value="{{$f.Dir}}" list="pastas" placeholder="Escolha ou escreva a pasta" aria-label="Pasta do projeto de {{$f.Name}}">{{if $f.DirErr}}<div class="bad">{{$f.DirErr}}</div>{{end}}</td>
-<td><input type="text" name="nome-{{$i}}" value="{{$f.Enc}}" aria-label="Nome protegido de {{$f.Name}}"></td>
-<td>{{if $f.Status}}<span class="tag {{if eq $f.Status "novo" "projeto novo"}}ok{{else}}warn{{end}}">{{$f.Status}}</span>{{else}}<span class="muted">confira</span>{{end}}</td>{{end}}</tr>{{end}}
+{{if $f.Err}}<td class="muted">—</td><td colspan="2" class="bad">{{$f.Err}}: fica de fora</td>
+{{else}}<td>{{$f.Count}}</td><td><input type="text" name="pasta-{{$i}}" value="{{$f.Dir}}" list="pastas" placeholder="Escolher depois" aria-label="Projeto de {{$f.Name}}"></td>
+<td><input type="text" name="tag-{{$i}}" value="{{$f.Tag}}" maxlength="32" placeholder="sem tag" aria-label="Tag de {{$f.Name}}">{{if $f.DirErr}}<div class="bad">{{$f.DirErr}}</div>{{end}}</td>{{end}}</tr>{{end}}
 </tbody></table>
-<p class="note" style="margin:0"><b>juntar</b>: o projeto já tem esse arquivo protegido; as variáveis novas entram e as que já existem são substituídas pelo valor enviado.</p>
-<div class="actions"><span class="grow">O envio fica só na memória e é descartado em 10 min se você não proteger.</span>
-<button class="btn" type="submit" name="acao" value="conferir">Conferir</button>
-<button class="btn primary" type="submit" name="acao" value="proteger">Proteger {{.Valid}} {{if eq .Valid 1}}arquivo{{else}}arquivos{{end}}</button>
-<button class="btn ghost" type="submit" name="acao" value="cancelar" formnovalidate style="order:-1">Cancelar</button></div>
+<p class="note" style="margin:0"><b>Tag</b>: o ambiente do arquivo (dev, hml, prd…), usado em <code>envguard run &lt;tag&gt;</code>. Sugerida pelo nome; a-z, 0-9, - e _. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, o arquivo fica em A organizar e você escolhe lá.</p>
+<div class="actions"><span class="grow"></span>
+<button class="btn ghost" type="submit" name="acao" value="deixar" formnovalidate style="order:-1">Deixar tudo em A organizar</button>
+{{if .Valid}}<button class="btn primary" type="submit" name="acao" value="guardar">Guardar {{.Valid}} {{if eq .Valid 1}}arquivo{{else}}arquivos{{end}}</button>{{end}}</div>
 </form>{{end}}
+</div></div>{{end}}
+{{with .Link}}<div class="modal open" id="ligar-projeto" role="dialog" aria-labelledby="ligar-projeto-t"><div class="box">
+<div class="top"><div><h2 id="ligar-projeto-t">Ligar {{.File.Name}} a um projeto</h2><p>O arquivo sai de A organizar e vai para a pasta do projeto no cofre. Nada é decifrado.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+{{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
+<form method="post" action="{{$.Base}}/organizar/ligar" style="display:flex;flex-direction:column;gap:12px">
+<input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{.File.Rel}}">
+<datalist id="pastas-ligar">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
+<label class="field">Pasta do projeto<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" required placeholder="Escolha ou escreva a pasta" style="font-family:var(--mono)"></label>
+<label class="field">Tag<input type="text" name="tag" value="{{.Tag}}" maxlength="32" pattern="[A-Za-z0-9_\-]*" placeholder="dev, prd, cliente-x"><span class="note">a-z, 0-9, - e _ · vazio: sem tag</span></label>
+{{with .Conflict}}<div class="warnbox"><b>O projeto já tem {{.Name}}.</b> Escolha o que fazer:
+<label class="opt"><input type="radio" name="conflito" value="renomear" checked> <span>Guardar com outro nome: <input type="text" name="nome" value="{{.Suggest}}" aria-label="Outro nome" style="font-family:var(--mono)"></span></label>
+<label class="opt"><input type="radio" name="conflito" value="juntar"> <span>Juntar ao existente: {{.Added}} {{if eq .Added 1}}nova{{else}}novas{{end}}, {{.Replaced}} {{if eq .Replaced 1}}substituída{{else}}substituídas{{end}}</span></label></div>{{end}}
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">{{if .Conflict}}Confirmar{{else}}Ligar{{end}}</button></div>
+</form>
+</div></div>{{end}}
+{{with .TagEdit}}<div class="modal open" id="trocar-tag" role="dialog" aria-labelledby="trocar-tag-t"><div class="box">
+<div class="top"><div><h2 id="trocar-tag-t">Trocar a tag de {{.Name}}</h2><p>A tag escolhe o arquivo em <code>envguard run &lt;tag&gt;</code>. Trocar não revela valores e não pede aprovação; fica na auditoria.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+{{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
+<form method="post" action="{{$.Base}}/tag" style="display:flex;flex-direction:column;gap:12px">
+<input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{.File}}">
+<label class="field">Tag<input type="text" name="tag" value="{{if .Tag}}{{.Tag}}{{else}}{{.Suggest}}{{end}}" maxlength="32" pattern="[A-Za-z0-9_\-]*" autofocus placeholder="dev, prd, cliente-x"><span class="note">a-z, 0-9, - e _ · vazio: sem tag</span></label>
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Salvar</button></div>
+</form>
 </div></div>{{end}}
 {{if .CanExport}}<div class="modal" id="exportar" role="dialog" aria-labelledby="exportar-t"><div class="box">
 <div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa numa nova aba; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>

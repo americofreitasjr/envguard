@@ -16,14 +16,13 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/logpage"
-	"github.com/americofreitasjr/envguard/internal/projects"
 )
 
-// Enviar arquivos (doc 06 §14, R27). The files are read from the request as a
-// stream, part by part, never through ParseMultipartForm (which spills big
-// parts to temporary files). They stay in memory under a random id until they
-// are protected, cancelled, 10 minutes pass or the home closes; then the bytes
-// are overwritten. Pages show counts and names of files, never variables.
+// Enviar arquivos (doc 06 §14, §15.2, R27). The files are read from the
+// request as a stream, part by part, never through ParseMultipartForm (which
+// spills big parts to temporary files), and encrypted into "A organizar" in
+// the same request; then the bytes are overwritten. What waits for the next
+// screen is only names, counts and tags. Pages never show variables.
 
 const (
 	maxUploadFiles = 20
@@ -31,18 +30,17 @@ const (
 	maxPending     = 4
 )
 
-// uploadTTL is how long a sent file waits in memory for "Proteger".
+// uploadTTL is how long the "Conferir" screen of an upload stays available.
 var uploadTTL = 10 * time.Minute
 
 type upFile struct {
 	Name   string
 	data   []byte
-	names  []string // variable names, to say what joins an existing file
 	Count  int
-	Err    string // not a valid .env: left out
+	Err    string // not a valid .env, or not stored: left out
+	Rel    string // where it was stored, a-organizar/<name>.enc
+	Tag    string
 	Dir    string
-	Enc    string
-	Status string
 	DirErr string
 }
 
@@ -51,17 +49,18 @@ type pendingUpload struct {
 	files    []*upFile
 	deadline time.Time
 	timer    *time.Timer
-	done     []string // after Proteger: one line per file, shown once
+	done     []string // after Guardar: one line per file, shown once
+	ok, left int
 }
 
-// uploadView feeds the "Para onde vai cada um" and "Feito" screens.
+// uploadView feeds the "Conferir" and "Feito" screens.
 type uploadView struct {
-	ID      string
-	Rows    []upFile
-	Valid   int
-	Folders []string
-	Done    []string
-	OK      int
+	ID       string
+	Rows     []upFile
+	Valid    int
+	Folders  []string
+	Done     []string
+	OK, Left int
 }
 
 func wipe(b []byte) {
@@ -73,7 +72,7 @@ func wipe(b []byte) {
 func (p *pendingUpload) wipe() {
 	for _, f := range p.files {
 		wipe(f.data)
-		f.data, f.names = nil, nil
+		f.data = nil
 	}
 }
 
@@ -83,21 +82,6 @@ func newID() string {
 		panic(err)
 	}
 	return hex.EncodeToString(b)
-}
-
-// defaultEnc is the protected name for a sent file: .env.production keeps its
-// name, anything else (notas.txt) becomes .env.enc.
-// dev.env becomes .env.dev.enc, so that two files of one project do not meet.
-func defaultEnc(name string) string {
-	if projects.IsEncName(name + ".enc") {
-		return name + ".enc"
-	}
-	if pre, ok := strings.CutSuffix(name, ".env"); ok && pre != "" && !strings.ContainsAny(pre, " /\\") {
-		if enc := ".env." + pre + ".enc"; projects.IsEncName(enc) {
-			return enc
-		}
-	}
-	return ".env.enc"
 }
 
 func cleanName(name string) string {
@@ -115,23 +99,16 @@ func cleanName(name string) string {
 }
 
 func newUpFile(name string, data []byte) *upFile {
-	f := &upFile{Name: cleanName(name), data: data, Enc: defaultEnc(cleanName(name))}
+	f := &upFile{Name: cleanName(name), data: data}
 	plain, err := envfile.ParsePlain(data)
 	if err != nil {
 		f.Err = "não é um .env válido (" + err.Error() + ")"
-	} else {
-		for _, l := range plain.Vars() {
-			if l.IsVar {
-				f.names = append(f.names, l.Key)
-			}
-		}
-		if f.Count = len(f.names); f.Count == 0 {
-			f.Err = "nenhuma variável"
-		}
+	} else if f.Count = len(plain.Vars()); f.Count == 0 {
+		f.Err = "nenhuma variável"
 	}
 	if f.Err != "" {
 		wipe(f.data)
-		f.data, f.names = nil, nil
+		f.data = nil
 	}
 	return f
 }
@@ -218,7 +195,7 @@ func (s *Server) dropAll() {
 	}
 }
 
-var errUploadGone = errors.New("este envio não existe mais: expirou depois de 10 minutos, foi cancelado ou já foi protegido. Envie os arquivos de novo")
+var errUploadGone = errors.New("esta tela expirou depois de 10 minutos ou já foi concluída. Os arquivos enviados estão em A organizar")
 
 // receive reads the files of the "Enviar arquivos" form.
 func (s *Server) receive(host, base string) http.HandlerFunc {
@@ -298,22 +275,39 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			fail("escolha pelo menos um arquivo")
 			return
 		}
+		// Doc 06 §15.2: encrypted at once into "A organizar"; the plaintext
+		// does not outlive this request.
+		for _, f := range files {
+			if f.Err != "" {
+				continue
+			}
+			rel, tag, err := s.UploadStore(f.Name, f.data)
+			wipe(f.data)
+			f.data = nil
+			if err != nil {
+				f.Err = "não foi guardado: " + err.Error()
+				continue
+			}
+			f.Rel, f.Tag = rel, tag
+		}
 		id := s.hold(files)
 		http.Redirect(w, r, base+"/projetos?envio="+id+"#enviar-destino", http.StatusSeeOther)
 	}
 }
 
 func (s *Server) canUpload(st Status) bool {
-	return s.UploadCheck != nil && s.UploadProtect != nil && st.Configured
+	return s.UploadStore != nil && s.canOrganize(st) && s.OrganizeTag != nil
 }
 
-// destinations runs "Conferir", "Proteger" and "Cancelar" of screen 2.
+// destinations runs "Guardar" of the Conferir screen (doc 06 §15.2): each file
+// gets its tag and, when a folder is given, goes to that project. A file whose
+// project already has its name or tag stays in "A organizar", where the choice
+// is made with care (§15.3). "Deixar em A organizar" changes nothing.
 func (s *Server) destinations(r *http.Request) (string, error) {
 	if !s.canUpload(s.status()) {
 		return "", errNotFound
 	}
-	id := r.URL.Query().Get("envio")
-	p := s.claim(id)
+	p := s.claim(r.URL.Query().Get("envio"))
 	if p == nil {
 		return "", errUploadGone
 	}
@@ -321,77 +315,55 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		s.put(p)
 		return "", nil
 	}
-	if r.PostFormValue("acao") == "cancelar" {
-		p.wipe()
-		return "Envio cancelado. Nada foi guardado.", nil
+	if r.PostFormValue("acao") == "deixar" {
+		return "Os arquivos ficaram em A organizar, cifrados. Ligue cada um ao projeto quando quiser.", nil
 	}
-	known := map[string]bool{}
-	for _, f := range s.folders() {
-		known[f] = true
-	}
-	missing := false
+	bad := false
 	for i, f := range p.files {
 		if f.Err != "" {
 			continue
 		}
+		f.DirErr = ""
 		f.Dir = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))
-		if enc := strings.TrimSpace(r.PostFormValue(fmt.Sprintf("nome-%d", i))); enc != "" {
-			f.Enc = enc
-		}
-		f.Status, f.DirErr = "", ""
-		if f.Dir == "" {
-			missing = true
-			continue
-		}
-		dir, status, err := s.UploadCheck(f.Dir, f.Enc, f.names)
-		if dir != "" {
-			f.Dir = dir
-		}
+		tag, err := envfile.NormalizeTag(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
+		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		if err != nil {
-			f.DirErr, missing = err.Error(), true
+			f.DirErr, bad = err.Error(), true
 			continue
 		}
-		if status == "novo" && !known[dir] {
-			status = "projeto novo"
-		}
-		f.Status = status
+		f.Tag = tag
 	}
-	// Two files of one upload never go to the same protected file: the second
-	// would replace the values of the first (dev.env and prd.env, for example).
-	taken := map[string]string{}
-	for _, f := range p.files {
-		if f.Err != "" || f.Status == "" {
-			continue
-		}
-		key := filepath.Join(f.Dir, f.Enc)
-		if other, ok := taken[key]; ok {
-			f.Status, f.DirErr, missing = "", fmt.Sprintf("%s já vai para %s nesta pasta; troque o nome protegido", other, f.Enc), true
-			continue
-		}
-		taken[key] = f.Name
-	}
-	if r.PostFormValue("acao") != "proteger" {
+	if bad {
 		s.put(p)
-		return "", nil
-	}
-	if missing {
-		s.put(p)
-		return "", errors.New("confira a pasta e o nome protegido de cada arquivo antes de proteger")
+		return "", errors.New("confira as tags antes de guardar")
 	}
 	for _, f := range p.files {
 		if f.Err != "" {
 			continue
 		}
-		_, err := s.UploadProtect(f.Dir, f.Enc, f.data)
-		wipe(f.data)
-		f.data = nil
-		if err != nil {
-			p.done = append(p.done, fmt.Sprintf("✗ %s: %s", f.Name, err))
-			continue
+		if f.Dir != "" {
+			msg, err := s.OrganizeLink(f.Rel, f.Dir, "", f.Tag, false)
+			if err == nil {
+				p.done = append(p.done, "✓ "+msg)
+				p.ok++
+				continue
+			}
+			var c *NameConflict
+			if errors.As(err, &c) {
+				err = fmt.Errorf("%s; escolha em Ligar a um projeto", c.Error())
+			}
+			p.done = append(p.done, fmt.Sprintf("• %s ficou em A organizar: %v", f.Name, err))
+		} else {
+			p.done = append(p.done, fmt.Sprintf("• %s ficou em A organizar", f.Name))
 		}
-		p.done = append(p.done, fmt.Sprintf("✓ %s → %s em %s", f.Name, f.Enc, f.Dir))
+		p.left++
+		if _, err := s.OrganizeTag(f.Rel, f.Tag); err != nil {
+			p.done = append(p.done, fmt.Sprintf("  a tag de %s não mudou: %v", f.Name, err))
+		}
 	}
-	p.wipe()
+	if p.done == nil {
+		p.done = []string{}
+	}
 	s.put(p)
 	return "", nil
 }
@@ -427,18 +399,13 @@ func (s *Server) uploadPage(id string) *uploadView {
 	}
 	v := &uploadView{ID: id}
 	if p.done != nil {
-		v.Done = p.done
-		for _, l := range p.done {
-			if strings.HasPrefix(l, "✓") {
-				v.OK++
-			}
-		}
+		v.Done, v.OK, v.Left = p.done, p.ok, p.left
 		s.dropLocked(id)
 		s.mu.Unlock()
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Dir: f.Dir, Enc: f.Enc, Status: f.Status, DirErr: f.DirErr})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr})
 		if f.Err == "" {
 			v.Valid++
 		}

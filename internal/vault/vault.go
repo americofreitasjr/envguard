@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -25,6 +26,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
 )
 
 // Branch is the only branch the vault uses.
@@ -453,7 +456,20 @@ func (r *Repo) count(rng string) int {
 	return n
 }
 
-// Files lists the .env.enc files in the vault, relative, with forward slashes.
+// hasHeader reads only the start of path: any *.enc that starts with the
+// EnvGuard header is a protected file (doc 06 §15.5).
+func hasHeader(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 256)
+	n, _ := io.ReadFull(f, head)
+	return envfile.IsEnc(head[:n])
+}
+
+// Files lists the protected files in the vault, relative, with forward slashes.
 func (r *Repo) Files() []string {
 	var out []string
 	_ = filepath.WalkDir(r.Dir, func(p string, d fs.DirEntry, err error) error {
@@ -466,7 +482,7 @@ func (r *Repo) Files() []string {
 			}
 			return nil
 		}
-		if d.Type().IsRegular() && IsEncName(d.Name()) {
+		if d.Type().IsRegular() && (IsEncName(d.Name()) || (strings.HasSuffix(d.Name(), ".enc") && hasHeader(p))) {
 			if rel, err := filepath.Rel(r.Dir, p); err == nil {
 				out = append(out, filepath.ToSlash(rel))
 			}

@@ -66,6 +66,9 @@ func TestInitTags(t *testing.T) {
 			t.Fatalf("%s sem a tag %s", name, tag)
 		}
 	}
+	if gi, _ := os.ReadFile(filepath.Join(tmp, ".gitignore")); !strings.Contains(string(gi), "\ndev.env\n") || !strings.Contains(string(gi), "\nprd.env\n") {
+		t.Fatalf(".gitignore sem o nome de origem:\n%s", gi)
+	}
 	_ = os.WriteFile("outro.env", []byte("A=1\n"), 0o600)
 	mustRun(t, app, 1, "init", "--no-cofre", "--yes", "--tag", "DEV", "outro.env")
 	mustRun(t, app, 2, "init", "--no-cofre", "--yes", "--tag", "a b", "outro.env")

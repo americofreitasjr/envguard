@@ -52,6 +52,8 @@ type Project struct {
 	// Entry is the vault folder of a file kept in the vault (doc 05); Root is
 	// then the project folder on this machine, or the vault folder if unknown.
 	Entry string
+	// Tag names the file's environment (doc 06 §15.1); "" when it has none.
+	Tag string
 }
 
 // Warnings lists the problems shown as badges in the index.
@@ -90,7 +92,10 @@ type Options struct {
 	VaultEntries map[string]string
 }
 
-// IsEncName reports whether name is .env.enc or .env.<something>.enc.
+// OrganizeDir is the vault folder of files without a project yet (doc 06
+// §15.2). Its files are listed apart, under "A organizar", not as projects.
+const OrganizeDir = "a-organizar"
+
 // RelPath is file relative to root, resolving links on both sides first: git
 // returns the real path (/private/var on macOS, long names on Windows), which may
 // differ from the path recorded. Falls back to the base name.
@@ -131,7 +136,12 @@ func Build(opt Options) ([]Project, []string) {
 			return
 		}
 		p = filepath.Clean(p)
-		if !IsEncName(filepath.Base(p)) {
+		// Paths come from the audit (written by EnvGuard) or from a scan,
+		// which checks the header: any *.enc name is accepted (doc 06 §15.5).
+		if !strings.HasSuffix(filepath.Base(p), ".enc") {
+			return
+		}
+		if opt.VaultDir != "" && strings.HasPrefix(p, filepath.Join(opt.VaultDir, OrganizeDir)+string(filepath.Separator)) {
 			return
 		}
 		s := paths[p]
@@ -232,7 +242,7 @@ func Scan(dir string) ([]string, error) {
 			}
 			return nil
 		}
-		if IsEncName(d.Name()) {
+		if IsEncName(d.Name()) || (strings.HasSuffix(d.Name(), ".enc") && HasHeader(p)) {
 			out = append(out, p)
 			if len(out) >= MaxScanResults {
 				return filepath.SkipAll
@@ -284,6 +294,7 @@ func inspect(path string, opt Options) Project {
 	for _, l := range f.Vars() {
 		p.Vars = append(p.Vars, l.Key)
 	}
+	p.Tag = f.Tag()
 	p.PlainValues = f.PlainKeys()
 	p.Recips = len(f.Recipients)
 	for _, r := range f.Recipients {
@@ -351,6 +362,19 @@ func samePath(a, b string) bool {
 		b = rb
 	}
 	return filepath.Clean(a) == filepath.Clean(b) || strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) && filepath.Separator == '\\'
+}
+
+// HasHeader reads only the start of path to see whether it is a file protected
+// by EnvGuard (doc 06 §15.5).
+func HasHeader(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 256)
+	n, _ := io.ReadFull(f, head)
+	return envfile.IsEnc(head[:n])
 }
 
 func readLimited(path string) ([]byte, error) {

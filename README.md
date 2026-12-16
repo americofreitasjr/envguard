@@ -89,8 +89,8 @@ O EnvGuard garante que **nenhum processo recebe os segredos pelo EnvGuard sem qu
 |---|---|
 | `envguard` | Abre a home (ou a configuração, na primeira vez) |
 | `envguard init` | Abre "Proteger um projeto" na home, para a pasta atual |
-| `envguard run -- <cmd>` | Pede aprovação e roda o comando com os segredos |
-| `envguard edit` | Editor visual dos valores, após aprovação |
+| `envguard run [tag] -- <cmd>` | Pede aprovação e roda o comando com os segredos (do arquivo com a tag, como `dev`) |
+| `envguard edit [tag]` | Editor visual dos valores, após aprovação |
 | `envguard check` / `hook` | Usados pelo git (pre-commit) e pela CI |
 
 O resto (cofre, outros computadores, recuperação, auditoria, exportação, atualização, desinstalação) fica na home.

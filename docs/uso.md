@@ -22,13 +22,15 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 ## Projetos
 
 - **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). A home mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ela oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido.
-- **Enviar arquivos:** no mesmo modal, aba *Enviar arquivos*, escolha (ou arraste) um ou vários `.env`, até 20 de até 256 KB. Para cada um, diga a pasta do projeto e o nome protegido (`.env.production` vira `.env.production.enc`); **Conferir** mostra se é novo ou se junta a um arquivo já protegido. Os valores ficam só na memória até proteger (descartados em 10 minutos). Depois, apague os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
+- **Enviar arquivos:** no mesmo modal, aba *Enviar arquivos*, escolha (ou arraste) um ou vários `.env`, até 20 de até 256 KB. Cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Na tela seguinte, confira a **tag** de cada um (sugerida pelo nome: `dev`, `hml`, `prd`…) e, se quiser, o projeto. Sem projeto, o arquivo fica em **A organizar**. Depois, apague os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
+- **A organizar:** os arquivos enviados que ainda não têm projeto, já cifrados. **Ligar a um projeto…** move o arquivo para a pasta do projeto no cofre, sem decifrar. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
+- **Tag:** cada arquivo mostra a sua tag; **Trocar tag…** muda sem pedir aprovação (não revela valores) e fica na auditoria. Num projeto, duas tags não se repetem.
 - **Editar:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`.
 - **Exportar…:** escolha os arquivos e, depois da aprovação, o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
 
 ### Arquivos por ambiente
 
-`envguard run -f .env.test.enc -- npm test` usa outro arquivo. Veja o [guia para Node.js](node.md).
+`envguard run dev -- nest start --watch` usa o arquivo com a tag `dev` do projeto, seja qual for o nome dele; `envguard edit dev` abre esse arquivo no editor. Sem tag, `run` usa o `.env.enc`; se ele não existir, o erro lista as tags do projeto (o EnvGuard nunca escolhe sozinho). A página de aprovação mostra o arquivo e a tag usados. `envguard run -f .env.test.enc -- npm test` escolhe pelo nome. Veja o [guia para Node.js](node.md).
 
 ## Cofre
 

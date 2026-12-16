@@ -115,6 +115,9 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 		groups[dir] = append(groups[dir], path.Base(f))
 	}
 	for _, dir := range order {
+		if dir == projects.OrganizeDir {
+			continue // listed in Projetos, under "A organizar"
+		}
 		row := homepage.VaultRow{Entry: dir, Files: groups[dir]}
 		best := ""
 		for e, folder := range entries {

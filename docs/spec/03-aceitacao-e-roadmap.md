@@ -151,13 +151,13 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T63 | Atualização pela home com o `SHA256SUMS` assinado por outra chave, ou com a assinatura válida de outra versão | Recusada ("assinatura inválida"); o executável não muda (R26) |
 | T64 | Atualização com o hash do binário diferente do `SHA256SUMS` assinado | Recusada; o executável não muda (R26) |
 | T65 | Atualização para versão igual ou mais antiga que a instalada; binário sem chave embutida | Recusada; sem chave, a home mostra só o comando do instalador (R26) |
-| T66 | Enviar pela home vários `.env` com canário (R27; `TestUploadToDestinations`, `TestUploadFromHome`) | Arquivos protegidos nos destinos escolhidos; nenhum arquivo novo no diretório temporário; 0 valores na página, na saída, na auditoria e no cofre em texto puro |
+| T66 | Enviar pela home vários `.env` com canário (R27; `TestUploadToOrganize`, `TestOrganizeFromHome`) | Arquivos cifrados no cofre no próprio envio (doc 06 §15.2); nenhum arquivo novo no diretório temporário; 0 valores na página, na saída, na auditoria e no cofre em texto puro |
 | T67 | Envio acima do limite de tamanho ou de quantidade; envio sem token CSRF ou com `Host` diferente | Recusado, nada guardado na memória nem no cofre (R27; `TestUploadRefused`) |
-| T68 | Envio cancelado, expirado (10 min) ou com a home encerrada | O envio é descartado; proteger depois com o mesmo identificador é recusado (R27; `TestUploadDiscarded`) |
-| T69 | Tag sugerida pelo nome e trocada; tag inválida ou repetida no projeto (doc 06 §15) | Sugestão conforme a tabela do §15.1; inválida e repetida recusadas com mensagem clara |
-| T70 | Envio sem projeto vai para "A organizar"; ligar a um projeto, com conflito de nome (R27) | Cifrado na hora, movido sem decifrar, juntar só com confirmação; nenhum arquivo temporário; 0 valores na página e na auditoria |
-| T71 | `run dev` com 1, 0 e 2 arquivos com a tag `dev`; `run` sem tag e sem `.env.enc` | Usa o arquivo certo; nos outros casos, erro que lista as opções; nunca escolha implícita |
-| T72 | Aprovação de `run dev` com a tag trocada à mão no arquivo (R28) | A página mostra o arquivo e a tag usados |
+| T68 | Tela de conferir deixada, expirada (10 min) ou com a home encerrada | Os arquivos ficam em "A organizar"; nenhum byte em texto puro na memória; o mesmo identificador é recusado (R27; `TestUploadDiscarded`) |
+| T69 | Tag sugerida pelo nome e trocada; tag inválida ou repetida no projeto (doc 06 §15) | Sugestão conforme a tabela do §15.1; inválida e repetida recusadas com mensagem clara (`TestTagSuggestAndNormalize`, `TestTagLine`, `TestInitTags`) |
+| T70 | Envio sem projeto vai para "A organizar"; ligar a um projeto, com conflito de nome (R27) | Cifrado na hora, movido sem decifrar, juntar só com confirmação; nenhum arquivo temporário; 0 valores na página e na auditoria (`TestUploadToOrganize`, `TestOrganizeLink`, `TestOrganizeFromHome`) |
+| T71 | `run dev` com 1, 0 e 2 arquivos com a tag `dev`; `run` sem tag e sem `.env.enc` | Usa o arquivo certo; nos outros casos, erro que lista as opções; nunca escolha implícita (`TestRunByTag`) |
+| T72 | Aprovação de `run dev` com a tag trocada à mão no arquivo (R28) | A página mostra o arquivo e a tag usados (`TestRunTagHandEdited`, `TestApprovePageTag`) |
 
 ## 4. Spikes antes do código
 

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -546,7 +547,13 @@ func (a *App) cmdInit(args []string) int {
 	}
 
 	cwd := a.cwd()
-	ensureGitignore(cwd)
+	var extra []string
+	// Doc 06 §15.5: a source with another name (init dev.env) is ignored too.
+	if name := filepath.ToSlash(arquivo); !fromTemplate && !filepath.IsAbs(arquivo) && !strings.HasPrefix(name, "../") &&
+		name != ".env" && !strings.HasPrefix(path.Base(name), ".env.") {
+		extra = append(extra, name)
+	}
+	ensureGitignore(cwd, extra...)
 	if root := gitRoot(cwd); root != "" {
 		a.installHookIfMissing(root)
 		if a.plainMem == nil {
@@ -1244,7 +1251,7 @@ func dedupeStrings(in []string) []string {
 	return out
 }
 
-func ensureGitignore(dir string) {
+func ensureGitignore(dir string, extra ...string) {
 	path := filepath.Join(dir, ".gitignore")
 	content, _ := os.ReadFile(path)
 	lines := strings.Split(string(content), "\n")
@@ -1256,6 +1263,7 @@ func ensureGitignore(dir string) {
 	for _, t := range envTemplates {
 		need = append(need, "!"+t) // templates stay versionable
 	}
+	need = append(need, extra...)
 	var missing []string
 	for _, n := range need {
 		if !present[n] {

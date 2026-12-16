@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/projects"
 )
@@ -155,10 +156,14 @@ type Server struct {
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
 	Protect     func(dir string) (string, error)
-	// UploadCheck and UploadProtect are "Enviar arquivos" (doc 06 §14): the check
-	// says "novo" or what joins; UploadProtect encrypts bytes held in memory.
-	UploadCheck   func(dir, enc string, names []string) (string, string, error)
-	UploadProtect func(dir, enc string, data []byte) (string, error)
+	// UploadStore encrypts a sent file into "A organizar" (doc 06 §15.2);
+	// Organize lists that folder; OrganizeLink moves one of its files to a
+	// project; OrganizeTag and SetTag change a tag (§15.3).
+	UploadStore  func(name string, data []byte) (rel, tag string, err error)
+	Organize     func() []OrganizeFile
+	OrganizeLink func(rel, dir, name, tag string, merge bool) (string, error)
+	OrganizeTag  func(rel, tag string) (string, error)
+	SetTag       func(file, tag string) (string, error)
 	// Configuração: each one asks for the code or the login in a new tab.
 	SetWindow     func(sec int)
 	Update        func() UpdateView
@@ -251,8 +256,12 @@ type pageData struct {
 	PlanError   string
 	CanProtect  bool
 	CanUpload   bool
-	UploadOpen  bool        // reopen "Enviar arquivos" after an error
-	Upload      *uploadView // screens 2 and 3 of the upload
+	UploadOpen  bool           // reopen "Enviar arquivos" after an error
+	Upload      *uploadView    // screens 2 and 3 of the upload
+	Organize    []OrganizeFile // "A organizar" (doc 06 §15.3)
+	Link        *linkView      // "Ligar a um projeto" modal
+	TagEdit     *tagView       // "Trocar tag" modal
+	CanTag      bool
 	Rows        []row
 	Query       string
 	Filter      string
@@ -487,6 +496,8 @@ func (s *Server) Run(ctx context.Context) error {
 	}))
 	mux.HandleFunc(base+"/enviar", s.receive(host, base))
 	mux.HandleFunc(base+"/enviar/destino", s.action(host, base, "/projetos", s.destinations))
+	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
+	mux.HandleFunc(base+"/tag", s.setTag(host, base))
 	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.SetWindow == nil {
 			return "", errNotFound
@@ -673,6 +684,19 @@ func (s *Server) action(host, base, page string, fn func(r *http.Request) (strin
 		} else {
 			d.Notice = msg
 		}
+		// A failed "Ligar" or "Trocar tag" reopens its modal with what was typed.
+		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
+			s.fillOrganize(&d, r, err)
+		}
+		if err != nil && strings.HasSuffix(r.URL.Path, "/tag") {
+			f := r.PostFormValue("arquivo")
+			d.TagEdit = &tagView{File: f, Name: filepath.Base(f), Tag: r.PostFormValue("tag"), Suggest: envfile.SuggestTag(filepath.Base(f))}
+			for _, rw := range d.Rows {
+				if rw.File == f {
+					d.TagEdit.Name = rw.Rel
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		_ = pageTmpl.Execute(w, d)
@@ -688,7 +712,7 @@ func validFiles(in []string) ([]string, error) {
 		if f == "" {
 			continue
 		}
-		if !filepath.IsAbs(f) || !projects.IsEncName(filepath.Base(f)) {
+		if !filepath.IsAbs(f) || !strings.HasSuffix(f, ".enc") || !projects.HasHeader(f) {
 			return nil, fmt.Errorf("arquivo inválido: %s", f)
 		}
 		f = filepath.Clean(f)
@@ -875,6 +899,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanUpload = s.canUpload(st)
 		if d.CanUpload {
 			d.Upload = s.uploadPage(q.Get("envio"))
+		}
+		s.fillOrganize(&d, r, nil)
+		d.CanTag = s.SetTag != nil && st.Configured
+		if f := q.Get("tag"); f != "" && d.CanTag {
+			for _, rw := range d.Rows {
+				if rw.File == f {
+					d.TagEdit = &tagView{File: rw.File, Name: rw.Rel, Tag: rw.Tag, Suggest: envfile.SuggestTag(filepath.Base(rw.File))}
+				}
+			}
 		}
 		if d.Protect = strings.TrimSpace(q.Get("proteger")); d.Protect != "" && d.CanProtect && r.Method == http.MethodGet {
 			plan, err := s.ProtectPlan(d.Protect)

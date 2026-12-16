@@ -2,6 +2,7 @@ package homepage
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -13,31 +14,70 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
 )
 
-type sent struct{ dir, enc, data string }
+// fakeOrganize keeps "A organizar" in memory: what was stored (with the bytes
+// that reached it), the tags and the links made.
+type fakeOrganize struct {
+	mu     sync.Mutex
+	stored map[string]string // rel -> data
+	tags   map[string]string // rel -> tag
+	linked map[string]string // rel -> dir
+	order  []string
+}
 
-// uploadServer is a home whose UploadProtect records what reached it.
-func uploadServer(t *testing.T) (*Server, string, *[]sent, *sync.Mutex) {
+// uploadServer is a home whose "A organizar" is fakeOrganize. A link to
+// api-pagamentos of a file named .env is a name conflict; tag prd is taken there.
+func uploadServer(t *testing.T) (*Server, string, *fakeOrganize) {
 	s, dir, _ := setup(t)
-	var mu sync.Mutex
-	var got []sent
-	s.UploadCheck = func(d, enc string, names []string) (string, string, error) {
-		if !filepath.IsAbs(d) {
-			return "", "", os.ErrInvalid
-		}
-		if filepath.Base(d) == "api-pagamentos" && enc == ".env.enc" {
-			return d, "juntar: 1 nova, 1 substituída", nil
-		}
-		return d, "novo", nil
+	f := &fakeOrganize{stored: map[string]string{}, tags: map[string]string{}, linked: map[string]string{}}
+	s.UploadStore = func(name string, data []byte) (string, string, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		rel := "a-organizar/" + name + ".enc"
+		f.stored[rel] = string(data)
+		f.tags[rel] = envfile.SuggestTag(name)
+		f.order = append(f.order, rel)
+		return rel, f.tags[rel], nil
 	}
-	s.UploadProtect = func(d, enc string, data []byte) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		got = append(got, sent{d, enc, string(data)})
-		return "Feito.", nil
+	s.Organize = func() []OrganizeFile {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		var out []OrganizeFile
+		for _, rel := range f.order {
+			if _, gone := f.linked[rel]; !gone {
+				out = append(out, OrganizeFile{Rel: rel, Name: filepath.Base(rel), Tag: f.tags[rel], Count: 1})
+			}
+		}
+		return out
 	}
-	return s, dir, &got, &mu
+	s.OrganizeLink = func(rel, d, name, tag string, merge bool) (string, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if _, ok := f.stored[rel]; !ok {
+			return "", errors.New("este arquivo não está em A organizar")
+		}
+		if filepath.Base(d) == "api-pagamentos" {
+			if tag == "prd" {
+				return "", errors.New("a tag prd já é de .env.production.enc neste projeto; escolha outra tag")
+			}
+			if filepath.Base(rel) == ".env.enc" && name == "" && !merge {
+				return "", &NameConflict{Name: ".env.enc", Suggest: ".env-2.enc", Added: 1, Replaced: 1}
+			}
+		}
+		f.linked[rel], f.tags[rel] = d, tag
+		return filepath.Base(rel) + " ligado a " + filepath.Base(d), nil
+	}
+	s.OrganizeTag = func(rel, tag string) (string, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.tags[rel] = tag
+		return "", nil
+	}
+	s.SetTag = func(file, tag string) (string, error) { return filepath.Base(file) + " agora tem a tag " + tag, nil }
+	return s, dir, f
 }
 
 type part struct{ name, body string }
@@ -90,13 +130,26 @@ func tempEntries(t *testing.T) int {
 	return len(entries)
 }
 
-// T66: several files reach their destinations from memory; no temporary file is
-// created; no value appears in any page; invalid files are left out.
-func TestUploadToDestinations(t *testing.T) {
+func postForm(t *testing.T, u string, form url.Values) (int, string) {
+	t.Helper()
+	resp, err := http.PostForm(u, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// T66, T70: several files are encrypted into "A organizar" in the request that
+// sends them; no temporary file is created; no value appears in any page;
+// invalid files are left out. "Guardar" sets tags and links the files that have
+// a project; a name conflict leaves the file in "A organizar".
+func TestUploadToOrganize(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("TMP", os.Getenv("TMPDIR"))
 	t.Setenv("TEMP", os.Getenv("TMPDIR"))
-	s, dir, got, mu := uploadServer(t)
+	s, dir, f := uploadServer(t)
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
@@ -109,90 +162,125 @@ func TestUploadToDestinations(t *testing.T) {
 	big := strings.Repeat("# comentário para passar de 32 KB, como um multipart grande\n", 700) + "BIG=" + canary + "big\n"
 	b, ct := multipartBody(t, csrf, true,
 		part{".env", "DB_PASSWORD=" + canary + "\nNEW_KEY=" + canary + "n\n"},
-		part{".env.production", "API=" + canary + "p\n"},
-		part{"loja.env", big},
+		part{"dev.env", "API=" + canary + "d\n"},
+		part{"prd.env", big},
 		part{"notas.txt", "isto não é um env\n"},
 	)
 	code, page, final := postUpload(t, u, "", b, ct)
 	if code != http.StatusOK || !strings.Contains(page, `id="enviar-destino"`) {
-		t.Fatalf("envio = %d, sem a tela de destino", code)
+		t.Fatalf("envio = %d, sem a tela de conferir", code)
 	}
+	f.mu.Lock()
+	if len(f.stored) != 3 || !strings.Contains(f.stored["a-organizar/prd.env.enc"], canary+"big") {
+		t.Fatalf("guardados no envio: %d", len(f.stored))
+	}
+	f.mu.Unlock()
 	if strings.Contains(page, canary) || strings.Contains(page, "NEW_KEY") {
-		t.Fatal("a tela de destino mostra valor ou nome de variável")
+		t.Fatal("a tela de conferir mostra valor ou nome de variável")
 	}
-	if !strings.Contains(page, "não é um .env válido") || !strings.Contains(page, "Proteger 3 arquivos") {
+	if !strings.Contains(page, "não é um .env válido") || !strings.Contains(page, "Guardar 3 arquivos") {
 		t.Fatal("arquivo inválido não ficou de fora")
 	}
-	if !strings.Contains(page, `value=".env.production.enc"`) || !strings.Contains(page, `value=".env.loja.enc"`) || strings.Count(page, `value=".env.enc"`) != 1 {
-		t.Fatal("nome protegido padrão inesperado")
+	if !strings.Contains(page, `name="tag-1" value="dev"`) || !strings.Contains(page, `name="tag-2" value="prd"`) || !strings.Contains(page, `name="tag-0" value=""`) {
+		t.Fatal("tag sugerida pelo nome ausente")
 	}
 	if n := tempEntries(t); n != before {
 		t.Fatalf("o envio criou %d arquivo(s) temporário(s)", n-before)
 	}
+	s.mu.Lock()
+	for _, p := range s.uploads {
+		for _, uf := range p.files {
+			if uf.data != nil {
+				t.Fatal("bytes do envio continuam na memória depois de guardar")
+			}
+		}
+	}
+	s.mu.Unlock()
 	id := envioRe.FindStringSubmatch(final)[1]
 
+	// An invalid tag is refused and nothing moves.
 	api := filepath.Join(dir, "api-pagamentos")
 	other := t.TempDir()
-	form := url.Values{"csrf": {csrf}, "acao": {"conferir"},
-		"pasta-0": {api}, "pasta-1": {api}, "pasta-2": {other}, "pasta-3": {other}}
-	resp, err := http.PostForm(u+"/enviar/destino?envio="+id, form)
-	if err != nil {
-		t.Fatal(err)
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {api}, "pasta-1": {other}, "pasta-2": {""},
+		"tag-0": {""}, "tag-1": {"meu dev"}, "tag-2": {"prd"}}
+	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
+	if code != http.StatusBadRequest || !strings.Contains(page, "confira as tags") || !strings.Contains(page, "sem espaço") {
+		t.Fatalf("tag inválida = %d", code)
 	}
-	cb, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.Contains(string(cb), "juntar: 1 nova, 1 substituída") || !strings.Contains(string(cb), "projeto novo") {
-		t.Fatal("conferir não mostrou a situação de cada arquivo")
+	form.Set("tag-1", "Dev")
+	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
+	if code != http.StatusOK || !strings.Contains(page, "1 arquivo ligado a projeto") || !strings.Contains(page, "2 ficaram em A organizar") ||
+		!strings.Contains(page, "o projeto já tem .env.enc") || !strings.Contains(page, "Apague os arquivos originais") {
+		t.Fatalf("tela final inesperada (%d)", code)
 	}
-	mu.Lock()
-	if len(*got) != 0 {
-		t.Fatal("conferir protegeu")
-	}
-	mu.Unlock()
-
-	form.Set("acao", "proteger")
-	resp, err = http.PostForm(u+"/enviar/destino?envio="+id, form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.Contains(string(done), "3 arquivos protegidos") || !strings.Contains(string(done), "Apague os arquivos originais") {
-		t.Fatal("tela final ausente")
-	}
-	if strings.Contains(string(done), canary) {
+	if strings.Contains(page, canary) {
 		t.Fatal("tela final mostra valor")
 	}
-	mu.Lock()
-	if len(*got) != 3 || (*got)[0].dir != api || (*got)[1].enc != ".env.production.enc" || (*got)[2].dir != other ||
-		!strings.Contains((*got)[0].data, canary) || !strings.Contains((*got)[2].data, canary+"big") {
-		t.Fatalf("destinos inesperados: %d", len(*got))
+	f.mu.Lock()
+	if f.linked["a-organizar/dev.env.enc"] != other || f.tags["a-organizar/dev.env.enc"] != "dev" || len(f.linked) != 1 {
+		t.Fatalf("ligações inesperadas: %v", f.linked)
 	}
-	mu.Unlock()
-	if n := tempEntries(t); n != before {
-		t.Fatal("arquivo temporário depois de proteger")
+	f.mu.Unlock()
+	if !strings.Contains(page, "A organizar · 2") || !strings.Contains(page, "Ligar a um projeto…") {
+		t.Fatal("bloco A organizar ausente")
 	}
-	// The id is gone: protecting again is refused.
-	resp, err = http.PostForm(u+"/enviar/destino?envio="+id, form)
-	if err != nil {
-		t.Fatal(err)
+	// The id is gone after the final screen.
+	if code, page = postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "expirou") {
+		t.Fatalf("reuso do envio = %d", code)
 	}
-	again, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(again), "não existe mais") {
-		t.Fatalf("reuso do envio = %d", resp.StatusCode)
+}
+
+// T70: "Ligar a um projeto": a name conflict asks between another name and
+// joining (with counts); a taken tag asks for another; then the file moves.
+func TestOrganizeLink(t *testing.T) {
+	s, dir, f := uploadServer(t)
+	u, stop := serve(t, s)
+	defer stop()
+	_, _, _ = s.UploadStore(".env", []byte("A="+canary+"\n"))
+	body, _ := do(t, http.MethodGet, u+"/projetos?ligar=a-organizar/.env.enc", http.StatusOK)
+	if !strings.Contains(body, `id="ligar-projeto"`) || !strings.Contains(body, "Ligar .env.enc a um projeto") {
+		t.Fatal("modal Ligar ausente")
 	}
-	mu.Lock()
-	if len(*got) != 3 {
-		t.Fatal("o reuso protegeu de novo")
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	api := filepath.Join(dir, "api-pagamentos")
+	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}, "pasta": {api}, "tag": {"prd"}}
+	code, page := postForm(t, u+"/organizar/ligar", form)
+	if code != http.StatusBadRequest || !strings.Contains(page, "escolha outra tag") || !strings.Contains(page, `id="ligar-projeto"`) {
+		t.Fatalf("tag repetida = %d", code)
 	}
-	mu.Unlock()
+	form.Set("tag", "hml")
+	code, page = postForm(t, u+"/organizar/ligar", form)
+	if code != http.StatusBadRequest || !strings.Contains(page, "O projeto já tem .env.enc") || !strings.Contains(page, "1 nova, 1 substituída") ||
+		!strings.Contains(page, `value=".env-2.enc"`) || !strings.Contains(page, `value="`+api+`"`) {
+		t.Fatalf("conflito de nome sem a escolha (%d)", code)
+	}
+	f.mu.Lock()
+	if len(f.linked) != 0 {
+		t.Fatal("juntou sem confirmação")
+	}
+	f.mu.Unlock()
+	form.Set("conflito", "juntar")
+	if code, page = postForm(t, u+"/organizar/ligar", form); code != http.StatusOK || !strings.Contains(page, "ligado a api-pagamentos") {
+		t.Fatalf("juntar = %d", code)
+	}
+	if strings.Contains(page, "A organizar · ") || strings.Contains(page, canary) {
+		t.Fatal("arquivo continua em A organizar, ou valor na página")
+	}
+	// "Trocar tag" opens from the list and saves.
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	body, _ = do(t, http.MethodGet, u+"/projetos?tag="+url.QueryEscape(enc), http.StatusOK)
+	if !strings.Contains(body, `id="trocar-tag"`) || !strings.Contains(body, "sem tag") {
+		t.Fatal("modal Trocar tag ausente")
+	}
+	if code, page = postForm(t, u+"/tag", url.Values{"csrf": {csrf}, "arquivo": {enc}, "tag": {"dev"}}); code != http.StatusOK || !strings.Contains(page, "agora tem a tag dev") {
+		t.Fatalf("trocar tag = %d", code)
+	}
 }
 
 // T67: over the limits, without the token (or with it after the files), or from
 // another Host, nothing is kept.
 func TestUploadRefused(t *testing.T) {
-	s, _, _, _ := uploadServer(t)
+	s, _, f := uploadServer(t)
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
@@ -227,20 +315,21 @@ func TestUploadRefused(t *testing.T) {
 	s.mu.Lock()
 	n := len(s.uploads)
 	s.mu.Unlock()
-	if n != 0 {
-		t.Fatalf("%d envio(s) guardado(s) depois de recusas", n)
+	if n != 0 || len(f.stored) != 0 {
+		t.Fatalf("%d envio(s), %d arquivo(s) guardado(s) depois de recusas", n, len(f.stored))
 	}
 }
 
-// T68: cancel, expiry and closing the home discard the upload; its id is refused.
+// T68: after the files are stored, "Deixar em A organizar", expiry and closing
+// the home end the Conferir screen; its id is refused; no bytes stay in memory.
 func TestUploadDiscarded(t *testing.T) {
-	s, _, got, _ := uploadServer(t)
+	s, _, f := uploadServer(t)
 	u, stop := serve(t, s)
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	csrf := csrfRe.FindStringSubmatch(body)[1]
-	send := func() (string, *pendingUpload) {
+	send := func(name string) (string, *pendingUpload) {
 		t.Helper()
-		b, ct := multipartBody(t, csrf, true, part{".env", "K=" + canary + "\n"})
+		b, ct := multipartBody(t, csrf, true, part{name, "K=" + canary + "\n"})
 		_, _, final := postUpload(t, u, "", b, ct)
 		id := envioRe.FindStringSubmatch(final)[1]
 		s.mu.Lock()
@@ -251,41 +340,30 @@ func TestUploadDiscarded(t *testing.T) {
 		t.Helper()
 		page, _ := do(t, http.MethodGet, u+"/projetos?envio="+id, http.StatusOK)
 		if strings.Contains(page, `id="enviar-destino"`) {
-			t.Fatal("envio descartado ainda aparece")
+			t.Fatal("tela de conferir encerrada ainda aparece")
 		}
-		resp, err := http.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"proteger"}, "pasta-0": {t.TempDir()}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Fatalf("id descartado aceito: %d", resp.StatusCode)
+		if code, _ := postForm(t, u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {t.TempDir()}}); code != http.StatusBadRequest {
+			t.Fatalf("id encerrado aceito: %d", code)
 		}
 	}
 	wiped := func(p *pendingUpload) {
 		t.Helper()
-		for _, f := range p.files {
-			if f.data != nil {
+		for _, uf := range p.files {
+			if uf.data != nil {
 				t.Fatal("bytes do envio continuam na memória")
 			}
 		}
 	}
 
-	id, p := send()
-	resp, err := http.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"cancelar"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.Contains(string(b), "Envio cancelado") {
-		t.Fatal("cancelar não avisou")
+	id, p := send("a.env")
+	code, page := postForm(t, u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"deixar"}})
+	if code != http.StatusOK || !strings.Contains(page, "ficaram em A organizar") || !strings.Contains(page, "a.env.enc") {
+		t.Fatal("deixar em A organizar não avisou")
 	}
 	wiped(p)
 	gone(id)
 
-	// Expiry: the 10-minute timer fires (brought forward here).
-	id, p = send()
+	id, p = send("b.env")
 	s.mu.Lock()
 	p.timer.Reset(time.Millisecond)
 	s.mu.Unlock()
@@ -297,46 +375,15 @@ func TestUploadDiscarded(t *testing.T) {
 	wiped(p)
 	gone(id)
 
-	id, p = send()
+	_, p = send("c.env")
 	stop()
 	wiped(p)
 	s.mu.Lock()
 	n := len(s.uploads)
 	s.mu.Unlock()
-	if n != 0 || len(*got) != 0 {
-		t.Fatalf("depois de fechar: %d envio(s), %d protegido(s)", n, len(*got))
-	}
-	_ = id
-}
-
-// Two files of one upload to the same protected file are refused (the second
-// would replace the values of the first): dev.env and prd.env of one project.
-func TestUploadSameDestination(t *testing.T) {
-	s, _, got, mu := uploadServer(t)
-	u, stop := serve(t, s)
-	defer stop()
-	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	csrf := csrfRe.FindStringSubmatch(body)[1]
-	b, ct := multipartBody(t, csrf, true, part{"dev.env", "K=" + canary + "d\n"}, part{"prd.env", "K=" + canary + "p\n"})
-	_, page, final := postUpload(t, u, "", b, ct)
-	if !strings.Contains(page, `value=".env.dev.enc"`) || !strings.Contains(page, `value=".env.prd.enc"`) {
-		t.Fatal("dev.env e prd.env deveriam sugerir nomes diferentes")
-	}
-	id := envioRe.FindStringSubmatch(final)[1]
-	api := t.TempDir()
-	resp, err := http.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"proteger"},
-		"pasta-0": {api}, "pasta-1": {api}, "nome-0": {".env.enc"}, "nome-1": {".env.enc"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(out), "dev.env já vai para .env.enc") {
-		t.Fatalf("destino repetido = %d", resp.StatusCode)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(*got) != 0 {
-		t.Fatal("protegeu com destino repetido")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if n != 0 || len(f.stored) != 3 || len(f.linked) != 0 {
+		t.Fatalf("depois de fechar: %d tela(s), %d guardado(s), %d ligado(s)", n, len(f.stored), len(f.linked))
 	}
 }
