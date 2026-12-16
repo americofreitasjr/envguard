@@ -32,7 +32,7 @@ var pageHTML string
 
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	"join": strings.Join,
-}).Parse(pageHTML))
+}).Parse(pageHTML + logpage.Fragments))
 
 // Status is the device state shown on the page. It never carries secrets.
 type Status struct {
@@ -219,6 +219,7 @@ type checkItem struct {
 }
 
 type pageData struct {
+	Audit   any // logpage data for the Auditoria page
 	Page    string
 	Title   string
 	Base    string
@@ -323,9 +324,7 @@ func (s *Server) Run(ctx context.Context) error {
 		logpage.SetHeaders(w)
 		w.WriteHeader(http.StatusNotFound)
 	})
-	logSrv := &logpage.Server{Path: s.AuditPath, Summary: s.Summary, HomeURL: base}
-	mux.HandleFunc(base+"/auditoria", logSrv.Handler(host, base+"/auditoria"))
-	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao", "/desinstalar"} {
+	for _, p := range []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar"} {
 		page := p
 		mux.HandleFunc(base+page, func(w http.ResponseWriter, r *http.Request) {
 			logpage.SetHeaders(w)
@@ -871,6 +870,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if d.LinkEntry != "" && s.LinkCandidates != nil {
 			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
 		}
+	case "/auditoria":
+		d.Page, d.Title = "auditoria", "Auditoria"
+		d.Audit = (&logpage.Server{Path: s.AuditPath, Summary: s.Summary}).Data(r, base+"/auditoria")
 	case "/desinstalar":
 		if s.Uninstall == nil {
 			break

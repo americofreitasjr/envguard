@@ -117,6 +117,11 @@ func TestHomeIndex(t *testing.T) {
 		do(t, http.MethodPost, u+p, http.StatusMethodNotAllowed)
 	}
 
+	// The audit opens inside the home, with the menu, not as a separate page.
+	if aud, _ := do(t, http.MethodGet, u+"/auditoria", http.StatusOK); !strings.Contains(aud, `class="on">Auditoria`) || !strings.Contains(aud, "<aside>") || !strings.Contains(aud, `class="audit"`) {
+		t.Error("a auditoria não abre dentro da home")
+	}
+
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	for _, want := range []string{"api-pagamentos", "DB_PASSWORD", "STRIPE_SECRET_KEY", "não encontrado", "envguard edit"} {
 		if !strings.Contains(page, want) {

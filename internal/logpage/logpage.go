@@ -25,7 +25,13 @@ import (
 //go:embed logpage.html
 var pageHTML string
 
-var pageTmpl = template.Must(template.New("log").Parse(pageHTML))
+// Fragments defines "audit-css" (styles scoped to .audit) and "audit-body"
+// (status, filters and table), shared by this page and the home.
+//
+//go:embed audit.html
+var Fragments string
+
+var pageTmpl = template.Must(template.Must(template.New("log").Parse(pageHTML)).Parse(Fragments))
 
 // DefaultLimit is how many events the page shows when no limit is chosen.
 const DefaultLimit = 200
@@ -183,6 +189,9 @@ func (s *Server) Handler(host, base string) http.HandlerFunc {
 		_ = pageTmpl.Execute(w, d)
 	}
 }
+
+// Data is what "audit-body" renders for the request, with links under base.
+func (s *Server) Data(r *http.Request, base string) any { return s.build(r, base) }
 
 func (s *Server) build(r *http.Request, base string) pageData {
 	q := r.URL.Query()
