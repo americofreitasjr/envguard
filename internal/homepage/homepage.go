@@ -155,6 +155,10 @@ type Server struct {
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
 	Protect     func(dir string) (string, error)
+	// UploadCheck and UploadProtect are "Enviar arquivos" (doc 06 §14): the check
+	// says "novo" or what joins; UploadProtect encrypts bytes held in memory.
+	UploadCheck   func(dir, enc string, names []string) (string, string, error)
+	UploadProtect func(dir, enc string, data []byte) (string, error)
 	// Configuração: each one asks for the code or the login in a new tab.
 	SetWindow     func(sec int)
 	Update        func() UpdateView
@@ -196,6 +200,8 @@ type Server struct {
 	busy    bool
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
+	// files sent from the browser, waiting for Proteger (upload.go)
+	uploads map[string]*pendingUpload
 }
 
 type nav struct {
@@ -241,6 +247,9 @@ type pageData struct {
 	Plan       *ProtectPlan
 	PlanError  string
 	CanProtect bool
+	CanUpload  bool
+	UploadOpen bool        // reopen "Enviar arquivos" after an error
+	Upload     *uploadView // screens 2 and 3 of the upload
 	Rows       []row
 	Query      string
 	Filter     string
@@ -471,6 +480,8 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.Protect(r.PostFormValue("pasta"))
 	}))
+	mux.HandleFunc(base+"/enviar", s.receive(host, base))
+	mux.HandleFunc(base+"/enviar/destino", s.action(host, base, "/projetos", s.destinations))
 	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.SetWindow == nil {
 			return "", errNotFound
@@ -576,6 +587,7 @@ func (s *Server) Run(ctx context.Context) error {
 		_ = server.Shutdown(c)
 		cancel()
 		_ = l.Close() // Serve may not have started yet; then Shutdown leaves l open
+		s.dropAll()   // files sent from the browser leave memory with the home
 	}()
 
 	fmt.Fprintf(out, "EnvGuard: home no navegador: %s\n", url)
@@ -841,6 +853,10 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			d.Rows = append(d.Rows, rw)
 		}
 		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
+		d.CanUpload = s.canUpload(st)
+		if d.CanUpload {
+			d.Upload = s.uploadPage(q.Get("envio"))
+		}
 		if d.Protect = strings.TrimSpace(q.Get("proteger")); d.Protect != "" && d.CanProtect && r.Method == http.MethodGet {
 			plan, err := s.ProtectPlan(d.Protect)
 			if err != nil {

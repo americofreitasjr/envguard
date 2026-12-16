@@ -92,6 +92,14 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .cfg h2 + .crow { border-top:0; }
 .paths { margin:0 0 6px; padding-left:18px; font-size:12px; color:var(--muted); line-height:1.7; }
 .ended-page { max-width:560px; margin:80px auto; text-align:center; }
+.seg { display:flex; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px; } .seg a { flex:1; text-align:center; padding:7px 10px; border-radius:8px; color:var(--muted); text-decoration:none; font-size:13px; font-weight:500; } .seg a.on { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(16,24,40,.08); }
+.drop { display:flex; flex-direction:column; gap:10px; align-items:center; text-align:center; border:2px dashed var(--border); border-radius:12px; padding:22px 16px; background:var(--bg); } .drop b { font-size:15px; } .drop .note { margin:0; }
+.drop input[type=file] { width:100%; font:inherit; font-size:13px; padding:18px 12px; border:1px dashed var(--border); border-radius:10px; background:#fff; cursor:pointer; } .drop input[type=file]::file-selector-button { font:inherit; font-weight:500; margin-right:12px; padding:8px 14px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:pointer; }
+.memo { padding:10px 14px; border-radius:10px; font-size:13px; background:var(--primary-bg); color:var(--primary); }
+.modal .box.wide { width:min(980px, 100%); }
+.up td { vertical-align:middle; } .up td input[type=text] { height:34px; font-family:var(--mono); font-size:12px; } .up .bad { color:var(--bad); font-size:12px; } .up .muted { color:var(--muted); }
+.warnbox { padding:12px 14px; border-radius:10px; font-size:13px; border:1px solid #FEDF89; background:var(--warn-bg); color:#7A2E0E; }
+.donelist { list-style:none; padding:0 !important; margin:0; } .donelist li { padding:4px 0; font-family:var(--mono); font-size:12px; word-break:break-all; }
 {{template "audit-css"}}
 </style>
 </head>
@@ -152,12 +160,50 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 
 {{if .CanProtect}}<div class="modal{{if .Protect}} open{{end}}" id="proteger" role="dialog" aria-labelledby="proteger-t"><div class="box">
 <div class="top"><div><h2 id="proteger-t">Proteger um projeto</h2><p>Os valores do .env vão cifrados para o cofre e o .env sai da pasta. Não pede aprovação: cifrar não revela nada.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+{{if .CanUpload}}<nav class="seg" aria-label="Forma de proteger"><a class="on" href="#proteger">Pasta do projeto</a><a href="{{.Base}}/projetos#enviar">Enviar arquivos</a></nav>{{end}}
 <form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0"><input type="text" name="proteger" value="{{.Protect}}" placeholder="/home/voce/src/site" aria-label="Pasta do projeto" style="flex:1;font-family:var(--mono)"{{if not .Protect}} autofocus{{end}}><button class="btn" type="submit">Ver o que muda</button></form>
 {{if .PlanError}}<div class="err-msg" style="margin:0">{{.PlanError}}</div>{{end}}
 {{with .Plan}}<div><b>O que vai acontecer em {{.Dir}}</b><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{if .Hint}}<p class="note" style="margin:0">{{.Hint}}</p>{{end}}</div>
 <form method="post" action="{{$.Base}}/proteger" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.Dir}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Proteger</button></form>{{end}}
 </div></div>{{end}}
 
+{{if .CanUpload}}<div class="modal{{if .UploadOpen}} open{{end}}" id="enviar" role="dialog" aria-labelledby="enviar-t"><div class="box">
+<div class="top"><div><h2 id="enviar-t">Proteger um projeto</h2><p>Escolha a pasta do projeto ou envie os arquivos .env. Os valores vão cifrados para o cofre.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+<nav class="seg" aria-label="Forma de proteger"><a href="{{.Base}}/projetos#proteger">Pasta do projeto</a><a class="on" href="#enviar">Enviar arquivos</a></nav>
+{{if and .UploadOpen .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
+<form method="post" action="{{.Base}}/enviar" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:16px">
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+<div class="drop"><b>Arraste os arquivos .env para cá</b><span class="note">ou clique para escolher. Um ou vários; até 20 arquivos de até 256 KB.</span>
+<input type="file" name="arquivo" multiple required aria-label="Arquivos .env"></div>
+<div class="memo">Os valores ficam só na memória até você proteger. Nada é gravado em texto puro; o envio é descartado em 10 minutos.</div>
+<div class="actions"><span class="grow">Não decifra nada e não pede aprovação.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Continuar</button></div>
+</form>
+</div></div>{{end}}
+{{with .Upload}}<div class="modal open" id="enviar-destino" role="dialog" aria-labelledby="destino-t"><div class="box{{if not .Done}} wide{{end}}">
+{{if .Done}}<div class="top"><div><h2 id="destino-t">{{.OK}} {{if eq .OK 1}}arquivo protegido{{else}}arquivos protegidos{{end}}</h2><p>Os valores estão cifrados no cofre.</p></div></div>
+<ul class="donelist">{{range .Done}}<li>{{.}}</li>{{end}}</ul>
+<div class="warnbox"><b>Apague os arquivos originais.</b> Eles continuam em texto puro onde estavam (Downloads, área de trabalho, pasta do projeto). O navegador não diz ao EnvGuard onde estão, por isso ele não pode apagá-los.</div>
+<p class="note" style="margin:0">Para usar: <code>envguard run -- &lt;comando&gt;</code>; para um arquivo que não é o .env.enc: <code>envguard run -f .env.production.enc -- &lt;comando&gt;</code>.</p>
+<div class="actions"><a class="btn primary" href="{{$.Base}}/projetos">Concluir</a></div>
+{{else}}<div class="top"><div><h2 id="destino-t">Para onde vai cada um</h2><p>Escolha a pasta do projeto de cada arquivo (da lista ou outra) e confira o nome protegido. Só contamos as variáveis; nomes e valores não aparecem aqui.</p></div></div>
+{{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
+<form method="post" action="{{$.Base}}/enviar/destino?envio={{.ID}}" style="display:flex;flex-direction:column;gap:16px">
+<input type="hidden" name="csrf" value="{{$.Csrf}}">
+<datalist id="pastas">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
+<table class="up"><thead><tr><th>Arquivo</th><th>Variáveis</th><th>Pasta do projeto</th><th>Nome protegido</th><th>Situação</th></tr></thead><tbody>
+{{range $i, $f := .Rows}}<tr><td><code>{{$f.Name}}</code></td>
+{{if $f.Err}}<td class="muted">—</td><td colspan="2" class="bad">{{$f.Err}}: fica de fora</td><td><span class="tag neutral">ignorado</span></td>
+{{else}}<td>{{$f.Count}}</td><td><input type="text" name="pasta-{{$i}}" value="{{$f.Dir}}" list="pastas" placeholder="Escolha ou escreva a pasta" aria-label="Pasta do projeto de {{$f.Name}}">{{if $f.DirErr}}<div class="bad">{{$f.DirErr}}</div>{{end}}</td>
+<td><input type="text" name="nome-{{$i}}" value="{{$f.Enc}}" aria-label="Nome protegido de {{$f.Name}}"></td>
+<td>{{if $f.Status}}<span class="tag {{if eq $f.Status "novo" "projeto novo"}}ok{{else}}warn{{end}}">{{$f.Status}}</span>{{else}}<span class="muted">confira</span>{{end}}</td>{{end}}</tr>{{end}}
+</tbody></table>
+<p class="note" style="margin:0"><b>juntar</b>: o projeto já tem esse arquivo protegido; as variáveis novas entram e as que já existem são substituídas pelo valor enviado.</p>
+<div class="actions"><span class="grow">O envio fica só na memória e é descartado em 10 min se você não proteger.</span>
+<button class="btn" type="submit" name="acao" value="conferir">Conferir</button>
+<button class="btn primary" type="submit" name="acao" value="proteger">Proteger {{.Valid}} {{if eq .Valid 1}}arquivo{{else}}arquivos{{end}}</button>
+<button class="btn ghost" type="submit" name="acao" value="cancelar" formnovalidate style="order:-1">Cancelar</button></div>
+</form>{{end}}
+</div></div>{{end}}
 {{if .CanExport}}<div class="modal" id="exportar" role="dialog" aria-labelledby="exportar-t"><div class="box">
 <div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa numa nova aba; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/exportar" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">

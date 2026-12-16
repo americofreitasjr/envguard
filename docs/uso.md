@@ -22,6 +22,7 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 ## Projetos
 
 - **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). A home mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ela oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido.
+- **Enviar arquivos:** no mesmo modal, aba *Enviar arquivos*, escolha (ou arraste) um ou vários `.env`, até 20 de até 256 KB. Para cada um, diga a pasta do projeto e o nome protegido (`.env.production` vira `.env.production.enc`); **Conferir** mostra se é novo ou se junta a um arquivo já protegido. Os valores ficam só na memória até proteger (descartados em 10 minutos). Depois, apague os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
 - **Editar:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`.
 - **Exportar…:** escolha os arquivos e, depois da aprovação, o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
 

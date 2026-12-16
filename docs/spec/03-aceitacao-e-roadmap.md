@@ -151,9 +151,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T63 | Atualização pela home com o `SHA256SUMS` assinado por outra chave, ou com a assinatura válida de outra versão | Recusada ("assinatura inválida"); o executável não muda (R26) |
 | T64 | Atualização com o hash do binário diferente do `SHA256SUMS` assinado | Recusada; o executável não muda (R26) |
 | T65 | Atualização para versão igual ou mais antiga que a instalada; binário sem chave embutida | Recusada; sem chave, a home mostra só o comando do instalador (R26) |
-| T66 | Enviar pela home vários `.env` com canário (proposta, R27) | Arquivos protegidos nos destinos escolhidos; nenhum arquivo novo no diretório temporário; 0 valores na página, na saída, na auditoria e no cofre em texto puro |
-| T67 | Envio acima do limite de tamanho ou de quantidade; envio sem token CSRF ou com `Host` diferente | Recusado, nada guardado na memória nem no cofre (R27) |
-| T68 | Envio cancelado, expirado (10 min) ou com a home encerrada | O envio é descartado; proteger depois com o mesmo identificador é recusado (R27) |
+| T66 | Enviar pela home vários `.env` com canário (R27; `TestUploadToDestinations`, `TestUploadFromHome`) | Arquivos protegidos nos destinos escolhidos; nenhum arquivo novo no diretório temporário; 0 valores na página, na saída, na auditoria e no cofre em texto puro |
+| T67 | Envio acima do limite de tamanho ou de quantidade; envio sem token CSRF ou com `Host` diferente | Recusado, nada guardado na memória nem no cofre (R27; `TestUploadRefused`) |
+| T68 | Envio cancelado, expirado (10 min) ou com a home encerrada | O envio é descartado; proteger depois com o mesmo identificador é recusado (R27; `TestUploadDiscarded`) |
 
 ## 4. Spikes antes do código
 

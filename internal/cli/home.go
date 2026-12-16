@@ -110,6 +110,8 @@ func (a *App) runHome(args []string, startPath string) int {
 		NewRecovery:     a.newRecoveryKey,
 		IncludeRecovery: a.includeRecovery,
 		Protect:         a.protect,
+		UploadCheck:     a.uploadCheck,
+		UploadProtect:   a.uploadProtect,
 		AuditPath:       path,
 		Status:          a.homeStatus,
 		Scan:            scan,

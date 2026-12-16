@@ -64,6 +64,22 @@ type App struct {
 	// HomePort is the fixed port that keeps one home per computer; 0 means
 	// the default, negative turns it off (tests).
 	HomePort int
+
+	// plainMem holds a .env sent from the home (doc 06 §14), by file name: init
+	// and encrypt read it instead of the disk and never remove a file.
+	plainMem map[string][]byte
+}
+
+// readPlain reads the plaintext .env named name: from memory when it came from
+// the home, otherwise from the project folder.
+func (a *App) readPlain(name string) ([]byte, error) {
+	if a.plainMem != nil {
+		if data, ok := a.plainMem[name]; ok {
+			return data, nil
+		}
+		return nil, os.ErrNotExist
+	}
+	return os.ReadFile(a.at(name))
 }
 
 // defaultHomePort is where the open home answers "open the page again".
@@ -406,7 +422,7 @@ func (a *App) cmdInit(args []string) int {
 	// The template stays: it is usually versioned and holds no real values.
 	source := arquivo
 	fromTemplate := false
-	if _, err := os.Stat(a.at(arquivo)); errors.Is(err, os.ErrNotExist) && fs.NArg() == 0 {
+	if _, err := os.Stat(a.at(arquivo)); errors.Is(err, os.ErrNotExist) && fs.NArg() == 0 && a.plainMem == nil {
 		tpl := a.findEnvTemplate()
 		if tpl == "" {
 			fmt.Fprintf(stderr, "erro: não há %s nesta pasta, nem um modelo (%s).\nCrie o %s com as variáveis, ou indique o arquivo: envguard init <arquivo>\n", arquivo, strings.Join(envTemplates, ", "), arquivo)
@@ -418,7 +434,7 @@ func (a *App) cmdInit(args []string) int {
 		}
 		source, fromTemplate = tpl, true
 	}
-	data, err := os.ReadFile(a.at(source))
+	data, err := a.readPlain(source)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s\n", readErr(source, err))
 		return 1
@@ -484,12 +500,17 @@ func (a *App) cmdInit(args []string) int {
 	if fromTemplate {
 		initFields["template"] = a.at(source)
 	}
+	if a.plainMem != nil {
+		initFields["upload"] = true
+	}
 	if err := auditLog.Append("init", "", initFields); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 
 	if fromTemplate {
 		fmt.Fprintf(stderr, "Os valores vieram de %s; troque os de exemplo pelos reais com: envguard edit\n", source)
+	} else if a.plainMem != nil {
+		// sent from the home: there is no file here to remove
 	} else if *yes {
 		_ = os.Remove(a.at(arquivo))
 	} else if a.askRemove(arquivo) {
@@ -502,7 +523,9 @@ func (a *App) cmdInit(args []string) int {
 	ensureGitignore(cwd)
 	if root := gitRoot(cwd); root != "" {
 		a.installHookIfMissing(root)
-		a.warnGitHistory(root, a.at(arquivo))
+		if a.plainMem == nil {
+			a.warnGitHistory(root, a.at(arquivo))
+		}
 	}
 	if vt.InVault {
 		a.commitVault(dev, "init", vt.Path)
@@ -564,7 +587,7 @@ func (a *App) cmdEncrypt(args []string) int {
 		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", target, err)
 		return 1
 	}
-	plainData, err := os.ReadFile(a.at(arquivo))
+	plainData, err := a.readPlain(arquivo)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s\n", readErr(arquivo, err))
 		return 1
@@ -594,6 +617,9 @@ func (a *App) cmdEncrypt(args []string) int {
 	if resolved.InVault {
 		encFields["vault"] = resolved.VaultRel
 	}
+	if a.plainMem != nil {
+		encFields["upload"] = true
+	}
 	if err := auditLog.Append("encrypt", "", encFields); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
@@ -601,7 +627,9 @@ func (a *App) cmdEncrypt(args []string) int {
 		a.commitVault(dev, "encrypt", target)
 	}
 
-	if *yes {
+	if a.plainMem != nil {
+		// sent from the home: there is no file here to remove
+	} else if *yes {
 		_ = os.Remove(a.at(arquivo))
 	} else if a.askRemove(arquivo) {
 		_ = os.Remove(a.at(arquivo))
