@@ -47,7 +47,7 @@
 <div class="card">
 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
 <h3>Tudo registrado</h3>
-<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard log --web</code> mostra tudo no navegador, e <code>envguard home</code> reúne o índice dos seus projetos, a auditoria e a configuração.</p>
+<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard</code> abre a home: projetos, cofre, auditoria e configuração, num só lugar.</p>
 </div>
 </div>
 </div>
@@ -68,8 +68,8 @@
 <p class="kicker">Três comandos</p>
 <h2>Simples de propósito.</h2>
 <ol class="steps">
-<li><pre><code>envguard setup</code></pre><p>Uma vez por máquina, fora do agente. Escolha o login Google ou o app autenticador.</p></li>
-<li><pre><code>envguard init</code></pre><p>Cifra o <code>.env</code> em <code>.env.enc</code>, apaga o texto puro e ajusta o <code>.gitignore</code>.</p></li>
+<li><pre><code>envguard</code></pre><p>Uma vez por computador, fora do agente: três passos no navegador. Escolha o app autenticador ou o login Google.</p></li>
+<li><pre><code>envguard init</code></pre><p>Abre "Proteger um projeto" na home: cifra o <code>.env</code> no seu cofre, apaga o texto puro e ajusta o <code>.gitignore</code>.</p></li>
 <li><pre><code>envguard run -- npm run dev</code></pre><p>Abre a aprovação no navegador e roda com os segredos só na memória.</p></li>
 </ol>
 <ul class="chips"><li>Um binário</li><li>Sem servidor, daemon ou conta</li><li>Windows, WSL e macOS</li><li>Criptografia age</li><li>Código aberto · Apache-2.0</li></ul>

@@ -1,0 +1,65 @@
+# Guia de uso
+
+Tudo o que não é rodar um comando acontece na **home**: rode `envguard` num terminal fora do agente de IA. A página fica em `127.0.0.1`, num endereço que só aquele terminal conhece, e fecha quando o terminal fecha (ou depois de 30 minutos, com aviso dois minutos antes). Rodar `envguard` de novo, com a home aberta, só traz a aba de volta.
+
+No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. O EnvGuard do Windows e o do WSL são dois computadores para ele, cada um com a sua home.
+
+## O que pede aprovação
+
+Pedem o código do app autenticador ou o login, numa nova aba:
+
+- usar os segredos (`run`) e editar (`edit`);
+- dar e tirar acesso de um computador, conectar o repositório do cofre, remover um projeto do cofre;
+- mudar o método, as contas ou o intervalo sem novo código; criar a chave de recuperação;
+- exportar, atualizar e desinstalar.
+
+Não pedem: proteger um projeto (cifrar não revela nada), sincronizar o cofre, escolher a pasta de um projeto, procurar projetos e verificar atualização.
+
+## Início
+
+A primeira página é uma lista do que falta, com o pendente primeiro: configuração, chave de recuperação, cópia do cofre fora deste computador, arquivos que este computador não abre, `.env` em texto puro esquecido em algum projeto. Quando está tudo certo, ela diz isso.
+
+## Projetos
+
+- **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). A home mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ela oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido.
+- **Editar:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`.
+- **Exportar…:** escolha os arquivos e, depois da aprovação, o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
+
+### Arquivos por ambiente
+
+`envguard run -f .env.test.enc -- npm test` usa outro arquivo. Veja o [guia para Node.js](node.md).
+
+## Cofre
+
+O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\cofre` no Windows, `~/.local/share/envguard/cofre` no Linux e WSL, `~/Library/Application Support/envguard/cofre` no macOS. Cada projeto fica num caminho derivado do remote git dele (`github.com/voce/api/.env.enc`), igual em qualquer computador; um projeto sem remote fica em `local/<nome>`, e você escolhe a pasta dele em cada computador.
+
+- **Repositório privado:** em **Cofre → Conectar repositório**. Cada mudança vira um commit (só a operação e o caminho, nunca nomes ou valores) e é enviada; a home sincroniza ao abrir. Sem repositório, perder o computador leva os arquivos junto.
+- **Conflito:** se a mesma variável mudou em dois computadores, a sincronização para e mostra o arquivo e a variável, sem valores. Escolha o lado na página Cofre.
+- **Mover:** um `.env.enc` antigo dentro do projeto continua valendo e tem precedência; **Mover** o leva para o cofre.
+- **Remover do cofre:** para um projeto encerrado. Exporte antes, se ainda precisar dos valores.
+
+## Outro computador
+
+1. No computador novo, rode `envguard` e escolha **Já uso o EnvGuard em outro computador**, com o endereço do repositório do cofre.
+2. No computador antigo, abra a home → **Cofre → Dar acesso a outro computador**, cole a chave que o novo mostrou e aprove. Confira o final da chave na aprovação: só autorize se você acabou de colá-la.
+3. No novo, **Sincronizar**.
+
+**Tirar acesso** (computador vendido ou perdido): na lista de computadores com acesso. Ele deixa de abrir as próximas versões, mas os valores que já passaram por ele podem ter sido copiados: troque as credenciais na origem.
+
+Não copie a chave de um computador para outro: ela sairia da proteção e você não conseguiria tirar o acesso de só uma das cópias.
+
+## Recuperação
+
+A chave de recuperação é criada no último passo da configuração, em `Downloads`. Leve-a para um pendrive ou gerenciador de senhas e apague daqui; o Início avisa enquanto ela estiver no computador. Em **Configuração → Recuperação** você cria outra (a antiga deixa de abrir o cofre) ou a inclui nos arquivos que ainda não a têm.
+
+**Perdi meu computador:** num computador novo, rode `envguard` e escolha **Perdi meu computador**, com o endereço do repositório e o caminho da chave de recuperação. Uma aprovação abre o cofre neste computador; por padrão, a chave de recuperação é trocada em seguida, porque ela passou por um computador novo. Depois, tire o acesso do computador perdido.
+
+## Configuração
+
+- **Sem novo código por:** depois de um código ou login, `run` e `edit` pedem só o clique, por até 8 horas. O padrão é a cada pedido. Nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar. Nunca vale para dar acesso, exportar ou mudar a configuração.
+- **Versão:** a home verifica atualização ao abrir (pode ser desligado; a consulta revela ao GitHub o seu IP). **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre a home. A versão anterior fica como `envguard.old`.
+- **Desinstalar:** veja [Instalação e desinstalação](instalacao.md#desinstalação).
+
+## Auditoria
+
+A página **Auditoria** mostra cada pedido, aprovado ou negado, com busca e filtros, e confere a integridade da cadeia. No Windows, uma cópia pode ir para o Visualizador de Eventos: `envguard eventlog install`, uma vez, como administrador.

@@ -5,7 +5,7 @@ Guia rápido para um projeto Node que hoje lê o `.env`, com NestJS, Express, Ne
 ## 1. Uma vez por máquina
 
 ```bash
-envguard setup        # fora do agente de IA; escolha Google ou app autenticador
+envguard              # fora do agente de IA; configura este computador na primeira vez
 ```
 
 ## 2. Uma vez por projeto
@@ -13,9 +13,7 @@ envguard setup        # fora do agente de IA; escolha Google ou app autenticador
 Na raiz do projeto, onde está o `.env`:
 
 ```bash
-envguard init         # cria .env.enc, apaga o .env, ajusta o .gitignore e instala o hook
-git add .env.enc .gitignore
-git commit -m "chore: segredos cifrados com EnvGuard"
+envguard init         # a home abre "Proteger um projeto": confira o plano e confirme
 ```
 
 ## 3. Ajuste os scripts do `package.json`
@@ -63,6 +61,5 @@ npm run start:dev -- --port 3001  # argumentos extras continuam funcionando
 
 ```bash
 envguard edit                     # editor visual, após aprovação
-# ou: cole as variáveis novas num .env e rode
-envguard encrypt                  # junta ao .env.enc e apaga o .env
+# ou: cole as variáveis novas num .env e rode envguard init (Proteger junta ao arquivo protegido)
 ```
