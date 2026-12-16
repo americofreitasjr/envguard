@@ -831,7 +831,9 @@ func (a *App) cmdCheck(args []string) int {
 				continue
 			}
 			base := filepath.Base(line)
-			if strings.HasPrefix(base, ".env") && !strings.HasSuffix(base, ".enc") {
+			// Templates (.env.example etc.) hold variable names, not secrets, and
+			// are usually versioned on purpose.
+			if strings.HasPrefix(base, ".env") && !strings.HasSuffix(base, ".enc") && !isEnvTemplate(base) {
 				errs = append(errs, "arquivo .env rastreado pelo git: "+line)
 			}
 		}
@@ -899,7 +901,7 @@ func (a *App) cmdCheck(args []string) int {
 	}
 	matches, _ := filepath.Glob(".env.*")
 	for _, m := range matches {
-		if !strings.HasSuffix(m, ".enc") {
+		if !strings.HasSuffix(m, ".enc") && !isEnvTemplate(m) {
 			fmt.Fprintf(stderr, "AVISO: arquivo %s em texto puro existe no diretório\n", m)
 		}
 	}
@@ -1062,6 +1064,15 @@ func (a *App) warnGitHistory(root, plainFile string) {
 // envTemplates are the names init tries, in order, when there is no .env.
 var envTemplates = []string{".env.example", ".env.sample", ".env.template", ".env.dist"}
 
+func isEnvTemplate(name string) bool {
+	for _, t := range envTemplates {
+		if name == t {
+			return true
+		}
+	}
+	return false
+}
+
 // findEnvTemplate returns the first template that is a regular file here.
 func (a *App) findEnvTemplate() string {
 	for _, name := range envTemplates {
@@ -1203,6 +1214,9 @@ func ensureGitignore(dir string) {
 		present[strings.TrimSpace(l)] = true
 	}
 	need := []string{".env", ".env.*", "!.env.enc", "!.env.*.enc"}
+	for _, t := range envTemplates {
+		need = append(need, "!"+t) // templates stay versionable
+	}
 	var missing []string
 	for _, n := range need {
 		if !present[n] {

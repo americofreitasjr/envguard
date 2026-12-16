@@ -365,6 +365,31 @@ func TestCheckTrackedDotenv(t *testing.T) {
 	}
 }
 
+// Templates (.env.example etc.) are versioned on purpose: check accepts them, and
+// the .gitignore written by init does not hide them.
+func TestCheckAcceptsTemplates(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git indisponível")
+	}
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	setupInit(t, tmp, app, "ENVGUARD_CANARY_tpl")
+	_ = os.MkdirAll(filepath.Join(tmp, "api"), 0o755)
+	for _, f := range []string{".env.example", filepath.Join("api", ".env.example"), ".env.sample"} {
+		if err := os.WriteFile(filepath.Join(tmp, f), []byte("SECRET=\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := exec.Command("git", "-C", tmp, "add", ".env.example", "api/.env.example", ".env.sample").Run(); err != nil {
+		t.Fatalf("o .gitignore do init esconde os modelos: %v", err)
+	}
+	out.Reset()
+	mustRun(t, app, 0, "check")
+	if strings.Contains(out.String(), "example") || strings.Contains(out.String(), "sample") {
+		t.Fatalf("check reclamou de modelo: %q", out.String())
+	}
+}
+
 func TestLogVerifyAfterEvents(t *testing.T) {
 	tmp := t.TempDir()
 	app, out, _ := newTestApp(t, tmp)

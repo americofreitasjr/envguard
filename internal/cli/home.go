@@ -112,6 +112,7 @@ func (a *App) runHome(args []string, startPath string) int {
 		Protect:         a.protect,
 		UploadCheck:     a.uploadCheck,
 		UploadProtect:   a.uploadProtect,
+		VaultMap:        a.vaultMap,
 		AuditPath:       path,
 		Status:          a.homeStatus,
 		Scan:            scan,

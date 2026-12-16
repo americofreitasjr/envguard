@@ -169,6 +169,9 @@ type Server struct {
 	UninstallRun  func(all, revoke bool)
 	RemoveHook    func(dir string) error
 	Uninstalled   func() string // non-empty once uninstalled: every page shows it
+	// VaultMap gives the vault folder and its entries (entry -> project folder
+	// here, "" if unknown), so that vault files show under their project.
+	VaultMap func(scan []string) (string, map[string]string)
 	// StartPath is opened instead of Início, e.g. ProtectStart(dir).
 	StartPath string
 	// SinglePort, when > 0, keeps one home per computer (see single.go).
@@ -243,20 +246,22 @@ type pageData struct {
 	LastEvent   string
 
 	// Projetos
-	Protect    string // folder chosen in the Proteger modal
-	Plan       *ProtectPlan
-	PlanError  string
-	CanProtect bool
-	CanUpload  bool
-	UploadOpen bool        // reopen "Enviar arquivos" after an error
-	Upload     *uploadView // screens 2 and 3 of the upload
-	Rows       []row
-	Query      string
-	Filter     string
-	Folder     string
-	Scanned    []string
-	Notes      []string
-	Total      int
+	Protect     string // folder chosen in the Proteger modal
+	Plan        *ProtectPlan
+	PlanError   string
+	CanProtect  bool
+	CanUpload   bool
+	UploadOpen  bool        // reopen "Enviar arquivos" after an error
+	Upload      *uploadView // screens 2 and 3 of the upload
+	Rows        []row
+	Query       string
+	Filter      string
+	Folder      string
+	Scanned     []string
+	Notes       []string
+	Total       int
+	Missing     int  // files from the audit that no longer exist
+	ShowMissing bool // ?ausentes=1 lists them; hidden by default
 
 	// Início: what is left to do, pending first
 	Checklist []checkItem
@@ -724,12 +729,16 @@ func (s *Server) index(st Status, extra string) ([]projects.Project, []string, [
 	if extra != "" {
 		scan = append(scan, extra)
 	}
-	list, notes := projects.Build(projects.Options{
+	opt := projects.Options{
 		AuditPath:         s.AuditPath,
 		Scan:              scan,
 		DeviceRecipient:   st.DeviceRecipient,
 		RecoveryRecipient: st.RecoveryRecipient,
-	})
+	}
+	if s.VaultMap != nil {
+		opt.VaultDir, opt.VaultEntries = s.VaultMap(scan)
+	}
+	list, notes := projects.Build(opt)
 	return list, notes, scan
 }
 
@@ -842,8 +851,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		list, notes, scanned := s.index(st, d.Folder)
 		d.Notes, d.Scanned, d.Total = notes, scanned, len(list)
 		s.summarize(&d, list)
+		d.ShowMissing = q.Get("ausentes") == "1"
 		for _, p := range list {
 			rw := toRow(p)
+			if p.Missing {
+				d.Missing++
+				if !d.ShowMissing {
+					continue
+				}
+			}
 			if d.Filter == "aviso" && len(rw.Warn) == 0 {
 				continue
 			}
@@ -851,6 +867,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				continue
 			}
 			d.Rows = append(d.Rows, rw)
+		}
+		if !d.ShowMissing {
+			d.Total -= d.Missing
 		}
 		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
 		d.CanUpload = s.canUpload(st)
@@ -994,7 +1013,7 @@ func (s *Server) summarize(d *pageData, list []projects.Project) {
 			roots[p.Root] = true
 			d.Files++
 		}
-		if len(p.Warnings()) > 0 {
+		if len(p.Warnings()) > 0 && !p.Missing {
 			d.WithWarning++
 		}
 		if p.PlainEnv {

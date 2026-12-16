@@ -151,3 +151,31 @@ func TestIsEncName(t *testing.T) {
 		}
 	}
 }
+
+// Vault files show under their project (doc 05), not as a project "cofre".
+func TestVaultFilesShowTheirProject(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("sem git")
+	}
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	vault := filepath.Join(dir, "cofre")
+	_ = exec.Command("git", "init", "-q", vault).Run()
+	web := filepath.Join(vault, "github.com", "acme", "loja", "web", ".env.enc")
+	writeEnc(t, web, id, "K=ENVGUARD_CANARY_vault\n")
+	other := filepath.Join(vault, "local", "site", ".env.prd.enc")
+	writeEnc(t, other, id, "K=ENVGUARD_CANARY_vault2\n")
+	folder := filepath.Join(dir, "src", "loja")
+
+	list, _ := Build(Options{Scan: []string{vault}, VaultDir: vault,
+		VaultEntries: map[string]string{"github.com/acme/loja": folder, "local/site": ""}})
+	m := byFile(list)
+	p := m[web]
+	if p.Name != "loja/web" || p.Root != filepath.Join(folder, "web") || p.Rel != ".env.enc" || p.Entry != "github.com/acme/loja/web" {
+		t.Errorf("arquivo do cofre com projeto conhecido = %+v", p)
+	}
+	q := m[other]
+	if q.Name != "site" || q.Root != filepath.Join(vault, "local", "site") || q.Rel != ".env.prd.enc" {
+		t.Errorf("arquivo do cofre sem pasta conhecida = %+v", q)
+	}
+}

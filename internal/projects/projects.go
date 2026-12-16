@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,6 +49,9 @@ type Project struct {
 	LastOp   string
 	LastTime time.Time
 	FromScan bool
+	// Entry is the vault folder of a file kept in the vault (doc 05); Root is
+	// then the project folder on this machine, or the vault folder if unknown.
+	Entry string
 }
 
 // Warnings lists the problems shown as badges in the index.
@@ -80,6 +84,10 @@ type Options struct {
 	Scan              []string // folders to walk, besides the audit
 	DeviceRecipient   string
 	RecoveryRecipient string
+	// VaultDir and VaultEntries show vault files under their project: entry
+	// (e.g. github.com/acme/api or local/site) -> folder here ("" if unknown).
+	VaultDir     string
+	VaultEntries map[string]string
 }
 
 // IsEncName reports whether name is .env.enc or .env.<something>.enc.
@@ -294,7 +302,55 @@ func inspect(path string, opt Options) Project {
 		p.Uncommitted = git(p.Root, "status", "--porcelain", "--", p.Rel) != ""
 		p.Ignored = gitOK(p.Root, "check-ignore", "-q", "--", p.Rel)
 	}
+	inVault(&p, opt)
 	return p
+}
+
+// inVault shows a vault file as its project: the name of the project (and its
+// subfolder) instead of "cofre", and the project folder when it is known here.
+func inVault(p *Project, opt Options) {
+	if opt.VaultDir == "" || !samePath(p.Root, opt.VaultDir) {
+		return
+	}
+	rel := filepath.ToSlash(p.Rel)
+	dir := path.Dir(rel)
+	if dir == "." {
+		return
+	}
+	best, folder := "", ""
+	for e, f := range opt.VaultEntries {
+		if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(best) {
+			best, folder = e, f
+		}
+	}
+	p.Entry = dir
+	p.Remote, p.Uncommitted, p.Ignored = "", false, false
+	p.Rel = path.Base(rel)
+	if best == "" {
+		p.Name = path.Base(dir)
+		p.Root = filepath.Join(opt.VaultDir, filepath.FromSlash(dir))
+		return
+	}
+	sub := strings.TrimPrefix(strings.TrimPrefix(dir, best), "/")
+	p.Name = path.Base(best)
+	if sub != "" {
+		p.Name += "/" + sub
+	}
+	if folder != "" {
+		p.Root = filepath.Join(folder, filepath.FromSlash(sub))
+	} else {
+		p.Root = filepath.Join(opt.VaultDir, filepath.FromSlash(dir))
+	}
+}
+
+func samePath(a, b string) bool {
+	if ra, err := filepath.EvalSymlinks(a); err == nil {
+		a = ra
+	}
+	if rb, err := filepath.EvalSymlinks(b); err == nil {
+		b = rb
+	}
+	return filepath.Clean(a) == filepath.Clean(b) || strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) && filepath.Separator == '\\'
 }
 
 func readLimited(path string) ([]byte, error) {

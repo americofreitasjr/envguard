@@ -92,7 +92,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .cfg h2 + .crow { border-top:0; }
 .paths { margin:0 0 6px; padding-left:18px; font-size:12px; color:var(--muted); line-height:1.7; }
 .ended-page { max-width:560px; margin:80px auto; text-align:center; }
-.seg { display:flex; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px; } .seg a { flex:1; text-align:center; padding:7px 10px; border-radius:8px; color:var(--muted); text-decoration:none; font-size:13px; font-weight:500; } .seg a.on { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(16,24,40,.08); }
+.modal .seg { display:flex; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px; } .modal .seg a { flex:1; text-align:center; padding:7px 10px; border-radius:8px; color:var(--muted); font-weight:500; } .modal .seg a.on { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(16,24,40,.08); }
 .drop { display:flex; flex-direction:column; gap:10px; align-items:center; text-align:center; border:2px dashed var(--border); border-radius:12px; padding:22px 16px; background:var(--bg); } .drop b { font-size:15px; } .drop .note { margin:0; }
 .drop input[type=file] { width:100%; font:inherit; font-size:13px; padding:18px 12px; border:1px dashed var(--border); border-radius:10px; background:#fff; cursor:pointer; } .drop input[type=file]::file-selector-button { font:inherit; font-weight:500; margin-right:12px; padding:8px 14px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:pointer; }
 .memo { padding:10px 14px; border-radius:10px; font-size:13px; background:var(--primary-bg); color:var(--primary); }
@@ -155,6 +155,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </tbody>
 </table>
 </form>
+{{if .Missing}}<p class="note">{{if .ShowMissing}}Mostrando {{.Missing}} {{if eq .Missing 1}}arquivo que não existe mais{{else}}arquivos que não existem mais{{end}} (a auditoria guarda o caminho antigo, por exemplo depois de ir para o cofre). <a href="{{.Base}}/projetos">Esconder</a>{{else}}{{.Missing}} {{if eq .Missing 1}}arquivo que não existe mais está escondido{{else}}arquivos que não existem mais estão escondidos{{end}} (a auditoria guarda o caminho antigo, por exemplo depois de ir para o cofre). <a href="{{.Base}}/projetos?ausentes=1">Mostrar</a>{{end}}</p>{{end}}
 <p class="note">{{len .Rows}} de {{.Total}} arquivos.{{if .Scanned}} Pastas procuradas agora: {{join .Scanned ", "}}.{{end}} “não encontrado”: o caminho veio da auditoria, mas o arquivo não existe mais. Nada é lido além do cabeçalho e dos nomes de cada arquivo.</p>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
 

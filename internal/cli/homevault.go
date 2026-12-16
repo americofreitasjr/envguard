@@ -205,6 +205,21 @@ func hasRecipient(file, recipient string) bool {
 // knownRoots finds project folders: from the audit and from the scanned
 // folders (git repositories up to a few levels deep). The value is the
 // project's vault entry from its remote, "" without one.
+// vaultMap is the vault folder and its entries (entry -> project folder here),
+// for the index to show vault files under their project.
+func (a *App) vaultMap(scan []string) (string, map[string]string) {
+	entries := map[string]string{}
+	for root, entry := range a.knownRoots(scan) {
+		if entry != "" {
+			entries[entry] = root
+		}
+	}
+	for e, f := range a.loadLinks() {
+		entries[e] = f
+	}
+	return a.vaultDir(), entries
+}
+
 func (a *App) knownRoots(scan []string) map[string]string {
 	roots := map[string]string{}
 	add := func(dir string) {

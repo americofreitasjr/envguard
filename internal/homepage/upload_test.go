@@ -123,7 +123,7 @@ func TestUploadToDestinations(t *testing.T) {
 	if !strings.Contains(page, "não é um .env válido") || !strings.Contains(page, "Proteger 3 arquivos") {
 		t.Fatal("arquivo inválido não ficou de fora")
 	}
-	if !strings.Contains(page, `value=".env.production.enc"`) || strings.Count(page, `value=".env.enc"`) != 2 {
+	if !strings.Contains(page, `value=".env.production.enc"`) || !strings.Contains(page, `value=".env.loja.enc"`) || strings.Count(page, `value=".env.enc"`) != 1 {
 		t.Fatal("nome protegido padrão inesperado")
 	}
 	if n := tempEntries(t); n != before {
@@ -307,4 +307,36 @@ func TestUploadDiscarded(t *testing.T) {
 		t.Fatalf("depois de fechar: %d envio(s), %d protegido(s)", n, len(*got))
 	}
 	_ = id
+}
+
+// Two files of one upload to the same protected file are refused (the second
+// would replace the values of the first): dev.env and prd.env of one project.
+func TestUploadSameDestination(t *testing.T) {
+	s, _, got, mu := uploadServer(t)
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	b, ct := multipartBody(t, csrf, true, part{"dev.env", "K=" + canary + "d\n"}, part{"prd.env", "K=" + canary + "p\n"})
+	_, page, final := postUpload(t, u, "", b, ct)
+	if !strings.Contains(page, `value=".env.dev.enc"`) || !strings.Contains(page, `value=".env.prd.enc"`) {
+		t.Fatal("dev.env e prd.env deveriam sugerir nomes diferentes")
+	}
+	id := envioRe.FindStringSubmatch(final)[1]
+	api := t.TempDir()
+	resp, err := http.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"proteger"},
+		"pasta-0": {api}, "pasta-1": {api}, "nome-0": {".env.enc"}, "nome-1": {".env.enc"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(out), "dev.env já vai para .env.enc") {
+		t.Fatalf("destino repetido = %d", resp.StatusCode)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(*got) != 0 {
+		t.Fatal("protegeu com destino repetido")
+	}
 }

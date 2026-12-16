@@ -86,10 +86,16 @@ func newID() string {
 }
 
 // defaultEnc is the protected name for a sent file: .env.production keeps its
-// name, anything else (loja.env, env.txt) becomes .env.enc.
+// name, anything else (notas.txt) becomes .env.enc.
+// dev.env becomes .env.dev.enc, so that two files of one project do not meet.
 func defaultEnc(name string) string {
 	if projects.IsEncName(name + ".enc") {
 		return name + ".enc"
+	}
+	if pre, ok := strings.CutSuffix(name, ".env"); ok && pre != "" && !strings.ContainsAny(pre, " /\\") {
+		if enc := ".env." + pre + ".enc"; projects.IsEncName(enc) {
+			return enc
+		}
 	}
 	return ".env.enc"
 }
@@ -350,13 +356,27 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		}
 		f.Status = status
 	}
+	// Two files of one upload never go to the same protected file: the second
+	// would replace the values of the first (dev.env and prd.env, for example).
+	taken := map[string]string{}
+	for _, f := range p.files {
+		if f.Err != "" || f.Status == "" {
+			continue
+		}
+		key := filepath.Join(f.Dir, f.Enc)
+		if other, ok := taken[key]; ok {
+			f.Status, f.DirErr, missing = "", fmt.Sprintf("%s já vai para %s nesta pasta; troque o nome protegido", other, f.Enc), true
+			continue
+		}
+		taken[key] = f.Name
+	}
 	if r.PostFormValue("acao") != "proteger" {
 		s.put(p)
 		return "", nil
 	}
 	if missing {
 		s.put(p)
-		return "", errors.New("escolha uma pasta válida para cada arquivo antes de proteger")
+		return "", errors.New("confira a pasta e o nome protegido de cada arquivo antes de proteger")
 	}
 	for _, f := range p.files {
 		if f.Err != "" {
