@@ -140,7 +140,10 @@ func (a *App) runHome(args []string, startPath string) int {
 	}
 	select {
 	case <-hu.done:
-		return a.reopenHome(args)
+		hu.mu.Lock()
+		exe := hu.installed
+		hu.mu.Unlock()
+		return a.reopenHome(exe, args)
 	default:
 	}
 	return 0
@@ -156,10 +159,10 @@ func (a *App) homePort() int {
 	return defaultHomePort
 }
 
-// reopenHome starts the updated executable's home in this terminal.
-func (a *App) reopenHome(args []string) int {
-	exe, err := os.Executable()
-	if err != nil {
+// reopenHome starts the home of the executable just installed at exe, in this
+// terminal. Never os.Executable here: after the swap it may name the old file.
+func (a *App) reopenHome(exe string, args []string) int {
+	if exe == "" {
 		fmt.Fprintln(a.stderr(), "EnvGuard: atualizado. Abra a home de novo: envguard")
 		return 0
 	}

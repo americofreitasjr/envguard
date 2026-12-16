@@ -28,6 +28,10 @@ type homeUpdate struct {
 	err     string
 	done    chan struct{} // closed after a successful install: the home reopens
 	once    sync.Once
+	// installed is the path the new version was written to. The home reopens
+	// from it: after the swap, os.Executable on Linux names the old file
+	// (envguard.old), which would reopen the previous version.
+	installed string
 }
 
 func newHomeUpdate(a *App) *homeUpdate {
@@ -126,6 +130,9 @@ func (u *homeUpdate) install() {
 		return map[string]any{"from": Version, "to": rel.Version, "executable": exe}, nil
 	})
 	if code == 0 {
+		u.mu.Lock()
+		u.installed = exe
+		u.mu.Unlock()
 		u.once.Do(func() { close(u.done) })
 	}
 }
