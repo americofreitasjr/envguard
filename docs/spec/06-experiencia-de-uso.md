@@ -1,6 +1,6 @@
 # 06 — Experiência de uso: avaliação e plano
 
-> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2. F2–F4 e o §13 implementados em 15/12/2026: home com 5 itens e lista de verificação, Proteger um projeto, Exportar e Remover em modais, Cofre por estados com computadores com nome, aprovação com a pergunta primeiro, setup em três passos com "Perdi meu computador", Configuração pela home, atualização assinada (novo risco R26 no doc 01, testes T63–T65 no doc 03), desinstalação pela home, console reduzido (`envguard` abre a home ou o setup; os comandos retirados avisam por duas versões) e README curto com `docs/uso.md`, `docs/instalacao.md` e `docs/seguranca.md`. Ficam abertos: trocar o método de aprovação e as contas pela home (§13.2-9), o caminho do JSON do cliente OAuth na página do setup (decisão 5) e a F5 (validação com pessoas).
+> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2. F2–F4 e o §13 implementados em 15/12/2026: home com 5 itens e lista de verificação, Proteger um projeto, Exportar e Remover em modais, Cofre por estados com computadores com nome, aprovação com a pergunta primeiro, setup em três passos com "Perdi meu computador", Configuração pela home, atualização assinada (novo risco R26 no doc 01, testes T63–T65 no doc 03), desinstalação pela home, console reduzido (`envguard` abre a home ou o setup; os comandos retirados avisam por duas versões) e README curto com `docs/uso.md`, `docs/instalacao.md` e `docs/seguranca.md`. Ficam abertos: trocar o método de aprovação e as contas pela home (§13.2-9), o caminho do JSON do cliente OAuth na página do setup (decisão 5) e a F5 (validação com pessoas). O §14 (enviar arquivos .env pelo navegador) está em **proposta**.
 
 ## 1. Por que este documento
 
@@ -280,3 +280,27 @@ Caminho comum resultante: instalar → `envguard` (configurar em 2 passos) → *
 19. **Duas homes**: `envguard` com a home aberta abre a mesma aba, sem subir outro servidor.
 20. **Vocabulário**: "Exportar" é o único nome do fluxo de baixar valores (entra no glossário do §4).
 
+
+## 14. Enviar arquivos .env pelo navegador (proposta, 16/12/2026)
+
+> Status: **proposta**, aguardando aprovação do autor e das telas na página "Enviar arquivos (doc 06 §14)" do Figma.
+
+Hoje o **Proteger um projeto** só lê o `.env` que já está na pasta do projeto. Quem recebeu os valores por outro caminho (um arquivo baixado, vários `.env` de um projeto, um `.env` para cada projeto) precisa antes copiá-los para cada pasta. A proposta é escolher **um ou vários arquivos** no navegador e dizer para onde vai cada um.
+
+**Fluxo** (no modal Proteger um projeto, segunda forma: "Enviar arquivos"):
+
+1. **Escolher os arquivos**: campo de arquivo com seleção múltipla. Também aceita arrastar e soltar, recurso nativo do navegador que dispensa script.
+2. **Para onde vai cada um**: uma linha por arquivo, com o nome, a contagem de variáveis (sem nomes e sem valores) e o destino. O destino é um projeto da lista ou uma pasta digitada. O nome do arquivo protegido já vem preenchido: `.env` vira `.env.enc` e `.env.production` vira `.env.production.enc`. Num mesmo projeto, cada arquivo de origem gera seu próprio arquivo protegido. Se o destino já tem esse arquivo, a linha diz "juntar: N novas, M substituídas", a mesma regra do Proteger de hoje. Um arquivo que não é `.env` válido aparece com o erro e fica de fora.
+3. **Proteger N arquivos**: cifra e grava no cofre. Também faz o `.gitignore` e instala o hook de cada pasta, como o Proteger de hoje. Não pede aprovação: cifrar não revela nada. A auditoria registra arquivo, destino e contagem, nunca valores.
+4. **Final**: avisa que os arquivos originais continuam onde estavam, porque o navegador não informa nem apaga o caminho de origem. Lista os nomes, com o aviso "apague-os (por exemplo, da pasta Downloads)".
+
+**Regras de segurança** (novo risco R27, doc 01):
+
+- Os valores ficam **só na memória** da CLI. O envio é lido em fluxo, sem o armazenamento temporário em disco que a biblioteca padrão usa para arquivos grandes. Há limite de tamanho por arquivo e de número de arquivos.
+- Entre o passo 1 e o 3, o envio fica guardado na memória com um identificador aleatório. Ele é descartado ao proteger, ao cancelar, depois de 10 minutos ou quando a home encerra. Nada vai para o disco em texto puro.
+- Valem as mesmas proteções das ações da home: token CSRF, `Host` conferido e página só em `127.0.0.1`.
+- A página nunca devolve valores: a tela do passo 2 mostra só contagens.
+
+**O que não muda:** o caminho pela pasta (`envguard init` e Proteger) continua igual. O upload é uma segunda forma de entrada, não substitui a primeira.
+
+**Decisão 11 para o autor:** permitir também **colar** o conteúdo de um `.env` (uma caixa de texto) no lugar do arquivo. Recomendação: não por enquanto. Colar deixa o valor na área de transferência, e o upload já cobre o caso.
