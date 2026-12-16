@@ -284,10 +284,11 @@ func TestUploadDiscarded(t *testing.T) {
 	wiped(p)
 	gone(id)
 
-	old := uploadTTL
-	uploadTTL = 50 * time.Millisecond
+	// Expiry: the 10-minute timer fires (brought forward here).
 	id, p = send()
-	uploadTTL = old
+	s.mu.Lock()
+	p.timer.Reset(time.Millisecond)
+	s.mu.Unlock()
 	waitFor(t, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
