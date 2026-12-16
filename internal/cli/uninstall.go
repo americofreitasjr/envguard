@@ -211,12 +211,14 @@ func (u *homeUninstall) run(all, revoke bool) {
 		if old := oldExecutable(exe); fileExists(old) {
 			rm(old, false)
 		}
-		if runtime.GOOS == "windows" {
+		if err := os.Remove(exe); err == nil || os.IsNotExist(err) {
+			removed = append(removed, exe)
+		} else if runtime.GOOS == "windows" {
 			// The running executable cannot be deleted: delete it after the home closes.
 			_ = exec.Command("cmd", "/c", "timeout /t 5 /nobreak >nul & del /f /q \""+exe+"\"").Start()
 			removed = append(removed, exe)
 		} else {
-			rm(exe, false)
+			failed = append(failed, exe)
 		}
 	}
 	for _, p := range removed {

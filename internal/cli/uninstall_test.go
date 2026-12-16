@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -73,8 +74,8 @@ func TestUninstallFromHome(t *testing.T) {
 
 // Without envguard on the PATH, the hook warns and the commit goes on.
 func TestHookToleratesMissingEnvguard(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("sem sh")
+	if _, err := exec.LookPath("sh"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("sem sh (no Windows o hook roda no sh do Git; o script é o mesmo)")
 	}
 	dir := t.TempDir()
 	hook := filepath.Join(dir, "pre-commit")
