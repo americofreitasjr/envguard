@@ -933,7 +933,16 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		s.mu.Unlock()
 		d.LinkEntry = q.Get("entrada")
 		if r.Method == http.MethodPost {
-			d.LinkEntry = r.PostFormValue("entrada")
+			// Only a failed "Escolher a pasta" reopens its modal; other forms
+			// of this page (Remover do cofre) also send "entrada".
+			d.LinkEntry = ""
+			if strings.HasSuffix(r.URL.Path, "/cofre/ligar") {
+				d.LinkEntry = r.PostFormValue("entrada")
+			}
+		}
+		// The choice of folder exists only for projects without remote.
+		if !strings.HasPrefix(d.LinkEntry, "local/") {
+			d.LinkEntry = ""
 		}
 		if d.LinkEntry != "" && s.LinkCandidates != nil {
 			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)

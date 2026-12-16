@@ -287,9 +287,10 @@ func (h *homeVault) linkCandidates(entry string, scan []string) []homepage.LinkC
 	name := path.Base(entry)
 	seen := map[string]bool{}
 	var out []homepage.LinkCandidate
+	vaultDir := h.a.vaultDir()
 	for root, e := range h.a.knownRoots(scan) {
-		if e != "" || seen[root] {
-			continue
+		if e != "" || seen[root] || samePath(root, vaultDir) {
+			continue // the vault itself is never a project folder
 		}
 		seen[root] = true
 		note := "sem remote"
@@ -440,4 +441,18 @@ func (h *homeVault) move(file string) (string, error) {
 		return "", errors.New(strings.TrimPrefix(msg, "erro: "))
 	}
 	return strings.ReplaceAll(msg, "\n", " "), nil
+}
+
+// samePath compares two folders after resolving links.
+func samePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if p, err := filepath.EvalSymlinks(a); err == nil {
+		a = p
+	}
+	if p, err := filepath.EvalSymlinks(b); err == nil {
+		b = p
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
 }

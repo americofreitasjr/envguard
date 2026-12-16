@@ -638,7 +638,20 @@ func TestHomeVaultRevokeRemove(t *testing.T) {
 	}
 	post("/cofre/tirar", url.Values{"csrf": {csrf}, "chave": {"age1outro"}})
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(revoked) == 1 })
-	post("/cofre/remover", url.Values{"csrf": {csrf}, "entrada": {"github.com/voce/api"}})
+	// The page after Remover never opens "Escolher a pasta" (it is only for
+	// projects without remote).
+	resp, err := http.PostForm(u+"/cofre/remover", url.Values{"csrf": {csrf}, "entrada": {"github.com/voce/api"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if strings.Contains(string(after), `id="ligar"`) || !strings.Contains(string(after), "A aprovação abriu") {
+		t.Fatal("depois de Remover, a página abriu Escolher a pasta")
+	}
+	if page, _ := do(t, http.MethodGet, u+"/cofre?entrada=github.com/voce/api", http.StatusOK); strings.Contains(page, `id="ligar"`) {
+		t.Fatal("Escolher a pasta aberto para projeto com remote")
+	}
 	waitFor(t, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
