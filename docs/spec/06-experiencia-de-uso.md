@@ -1,6 +1,6 @@
 # 06 — Experiência de uso: avaliação e plano
 
-> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2. F2–F4 e o §13 implementados em 15/12/2026: home com 5 itens e lista de verificação, Proteger um projeto, Exportar e Remover em modais, Cofre por estados com computadores com nome, aprovação com a pergunta primeiro, setup em três passos com "Perdi meu computador", Configuração pela home, atualização assinada (novo risco R26 no doc 01, testes T63–T65 no doc 03), desinstalação pela home, console reduzido (`envguard` abre a home ou o setup; os comandos retirados avisam por duas versões) e README curto com `docs/uso.md`, `docs/instalacao.md` e `docs/seguranca.md`. Ficam abertos: trocar o método de aprovação e as contas pela home (§13.2-9), o caminho do JSON do cliente OAuth na página do setup (decisão 5) e a F5 (validação com pessoas). O §14 (enviar arquivos .env pelo navegador) foi aprovado e implementado em 16/12/2026, sem a caixa de colar (decisão 11: não, por enquanto).
+> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2. F2–F4 e o §13 implementados em 15/12/2026: home com 5 itens e lista de verificação, Proteger um projeto, Exportar e Remover em modais, Cofre por estados com computadores com nome, aprovação com a pergunta primeiro, setup em três passos com "Perdi meu computador", Configuração pela home, atualização assinada (novo risco R26 no doc 01, testes T63–T65 no doc 03), desinstalação pela home, console reduzido (`envguard` abre a home ou o setup; os comandos retirados avisam por duas versões) e README curto com `docs/uso.md`, `docs/instalacao.md` e `docs/seguranca.md`. Ficam abertos: trocar o método de aprovação e as contas pela home (§13.2-9), o caminho do JSON do cliente OAuth na página do setup (decisão 5) e a F5 (validação com pessoas). O §14 (enviar arquivos .env pelo navegador) foi aprovado e implementado em 16/12/2026, sem a caixa de colar (decisão 11: não, por enquanto). O §15 (tags de ambiente e "A organizar") foi aprovado em 16/12/2026, com as recomendações das decisões 12 a 15.
 
 ## 1. Por que este documento
 
@@ -304,3 +304,79 @@ Hoje o **Proteger um projeto** só lê o `.env` que já está na pasta do projet
 **O que não muda:** o caminho pela pasta (`envguard init` e Proteger) continua igual. O upload é uma segunda forma de entrada, não substitui a primeira.
 
 **Decisão 11 para o autor:** permitir também **colar** o conteúdo de um `.env` (uma caixa de texto) no lugar do arquivo. Recomendação: não por enquanto. Colar deixa o valor na área de transferência, e o upload já cobre o caso.
+
+## 15. Tags de ambiente e "A organizar" (aprovado em 16/12/2026)
+
+> Status: **aprovado em 16/12/2026**, com as recomendações das decisões 12 a 15 (12: (a); 13: sim; 14: pedir a tag; 15: sim) e com as telas da página "Tags e A organizar (doc 06 §15)" do Figma. Nasceu do primeiro uso real do §14. Ao enviar `dev.env` e `prd.env` do mesmo projeto, os dois foram para o mesmo `.env.enc`, e o segundo substituiu os valores do primeiro. A v0.2.1 já recusa isso. Também ficou claro que escolher a pasta de cada arquivo logo no envio atrapalha.
+
+**Ideia.** O nome do arquivo deixa de ser o que importa. Cada arquivo protegido ganha uma **tag** (o ambiente: `dev`, `prd`, `cliente-x`). O comando passa a ser `envguard run dev -- nest start`, que usa o arquivo com a tag `dev` do projeto, seja qual for o nome dele. No envio, o arquivo é cifrado na hora e, se ainda não tiver projeto, vai para **"A organizar"**. A pasta é escolhida depois, com calma.
+
+### 15.1 Nome original e tag
+
+- **O nome original é mantido**: `dev.env` é guardado como `dev.env.enc`, `prd.env` como `prd.env.enc` e `.env.production` como `.env.production.enc`. Num projeto, o nome só precisa ser único. Ele não precisa mais seguir o padrão `.env*`.
+- **Tag**: texto livre de 1 a 32 caracteres, com letras minúsculas, números, `-` e `_` (maiúsculas viram minúsculas, espaço e outros caracteres são recusados). Cada arquivo tem no máximo uma tag. Num mesmo projeto, duas tags não se repetem.
+- **Sugestão automática**, que você pode trocar. A busca é feita no nome, separado por `.`, `-` e `_`:
+
+  | Palavra no nome | Tag sugerida |
+  |---|---|
+  | `dev`, `develop`, `development`, `desenv` | `dev` |
+  | `hml`, `homolog`, `homologacao`, `stg`, `stage`, `staging` | `hml` |
+  | `prd`, `prod`, `production`, `producao` | `prd` |
+  | `qa`, `test`, `teste`, `testing` | `test` |
+  | `local` | `local` |
+  | nenhuma (`.env`, `api.env`) | sem tag (é o arquivo padrão do projeto) |
+
+- **Onde a tag fica.** Numa linha de comentário logo depois do cabeçalho do arquivo protegido: `# envguard:tag dev`. A tag viaja com o arquivo (cofre, outros computadores, git) e não cria estado novo. Versões anteriores tratam a linha como comentário e continuam lendo o arquivo (conferido: o formato do doc 04 preserva comentários). A tag não é segredo nem prova nada: a segurança continua na aprovação (ver §15.4).
+
+### 15.2 Enviar sem escolher a pasta
+
+1. **Escolher os arquivos**: igual ao §14.
+2. **Conferir**: uma linha por arquivo, com o nome original, a contagem de variáveis, a **tag** (campo de texto já preenchido com a sugestão) e o **projeto**, que agora é **opcional** (campo com sugestões, como hoje). O botão é **Guardar N arquivos**.
+3. **Guardar**: cada arquivo é cifrado **na hora**. Se tem projeto, vai para a pasta desse projeto no cofre. Se não tem, vai para `a-organizar/` no cofre, com o nome original. Nada é juntado sem você ver: um arquivo com o mesmo nome no destino gera a pergunta da §15.3.
+4. **Final**: igual ao §14 (apagar os originais). Mostra também quantos foram para "A organizar".
+
+O envio deixa de esperar 10 minutos na memória entre os passos 1 e 3, porque cifra no próprio passo 1. A tela 2 passa a editar arquivos já cifrados (tag e projeto). Os valores ficam em texto puro na memória só durante a requisição que recebe o envio. Isso reduz o R27.
+
+### 15.3 "A organizar" e ligar a um projeto
+
+- **Projetos** ganha um bloco **A organizar (N)** acima da lista. Cada linha mostra o nome, as variáveis (contagem), a tag e o botão **Ligar a um projeto…**. Esse botão abre um modal com o campo da pasta (com sugestões) e a tag (editável).
+- **Ligar** move o arquivo dentro do cofre (de `a-organizar/` para a pasta do projeto), com commit, sem decifrar nada.
+  - Se o projeto já tem um arquivo **com o mesmo nome**, o modal oferece duas saídas: **guardar com outro nome** ou **juntar**. Juntar mostra antes "N novas, M substituídas" e só junta com confirmação.
+  - Se o projeto já tem um arquivo **com a mesma tag**, o modal pede outra tag.
+- Na lista de Projetos, cada arquivo mostra a tag como etiqueta. **Trocar tag…** abre um modal com o campo da tag. Não pede aprovação, porque não revela valores. A auditoria registra a troca (`tag`: de, para).
+- Arquivos antigos, sem tag, aparecem como "sem tag". O "Trocar tag…" já vem com a sugestão do nome (`.env.production` → `prd`).
+- "A organizar" fica no cofre, então aparece nos outros computadores ligados a ele.
+
+### 15.4 Usar pela tag
+
+- `envguard run dev -- nest start` e `envguard edit dev` procuram, no projeto da pasta atual (cofre e pasta do projeto, com a precedência do doc 05 §4), o arquivo com a tag `dev`.
+  - **Nenhum arquivo:** erro que lista as tags existentes ("este projeto tem: dev, prd").
+  - **Mais de um:** erro que lista os arquivos, e você corrige na home.
+- `envguard run -- cmd`, sem tag, continua usando o `.env.enc`. Se ele não existir e o projeto tiver arquivos com tag, o erro sugere `envguard run <tag>`. A CLI não escolhe sozinha (decisão 14).
+- `-f arquivo` continua valendo para escolher pelo nome.
+- **A página de aprovação mostra a tag ao lado do arquivo** ("Arquivo: prd.env.enc · tag prd"). Um agente que trocasse a linha da tag poderia fazer o `run dev` usar os valores de produção. A defesa é a mesma de hoje: a aprovação mostra o arquivo de verdade antes de liberar (novo risco R28, doc 01).
+- No `package.json`, os scripts ficam assim: `"dev": "envguard run dev -- nest start --watch"`.
+
+### 15.5 Reconhecer arquivos protegidos pelo conteúdo
+
+Hoje a home, o `check` e a varredura só reconhecem nomes `.env*.enc`. Com nomes livres, passa a valer **qualquer arquivo `*.enc` cuja primeira linha é o cabeçalho do EnvGuard**. Só o cabeçalho é lido, com o limite de tamanho de hoje.
+
+O `.gitignore` que o EnvGuard escreve continua cobrindo `.env` e `.env.*`. Quando a proteção é feita a partir de um arquivo em texto puro dentro da pasta do projeto com outro nome (por exemplo, `init dev.env`), o nome desse arquivo também é acrescentado. Modelos (`.env.example` e afins) continuam versionáveis (v0.2.1).
+
+### 15.6 Testes novos (doc 03)
+
+- **T69:** tag sugerida a partir do nome e trocada pelo usuário. Tag inválida (espaço, acento, mais de 32 caracteres) é recusada. Tag repetida no projeto é recusada.
+- **T70:** envio sem projeto vai cifrado para "A organizar". Ligar a um projeto move o arquivo sem decifrar. O conflito de nome pergunta antes de juntar. Nenhum arquivo temporário é criado e nenhum valor aparece na página nem na auditoria.
+- **T71:** `run dev` usa o arquivo com tag `dev`. Sem arquivo com a tag, ou com dois, há erro que lista as opções. `run` sem tag não escolhe sozinho.
+- **T72:** a página de aprovação mostra a tag e o arquivo. Uma tag trocada à mão no arquivo aparece na aprovação (R28).
+
+### 15.7 Decisões para o autor
+
+- **12. Onde guardar a tag.** (a) Linha `# envguard:tag` dentro do arquivo cifrado. (b) Um arquivo de tags no cofre. Recomendação: **(a)**, que não cria estado, viaja com o arquivo e é compatível com versões anteriores.
+- **13. Cifrar já no envio**, com "A organizar" para quem não tem projeto, em vez de esperar na memória até escolher a pasta (§14). Recomendação: **sim**.
+- **14. `run` sem tag e sem `.env.enc`.** Usar o único arquivo do projeto, se só houver um, ou pedir a tag sempre. Recomendação: **pedir a tag**, porque uma escolha implícita pode usar os valores de produção sem querer.
+- **15. Trocar tag pela home sem aprovação.** Recomendação: **sim**, porque não revela valores. A proteção está na página de aprovação, que mostra a tag e o arquivo usados.
+
+### 15.8 Recuperação dos arquivos juntados na v0.2.0 (fora do código)
+
+Os projetos em que o `prd.env` substituiu o `dev.env` têm a versão anterior no histórico do cofre. Depois de implementado o §15, ela é restaurada como `dev.env.enc` (tag `dev`), e a atual é renomeada para `prd.env.enc` (tag `prd`). Isso é feito com o autor, arquivo por arquivo, sem decifrar nada.
