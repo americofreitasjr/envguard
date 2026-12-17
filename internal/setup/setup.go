@@ -26,6 +26,7 @@ import (
 	"golang.org/x/oauth2"
 	"rsc.io/qr"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/totp"
 )
@@ -135,17 +136,19 @@ type pageData struct {
 	GoogleReason  string
 	Emails        []string
 	Error, Notice string
-	QR            template.HTML
-	TOTPKey       string
-	RecoveryPath  string
-	Result        Result
-	MethodLabel   string
-	VaultChoice   bool
-	VaultURL      string
-	VaultMode     string
-	RecoverPath   string
-	Rotate        bool
-	Name          string
+	// WindowNotice says the page opened in the default browser (doc 06 §18.1).
+	WindowNotice string
+	QR           template.HTML
+	TOTPKey      string
+	RecoveryPath string
+	Result       Result
+	MethodLabel  string
+	VaultChoice  bool
+	VaultURL     string
+	VaultMode    string
+	RecoverPath  string
+	Rotate       bool
+	Name         string
 }
 
 type session struct {
@@ -243,7 +246,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			formAction += " " + (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 		}
 	}
-	csp := "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
+	csp := "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
 
 	sess := &session{state: stChoose, secret: secret}
 	doneCh := make(chan error, 1)
@@ -268,6 +271,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			GoogleOK: provider != nil, GoogleReason: googleReason,
 			Emails: append([]string(nil), sess.emails...),
 			Error:  sess.errMsg, Notice: sess.notice,
+			WindowNotice: windowNotice(),
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
 			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
 			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
@@ -387,7 +391,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	handlePost("cancel", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state == stChoose || sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault {
 			finish(errCanceled)
-			writeSimple(w, "Configuração cancelada", "Nada foi salvo. Pode fechar esta aba.")
+			writeSimple(w, "Configuração cancelada", "Nada foi salvo. Pode fechar esta janela.")
 			return
 		}
 		back(w, r)
@@ -684,4 +688,11 @@ func randomHex(chars int) (string, error) {
 
 func constantTimeEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func windowNotice() string {
+	if appwindow.FellBack() {
+		return appwindow.FallbackNotice
+	}
+	return ""
 }

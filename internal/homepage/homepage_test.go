@@ -297,7 +297,7 @@ func TestHomeActions(t *testing.T) {
 		postForm("/exportar", url.Values{"csrf": {csrf}, "f": {link}}, http.StatusBadRequest)
 	}
 
-	if b := postForm("/exportar", url.Values{"csrf": {csrf}, "f": {enc, other, enc}}, http.StatusOK); !strings.Contains(b, "nova aba") {
+	if b := postForm("/exportar", url.Values{"csrf": {csrf}, "f": {enc, other, enc}}, http.StatusOK); !strings.Contains(b, "nova janela") {
 		t.Fatal("no notice after starting the export")
 	}
 	select {
@@ -409,7 +409,7 @@ func TestHomeVault(t *testing.T) {
 	if len(moved) != 1 {
 		t.Fatalf("move = %v", moved)
 	}
-	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}}, http.StatusOK); !strings.Contains(b, "nova aba") {
+	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}}, http.StatusOK); !strings.Contains(b, "nova janela") {
 		t.Fatal("conectar sem aviso da aprovação")
 	}
 }
@@ -767,6 +767,57 @@ func TestHomeUpdate(t *testing.T) {
 	mu.Unlock()
 	if !off {
 		t.Fatal("não desligou a verificação ao abrir")
+	}
+}
+
+// Janela (doc 06 §18.4): the choice and "Limpar a janela" need the token and no
+// approval; the notice shows when the page fell back to the default browser.
+func TestHomeAppWindow(t *testing.T) {
+	s, _, _ := setup(t)
+	var mu sync.Mutex
+	app, clears := true, 0
+	s.AppWindow = func() AppWindowView {
+		mu.Lock()
+		defer mu.Unlock()
+		return AppWindowView{App: app, Configured: true, Browser: "Edge", Profile: "/home/ana/navegador", Notice: "Abrimos no navegador padrão."}
+	}
+	s.AppWindowSet = func(on bool) error { mu.Lock(); app = on; mu.Unlock(); return nil }
+	s.AppWindowClear = func() (string, error) { mu.Lock(); clears++; mu.Unlock(); return "A janela foi limpa.", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{`<h2>Janela</h2>`, "Janela própria (Edge)", "Usar o navegador padrão", `id="limpar-janela"`, "Abrimos no navegador padrão.", `<title>EnvGuard · Configuração</title>`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("seção Janela sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	post := func(path string, form url.Values, want int) string {
+		t.Helper()
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("POST %s = %d, esperado %d", path, resp.StatusCode, want)
+		}
+		return string(b)
+	}
+	post("/janela/abrir-em", url.Values{"modo": {"navegador"}}, http.StatusForbidden)
+	if b := post("/janela/abrir-em", url.Values{"csrf": {csrf}, "modo": {"navegador"}}, http.StatusOK); !strings.Contains(b, "navegador padrão") || !strings.Contains(b, "Usar a janela própria") {
+		t.Fatal("não mudou para o navegador padrão")
+	}
+	post("/janela/abrir-em", url.Values{"csrf": {csrf}, "modo": {"janela"}}, http.StatusOK)
+	post("/janela/limpar", url.Values{}, http.StatusForbidden)
+	if b := post("/janela/limpar", url.Values{"csrf": {csrf}}, http.StatusOK); !strings.Contains(b, "A janela foi limpa.") {
+		t.Fatal("limpar sem mensagem")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !app || clears != 1 {
+		t.Fatalf("app=%v limpezas=%d", app, clears)
 	}
 }
 

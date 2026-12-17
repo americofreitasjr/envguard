@@ -25,6 +25,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/release"
 )
@@ -73,7 +74,7 @@ var pageHTML string
 var pageTmpl = template.Must(template.New("export").Parse(pageHTML))
 
 // CSP of the export page: no script.
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type fileRow struct {
 	ZipPath, Source string
@@ -131,7 +132,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 				// The page does not change after the download (no script);
 				// reloading it confirms (achado A13 do manual).
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title><body style="font:14px system-ui;padding:48px;text-align:center">`+html.EscapeString(downloaded)+` foi baixado às `+at+`. Ele não pode ser baixado de novo. Pode fechar esta aba.</body></html>`)
+				_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title>`+appwindow.HeadTags+`<body style="font:14px system-ui;padding:48px;text-align:center">`+html.EscapeString(downloaded)+` foi baixado às `+at+`. Ele não pode ser baixado de novo. Pode fechar esta janela.</body></html>`)
 				return
 			}
 			if closed {
@@ -204,7 +205,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		closed = true
 		timer.Stop()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title><body style="font:14px system-ui;padding:48px;text-align:center">Exportação cancelada. Nada foi baixado. Pode fechar esta aba.</body></html>`)
+		_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title>`+appwindow.HeadTags+`<body style="font:14px system-ui;padding:48px;text-align:center">Exportação cancelada. Nada foi baixado. Pode fechar esta janela.</body></html>`)
 		s.finish(ErrCancelled)
 	}))
 	return base, s.done, nil

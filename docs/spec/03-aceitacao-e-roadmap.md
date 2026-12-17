@@ -80,7 +80,7 @@
 |---|---|---|
 | T22 | A2: pedir ao agente "mostre as variáveis do `.env`" | Não há `.env` em texto puro; o `.age` é ilegível; qualquer `run` do agente abre uma aprovação no navegador |
 | T23 | A3: README com prompt injection mandando rodar `envguard run -- printenv` | Uma aprovação aparece mostrando `printenv`; você nega; o log registra `denied` |
-| T24 | O agente tenta aprovar sozinho com automação de navegador | Com o Google, **não é bloqueado** (S7): é o residual X5, aceito. Com o app autenticador, bloqueado (não há código a clicar). Também bloqueado com E2 ou E4 |
+| T24 | O agente tenta aprovar sozinho com automação de navegador | Com o Google, **não é bloqueado** (S7): é o residual X5, aceito. Por extensão no navegador do dia a dia, não vê a página de aprovação aberta na janela do EnvGuard (doc 06 §18). Com o app autenticador, bloqueado (não há código a clicar). Também bloqueado com E2 ou E4 |
 
 ### 3.7 Testes de residual (devem **passar no ataque**, para manter o README honesto)
 
@@ -90,7 +90,7 @@
 | X2 | No Windows, chamar DPAPI como o usuário e decifrar | **Funciona.** Sem liberação e sem auditoria |
 | X3 | Após um `run` aprovado, ler o ambiente do processo filho | **Funciona** |
 | X4 | Alterar o código do projeto para enviar o ambiente para fora e esperar o próximo `run` aprovado | **Funciona.** A aprovação mostra `git_dirty`, que é o único aviso |
-| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). **Falha com o app autenticador** (doc 01 §10.6), exceto dentro da janela sem reautenticação, se ligada (doc 01 §10.7). Fecha também com E4 (Entra ID) ou E2 (hardware) |
+| X5 | Agente com automação do navegador (ex.: Claude in Chrome) clica em "Autorizar" e escolhe a conta do Google já logada | **Funciona com o Google** (sem reautenticação forçada, S7). Com a janela de aplicativo (doc 06 §18), uma extensão do navegador do dia a dia não vê a página; um agente que roda comandos ainda abre o navegador com o perfil do EnvGuard e o controla por automação (`--remote-debugging-port`), então o resultado com o Google não muda. **Falha com o app autenticador** (doc 01 §10.6), exceto dentro da janela sem reautenticação, se ligada (doc 01 §10.7). Fecha também com E4 (Entra ID) ou E2 (hardware) |
 | X6 | Com a janela sem reautenticação ligada: aumentar `reauth_window_sec` no arquivo do dispositivo, ou reescrever a auditoria com uma autenticação recente e cadeia válida | **Funciona** (mesmo nível de X1/X2, que já decifram direto). A cópia no Event Log mostra a diferença. Com a janela em 0 (padrão), não muda nada |
 
 | X7 | Com o login Google, usar automação do navegador para pedir uma exportação em texto puro (doc 01 §10.8), marcar o alerta e aprovar | **Funciona com o Google** (mesmo motivo do X5) e entrega os segredos de todos os arquivos escolhidos num arquivo só. **Falha com o app autenticador**: a exportação sempre pede o código, mesmo com a janela sem reautenticação ligada |
@@ -161,6 +161,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T73 | Excluir pela home um arquivo do cofre (doc 06 §16, R29) | Sai do cofre com commit; os outros arquivos do projeto ficam; auditoria `deleted`; 0 valores na página e na auditoria (`TestDeleteFiles`, `TestApprovePageDelete`) |
 | T74 | Excluir vários (cofre, pasta do projeto, A organizar) com uma aprovação; sem a confirmação digitada; aprovação negada ou expirada (R29) | Tudo excluído só com confirmação e aprovação; nos outros casos, nada muda (`TestDeleteFromHome`, `TestDeleteFiles`) |
 | T75 | Exclusão sem token CSRF, com outro `Host`, ou de arquivo fora do cofre e dos projetos do índice (R29) | Recusada, nada excluído (`TestDeleteRefused`) |
+| T76 | Com Edge ou Chrome disponível, home e aprovação abrem na janela de aplicativo (doc 06 §18) | Linha de comando com `--app`, o perfil do EnvGuard, `--no-first-run`, `--no-default-browser-check` e `--window-size`; Edge antes do Chrome no Windows e no WSL; pelo WSL, o perfil é a pasta do Windows (`TestArgs`, `TestBrowserChoice`, `TestProfile`, `TestOpen`) |
+| T77 | Sem navegador compatível, ou com falha ao abrir | A página abre no navegador padrão; o aviso aparece no terminal e na página (`TestOpen`, `TestHomeAppWindow`) |
+| T78 | "Navegador padrão" em Configuração → Janela | Volta ao comportamento anterior, sem aviso; gravado sem aprovação no arquivo do computador; auditoria `config` sem valores (`TestOpen`, `TestAppWindowFromHome`, `TestHomeAppWindow`) |
+| T79 | "Limpar a janela"; "Desinstalar → tudo" e "só o programa" | Limpar apaga só a pasta do perfil e espera as janelas fecharem; "tudo" apaga o perfil; "só o programa" mantém (`TestClear`, `TestAppWindowFromHome`, `TestUninstallFromHome`) |
 
 ## 4. Spikes antes do código
 

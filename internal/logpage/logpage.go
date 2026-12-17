@@ -196,7 +196,7 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 // CSP is the Content-Security-Policy of the page: no script at all.
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // SetHeaders sets the security headers shared by the read-only local pages.
 func SetHeaders(w http.ResponseWriter) {

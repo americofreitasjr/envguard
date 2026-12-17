@@ -11,11 +11,10 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
-	"github.com/americofreitasjr/envguard/internal/release"
 )
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
-// editing and exporting start their own request, approved in a new tab.
+// editing and exporting start their own request, approved in a new window.
 func (a *App) cmdHome(args []string) int { return a.runHome(args, "") }
 
 // start is `envguard` without arguments: the setup on a computer not yet
@@ -64,15 +63,13 @@ func (a *App) runHome(args []string, startPath string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	open := a.OpenBrowser
-	if open == nil {
-		open = release.DefaultOpenBrowser
-	}
+	open := a.openPage
 	hv := &homeVault{a: a}
 	hv.startSync()
 	hu := newHomeUpdate(a)
 	hu.checkOnOpen()
 	un := newHomeUninstall(a)
+	aw := &homeAppWindow{a: a, stop: ctx.Done()}
 	closeHome := make(chan struct{})
 	go func() {
 		select {
@@ -100,6 +97,9 @@ func (a *App) runHome(args []string, startPath string) int {
 		UpdateCheck:     hu.check,
 		UpdateInstall:   hu.install,
 		UpdateAuto:      hu.setCheckOnOpen,
+		AppWindow:       aw.view,
+		AppWindowSet:    aw.set,
+		AppWindowClear:  aw.clear,
 		Uninstall:       un.view,
 		UninstallRun:    un.run,
 		RemoveHook:      un.removeHook,

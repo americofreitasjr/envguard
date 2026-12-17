@@ -22,6 +22,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/release"
 )
@@ -51,7 +52,7 @@ type Session struct {
 	// Save receives the new .env.enc content; it must check the file was not changed meanwhile.
 	Save func(data []byte, ch Changes) error
 	// Export, when set, starts a separate export request for this file (doc 01
-	// §10.8). It must return at once: the approval opens in a new tab.
+	// §10.8). It must return at once: the approval opens in a new window.
 	Export func() error
 
 	csrf string
@@ -70,7 +71,7 @@ var pageTmpl = template.Must(template.New("editor").Parse(pageHTML))
 // scriptCSP allows only the embedded editor script, by hash (no inline handlers, no external code).
 var scriptCSP = func() string {
 	sum := sha256.Sum256([]byte(pageJS))
-	return "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'sha256-" +
+	return "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-" +
 		base64.StdEncoding.EncodeToString(sum[:]) + "'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
@@ -163,7 +164,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			s.render(w, base, err.Error(), http.StatusConflict)
 			return
 		}
-		s.renderInfo(w, base, "A aprovação da exportação abriu numa nova aba. Aprovar a edição não aprova a exportação: ela pede autenticação de novo.")
+		s.renderInfo(w, base, "A aprovação da exportação abriu numa nova janela. Aprovar a edição não aprova a exportação: ela pede autenticação de novo.")
 	}))
 	mount("/save", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
@@ -175,7 +176,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			return
 		}
 		if ch.Empty() {
-			closeWith(w, resultPage{Kind: "info", Title: "Nada alterado", Message: "Nenhuma alteração. Pode fechar esta aba."}, nil)
+			closeWith(w, resultPage{Kind: "info", Title: "Nada alterado", Message: "Nenhuma alteração. Pode fechar esta janela."}, nil)
 			return
 		}
 		if err := s.Save(data, ch); err != nil {
@@ -183,13 +184,13 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			return
 		}
 		closeWith(w, resultPage{Kind: "ok", Title: "Alterações salvas no " + s.FileLabel,
-			Message: "Pode fechar esta aba. O terminal mostra o mesmo resumo, só com nomes.", Changes: ch}, nil)
+			Message: "Pode fechar esta janela. O terminal mostra o mesmo resumo, só com nomes.", Changes: ch}, nil)
 	}))
 	mount("/cancel", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
 			return
 		}
-		closeWith(w, resultPage{Kind: "info", Title: "Edição cancelada", Message: "Nada foi alterado. Pode fechar esta aba."}, ErrCancelled)
+		closeWith(w, resultPage{Kind: "info", Title: "Edição cancelada", Message: "Nada foi alterado. Pode fechar esta janela."}, ErrCancelled)
 	}))
 	return base, s.done, nil
 }
@@ -311,7 +312,7 @@ type resultPage struct {
 }
 
 var resultTmpl = template.Must(template.New("result").Parse(`<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard — {{.Title}}</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard · {{.Title}}</title>` + appwindow.HeadTags + `
 <style>
 body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}
 .card{max-width:520px;margin:72px auto;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}

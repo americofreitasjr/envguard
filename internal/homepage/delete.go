@@ -81,7 +81,7 @@ func (s *Server) deleteAction(r *http.Request) (string, error) {
 	if len(list) > 1 {
 		what = fmt.Sprintf("os %d arquivos saem", len(list))
 	}
-	return "A aprovação abriu numa nova aba. Depois de aprovar, " + what + ". Para reimportar, use Proteger um projeto → Enviar arquivos.", nil
+	return "A aprovação abriu numa nova janela. Depois de aprovar, " + what + ". Para reimportar, use Proteger um projeto → Enviar arquivos.", nil
 }
 
 // fillDelete sets the Excluir modals of the Projetos page. err is the error of

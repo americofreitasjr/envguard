@@ -35,18 +35,20 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - **Dados fictícios.** Os projetos `loja-api`, `site-institucional`, `app-mobile` e `api-pagamentos` têm valores de teste, como `FICTICIO_canario_…`.
 - **App autenticador.** Todas as aprovações usaram o código de 6 dígitos. O login Google aparece desativado nas imagens porque o binário de teste não é o oficial; no binário publicado ele vem habilitado e é a opção recomendada.
 - **Caminhos de exemplo.** Nas imagens, a pasta pessoal aparece como `/home/ana`. O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
+- **Janela própria.** Com o doc 06 §18 (depois da v0.4.2), o EnvGuard abre as páginas numa janela própria, sem barra de endereço e sem abas. **As telas deste manual ainda são as do navegador com abas** e serão refeitas; o conteúdo das páginas é o mesmo.
 - **"Pedido por".** Nas aprovações, "pedido por … Relay(…)" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
 
 ## Conceitos
 
 | Termo | O que é |
 |---|---|
-| **Home** | A página do EnvGuard no navegador, em `127.0.0.1`. Abre com `envguard` e fecha com o terminal ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
+| **Home** | A página do EnvGuard, aberta numa janela própria (veja **Janela**), em `127.0.0.1`. Abre com `envguard` e fecha com o terminal ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
 | **Projeto** | Uma pasta de código com segredos. |
 | **Arquivo protegido** | O `.env` cifrado (`.env.enc`, `dev.env.enc`…). Os nomes das variáveis ficam legíveis; os valores, não. |
 | **Tag** | O ambiente do arquivo (`dev`, `hml`, `prd`…). Escolhe o arquivo em `envguard run <tag>`. |
 | **Cofre** | A pasta do usuário onde ficam os arquivos protegidos. É um repositório git, com cópia num repositório privado. |
-| **Aprovação** | A página "Foi você que pediu isto?", aberta numa nova aba a cada uso dos segredos, com código do app ou login. |
+| **Aprovação** | A página "Foi você que pediu isto?", aberta numa nova janela a cada uso dos segredos, com código do app ou login. |
+| **Janela** | A janela própria do EnvGuard: o Edge (ou o Chrome) em modo aplicativo, sem barra de endereço, sem abas e sem as extensões do navegador do dia a dia, com uma pasta só dela. No Windows e no WSL é sempre o Edge do Windows, e a pasta é a mesma para os dois: o login Google feito numa vale para a outra. Sem Edge nem Chrome, as páginas abrem no navegador padrão, com um aviso. |
 | **Chave do computador** | A identidade de cada computador (`age1…`). É pública e serve para dar acesso. |
 | **Chave de recuperação** | Um arquivo que abre o cofre se você perder os computadores. Deve ficar fora do computador. |
 | **A organizar** | Arquivos enviados pelo navegador que ainda não têm projeto, já cifrados. |
@@ -84,6 +86,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-27 | Verificar atualização | Configuração | não |
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
+| UC-30 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
 
 ---
 
@@ -123,7 +126,7 @@ No fim, a página resume o método, o nome, onde está a chave de recuperação 
 
 ![Início com um pendente](img/10-home-inicio.png)
 
-O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**. O rodapé mostra quando a home encerra. A home avisa dois minutos antes; rodar `envguard` de novo traz a aba de volta.
+O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**. O rodapé mostra quando a home encerra. A home avisa dois minutos antes; rodar `envguard` de novo traz a janela de volta.
 
 ## 3. Proteger um projeto
 
@@ -152,7 +155,7 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Começar do .env.example](img/15-proteger-example.png)
 
-**UC-05 · Pelo terminal.** Dentro da pasta do projeto, `envguard init` abre a home já no modal **Proteger um projeto**, com essa pasta preenchida e o plano à vista. Se a home já estiver aberta, a mesma aba é reaproveitada.
+**UC-05 · Pelo terminal.** Dentro da pasta do projeto, `envguard init` abre a home já no modal **Proteger um projeto**, com essa pasta preenchida e o plano à vista. Se a home já estiver aberta, a mesma home abre numa nova janela.
 
 ![init pelo terminal abre o plano na home](img/132-init-cli-plano.png)
 
@@ -190,7 +193,7 @@ A lista de **Projetos** mostra cada arquivo protegido com a pasta, o nome do arq
 
 ## 6. Usar os segredos (run)
 
-**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova aba e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. No `package.json`:
+**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova janela e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. No `package.json`:
 
 ```json
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
@@ -363,7 +366,7 @@ O botão do topo mostra o arquivo e a variável em conflito, sem valores. Escolh
 
 ![Último passo da recuperação](img/121-perdi-depois.png)
 
-Ao concluir, a configuração termina e a aprovação "Abrir o cofre neste computador com a chave de recuperação" abre numa nova aba, com a lista dos arquivos.
+Ao concluir, a configuração termina e a aprovação "Abrir o cofre neste computador com a chave de recuperação" abre numa nova janela, com a lista dos arquivos.
 
 ![Recuperação: computador configurado](img/122-perdi-concluir.png)
 
@@ -398,7 +401,7 @@ E troque as senhas e chaves dos projetos na origem.
 
 ## 15. Configuração
 
-A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador e a versão. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
+A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador, a versão e a janela. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
 
 ![Configuração](img/110-configuracao.png)
 
@@ -417,6 +420,12 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique:
 ![Chave nova criada](img/114-recuperacao-nova.png)
 
 **UC-27 · Versão e atualização.** A home verifica atualização ao abrir; dá para desligar, porque a consulta revela o seu IP ao GitHub. **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre a home na versão nova. A versão anterior fica como `envguard.old`.
+
+**UC-30 · Janela.** A seção **Janela** mostra onde as páginas do EnvGuard abrem. O padrão é a **janela própria**: o Edge (no Windows e no WSL; o Chrome, se faltar o Edge) ou o Chrome, o Chromium ou o Edge (no Mac e no Linux), em modo aplicativo e com uma pasta só do EnvGuard, longe das extensões do navegador do dia a dia. **Usar o navegador padrão** volta ao comportamento antigo, numa aba; **Usar a janela própria** desfaz. A troca vale na próxima página aberta, não pede aprovação e fica na auditoria. Se a janela própria não puder abrir, a página vai para o navegador padrão e o aviso "Abrimos no navegador padrão; a janela própria precisa do Edge ou do Chrome." aparece no terminal, na página e nesta seção.
+
+**Limpar a janela** apaga a pasta da janela própria: sai da conta Google nela e esquece o tamanho. Serve para trocar de conta. Não pede aprovação e não mexe nos segredos, no cofre nem na configuração. Como a própria home costuma estar aberta na janela, a limpeza espera você fechar todas as janelas do EnvGuard (com a home ainda rodando no terminal); depois, abra a home de novo com `envguard`. No Windows e no WSL, a pasta é a mesma para as duas instalações, então limpar numa limpa a outra. **Desinstalar → tudo** também apaga essa pasta; **só o programa** a mantém.
+
+> A tela da seção Janela ainda não foi refeita para o manual.
 
 **Desinstalar** aparece na Configuração quando o EnvGuard foi instalado pelo instalador; veja [Instalação e desinstalação](../instalacao.md#desinstalação).
 
@@ -477,6 +486,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 - **Atualizar e Desinstalar pela home:** o binário de teste já era a versão mais nova e não estava instalado no lugar padrão.
 - **Windows:** o atalho do Menu Iniciar e o Event Log não foram testados neste ambiente (WSL).
 - **Exportação em texto puro:** a tela foi conferida, mas o download não foi feito.
+- **Janela própria:** as telas foram feitas no navegador com abas, antes do doc 06 §18; a janela de aplicativo e a seção Janela da Configuração não aparecem nas imagens.
 - **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.
 
 ## 19. Achados do teste

@@ -1,7 +1,7 @@
 // Package homepage serves envguard home: a local, read-only page with the device
 // state, the index of projects, the audit log, recovery and configuration.
 // 127.0.0.1, random path, Host checked, no scripts. It never decrypts: editing and
-// exporting start a request of their own, approved in a new tab like any other.
+// exporting start a request of their own, approved in a new window like any other.
 package homepage
 
 import (
@@ -62,6 +62,16 @@ type UpdateView struct {
 	Command     string // installer one-liner for Latest
 	Which       string // Windows, WSL, Linux or macOS
 	CheckOnOpen bool
+}
+
+// AppWindowView is the "Janela" card of Configuração (doc 06 §18.4).
+type AppWindowView struct {
+	App        bool   // open in the EnvGuard window (default) or in the default browser
+	Configured bool   // the choice is saved in this computer's configuration
+	Browser    string // Edge, Chrome or Chromium; empty when none was found
+	Profile    string // folder of the window's browser profile
+	Notice     string // the last page went to the default browser
+	Clearing   bool   // waiting for the windows to close to clear the profile
 }
 
 // UninstallView is the Desinstalar page (doc 06 §11).
@@ -168,16 +178,21 @@ type Server struct {
 	// says where a file is and warns when it will not come back.
 	Delete     func(files []string)
 	DeleteInfo func(file string) (where, warn string)
-	// Configuração: each one asks for the code or the login in a new tab.
+	// Configuração: each one asks for the code or the login in a new window.
 	SetWindow     func(sec int)
 	Update        func() UpdateView
 	UpdateCheck   func()
 	UpdateInstall func()
 	UpdateAuto    func(on bool) error
-	Uninstall     func(roots []string) UninstallView
-	UninstallRun  func(all, revoke bool)
-	RemoveHook    func(dir string) error
-	Uninstalled   func() string // non-empty once uninstalled: every page shows it
+	// AppWindow* are the Janela section (doc 06 §18.4): no approval, because
+	// they do not change who can release the secrets.
+	AppWindow      func() AppWindowView
+	AppWindowSet   func(app bool) error
+	AppWindowClear func() (string, error)
+	Uninstall      func(roots []string) UninstallView
+	UninstallRun   func(all, revoke bool)
+	RemoveHook     func(dir string) error
+	Uninstalled    func() string // non-empty once uninstalled: every page shows it
 	// VaultMap gives the vault folder and its entries (entry -> project folder
 	// here, "" if unknown), so that vault files show under their project.
 	VaultMap func(scan []string) (string, map[string]string)
@@ -191,7 +206,7 @@ type Server struct {
 	IncludeRecovery func()
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
-	// remote (the connection asks for a full authentication in a new tab), link a
+	// remote (the connection asks for a full authentication in a new window), link a
 	// folder and move a project file into the vault.
 	Vault          func(scan []string) VaultView
 	VaultSync      func(prefer string) (string, []VaultConflict, error)
@@ -290,6 +305,7 @@ type pageData struct {
 
 	Windows   []WindowChoice
 	Update    *UpdateView
+	AppWindow *AppWindowView
 	Uninstall *UninstallView
 	Done      string
 	CanConfig bool
@@ -399,7 +415,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultTest(u); err != nil {
 			return "", err
 		}
-		return "O endereço responde. A aprovação para gravar o remote abriu numa nova aba (pede login ou código, como toda mudança de configuração).", s.start(func() { s.VaultConnect(u) })
+		return "O endereço responde. A aprovação para gravar o remote abriu numa nova janela (pede login ou código, como toda mudança de configuração).", s.start(func() { s.VaultConnect(u) })
 	}))
 	mux.HandleFunc(base+"/cofre/acesso", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
@@ -413,7 +429,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
-		return "A aprovação abriu numa nova aba: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", s.start(func() { s.VaultGrant(pub, name) })
+		return "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", s.start(func() { s.VaultGrant(pub, name) })
 	}))
 	mux.HandleFunc(base+"/cofre/tirar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultRevoke == nil {
@@ -426,7 +442,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if st := s.status(); st.DeviceRecipient == pub {
 			return "", fmt.Errorf("este computador não pode tirar o próprio acesso por aqui; use Desinstalar em Configuração")
 		}
-		return "A aprovação abriu numa nova aba. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", s.start(func() { s.VaultRevoke(pub) })
+		return "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", s.start(func() { s.VaultRevoke(pub) })
 	}))
 	mux.HandleFunc(base+"/cofre/remover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultRemove == nil {
@@ -436,7 +452,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if entry == "" || strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") {
 			return "", fmt.Errorf("entrada inválida")
 		}
-		return "A aprovação abriu numa nova aba. Depois de aprovar, os arquivos de " + entry + " saem do cofre (o histórico do repositório continua com as versões cifradas).", s.start(func() { s.VaultRemove(entry) })
+		return "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de " + entry + " saem do cofre (o histórico do repositório continua com as versões cifradas).", s.start(func() { s.VaultRemove(entry) })
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {
@@ -495,7 +511,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da exportação abriu numa nova aba. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.start(func() { s.Export(files) })
+		return "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.start(func() { s.Export(files) })
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -520,13 +536,13 @@ func (s *Server) Run(ctx context.Context) error {
 		if !ok {
 			return "", fmt.Errorf("escolha um intervalo da lista")
 		}
-		return "A aprovação abriu numa nova aba (pede o código ou o login).", s.start(func() { s.SetWindow(sec) })
+		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.start(func() { s.SetWindow(sec) })
 	}))
 	mux.HandleFunc(base+"/config/recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.NewRecovery == nil {
 			return "", errNotFound
 		}
-		return "Criando a chave nova. Se o cofre tem arquivos, a aprovação abre numa nova aba; depois, a chave fica em Downloads.", s.start(func() {
+		return "Criando a chave nova. Se o cofre tem arquivos, a aprovação abre numa nova janela; depois, a chave fica em Downloads.", s.start(func() {
 			if _, err := s.NewRecovery(); err != nil {
 				fmt.Fprintf(s.out(), "EnvGuard: %v\n", err)
 			}
@@ -536,7 +552,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if s.IncludeRecovery == nil {
 			return "", errNotFound
 		}
-		return "A aprovação abriu numa nova aba. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.start(s.IncludeRecovery)
+		return "A aprovação abriu numa nova janela. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.start(s.IncludeRecovery)
 	}))
 	mux.HandleFunc(base+"/atualizacao/verificar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateCheck == nil {
@@ -552,7 +568,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if u := s.Update(); !u.CanInstall || u.Latest == "" {
 			return "", errNotFound
 		}
-		return "Baixando e conferindo a assinatura. Depois, a aprovação abre numa nova aba; a home reabre sozinha na versão nova.", s.start(s.UpdateInstall)
+		return "Baixando e conferindo a assinatura. Depois, a aprovação abre numa nova janela; a home reabre sozinha na versão nova.", s.start(s.UpdateInstall)
 	}))
 	mux.HandleFunc(base+"/atualizacao/ao-abrir", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateAuto == nil {
@@ -566,6 +582,25 @@ func (s *Server) Run(ctx context.Context) error {
 			return "A home vai verificar atualização ao abrir.", nil
 		}
 		return "A home não vai mais verificar atualização ao abrir.", nil
+	}))
+	mux.HandleFunc(base+"/janela/abrir-em", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.AppWindowSet == nil {
+			return "", errNotFound
+		}
+		app := r.PostFormValue("modo") != "navegador"
+		if err := s.AppWindowSet(app); err != nil {
+			return "", err
+		}
+		if app {
+			return "As páginas do EnvGuard vão abrir numa janela própria.", nil
+		}
+		return "As páginas do EnvGuard vão abrir no navegador padrão, numa aba.", nil
+	}))
+	mux.HandleFunc(base+"/janela/limpar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.AppWindowClear == nil {
+			return "", errNotFound
+		}
+		return s.AppWindowClear()
 	}))
 	mux.HandleFunc(base+"/desinstalar/hook", s.action(host, base, "/desinstalar", func(r *http.Request) (string, error) {
 		if s.RemoveHook == nil || s.Uninstall == nil {
@@ -593,7 +628,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("para remover tudo, marque que leu a lista e digite remover")
 		}
 		revoke := all && r.PostFormValue("tirar") == "1"
-		return "A aprovação abriu numa nova aba. Depois, esta página mostra o resultado.", s.start(func() { s.UninstallRun(all, revoke) })
+		return "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", s.start(func() { s.UninstallRun(all, revoke) })
 	}))
 	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Edit == nil {
@@ -603,7 +638,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da edição abriu numa nova aba.", s.start(func() { s.Edit(files[0]) })
+		return "A aprovação da edição abriu numa nova janela.", s.start(func() { s.Edit(files[0]) })
 	}))
 
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -993,6 +1028,10 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if s.Update != nil {
 			u := s.Update()
 			d.Update = &u
+		}
+		if s.AppWindow != nil {
+			w := s.AppWindow()
+			d.AppWindow = &w
 		}
 		if st.RecoveryRecipient != "" {
 			list, _, _ := s.index(st, "")

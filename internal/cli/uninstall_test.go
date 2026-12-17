@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 )
 
 // Desinstalar (doc 06 §11): "só o programa" keeps the key, the vault and the
@@ -21,10 +23,19 @@ func TestUninstallFromHome(t *testing.T) {
 	_ = os.WriteFile(bin, []byte("binario"), 0o755)
 	_ = os.WriteFile(oldExecutable(bin), []byte("anterior"), 0o755)
 
+	// T79: the window's profile goes with "tudo" and stays with "só o programa".
+	prof, err := appwindow.ProfileDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(prof, "Default"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
 	u := newHomeUninstall(app)
 	u.exe = func() (string, error) { return bin, nil }
 	v := u.view([]string{tmp})
-	if len(v.Program) != 2 || len(v.Data) < 3 {
+	if len(v.Program) != 2 || len(v.Data) < 4 || v.Data[len(v.Data)-1] != prof {
 		t.Fatalf("listas inesperadas: %+v", v)
 	}
 	found := false
@@ -46,7 +57,7 @@ func TestUninstallFromHome(t *testing.T) {
 	}
 	approveAll(app)
 	u.run(false, false)
-	if fileExists(bin) || fileExists(oldExecutable(bin)) || !fileExists(app.devicePath()) || !fileExists(app.vaultDir()) {
+	if fileExists(bin) || fileExists(oldExecutable(bin)) || !fileExists(app.devicePath()) || !fileExists(app.vaultDir()) || !fileExists(prof) {
 		t.Fatal("só o programa: removeu demais ou de menos")
 	}
 	if !strings.Contains(u.finished(), "reinstalar continua") {
@@ -65,7 +76,7 @@ func TestUninstallFromHome(t *testing.T) {
 	u2 := newHomeUninstall(app)
 	u2.exe = func() (string, error) { return bin, nil }
 	u2.run(true, false)
-	for _, p := range []string{app.devicePath(), app.vaultDir(), app.auditPath()} {
+	for _, p := range []string{app.devicePath(), app.vaultDir(), app.auditPath(), prof} {
 		if fileExists(p) {
 			t.Fatalf("tudo: %s ficou", p)
 		}
