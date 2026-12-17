@@ -681,7 +681,7 @@ func TestHomeConfigInterval(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
-	for _, want := range []string{`id="intervalo"`, `href="#nova-recuperacao"`, "Sem novo código por"} {
+	for _, want := range []string{`id="intervalo"`, `href="#nova-recuperacao"`, "Sem novo código ou passkey por"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("configuração sem %q", want)
 		}
@@ -1032,4 +1032,81 @@ func TestHomeGrantPrefill(t *testing.T) {
 	if GrantName("a\x00b..c"+strings.Repeat("x", 80)) != "ab.c"+strings.Repeat("x", 56) {
 		t.Fatalf("nome %q", GrantName("a\x00b..c"+strings.Repeat("x", 80)))
 	}
+}
+
+// Passkeys (doc 06 §21.2): the Início suggestion with Agora não; the
+// Configuração rows, the registration and removal in the background, the
+// preferred one without approval.
+func TestHomePasskeys(t *testing.T) {
+	s, _, _ := setup(t)
+	var mu sync.Mutex
+	var added, removed []string
+	hint := true
+	list := []PasskeyView{}
+	status := s.Status
+	s.Status = func() Status {
+		st := status()
+		mu.Lock()
+		defer mu.Unlock()
+		st.PasskeyHint, st.PasskeyComputer, st.Passkeys = hint, "Windows Hello", list
+		return st
+	}
+	s.SetWindow = func(int) {}
+	s.PasskeyAdd = func(kind, name string) { mu.Lock(); added = append(added, kind+":"+name); mu.Unlock() }
+	s.PasskeyRemove = func(id string) { mu.Lock(); removed = append(removed, id); mu.Unlock() }
+	s.PasskeyPreferred = func(id string) (string, error) { return "Preferida na aprovação: " + id + ".", nil }
+	s.PasskeyHintOff = func() error { mu.Lock(); hint = false; mu.Unlock(); return nil }
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u, http.StatusOK)
+	if !strings.Contains(body, "Aprovar mais rápido com Windows Hello") || !strings.Contains(body, "Agora não") {
+		t.Fatal("Início sem a sugestão da passkey")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	body = postPK(t, u+"/passkey/agora-nao", http.StatusOK, url.Values{"csrf": {csrf}})
+	if strings.Contains(body, "Aprovar mais rápido") {
+		t.Fatal("Agora não não escondeu a sugestão")
+	}
+
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{`id="passkey-cadastrar"`, `value="computador"`, `value="celular"`, `value="chave"`, "Só com PIN, a proteção é menor"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configuração sem %q", want)
+		}
+	}
+	postPK(t, u+"/config/passkey/cadastrar", http.StatusBadRequest, url.Values{"csrf": {csrf}, "tipo": {"outro"}})
+	postPK(t, u+"/config/passkey/cadastrar", http.StatusOK, url.Values{"csrf": {csrf}, "tipo": {"celular"}, "nome": {"iPhone"}})
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(added) == 1 && added[0] == "celular:iPhone" })
+
+	mu.Lock()
+	list = []PasskeyView{{ID: "AQ", Kind: "computador", KindLabel: "Este computador (Windows Hello)", Name: "Notebook", Created: "17/12/2026", Preferred: true},
+		{ID: "Ag", Kind: "celular", KindLabel: "Celular", Name: "iPhone", Created: "17/12/2026"}}
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{"Notebook", "preferida na aprovação", "Usar como preferida", `id="passkey-remover-1"`, "Cadastrar outra"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configuração sem %q", want)
+		}
+	}
+	if body = postPK(t, u+"/config/passkey/preferida", http.StatusOK, url.Values{"csrf": {csrf}, "id": {"Ag"}}); !strings.Contains(body, "Preferida na aprovação: Ag.") {
+		t.Fatal("preferida sem aviso")
+	}
+	postPK(t, u+"/config/passkey/remover", http.StatusForbidden, url.Values{"id": {"AQ"}})
+	postPK(t, u+"/config/passkey/remover", http.StatusOK, url.Values{"csrf": {csrf}, "id": {"AQ"}})
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(removed) == 1 && removed[0] == "AQ" })
+}
+
+func postPK(t *testing.T, u string, want int, form url.Values) string {
+	t.Helper()
+	resp, err := http.PostForm(u, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != want {
+		t.Fatalf("POST %s = %d, esperado %d", u, resp.StatusCode, want)
+	}
+	return string(b)
 }

@@ -92,6 +92,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-31 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
 | UC-32 | Usar um arquivo como padrão da pasta | Projetos → Usar como padrão | não |
 | UC-33 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
+| UC-34 | Aprovar com passkey: cadastrar, aprovar, escolher a preferida e remover | Início / Configuração → Aprovação + aprovação | código do app ou login para cadastrar e remover |
 
 ---
 
@@ -213,7 +214,7 @@ A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por 
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
 ```
 
-A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-32). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login.
+A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-32). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
 
 ![Aprovação de run](img/30-aprovar-run.png)
 
@@ -452,11 +453,11 @@ E troque as senhas e chaves dos projetos na origem.
 
 ## 15. Configuração
 
-A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador, a versão, a janela e os avisos. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
+A página **Configuração** reúne a aprovação (com as passkeys, UC-34), a recuperação, a chave deste computador, a versão, a janela e os avisos. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
 
 ![Configuração](img/110-configuracao.png)
 
-**UC-25 · Sem novo código por.** Depois de um código ou login, `run` e `edit` podem pedir só o clique em Autorizar por 5 minutos a 8 horas. O padrão é a cada pedido, o mais seguro. Nesse tempo, um agente que controle o navegador consegue clicar. O intervalo nunca vale para dar acesso, exportar, excluir ou mudar a configuração.
+**UC-25 · Sem novo código ou passkey por.** Depois de um código, login ou passkey, `run` e `edit` podem pedir só o clique em Autorizar por 5 minutos a 8 horas. O padrão é a cada pedido, o mais seguro. Nesse tempo, um agente que controle o navegador consegue clicar. O intervalo nunca vale para dar acesso, exportar, excluir ou mudar a configuração.
 
 ![Escolher o intervalo](img/111-intervalo.png)
 
@@ -494,9 +495,23 @@ Em **Configuração → Avisos**:
 - **Desligar** / **Ligar:** muda na hora, sem aprovação (não muda quem libera os segredos), e fica na auditoria. Desligados, os pedidos continuam abrindo a janela de aprovação.
 - **Mostrar um aviso:** mostra um aviso de exemplo, sem pedido nenhum. Se ele não aparecer, confira o modo Não perturbar do Windows.
 
-**Cuidado com avisos falsos.** Qualquer programa do seu computador consegue mostrar uma notificação parecida e levar você a uma página falsa que pede o código do app autenticador. Confira o pedido na janela antes de digitar o código. A passkey, quando estiver disponível, não pode ser repassada por uma página falsa.
+**Cuidado com avisos falsos.** Qualquer programa do seu computador consegue mostrar uma notificação parecida e levar você a uma página falsa que pede o código do app autenticador. Confira o pedido na janela antes de digitar o código. A passkey (UC-34) não pode ser repassada por uma página falsa.
 
 *As telas do aviso e da seção Avisos ainda não foram feitas para este manual: o comportamento acima foi implementado em 17/12/2026, e as imagens virão no próximo teste do manual.*
+
+<a id="uc-34--aprovar-com-passkey"></a>
+**UC-34 · Aprovar com passkey.** Uma passkey aprova os pedidos sem digitar o código: você confirma com a digital, o rosto ou o PIN do **Windows Hello** (no Mac, o **Touch ID**), com o **celular** (escaneando o QR que o navegador mostra) ou tocando numa **chave física** (YubiKey ou similar). A passkey não entra no setup: ela é cadastrada depois, pela home, e o app autenticador (ou o login Google) continua configurado como alternativa.
+
+- **Sugestão no Início:** depois do setup, o Início mostra uma vez **"Aprovar mais rápido com Windows Hello"**, com **Cadastrar** e **Agora não**. "Agora não" esconde a sugestão; dá para cadastrar depois pela Configuração.
+- **Cadastrar:** em **Configuração → Aprovação**, a linha **Passkeys** tem **Cadastrar** (ou **Cadastrar outra**). O modal pergunta o tipo (este computador, celular ou chave física) e um nome, por exemplo "Notebook do trabalho". **Cadastrar** abre uma nova janela que **pede primeiro o código do app (ou o login)**: é isso que impede um programa de cadastrar a própria passkey. Depois do código, a mesma janela mostra **Cadastrar a passkey**; **Criar a passkey** chama o Windows Hello, o QR do celular ou a chave. A janela diz "Passkey cadastrada" e se fecha sozinha. A primeira passkey cadastrada vira a preferida.
+- **Só com PIN:** o EnvGuard não consegue saber se você usou digital, rosto ou PIN. O cadastro do tipo **Este computador** e a linha dela na Configuração avisam: "Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar."
+- **Aprovar:** com passkey cadastrada, a página de aprovação abre em `http://localhost:<porta>` (a passkey não funciona em `127.0.0.1`). O botão principal é a passkey preferida ("Aprovar com Windows Hello", "Aprovar com o celular" ou "Aprovar com a chave física"); as outras aparecem como botões menores, e cada botão pede só as passkeys daquele tipo. **Usar o código do app** abre o campo do código na mesma página; com o login Google, **Entrar com o Google** fecha esta página e abre a do login. **Negar** continua igual. Cancelar a janela do Windows Hello não gasta tentativa; três passkeys ou códigos recusados negam o pedido. A assinatura vale só para aquele pedido e só naquela página.
+- **Preferida:** **Usar como preferida**, ao lado de cada passkey, troca o botão principal. Não pede aprovação (não muda quem pode aprovar) e fica na auditoria.
+- **Remover:** **Remover** pede o código do app (ou o login). Sem nenhuma passkey, a aprovação volta a ser só pelo código (ou pelo login).
+- **Sem novo código ou passkey por (UC-25):** vale igual. Depois de uma aprovação com passkey, `run` e `edit` pedem só o clique em Autorizar durante o tempo escolhido.
+- **Auditoria:** a aprovação aparece como "passkey Notebook do trabalho" (tipo e nome; nunca a assinatura nem o ID). O cadastro, a remoção e a troca da preferida aparecem como mudança de configuração.
+
+*As telas da passkey (sugestão no Início, linha Passkeys e modal de cadastro na Configuração, página de cadastro e página de aprovação com passkey) ainda não foram feitas para este manual: o comportamento acima foi implementado em 17/12/2026, e as imagens virão no próximo teste do manual. A tela da Configuração acima ainda mostra "Sem novo código por", nome antigo da opção.*
 
 **Desinstalar** aparece na Configuração quando o EnvGuard foi instalado pelo instalador; veja [Instalação e desinstalação](../instalacao.md#desinstalação).
 
@@ -557,6 +572,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 - **Atualizar e Desinstalar pela home:** o binário de teste já era a versão mais nova e não estava instalado no lugar padrão.
 - **Windows:** o atalho do Menu Iniciar e o Event Log não foram testados neste ambiente (WSL).
 - **Avisos de aprovação (UC-33):** sem telas ainda; o clique no aviso e o Linux com área de trabalho não foram testados.
+- **Passkey (UC-34):** sem telas ainda; cadastro e aprovação reais (Windows Hello, celular, chave física, Touch ID) ficam para o teste manual com o autor.
 - **Exportação em texto puro:** a tela foi conferida, mas o download não foi feito.
 - **Janela própria:** as telas foram feitas no navegador com abas, antes do doc 06 §18; a janela de aplicativo e a seção Janela da Configuração não aparecem nas imagens.
 - **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.

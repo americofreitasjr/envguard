@@ -14,9 +14,21 @@ import (
 )
 
 // localApproval serves the approval page on 127.0.0.1 and decides the request
-// there, without an external provider: the authenticator app code (TOTP) or,
-// inside the reauthentication window, the click alone (Confirm).
+// there, without an external provider: the authenticator app code (TOTP), a
+// passkey (Passkey) or, inside the reauthentication window, the click alone
+// (Confirm).
 type localApproval struct {
+	// host names the page: "127.0.0.1" (default) or "localhost", the only
+	// name a passkey accepts (doc 06 §21.3). The server listens on 127.0.0.1
+	// either way.
+	host string
+	// ready runs once the port is known, before the page is served.
+	ready func(port int) error
+	// login adds …/login: "Entrar com o Google" ends this page with
+	// errUseLogin, and the caller hands the request to the login.
+	login bool
+	// retryFor, if set, says why an attempt failed, instead of retryMsg.
+	retryFor    func(r *http.Request) string
 	TimeoutSec  int
 	OpenBrowser func(url string) error
 	Out         io.Writer
@@ -60,8 +72,18 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		return nil, err
 	}
 	port := l.Addr().(*net.TCPAddr).Port
+	if o.ready != nil {
+		if err := o.ready(port); err != nil {
+			l.Close()
+			return nil, err
+		}
+	}
+	host := o.host
+	if host == "" {
+		host = "127.0.0.1"
+	}
 	pathBase := "/a/" + pathID
-	approvalURL := fmt.Sprintf("http://127.0.0.1:%d%s", port, pathBase)
+	approvalURL := fmt.Sprintf("http://%s:%d%s", host, port, pathBase)
 	csp := buildCSP("")
 
 	mux := http.NewServeMux()
@@ -142,6 +164,22 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		finish(releaseOutcome{err: de})
 		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
 	})
+	if o.login {
+		mux.HandleFunc(pathBase+"/login", func(w http.ResponseWriter, r *http.Request) {
+			setHeaders(w)
+			if !checkPost(w, r) {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if decided {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			finish(releaseOutcome{err: errUseLogin})
+			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: "Entrar com o Google", Message: "O login abre em outra janela."})
+		})
+	}
 	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		if !checkPost(w, r) {
@@ -162,11 +200,15 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
 				return
 			}
+			msg := o.retryMsg
+			if o.retryFor != nil {
+				msg = o.retryFor(r)
+			}
 			if wantsJSON(r) {
-				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: o.retryMsg, AttemptsLeft: o.maxAttempts - attempts})
+				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: msg, AttemptsLeft: o.maxAttempts - attempts})
 				return
 			}
-			page(w, o.retryMsg)
+			page(w, msg)
 			return
 		}
 		grant.Nonce = req.Hash()

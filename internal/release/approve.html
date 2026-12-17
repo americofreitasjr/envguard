@@ -39,6 +39,10 @@ details { border-top:1px solid var(--line); padding-top:12px; } summary { cursor
 dl { display:grid; grid-template-columns: 140px 1fr; gap:6px 12px; margin:12px 0 0; }
 dt { color:var(--muted); font-size:12px; } dd { margin:0; font: 12px var(--mono); word-break:break-all; } dd em { font-family: system-ui, sans-serif; color:var(--muted); }
 .list { margin:0; padding:0; list-style:none; }
+.pk { display:flex; flex-direction:column; gap:12px; } .pk .main { height:48px; font-size:15px; width:100%; }
+.pk .others { display:flex; gap:8px; flex-wrap:wrap; } .pk .others .btn { height:34px; font-size:13px; font-weight:500; }
+.link { font:inherit; font-size:13px; font-weight:500; background:none; border:0; padding:0; color:var(--primary); cursor:pointer; text-decoration:underline; }
+.pk details { border-top:0; padding-top:0; } .pk details .code { margin-top:10px; } .pk details .btn { margin-top:10px; }
 </style>
 </head>
 <body>
@@ -73,11 +77,28 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font: 12px var(--mono)
 <div class="sub"><span id="tentativas">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}</span>. Cada código vale uma vez.</div></div>
 </form>
 <div class="err" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
+{{else if .Passkeys}}
+<div class="pk" id="passkey" data-action="/a/{{.PathID}}/approve" data-csrf="{{.Csrf}}">
+{{range $i, $b := .Passkeys}}{{if eq $i 0}}<button class="btn primary main" type="button" data-passkey="{{$b.Options}}" data-tipo="{{$b.Kind}}">{{$b.Label}}</button>
+{{if gt (len $.Passkeys) 1}}<div class="others">{{end}}{{else}}<button class="btn" type="button" data-passkey="{{$b.Options}}" data-tipo="{{$b.Kind}}">{{$b.Label}}</button>{{end}}{{end}}{{if gt (len .Passkeys) 1}}</div>{{end}}
+<noscript><div class="warn">A passkey precisa de JavaScript neste navegador.{{if .PasskeyCode}} Use o código do app abaixo.{{end}}</div></noscript>
+{{if .PasskeyCode}}<details{{if .Error}} open{{end}}><summary>Usar o código do app</summary>
+<form method="post" action="/a/{{.PathID}}/approve" id="approve" data-decide>
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+<div class="code"><label for="code">Código do app autenticador</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required placeholder="000000">
+<div class="sub"><span id="tentativas">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}</span>. Cada código vale uma vez.</div></div>
+<button class="btn" type="submit">Autorizar com o código</button>
+</form></details>{{end}}
+{{if .PasskeyLogin}}<form method="post" action="/a/{{.PathID}}/login" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="link" type="submit">Entrar com o Google</button></form>{{end}}
+</div>
+<div class="err" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
 {{end}}
 <div class="foot"><span class="grow">Se não foi você, negue.</span>
 <form method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
 {{if .Confirm}}<form method="post" action="/a/{{.PathID}}/approve" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar</button></form>
 {{else if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
+{{else if .Passkeys}}
 {{else}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>{{end}}
 </div>
 <details><summary>Detalhes do pedido</summary>

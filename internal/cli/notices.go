@@ -51,12 +51,9 @@ var systemNotify = func(ctx context.Context, n notify.Notice, open func(string) 
 	return (&notify.Notifier{Open: open}).Show(ctx, n)
 }
 
-func (a *App) openFunc() func(string) error {
-	if a.OpenBrowser != nil {
-		return a.OpenBrowser
-	}
-	return release.DefaultOpenBrowser
-}
+// openFunc opens pages the way every other page opens (doc 06 §18): the
+// EnvGuard window, or the default browser when the user chose it.
+func (a *App) openFunc() func(string) error { return a.openPage }
 
 // noticeSide names the WSL in the notice (doc 06 §20.4): its notices land in
 // the Windows notification center, next to the Windows installation's.
@@ -110,6 +107,11 @@ func withNotice(r release.Releaser, fn func(ctx context.Context, approvalURL str
 		v.Notify = fn
 	case *release.Confirm:
 		v.Notify = fn
+	case *release.Passkey:
+		v.Notify = fn
+		if v.Login != nil {
+			withNotice(v.Login, fn)
+		}
 	}
 	return r
 }

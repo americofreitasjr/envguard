@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"filippo.io/age"
 )
@@ -17,7 +18,33 @@ import (
 const (
 	MethodOIDC = "oidc"
 	MethodTOTP = "totp"
+	// MethodPasskey is not a configured Method: it marks a release approved
+	// with one of Config.Passkeys (doc 06 §21), next to the method above.
+	MethodPasskey = "passkey"
 )
+
+// Passkey kinds (doc 06 §21.1).
+const (
+	PasskeyComputer = "computador" // Windows Hello, Touch ID
+	PasskeyPhone    = "celular"    // the phone, by the QR on the page
+	PasskeyKey      = "chave"      // a security key (YubiKey or similar)
+)
+
+// Passkey is a registered WebAuthn credential (doc 06 §21.6). Only public
+// data: the credential ID and public key, never a signature or a session.
+type Passkey struct {
+	ID        []byte    `json:"id"`
+	PublicKey []byte    `json:"public_key"` // COSE key, as the authenticator sent it
+	Kind      string    `json:"kind"`
+	Name      string    `json:"name"`
+	Created   time.Time `json:"created"`
+	// Transports, BackupEligible and BackupState come from the registration;
+	// the verification checks that the backup flag does not change.
+	Transports     []string `json:"transports,omitempty"`
+	BackupEligible bool     `json:"backup_eligible,omitempty"`
+	BackupState    bool     `json:"backup_state,omitempty"`
+	AAGUID         []byte   `json:"aaguid,omitempty"`
+}
 
 type Config struct {
 	// Method is how each release is approved: MethodOIDC (login) or MethodTOTP
@@ -50,6 +77,29 @@ type Config struct {
 	DefaultBrowser bool `json:"default_browser,omitempty"`
 	// NoApprovalNotice turns off the approval notices (doc 06 §19.4).
 	NoApprovalNotice bool `json:"no_approval_notice,omitempty"`
+	// Passkeys approve releases next to Method (doc 06 §21); Method stays the
+	// way to register and remove them, and the alternative on the page.
+	// PreferredPasskey is the ID of the one on the main button.
+	Passkeys         []Passkey `json:"passkeys,omitempty"`
+	PreferredPasskey []byte    `json:"preferred_passkey,omitempty"`
+	// PasskeyUser is the WebAuthn user handle of this computer (random, not a
+	// secret), made at the first registration.
+	PasskeyUser []byte `json:"passkey_user,omitempty"`
+	// NoPasskeyHint hides the "approve faster" suggestion of Início.
+	NoPasskeyHint bool `json:"no_passkey_hint,omitempty"`
+}
+
+// Preferred is the passkey of the main button: the chosen one, or the first.
+func (c *Config) Preferred() (Passkey, bool) {
+	for _, p := range c.Passkeys {
+		if string(p.ID) == string(c.PreferredPasskey) {
+			return p, true
+		}
+	}
+	if len(c.Passkeys) > 0 {
+		return c.Passkeys[0], true
+	}
+	return Passkey{}, false
 }
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

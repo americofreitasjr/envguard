@@ -13,6 +13,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
 )
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
@@ -82,61 +83,73 @@ func (a *App) runHome(args []string, startPath string) int {
 	}()
 	inst := install.Current()
 	srv := &homepage.Server{
-		Vault:           hv.view,
-		VaultSync:       hv.sync,
-		VaultTest:       hv.test,
-		VaultConnect:    hv.connect,
-		VaultCreate:     hv.create,
-		VaultCheckKey:   hv.checkKey,
-		VaultGrant:      hv.grant,
-		VaultRevoke:     hv.revoke,
-		VaultRemove:     hv.removeEntry,
-		VaultLink:       hv.link,
-		VaultMove:       hv.move,
-		LinkCandidates:  hv.linkCandidates,
-		ProtectPlan:     a.protectPlan,
-		SetWindow:       a.setWindowFromHome,
-		Update:          hu.view,
-		UpdateCheck:     hu.check,
-		UpdateInstall:   hu.install,
-		UpdateAuto:      hu.setCheckOnOpen,
-		AppWindow:       aw.view,
-		AppWindowSet:    aw.set,
-		AppWindowClear:  aw.clear,
-		Notices:         a.noticesView,
-		NoticesSet:      a.setNotices,
-		NoticesTest:     a.testNotice,
-		NoticesRegister: a.registerWSLNotices,
-		Uninstall:       un.view,
-		UninstallRun:    un.run,
-		RemoveHook:      un.removeHook,
-		Uninstalled:     un.finished,
-		Stop:            closeHome,
-		StartPath:       startPath,
-		SinglePort:      a.homePort(),
-		Install:         inst.ID,
-		InstallName:     inst.Name(),
-		InstallSide:     inst.Side,
-		TitleSide:       a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
-		NewRecovery:     a.newRecoveryKey,
-		IncludeRecovery: a.includeRecovery,
-		Protect:         a.protect,
-		UploadStore:     a.uploadStore,
-		Organize:        a.organizeList,
-		OrganizeLink:    a.organizeLink,
-		OrganizeTag:     a.organizeTag,
-		SetTag:          a.setTag,
-		FolderDefault:   a.homeDefault,
-		SetDefault:      a.setDefault,
-		Delete:          a.deleteFiles,
-		DeleteInfo:      a.deleteInfo,
-		VaultMap:        a.vaultMap,
-		AuditPath:       path,
-		Status:          a.homeStatus,
-		Scan:            scan,
-		OpenBrowser:     open,
-		Out:             stderr,
-		Summary:         shortField,
+		Vault:          hv.view,
+		VaultSync:      hv.sync,
+		VaultTest:      hv.test,
+		VaultConnect:   hv.connect,
+		VaultCreate:    hv.create,
+		VaultCheckKey:  hv.checkKey,
+		VaultGrant:     hv.grant,
+		VaultRevoke:    hv.revoke,
+		VaultRemove:    hv.removeEntry,
+		VaultLink:      hv.link,
+		VaultMove:      hv.move,
+		LinkCandidates: hv.linkCandidates,
+		ProtectPlan:    a.protectPlan,
+		SetWindow:      a.setWindowFromHome,
+		PasskeyAdd: func(kind, name string) {
+			if err := a.addPasskey(kind, name); err != nil {
+				fmt.Fprintf(stderr, "EnvGuard: a passkey não foi cadastrada: %v\n", err)
+			}
+		},
+		PasskeyRemove: func(id string) {
+			if err := a.removePasskey(id); err != nil {
+				fmt.Fprintf(stderr, "EnvGuard: a passkey não foi removida: %v\n", err)
+			}
+		},
+		PasskeyPreferred: a.setPreferredPasskey,
+		PasskeyHintOff:   a.hidePasskeyHint,
+		Update:           hu.view,
+		UpdateCheck:      hu.check,
+		UpdateInstall:    hu.install,
+		UpdateAuto:       hu.setCheckOnOpen,
+		AppWindow:        aw.view,
+		AppWindowSet:     aw.set,
+		AppWindowClear:   aw.clear,
+		Notices:          a.noticesView,
+		NoticesSet:       a.setNotices,
+		NoticesTest:      a.testNotice,
+		NoticesRegister:  a.registerWSLNotices,
+		Uninstall:        un.view,
+		UninstallRun:     un.run,
+		RemoveHook:       un.removeHook,
+		Uninstalled:      un.finished,
+		Stop:             closeHome,
+		StartPath:        startPath,
+		SinglePort:       a.homePort(),
+		Install:          inst.ID,
+		InstallName:      inst.Name(),
+		InstallSide:      inst.Side,
+		TitleSide:        a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
+		NewRecovery:      a.newRecoveryKey,
+		IncludeRecovery:  a.includeRecovery,
+		Protect:          a.protect,
+		UploadStore:      a.uploadStore,
+		Organize:         a.organizeList,
+		OrganizeLink:     a.organizeLink,
+		OrganizeTag:      a.organizeTag,
+		SetTag:           a.setTag,
+		FolderDefault:    a.homeDefault,
+		SetDefault:       a.setDefault,
+		Delete:           a.deleteFiles,
+		DeleteInfo:       a.deleteInfo,
+		VaultMap:         a.vaultMap,
+		AuditPath:        path,
+		Status:           a.homeStatus,
+		Scan:             scan,
+		OpenBrowser:      open,
+		Out:              stderr,
+		Summary:          shortField,
 		Export: func(files []string) {
 			msg, err := a.exportFiles(ctx, opExportAll, files, "envguard home")
 			if err != nil {
@@ -225,6 +238,9 @@ func (a *App) homeStatus() homepage.Status {
 	st.Window = formatWindow(cfg.ReauthWindowSec)
 	st.WindowSec = cfg.ReauthWindowSec
 	st.Windows = runtime.GOOS == "windows"
+	st.Passkeys = passkeyViews(cfg)
+	st.PasskeyHint = len(cfg.Passkeys) == 0 && !cfg.NoPasskeyHint
+	st.PasskeyComputer = release.ComputerPasskeyName()
 	st.RecoveryRecipient = cfg.RecoveryRecipient
 	st.DeviceRecipient = dev.Recipient()
 	if st.RecoveryRecipient != "" {

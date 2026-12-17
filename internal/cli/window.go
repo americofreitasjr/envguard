@@ -28,9 +28,10 @@ func reauthWindow(cfg keystore.Config) time.Duration {
 	return time.Duration(sec) * time.Second
 }
 
-// lastFullAuth is the time of the last release approved with login or code,
-// read from the audit log. It trusts the log only if its chain verifies; a
-// broken chain means "no previous authentication". No other state is kept.
+// lastFullAuth is the time of the last release approved with login, code or
+// passkey (doc 06 §21.5), read from the audit log. It trusts the log only if
+// its chain verifies; a broken chain means "no previous authentication". No
+// other state is kept.
 func (a *App) lastFullAuth() (time.Time, bool) {
 	path := a.auditPath()
 	if path == "" {
@@ -49,7 +50,7 @@ func (a *App) lastFullAuth() (time.Time, bool) {
 			continue
 		}
 		switch ev.Fields["method"] {
-		case keystore.MethodOIDC, keystore.MethodTOTP:
+		case keystore.MethodOIDC, keystore.MethodTOTP, keystore.MethodPasskey:
 			if ev.Time.After(last) {
 				last = ev.Time
 			}

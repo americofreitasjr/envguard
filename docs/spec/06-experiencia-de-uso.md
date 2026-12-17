@@ -742,7 +742,7 @@ O caso de uso "Windows com WSL" é parte desta entrega, não um passo posterior:
 
 ## 21. Aprovar com passkey (aprovado em 17/12/2026)
 
-> Status: **aprovado em 17/12/2026.** Implementação pendente. Issue [#6](https://github.com/americofreitasjr/envguard/issues/6). Spike S10 ([`docs/spikes/S10-passkey.md`](../spikes/S10-passkey.md)). Telas na página "Passkey (doc 06 §21)" do Figma. As quatro perguntas da issue foram respondidas pelo autor em 17/12/2026 (§21.9).
+> Status: **aprovado e implementado em 17/12/2026** (notas no §21.11). Testes manuais com o autor pendentes. Issue [#6](https://github.com/americofreitasjr/envguard/issues/6). Spike S10 ([`docs/spikes/S10-passkey.md`](../spikes/S10-passkey.md)). Telas na página "Passkey (doc 06 §21)" do Figma. As quatro perguntas da issue foram respondidas pelo autor em 17/12/2026 (§21.9).
 
 **Ideia.** Um terceiro método de aprovação, ao lado do login Google e do app autenticador: **passkey** (WebAuthn). A pessoa clica em **Aprovar com Windows Hello** e confirma com a digital, o rosto ou o PIN, numa janela do próprio sistema. No spike, 6 a 8 s, contra 10 a 15 s do código do app. Sem servidor: a página local verifica a assinatura.
 
@@ -821,7 +821,22 @@ A opção da Configuração (doc 01 §10.7) vale igual para a passkey: depois de
 
 ### 21.10 Manual
 
-Depois de implementar: caso de uso "Aprovar com passkey" (cadastrar, aprovar, remover) e as telas da aprovação e da Configuração.
+Depois de implementar: caso de uso "Aprovar com passkey" (cadastrar, aprovar, remover) e as telas da aprovação e da Configuração. *Feito no texto em 17/12/2026 (UC-34); as telas ainda não foram feitas (o manual avisa).*
+
+### 21.11 Implementação (17/12/2026)
+
+- **Pacotes.** `internal/passkey` monta as opções e verifica as respostas com `github.com/go-webauthn/webauthn` v0.18.2 (RP `localhost`, origem única `http://localhost:<porta>`, `userVerification=required`, atestação `none`). `internal/release` tem o `Passkey` (aprovação) e a continuação `RegisterPasskey` (cadastro); `internal/cli/passkey.go` liga tudo à home. Nenhuma verificação à mão: CBOR, COSE, flags e assinatura são da biblioteca.
+- **Servidor e endereço.** O servidor continua escutando só em `127.0.0.1`; com passkey, a página abre em `http://localhost:<porta>`. O link `envguard:` do aviso (§19.3) passou a abrir o endereço como veio (`localhost` ou `127.0.0.1`); a consulta `…/estado` continua indo a `127.0.0.1`. Se `localhost` resolver primeiro para `::1`, o navegador tenta `127.0.0.1` em seguida; não foi testado no Windows.
+- **Página de aprovação.** Um botão por tipo, com as passkeys daquele tipo; o tipo da preferida é o botão principal. O script é o mesmo `approve.js` (hash no CSP), que agora também chama `navigator.credentials.get`/`create` e envia a resposta pelo mesmo `envguardDecide`. **"Usar o código do app"** fica na mesma página (recolhido); **"Entrar com o Google"** encerra a página da passkey e abre a do login em `127.0.0.1`, como hoje. Passkey e código dividem as 3 tentativas; cancelar a janela do sistema não gasta tentativa.
+- **Cadastro.** O modal da home pergunta tipo e nome; a nova janela pede o método configurado e, na mesma janela, mostra a página de cadastro (com o aviso do PIN para "Este computador"). Com o app autenticador, a página do código já abre em `localhost`; com o Google, a volta do login redireciona para `localhost`. A página de cadastro só existe depois da aprovação (caminho aleatório, anti-CSRF próprio, 5 minutos). Pedidos com `op` próprios: `passkey-add` e `passkey-remove`.
+- **Diferenças da proposta:**
+  - **Preferida:** em vez de um seletor, **Usar como preferida** em cada passkey (sem script). Não pede aprovação (não muda quem pode aprovar) e fica na auditoria (`config` com `passkey_preferred`). A primeira cadastrada é a preferida; remover a preferida passa o botão principal para a primeira que sobrar.
+  - **O que fica no arquivo do computador**, além de ID, chave pública, tipo, nome e data: os transportes, as flags de backup e o AAGUID que o autenticador informou (a biblioteca confere que a flag de backup não muda), e o identificador de usuário da WebAuthn (`passkey_user`, aleatório, criado no primeiro cadastro). Nada disso é segredo. O contador de assinaturas não é atualizado a cada aprovação (seria gravar o arquivo a cada `run`); passkeys sincronizadas usam 0.
+  - **"Agora não"** do Início fica no arquivo do computador (`no_passkey_hint`), sem aprovação.
+  - O texto da página de confirmação dentro do tempo sem novo código ("Sem novo código ou login até …") não mudou; a opção da Configuração passou a se chamar "Sem novo código ou passkey por".
+  - Sem comando de terminal para passkeys: tudo pela home.
+- **Auditoria.** `approved` com `method=passkey`, `passkey_kind`, `passkey_name`, `auth_time` e `nonce`; `config` com `passkey_added`, `passkey_removed` ou `passkey_preferred` e o nome. Sem ID nem assinatura. A aprovação com passkey abre o tempo "sem novo código" como o código e o login (`lastFullAuth`).
+- **Testes.** Sem navegador: `internal/passkey/passkeytest` é um autenticador de software só para testes (chave P-256 de teste, CBOR da própria go-webauthn), que responde às opções da página como o navegador responderia. T91–T95 no doc 03. Ficam para o teste manual com o autor: Windows Hello (digital e PIN), celular (iPhone e Android pareado), chave física, Touch ID e `localhost` resolvendo para `::1`.
 
 ## 22. Projetos agrupados e ambiente padrão (aprovado em 17/12/2026)
 

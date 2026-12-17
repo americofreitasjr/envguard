@@ -66,7 +66,13 @@ type approveData struct {
 	RequestHash string
 	Files       []request.FileRef
 	// TOTP shows a code field instead of the login button.
-	TOTP         bool
+	TOTP bool
+	// Passkeys are the passkey buttons, the main one first (doc 06 §21.3);
+	// PasskeyCode adds "Usar o código do app" and PasskeyLogin "Entrar com o
+	// Google".
+	Passkeys     []passkeyButton
+	PasskeyCode  bool
+	PasskeyLogin bool
 	Error        string
 	AttemptsLeft int
 	// Confirm shows only the Autorizar button: inside the reauthentication
@@ -168,6 +174,10 @@ func subject(req *request.Request) string {
 		return "Abrir o cofre neste computador com a chave de recuperação"
 	case "vault-remove":
 		return "Remover um projeto do cofre"
+	case "passkey-add":
+		return "Cadastrar uma passkey neste computador"
+	case "passkey-remove":
+		return "Remover uma passkey deste computador"
 	case "update":
 		if len(req.Argv) > 1 {
 			return "Atualizar o EnvGuard para " + req.Argv[1]
@@ -218,6 +228,9 @@ type OIDC struct {
 	// Notify, when set, shows the approval notice (doc 06 §19) next to the
 	// opening of the page; its context ends with the request.
 	Notify func(ctx context.Context, approvalURL string)
+	// ContinueOnLocalhost sends the browser to the continuation on localhost
+	// instead of 127.0.0.1: registering a passkey needs it (doc 06 §21.2).
+	ContinueOnLocalhost bool
 }
 
 // Mount registers a handler under the operation's private prefix; security
@@ -504,6 +517,9 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 				return
 			}
 			sendOutcome(releaseOutcome{grant: grant, done: done})
+			if o.ContinueOnLocalhost {
+				path = fmt.Sprintf("http://localhost:%d%s", port, path)
+			}
 			http.Redirect(w, r, path, http.StatusSeeOther)
 			return
 		}

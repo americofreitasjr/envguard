@@ -1,0 +1,366 @@
+package release
+
+import (
+	"context"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"net"
+	"net/http"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/install"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/passkey"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/totp"
+)
+
+// errUseLogin ends a passkey page when the person picks "Entrar com o Google".
+var errUseLogin = errors.New("aprovação passada para o login")
+
+// passkeyButton is one button of the approval page: the passkeys of one kind.
+type passkeyButton struct {
+	Label   string
+	Kind    string
+	Options string // publicKey options for navigator.credentials.get (JSON)
+}
+
+// ComputerPasskeyName is how this computer confirms a passkey: Windows Hello
+// (Windows and the WSL, whose browser is the Windows one), Touch ID (Mac).
+func ComputerPasskeyName() string {
+	switch {
+	case runtime.GOOS == "darwin":
+		return "Touch ID"
+	case runtime.GOOS == "windows", install.Current().WSL:
+		return "Windows Hello"
+	}
+	return "a passkey deste computador"
+}
+
+// PasskeyButtonLabel is the text of the button of a kind (doc 06 §21.3).
+func PasskeyButtonLabel(kind string) string {
+	switch kind {
+	case keystore.PasskeyPhone:
+		return "Aprovar com o celular"
+	case keystore.PasskeyKey:
+		return "Aprovar com a chave física"
+	}
+	return "Aprovar com " + ComputerPasskeyName()
+}
+
+// Passkey approves a request with a registered passkey (doc 06 §21.3) on a
+// page at http://localhost:<port>. The challenge is the request hash, like
+// the nonce of the login, and user verification is required. The method
+// configured stays as the alternative: the authenticator app code on the same
+// page, or the Google login (Login), in its own page.
+type Passkey struct {
+	Config      keystore.Config
+	UserID      []byte
+	OpenBrowser func(url string) error
+	Out         io.Writer
+	Now         func() time.Time
+	// LastStep: see TOTP.LastStep (the code alternative).
+	LastStep func() int64
+	Continue Continuation
+	// Notify shows the approval notice (doc 06 §19).
+	Notify func(ctx context.Context, approvalURL string)
+	// Login takes the request when the person picks "Entrar com o Google";
+	// nil when the method configured is the authenticator app.
+	Login Releaser
+}
+
+func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, error) {
+	if len(o.Config.Passkeys) == 0 {
+		return nil, errors.New("nenhuma passkey cadastrada")
+	}
+	challenge, err := hex.DecodeString(req.Hash())
+	if err != nil {
+		return nil, err
+	}
+	code := o.Config.Method == keystore.MethodTOTP && o.Config.TOTPSecret != ""
+	var login *passkey.Login
+	la := &localApproval{
+		host:        "localhost",
+		TimeoutSec:  o.Config.TimeoutSec,
+		OpenBrowser: o.OpenBrowser,
+		Out:         o.Out,
+		Now:         o.Now,
+		Continue:    o.Continue,
+		Notify:      o.Notify,
+		login:       o.Login != nil,
+		ready: func(port int) error {
+			var err error
+			login, err = passkey.NewLogin(passkey.Origin(port), o.UserID, o.Config.Passkeys, challenge)
+			return err
+		},
+		decorate: func(d *approveData) {
+			d.Passkeys = passkeyButtons(o.Config, login)
+			d.PasskeyCode = code
+			d.PasskeyLogin = o.Login != nil
+		},
+		verify: func(r *http.Request, now time.Time) (*Grant, bool) {
+			if answer := r.PostFormValue("passkey"); answer != "" {
+				p, err := login.Verify([]byte(answer))
+				if err != nil {
+					return nil, false
+				}
+				return &Grant{Method: keystore.MethodPasskey, PasskeyKind: p.Kind, PasskeyName: p.Name, AuthTime: now}, true
+			}
+			if !code {
+				return nil, false
+			}
+			c := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")
+			var last int64
+			if o.LastStep != nil {
+				last = o.LastStep()
+			}
+			step, ok := totp.Verify(o.Config.TOTPSecret, c, now, last)
+			if !ok {
+				return nil, false
+			}
+			return &Grant{Method: keystore.MethodTOTP, TOTPStep: step, AuthTime: now}, true
+		},
+		maxAttempts: MaxCodeAttempts,
+		retryFor: func(r *http.Request) string {
+			if r.PostFormValue("passkey") != "" {
+				return "A passkey não foi aceita. Tente de novo."
+			}
+			return "Código incorreto ou já usado. Confira o app e tente de novo."
+		},
+		denyReason: "passkey ou código recusados (3 tentativas)",
+	}
+	g, err := la.run(ctx, req)
+	if errors.Is(err, errUseLogin) && o.Login != nil {
+		return o.Login.Release(ctx, req)
+	}
+	return g, err
+}
+
+// passkeyButtons: one button per kind, the preferred one's kind first.
+func passkeyButtons(cfg keystore.Config, login *passkey.Login) []passkeyButton {
+	first := ""
+	if p, ok := cfg.Preferred(); ok {
+		first = p.Kind
+	}
+	kinds := []string{first}
+	for _, k := range passkey.Kinds {
+		if k != first {
+			kinds = append(kinds, k)
+		}
+	}
+	var out []passkeyButton
+	for _, k := range kinds {
+		// Options fails for a kind without passkeys: no button.
+		if opts, err := login.Options(k); err == nil {
+			out = append(out, passkeyButton{Label: PasskeyButtonLabel(k), Kind: k, Options: opts})
+		}
+	}
+	return out
+}
+
+// ---------------------------------------------------------------- registration
+
+//go:embed passkey_register.html
+var registerHTML string
+
+var registerTmpl = template.Must(template.New("passkey").Funcs(template.FuncMap{
+	"script": approveScript,
+}).Parse(registerHTML))
+
+type registerData struct {
+	Action, Cancel string
+	Csrf           string
+	Options        string
+	Kind, Name     string
+	Label          string
+	Computer       bool
+	Error          string
+}
+
+// PasskeyRegistration is what the registration continuation needs.
+type PasskeyRegistration struct {
+	UserID   []byte
+	Existing []keystore.Passkey
+	Kind     string
+	Name     string
+	Now      func() time.Time
+	// Save keeps the new passkey (in the file of this computer); an error
+	// shows on the page and nothing is kept.
+	Save func(keystore.Passkey) error
+	// Timeout ends the registration page; default 5 minutes.
+	Timeout time.Duration
+}
+
+// ErrPasskeyCanceled: the registration page was canceled.
+var ErrPasskeyCanceled = errors.New("cadastro da passkey cancelado")
+
+// RegisterPasskey is the continuation that registers a passkey after the
+// method already configured approved it (doc 06 §21.2): the registration page
+// exists only behind that approval, so a program that calls WebAuthn on an
+// approval page has nowhere to send a passkey of its own. The page must be on
+// localhost (TOTP.Localhost, OIDC.ContinueOnLocalhost).
+func RegisterPasskey(pr PasskeyRegistration) Continuation {
+	return func(ctx context.Context, _ *Grant, mount Mount, base string) (string, <-chan error, error) {
+		csrf, err := randomHex(32)
+		if err != nil {
+			return "", nil, err
+		}
+		now := pr.Now
+		if now == nil {
+			now = time.Now
+		}
+		timeout := pr.Timeout
+		if timeout <= 0 {
+			timeout = 5 * time.Minute
+		}
+		done := make(chan error, 1)
+		var mu sync.Mutex
+		var reg *passkey.Registration
+		var regPort int
+		finished := false
+		attempts := 0
+		finish := func(err error) {
+			if !finished {
+				finished = true
+				done <- err
+			}
+		}
+		timer := time.AfterFunc(timeout, func() {
+			mu.Lock()
+			defer mu.Unlock()
+			finish(ErrExpired)
+		})
+		go func() {
+			<-ctx.Done()
+			mu.Lock()
+			defer mu.Unlock()
+			finish(ctx.Err())
+		}()
+		// localPort is the port the connection came in on, from the server
+		// itself (not from the Host header).
+		localPort := func(r *http.Request) int {
+			if a, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok {
+				return a.Port
+			}
+			return 0
+		}
+		page := func(w http.ResponseWriter, errMsg string) {
+			d := registerData{
+				Action: base + "/cadastrar", Cancel: base + "/cancelar", Csrf: csrf,
+				Options: reg.Options(), Kind: pr.Kind, Name: pr.Name,
+				Label:    kindLabel(pr.Kind),
+				Computer: pr.Kind == keystore.PasskeyComputer,
+				Error:    errMsg,
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_ = registerTmpl.Execute(w, d)
+		}
+		mount("/", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if finished {
+				writeResultPage(w, http.StatusConflict, "Cadastro encerrado", "Este cadastro já terminou. Veja a home.")
+				return
+			}
+			port := localPort(r)
+			if reg == nil || port != regPort {
+				r, err := passkey.NewRegistration(passkey.Origin(port), pr.UserID, pr.Existing, pr.Kind, pr.Name)
+				if err != nil {
+					finish(err)
+					writeResultPage(w, http.StatusInternalServerError, "Erro", "Não foi possível preparar a passkey.")
+					return
+				}
+				reg, regPort = r, port
+			}
+			page(w, "")
+		})
+		post := func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != http.MethodPost {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return false
+			}
+			if err := r.ParseForm(); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return false
+			}
+			if !constantTimeEqual(r.PostFormValue("csrf"), csrf) {
+				w.WriteHeader(http.StatusForbidden)
+				return false
+			}
+			return true
+		}
+		mount("/cancelar", func(w http.ResponseWriter, r *http.Request) {
+			if !post(w, r) {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if finished {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			timer.Stop()
+			finish(ErrPasskeyCanceled)
+			writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: "Cadastro cancelado", Message: "Nenhuma passkey foi cadastrada."})
+		})
+		mount("/cadastrar", func(w http.ResponseWriter, r *http.Request) {
+			if !post(w, r) {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if finished || reg == nil {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			p, err := reg.Finish([]byte(r.PostFormValue("passkey")), now())
+			if err == nil {
+				err = pr.Save(p)
+				if err != nil {
+					timer.Stop()
+					finish(err)
+					writeDecision(w, r, http.StatusOK, decision{Result: "erro", Title: "Erro", Message: "A passkey não foi guardada: " + err.Error()})
+					return
+				}
+				timer.Stop()
+				finish(nil)
+				writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Passkey cadastrada", Message: "A próxima aprovação já pode usar a passkey. Pode fechar esta janela."})
+				return
+			}
+			attempts++
+			if attempts >= MaxCodeAttempts {
+				timer.Stop()
+				finish(fmt.Errorf("a passkey não foi aceita (%d tentativas)", attempts))
+				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: "Cadastro encerrado", Message: "A passkey não foi aceita. Nada foi cadastrado."})
+				return
+			}
+			writeDecision(w, r, http.StatusOK, decision{Result: "tentar", Message: "A passkey não foi aceita. Tente de novo.", AttemptsLeft: MaxCodeAttempts - attempts})
+		})
+		return base + "/", done, nil
+	}
+}
+
+// kindLabel names a kind for people.
+func kindLabel(kind string) string {
+	switch kind {
+	case keystore.PasskeyPhone:
+		return "Celular"
+	case keystore.PasskeyKey:
+		return "Chave física"
+	}
+	return "Este computador (" + ComputerPasskeyName() + ")"
+}
+
+// PasskeyKindLabel is kindLabel for the other packages.
+func PasskeyKindLabel(kind string) string { return kindLabel(kind) }

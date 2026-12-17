@@ -29,13 +29,21 @@ type TOTP struct {
 	Continue Continuation
 	// Notify shows the approval notice (doc 06 §19).
 	Notify func(ctx context.Context, approvalURL string)
+	// Localhost serves the page on localhost, so that the continuation can
+	// register a passkey (doc 06 §21.2).
+	Localhost bool
 }
 
 func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error) {
 	if o.Config.TOTPSecret == "" {
 		return nil, fmt.Errorf("app autenticador não configurado; rode envguard num terminal fora do agente de IA")
 	}
+	host := ""
+	if o.Localhost {
+		host = "localhost"
+	}
 	la := &localApproval{
+		host:        host,
 		TimeoutSec:  o.Config.TimeoutSec,
 		OpenBrowser: o.OpenBrowser,
 		Out:         o.Out,

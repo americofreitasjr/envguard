@@ -183,7 +183,7 @@ func TestProjectsSetDefault(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	if code, body := post(loja + "\n" + prd); code != http.StatusOK || !strings.Contains(body, "prd.env.enc agora é o padrão") {
+	if code, body := post(loja + "\r\n" + prd); /* como o navegador envia */ code != http.StatusOK || !strings.Contains(body, "prd.env.enc agora é o padrão") {
 		t.Fatalf("Usar como padrão = %d", code)
 	}
 	mu.Lock()

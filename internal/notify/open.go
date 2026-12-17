@@ -24,8 +24,9 @@ var approvalPage = regexp.MustCompile(`^http://(127\.0\.0\.1|localhost):([0-9]{1
 var ErrRefused = errors.New("endereço recusado")
 
 // ParseApprovalURL accepts the argument of the envguard: link (with or without
-// the "envguard:" prefix, as Windows passes it) and returns the approval page,
-// always on 127.0.0.1. Anything else is refused (T84).
+// the "envguard:" prefix, as Windows passes it) and returns the approval page
+// on 127.0.0.1 or localhost, as it came: the page of a passkey approval only
+// works on localhost (doc 06 §21.3). Anything else is refused (T84).
 func ParseApprovalURL(arg string) (string, error) {
 	s := strings.TrimSpace(arg)
 	if len(s) > len(Scheme)+1 && strings.EqualFold(s[:len(Scheme)+1], Scheme+":") {
@@ -43,7 +44,13 @@ func ParseApprovalURL(arg string) (string, error) {
 	if port < 1 || port > 65535 || m[2][0] == '0' {
 		return "", ErrRefused
 	}
-	return "http://127.0.0.1:" + m[2] + "/a/" + m[3], nil
+	return "http://" + m[1] + ":" + m[2] + "/a/" + m[3], nil
+}
+
+// loopback is the page on 127.0.0.1: the status check never depends on how
+// localhost resolves.
+func loopback(page string) string {
+	return strings.Replace(page, "http://localhost:", "http://127.0.0.1:", 1)
 }
 
 // Waiting asks the approval page whether its request still waits.
@@ -80,7 +87,7 @@ func OpenIfWaiting(ctx context.Context, arg string, open func(string) error) err
 	if err != nil {
 		return err
 	}
-	if !Waiting(ctx, page) {
+	if !Waiting(ctx, loopback(page)) {
 		return ErrRefused
 	}
 	return open(page)
