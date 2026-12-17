@@ -34,6 +34,10 @@ go vet ./... && GOOS=windows go vet ./... && GOOS=darwin go vet ./...
 
 Os testes usam um provedor OIDC falso local e valores canário; nenhum acessa a rede externa.
 
+## Versões
+
+Toda versão tem notas no [`CHANGELOG.md`](CHANGELOG.md), no formato das notas de release do GitHub (`O que mudou`, com Novidades, Correções e o link do histórico completo). Escreva a seção `## vX.Y.Z` antes de criar a tag: o workflow de Release a copia para a página do release e não publica sem ela. Confira com `sh scripts/release-notes.sh vX.Y.Z`.
+
 ## Idioma
 
 Documentação, issues e PRs em português. Código e identificadores em inglês.

@@ -3,6 +3,7 @@ name: Release
 # Publica uma versão quando uma tag vX.Y.Z é enviada:
 #   git tag v0.1.0 && git push origin v0.1.0
 # Tags com hífen (ex.: v0.2.0-rc.1) saem como pré-lançamento; as demais viram a "última versão".
+# Toda versão precisa de notas no CHANGELOG.md (seção "## vX.Y.Z"); sem elas, nada é publicado.
 
 on:
   push:
@@ -12,7 +13,19 @@ permissions:
   contents: read
 
 jobs:
+  notas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Notas de versão no CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh scripts/release-notes.sh "$TAG"
+
   test:
+    needs: notas
     strategy:
       fail-fast: true
       matrix:
@@ -101,7 +114,9 @@ jobs:
           set -euo pipefail
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
-          cat > notes.md <<EOF
+          sh scripts/release-notes.sh "$TAG" > notes.md
+          printf '\n---\n\n' >> notes.md
+          cat >> notes.md <<EOF
           **▶ Passo a passo em 80 s** (instalar, configurar, cifrar e rodar com Node), narrado e legendado em português:
 
           [![Vídeo: EnvGuard passo a passo](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/assets/video-poster.jpg)](https://americofreitasjr.github.io/envguard/#video)

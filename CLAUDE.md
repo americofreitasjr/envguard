@@ -37,5 +37,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 
 ## Convenções
 
+- Toda versão publicada traz notas de versão: a seção `## vX.Y.Z` no `CHANGELOG.md`, no formato das notas de release do GitHub, escrita e enviada antes da tag. O workflow de Release não publica sem ela. Passo a passo na skill `release` (`.claude/skills/release/SKILL.md`).
+
 - Documentação e mensagens para o usuário em português.
 - Commits no formato Conventional Commits (ver CONTRIBUTING.md).
