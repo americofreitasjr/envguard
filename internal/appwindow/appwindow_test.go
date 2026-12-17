@@ -118,7 +118,7 @@ func TestOpen(t *testing.T) {
 	t.Setenv(ProfileEnv, "")
 	var started []string
 	var defaulted string
-	start := func(p string, args []string) error { started = append([]string{p}, args...); return nil }
+	start := func(p string, args []string, _ func()) error { started = append([]string{p}, args...); return nil }
 	fallback := func(u string) error { defaulted = u; return nil }
 
 	s := fake("linux", true, wslEdge)
@@ -144,7 +144,7 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("sem navegador: %q padrão=%q aviso=%q", started, defaulted, warn.String())
 	}
 
-	failing := func(string, []string) error { return errors.New("falhou") }
+	failing := func(string, []string, func()) error { return errors.New("falhou") }
 	warn, defaulted = bytes.Buffer{}, ""
 	s = fake("linux", false, "google-chrome")
 	s.home = func() (string, error) { return t.TempDir(), nil }
@@ -153,6 +153,22 @@ func TestOpen(t *testing.T) {
 	}
 	if defaulted != "http://127.0.0.1:1/c" || !strings.Contains(warn.String(), FallbackNotice) || !FellBack() {
 		t.Fatalf("falha ao abrir: padrão=%q aviso=%q", defaulted, warn.String())
+	}
+
+	// The browser looked started but failed later: the page goes to the
+	// default browser, with the notice.
+	var lateCall func()
+	lateFail := func(_ string, _ []string, late func()) error { lateCall = late; return nil }
+	warn, defaulted = bytes.Buffer{}, ""
+	if err := s.open("http://127.0.0.1:1/e", Options{Warn: &warn}, lateFail, fallback); err != nil {
+		t.Fatal(err)
+	}
+	if defaulted != "" || FellBack() {
+		t.Fatalf("abriu no navegador padrão antes da falha: %q", defaulted)
+	}
+	lateCall()
+	if defaulted != "http://127.0.0.1:1/e" || !strings.Contains(warn.String(), FallbackNotice) || !FellBack() {
+		t.Fatalf("falha depois de abrir: padrão=%q aviso=%q", defaulted, warn.String())
 	}
 
 	// T78: "navegador padrão" goes back to the behavior before, without notice.

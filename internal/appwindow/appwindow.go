@@ -160,25 +160,33 @@ func host() system {
 	}
 }
 
-func (s system) open(url string, o Options, start func(string, []string) error, fallback func(string) error) error {
+// startFunc starts the browser; late is called when it fails after start
+// already returned nil (the window never opened).
+type startFunc func(path string, args []string, late func()) error
+
+func (s system) open(url string, o Options, start startFunc, fallback func(string) error) error {
 	if o.DefaultBrowser {
 		fellBack.Store(false)
+		return fallback(url)
+	}
+	fallBack := func() error {
+		fellBack.Store(true)
+		if o.Warn != nil {
+			fmt.Fprintln(o.Warn, "EnvGuard: "+FallbackNotice)
+		}
 		return fallback(url)
 	}
 	if b, ok := s.browser(); ok {
 		if arg, local, err := s.profile(); err == nil {
 			_ = os.MkdirAll(local, 0o700)
-			if err := start(b.Path, Args(url, arg)); err == nil {
+			late := func() { _ = fallBack() }
+			if err := start(b.Path, Args(url, arg), late); err == nil {
 				fellBack.Store(false)
 				return nil
 			}
 		}
 	}
-	fellBack.Store(true)
-	if o.Warn != nil {
-		fmt.Fprintln(o.Warn, "EnvGuard: "+FallbackNotice)
-	}
-	return fallback(url)
+	return fallBack()
 }
 
 // browser picks Edge on Windows and WSL (Chrome only without Edge), and the
@@ -317,10 +325,16 @@ func (s system) inUse(dir string) bool {
 	return s.alive(pid)
 }
 
+// lateFailWindow is how long a browser that already looked started can still
+// fail and send the page to the default browser: passing the page to a
+// window already open can take several seconds on Windows.
+const lateFailWindow = 20 * time.Second
+
 // startBrowser starts the browser apart from the terminal (Ctrl+C in the
 // terminal does not close the window). A browser that exits at once either
-// passed the page to a window already open (success) or failed.
-func startBrowser(path string, args []string) error {
+// passed the page to a window already open (success) or failed. One that fails
+// later, within lateFailWindow, calls late, so the page is not lost.
+func startBrowser(path string, args []string, late func()) error {
 	cmd := exec.Command(path, args...)
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
@@ -332,6 +346,15 @@ func startBrowser(path string, args []string) error {
 	case err := <-done:
 		return err
 	case <-time.After(time.Second):
+		go func() {
+			select {
+			case err := <-done:
+				if err != nil && late != nil {
+					late()
+				}
+			case <-time.After(lateFailWindow):
+			}
+		}()
 		return nil
 	}
 }
