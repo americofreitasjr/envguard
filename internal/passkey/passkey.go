@@ -10,7 +10,7 @@ package passkey
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,11 +30,14 @@ const RPID = "localhost"
 // Origin is the only origin accepted for a page on port.
 func Origin(port int) string { return "http://localhost:" + strconv.Itoa(port) }
 
-// UserID is the WebAuthn user handle of this computer, derived from its
-// public key: the same on every registration, and not a secret.
-func UserID(recipient string) []byte {
-	sum := sha256.Sum256([]byte("envguard passkey user\n" + recipient))
-	return sum[:16]
+// NewUserID is a new WebAuthn user handle for this computer: random, made at
+// the first registration and kept in keystore.Config.PasskeyUser. Not a secret.
+func NewUserID() ([]byte, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 // Kinds in the order the page and the Configuração list them.

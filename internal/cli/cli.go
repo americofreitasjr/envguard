@@ -56,8 +56,12 @@ type App struct {
 	// ExportReleaser builds the releaser for exports; nil => the configured method,
 	// always with full authentication.
 	ExportReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
-	Exec           func(argv, env []string) (int, error)
-	Getwd          func() (string, error)
+	// BaseReleaser builds the releaser of the method configured, without
+	// passkeys: registering and removing a passkey (doc 06 §21.2); nil =>
+	// the code or the login.
+	BaseReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
+	Exec         func(argv, env []string) (int, error)
+	Getwd        func() (string, error)
 	// OpenBrowser and Now are used by the setup page; nil means the defaults.
 	OpenBrowser func(url string) error
 	Now         func() time.Time
@@ -1381,6 +1385,11 @@ func shortField(ev audit.Event) string {
 		switch ev.Fields["method"] {
 		case keystore.MethodTOTP:
 			return "app autenticador"
+		case keystore.MethodPasskey:
+			if n, _ := ev.Fields["passkey_name"].(string); n != "" {
+				return "passkey " + n
+			}
+			return "passkey"
 		case release.MethodConfirm:
 			return "clique, dentro da janela sem reautenticação"
 		}
@@ -1393,6 +1402,15 @@ func shortField(ev audit.Event) string {
 				from = "nenhum"
 			}
 			return fmt.Sprintf("padrão de %s: %s → %s", filepath.Base(dir), from, to)
+		}
+		if k, ok := ev.Fields["passkey_added"].(string); ok {
+			return "passkey cadastrada: " + fmt.Sprint(ev.Fields["passkey_name"]) + " (" + k + ")"
+		}
+		if k, ok := ev.Fields["passkey_removed"].(string); ok {
+			return "passkey removida: " + fmt.Sprint(ev.Fields["passkey_name"]) + " (" + k + ")"
+		}
+		if _, ok := ev.Fields["passkey_preferred"].(string); ok {
+			return "passkey preferida: " + fmt.Sprint(ev.Fields["passkey_name"])
 		}
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
 			return "reautenticar depois de " + formatWindow(int(v))
@@ -1455,6 +1473,7 @@ func opSummary(op string, f map[string]any) string {
 		"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
 		"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
+		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
 	}
 	s := labels[op]
 	if s == "" {

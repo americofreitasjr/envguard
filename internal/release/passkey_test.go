@@ -23,7 +23,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/totp"
 )
 
-var pkUser = passkey.UserID("age1teste")
+var pkUser = []byte("usuario-de-teste")
 
 // registerTest registers a test authenticator outside any page (the port
 // does not matter for the registration: the passkey belongs to localhost).

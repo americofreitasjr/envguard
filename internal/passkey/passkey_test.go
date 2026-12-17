@@ -15,7 +15,7 @@ import (
 
 const origin = "http://localhost:47000"
 
-var uid = UserID("age1teste")
+var uid = []byte("usuario-de-teste")
 
 func register(t *testing.T, a *passkeytest.Authenticator, kind string, existing []keystore.Passkey) keystore.Passkey {
 	t.Helper()

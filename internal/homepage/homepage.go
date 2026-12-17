@@ -49,6 +49,19 @@ type Status struct {
 	RecoveryFile      string // the recovery key file still on this computer, if found
 	WindowSec         int
 	Windows           bool // running on Windows: the Event Log row applies
+	// Passkeys are the passkeys of this computer (doc 06 §21); PasskeyHint
+	// shows the Início suggestion, once; PasskeyComputer names how this
+	// computer confirms ("Windows Hello", "Touch ID").
+	Passkeys        []PasskeyView
+	PasskeyHint     bool
+	PasskeyComputer string
+}
+
+// PasskeyView is one passkey in Configuração: never its key, only the ID
+// (public) that the forms send back.
+type PasskeyView struct {
+	ID, Kind, KindLabel, Name, Created string
+	Preferred                          bool
 }
 
 // UpdateView is the "Versão" card of Configuração.
@@ -102,7 +115,7 @@ type Cleanup struct {
 	Scripts bool // package.json mentions "envguard run"
 }
 
-// WindowChoice is one option of "sem novo código por".
+// WindowChoice is one option of "sem novo código ou passkey por".
 type WindowChoice struct {
 	Sec   int
 	Label string
@@ -194,11 +207,18 @@ type Server struct {
 	Delete     func(files []string)
 	DeleteInfo func(file string) (where, warn string)
 	// Configuração: each one asks for the code or the login in a new window.
-	SetWindow     func(sec int)
-	Update        func() UpdateView
-	UpdateCheck   func()
-	UpdateInstall func()
-	UpdateAuto    func(on bool) error
+	SetWindow func(sec int)
+	// Passkeys (doc 06 §21): PasskeyAdd and PasskeyRemove ask for the code or
+	// the login in a new window; PasskeyPreferred and PasskeyHintOff change
+	// the page only, without approval.
+	PasskeyAdd       func(kind, name string)
+	PasskeyRemove    func(id string)
+	PasskeyPreferred func(id string) (string, error)
+	PasskeyHintOff   func() error
+	Update           func() UpdateView
+	UpdateCheck      func()
+	UpdateInstall    func()
+	UpdateAuto       func(on bool) error
 	// AppWindow* are the Janela section (doc 06 §18.4): no approval, because
 	// they do not change who can release the secrets.
 	AppWindow      func() AppWindowView
@@ -358,6 +378,8 @@ type pageData struct {
 	Uninstall *UninstallView
 	Done      string
 	CanConfig bool
+	// CanPasskey shows the Passkeys row and its modals (doc 06 §21.2).
+	CanPasskey bool
 
 	// seconds until the closing warning and the end of the home (CSS, no script)
 	WarnIn, EndIn int
@@ -587,6 +609,36 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("escolha um intervalo da lista")
 		}
 		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.start(func() { s.SetWindow(sec) })
+	}))
+	mux.HandleFunc(base+"/config/passkey/cadastrar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.PasskeyAdd == nil {
+			return "", errNotFound
+		}
+		kind := r.PostFormValue("tipo")
+		if kind != "computador" && kind != "celular" && kind != "chave" {
+			return "", fmt.Errorf("escolha o tipo da passkey")
+		}
+		name := r.PostFormValue("nome")
+		return "A aprovação abriu numa nova janela: primeiro o código do app ou o login, depois a passkey.", s.start(func() { s.PasskeyAdd(kind, name) })
+	}))
+	mux.HandleFunc(base+"/config/passkey/remover", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.PasskeyRemove == nil {
+			return "", errNotFound
+		}
+		id := r.PostFormValue("id")
+		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.start(func() { s.PasskeyRemove(id) })
+	}))
+	mux.HandleFunc(base+"/config/passkey/preferida", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.PasskeyPreferred == nil {
+			return "", errNotFound
+		}
+		return s.PasskeyPreferred(r.PostFormValue("id"))
+	}))
+	mux.HandleFunc(base+"/passkey/agora-nao", s.action(host, base, "", func(r *http.Request) (string, error) {
+		if s.PasskeyHintOff == nil {
+			return "", errNotFound
+		}
+		return "", s.PasskeyHintOff()
 	}))
 	mux.HandleFunc(base+"/config/recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.NewRecovery == nil {
@@ -966,6 +1018,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	switch page {
 	case "":
 		d.Page, d.Title = "inicio", "Início"
+		d.CanPasskey = st.Configured && st.PasskeyHint && s.PasskeyAdd != nil
 		list, notes, _ := s.index(st, "")
 		d.Notes = notes
 		s.summarize(&d, list)
@@ -1132,6 +1185,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices
 		d.CanConfig = st.Configured && s.SetWindow != nil
+		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		if s.Update != nil {
 			u := s.Update()
 			d.Update = &u

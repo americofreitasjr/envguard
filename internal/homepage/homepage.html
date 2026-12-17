@@ -142,6 +142,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if not .Pending}}<div class="item"><span class="mk ok">✓</span><div class="tx"><b>Tudo certo</b><div>Nada pendente. Os itens abaixo continuam sendo conferidos a cada abertura.</div></div></div>{{end}}
 {{range .Checklist}}<div class="item{{if .Done}} done{{end}}"><span class="mk {{if .Done}}ok{{else if .Bad}}bad{{else}}todo{{end}}">{{if .Done}}✓{{else}}!{{end}}</span><div class="tx"><b>{{.Title}}</b>{{if .Text}}<div>{{.Text}}</div>{{end}}</div>{{if .Link}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.Link}}">{{.Label}}</a>{{end}}</div>
 {{end}}</div>
+{{if .CanPasskey}}<div class="check"><div class="item"><span class="mk todo">+</span><div class="tx"><b>Aprovar mais rápido com {{.Status.PasskeyComputer}}</b><div>Uma passkey aprova com a digital, o rosto ou o PIN, sem digitar o código. Cadastrar pede o código do app ou o login.</div></div><a class="btn primary" href="{{.Base}}/configuracao#passkey-cadastrar">Cadastrar</a><form method="post" action="{{.Base}}/passkey/agora-nao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Agora não</button></form></div></div>{{end}}
 <div class="cards">
 <div class="card"><h2>Projetos</h2><p>{{.Projects}} projetos · {{.Files}} arquivos{{if .WithWarning}} · {{.WithWarning}} com aviso{{end}}</p><a class="btn" href="{{.Base}}/projetos">Abrir projetos</a></div>
 <div class="card"><h2>Auditoria</h2><p>{{if .LastEvent}}Último: {{.LastEvent}}{{else}}Sem eventos ainda.{{end}}</p><a class="btn" href="{{.Base}}/auditoria">Abrir auditoria</a></div>
@@ -427,7 +428,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="cfg">
 <section><h2>Aprovação</h2>
 <div class="crow"><div class="grow"><b>Método</b><div>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}{{if .Status.Emails}} · {{join .Status.Emails ", "}}{{end}}</div></div>{{if .Status.TOTP}}<span class="tag ok">mais seguro</span>{{end}}</div>
-<div class="crow"><div class="grow"><b>Sem novo código por</b><div>Depois de um código ou login, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
+<div class="crow"><div class="grow"><b>Sem novo código ou passkey por</b><div>Depois de um código, login ou passkey, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
+{{if .CanPasskey}}<div class="crow" id="passkeys"><div class="grow"><b>Passkeys</b><div>{{if .Status.Passkeys}}Aprovam com {{.Status.PasskeyComputer}}, o celular ou uma chave física, sem digitar o código. O {{.Status.Method}} continua como alternativa.{{else}}Aprovar mais rápido com {{.Status.PasskeyComputer}}, o celular ou uma chave física. Cadastrar pede o código do app ou o login.{{end}}</div></div><a class="btn" href="#passkey-cadastrar">{{if .Status.Passkeys}}Cadastrar outra{{else}}Cadastrar{{end}}</a></div>
+{{range $i, $p := .Status.Passkeys}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Preferred}} <span class="tag ok">preferida na aprovação</span>{{end}}<div>{{$p.KindLabel}} · cadastrada em {{$p.Created}}{{if eq $p.Kind "computador"}}. Só com PIN, a proteção é menor que a do app autenticador.{{end}}</div></div>
+{{if not $p.Preferred}}<form method="post" action="{{$.Base}}/config/passkey/preferida"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><button class="btn ghost" type="submit">Usar como preferida</button></form>{{end}}
+<a class="btn" href="#passkey-remover-{{$i}}">Remover</a></div>{{end}}{{end}}
 </section>
 <section id="recuperacao"><h2>Recuperação</h2>
 <div class="crow"><div class="grow"><b>Chave de recuperação</b><div>{{if .Status.RecoveryFile}}Ainda está em <span class="mono">{{.Status.RecoveryFile}}</span>: copie para fora deste computador e apague daqui.{{else if .Status.RecoveryRecipient}}Abre os seus segredos se você perder os computadores.{{else}}Sem ela, perder este computador é perder os segredos.{{end}}</div></div>
@@ -478,12 +483,25 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 
 {{if .CanConfig}}<div class="modal" id="intervalo" role="dialog" aria-labelledby="intervalo-t"><div class="box">
-<div class="top"><div><h2 id="intervalo-t">Sem novo código por</h2><p>Pede o código do app ou o login para mudar.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="intervalo-t">Sem novo código ou passkey por</h2><p>Pede o código do app ou o login para mudar.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/config/intervalo" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 {{range .Windows}}<label class="opt"><input type="radio" name="segundos" value="{{.Sec}}"{{if eq .Sec $.Status.WindowSec}} checked{{end}}> {{.Label}}</label>{{end}}
 <p class="note" style="margin:0">Com um intervalo, um agente que controle o navegador consegue clicar em Autorizar sem o código. Nunca vale para dar acesso, exportar ou mudar a configuração.</p>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Mudar</button></div></form>
 </div></div>
+{{if .CanPasskey}}<div class="modal" id="passkey-cadastrar" role="dialog" aria-labelledby="passkey-t"><div class="box">
+<div class="top"><div><h2 id="passkey-t">Cadastrar uma passkey</h2><p>Pede o código do app ou o login antes. Depois, o navegador pede a passkey.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/config/passkey/cadastrar" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<label class="opt"><input type="radio" name="tipo" value="computador" checked> <span><b>Este computador</b> · {{.Status.PasskeyComputer}}: digital, rosto ou PIN.<br><span class="sub">Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar.</span></span></label>
+<label class="opt"><input type="radio" name="tipo" value="celular"> <span><b>Celular</b> · escaneia o QR da página com o celular e confirma nele.</span></label>
+<label class="opt"><input type="radio" name="tipo" value="chave"> <span><b>Chave física</b> · toca na YubiKey ou similar.</span></label>
+<label class="field">Nome<input type="text" name="nome" maxlength="40" placeholder="Notebook do trabalho"></label>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Cadastrar</button></div></form>
+</div></div>
+{{range $i, $p := .Status.Passkeys}}<div class="modal" id="passkey-remover-{{$i}}" role="dialog" aria-labelledby="passkey-remover-t-{{$i}}"><div class="box">
+<div class="top"><div><h2 id="passkey-remover-t-{{$i}}">Remover a passkey {{$p.Name}}</h2><p>Pede o código do app ou o login. {{if eq (len $.Status.Passkeys) 1}}Sem passkey, a aprovação volta a ser só pelo {{$.Status.Method}}.{{else}}As outras passkeys continuam valendo.{{end}}</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{$.Base}}/config/passkey/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover</button></form>
+</div></div>{{end}}{{end}}
 <div class="modal" id="nova-recuperacao" role="dialog" aria-labelledby="rec-t"><div class="box">
 <div class="top"><div><h2 id="rec-t">{{if .Status.RecoveryRecipient}}Criar outra chave de recuperação{{else}}Criar a chave de recuperação{{end}}</h2><p>A chave nova vai para Downloads. {{if .Status.RecoveryRecipient}}A antiga deixa de abrir o cofre. {{end}}Se o cofre tem arquivos, pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/config/recuperacao" class="actions"><input type="hidden" name="csrf" value="{{.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Criar</button></form>

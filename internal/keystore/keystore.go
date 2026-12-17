@@ -82,6 +82,9 @@ type Config struct {
 	// PreferredPasskey is the ID of the one on the main button.
 	Passkeys         []Passkey `json:"passkeys,omitempty"`
 	PreferredPasskey []byte    `json:"preferred_passkey,omitempty"`
+	// PasskeyUser is the WebAuthn user handle of this computer (random, not a
+	// secret), made at the first registration.
+	PasskeyUser []byte `json:"passkey_user,omitempty"`
 	// NoPasskeyHint hides the "approve faster" suggestion of Início.
 	NoPasskeyHint bool `json:"no_passkey_hint,omitempty"`
 }

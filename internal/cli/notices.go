@@ -110,6 +110,11 @@ func withNotice(r release.Releaser, fn func(ctx context.Context, approvalURL str
 		v.Notify = fn
 	case *release.Confirm:
 		v.Notify = fn
+	case *release.Passkey:
+		v.Notify = fn
+		if v.Login != nil {
+			withNotice(v.Login, fn)
+		}
 	}
 	return r
 }
