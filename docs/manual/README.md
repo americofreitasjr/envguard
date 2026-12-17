@@ -20,6 +20,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - [9. Excluir arquivos protegidos](#9-excluir-arquivos-protegidos)
 - [10. Cofre e repositório privado](#10-cofre-e-repositório-privado)
 - [11. Outro computador](#11-outro-computador)
+  - [Windows com WSL](#windows-com-wsl)
 - [12. Conflito entre computadores](#12-conflito-entre-computadores)
 - [13. Perdi meu computador](#13-perdi-meu-computador)
 - [14. Tirar acesso e remover do cofre](#14-tirar-acesso-e-remover-do-cofre)
@@ -84,6 +85,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-27 | Verificar atualização | Configuração | não |
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
+| UC-30 | Windows com WSL: instalar e configurar os dois lados | instaladores + setup do WSL + Cofre do Windows | sim (dar acesso) |
 
 ---
 
@@ -104,6 +106,7 @@ Com o app autenticador, escaneie o QR no app do celular, ou clique em **Digitar 
 **Passo 2: seus segredos.** Três opções:
 
 - **Primeiro computador:** começa um cofre novo; o repositório privado é conectado depois, pela home.
+- **Usar o mesmo cofre do Windows deste computador:** só no WSL, quando o Windows do mesmo computador já tem o EnvGuard configurado. Aparece primeiro, como recomendada (veja [Windows com WSL](#windows-com-wsl)).
 - **Já uso o EnvGuard em outro computador:** traz o cofre do repositório privado (veja a [seção 11](#11-outro-computador)).
 - **Perdi meu computador:** traz o cofre e o abre com a chave de recuperação (veja a [seção 13](#13-perdi-meu-computador)).
 
@@ -307,6 +310,8 @@ Depois, cada mudança vira um commit e é enviada. O commit registra só a opera
 
 ## 11. Outro computador
 
+Se o "outro computador" é o WSL do mesmo Windows (ou o Windows do mesmo WSL), siga [Windows com WSL](#windows-com-wsl), no fim desta seção: o setup do WSL faz quase tudo sozinho.
+
 **UC-19 · Configurar o segundo computador.** No computador novo, rode `envguard`, escolha **Já uso o EnvGuard em outro computador** e informe o endereço do repositório do cofre.
 
 ![Setup do segundo computador](img/80-outro-setup.png)
@@ -342,6 +347,37 @@ No computador novo, **Sincronizar**. Ele passa a abrir os arquivos.
 ![Escolher a pasta](img/88-b-escolher-pasta.png)
 
 ![Pasta ligada](img/89-b-cofre-ligado.png)
+
+### Windows com WSL
+
+> As telas desta parte ainda não foram refeitas: o texto descreve o comportamento da versão atual, e as imagens virão no próximo teste do manual.
+
+**UC-30 · Instalar e configurar os dois lados.** A regra é **instale onde os seus projetos rodam**. Para o EnvGuard, o Windows e o WSL do mesmo computador são dois computadores: cada um tem a sua instalação, a sua chave e a sua cópia do cofre, sincronizadas pelo repositório privado. Instalar só no Windows não vale para o WSL, e vice-versa: o `npm run dev` do WSL chama o `envguard` do Linux.
+
+| Onde você roda os projetos | Instale em | Configure |
+|---|---|---|
+| Só no Windows (PowerShell, VS Code do Windows) | Windows | `envguard`, primeiro computador |
+| Só no WSL | WSL | `envguard`, primeiro computador |
+| Nos dois | Windows **e** WSL | o primeiro que instalar é o primeiro computador; o outro usa **o mesmo cofre do Windows deste computador** |
+| Linux ou Mac | nele | `envguard`, primeiro computador |
+
+**Instalar nos dois lados.** No fim, cada instalador lembra do outro lado:
+
+- o do Windows (`install.ps1`), quando o computador tem WSL: "Seus projetos também rodam no WSL? Instale lá também", com o comando do `install.sh`;
+- o do WSL (`install.sh`): "Este é o WSL. Para projetos do Windows, instale também no Windows", com o comando do `install.ps1`. Se o EnvGuard do Windows já está instalado, ele diz isso e lembra o próximo passo: `envguard`, aqui no WSL.
+
+**Configurar o segundo lado.** Comece pelo Windows: configure-o como primeiro computador e conecte o repositório privado (Cofre → Conectar repositório, [seção 10](#10-cofre-e-repositório-privado)). Depois, no WSL, rode `envguard`:
+
+1. No passo 2 do setup, a primeira opção é **Usar o mesmo cofre do Windows deste computador** (recomendada). O setup perguntou ao Windows, pela integração do WSL, só o que é público: o endereço do repositório do cofre e o nome do computador. Nenhuma chave ou segredo passa entre os lados.
+2. Ao continuar, o setup cria a chave do WSL e traz o cofre do repositório.
+3. A home do Windows abre em **Cofre → Dar acesso a outro computador** com a chave do WSL já colada e o nome sugerido ("DEV-2024 · WSL (Ubuntu)"). Confira o final da chave com o que o setup do WSL mostra, clique em **Dar acesso** e aprove, como sempre.
+4. No WSL, abra a home (`envguard`) e clique em **Sincronizar**: ele passa a abrir os arquivos.
+
+Se o Windows ainda não tem repositório privado, a opção aparece desabilitada, com o motivo: ligue o repositório no Windows primeiro. Se o WSL não consegue falar com o Windows (a integração do WSL desligada ou travada), a opção não aparece e vale o caminho de sempre, **Já uso o EnvGuard em outro computador**, descrito acima. Apontar o WSL para a pasta do cofre do Windows (`/mnt/c/...`) não é suportado.
+
+**Saber em qual lado você está.** A barra lateral da home mostra, abaixo da marca, o nome da instalação: "DEV-2024 · Windows" ou "DEV-2024 · WSL (Ubuntu)". A aprovação mostra o lado na linha **Pasta** ("WSL (Ubuntu) · /home/ana/src/api-pagamentos"). No WSL, quando o Windows do mesmo computador também tem o EnvGuard, o título da janela da home também leva o lado ("EnvGuard — Início · WSL (Ubuntu)"). No Windows, o título ainda não mostra o lado.
+
+**Uma home por lado.** As duas homes podem ficar abertas ao mesmo tempo, cada uma com a sua porta. Rodar `envguard` no WSL abre a home do WSL, nunca a do Windows, e vice-versa.
 
 ## 12. Conflito entre computadores
 

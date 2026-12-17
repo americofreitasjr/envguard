@@ -626,7 +626,7 @@ Depois de implementar: um caso de uso "Avisos de aprovação no Windows", com a 
 
 ## 20. Onde instalar: Windows, WSL e Linux (aprovado em 17/12/2026)
 
-> Status: **aprovado em 17/12/2026, com as recomendações das decisões 29 a 32.** Implementação pendente; começa pela correção das portas (§20.5) e pelo teste S12. Telas na página "Onde instalar (doc 06 §20)" do Figma.
+> Status: **aprovado em 17/12/2026, com as recomendações das decisões 29 a 32; implementado em 17/12/2026** (§20.2 a §20.5 e o teste S12, [`docs/spikes/S12-wsl-windows.md`](../spikes/S12-wsl-windows.md)). O que ficou de fora está no §20.11. Telas na página "Onde instalar (doc 06 §20)" do Figma.
 
 **Problema.** Quem usa Windows com WSL não sabe se instala num lado, no outro ou nos dois, e nada no produto explica. O README lista os dois comandos sem dizer quando usar cada um; o manual trata "outro computador" como um notebook novo; a home não diz em qual instalação a pessoa está; e o setup do WSL não percebe que o Windows do mesmo computador já tem o EnvGuard. Na revisão desta seção apareceu também um defeito: as duas instalações usam a mesma porta fixa da home (47613) e, com a rede do WSL espelhada, uma pode abrir a home da outra (§20.5).
 
@@ -709,6 +709,14 @@ Hoje, Windows e WSL usam a mesma porta fixa (47613). Com a rede espelhada do WSL
 ### 20.10 Manual
 
 O caso de uso "Windows com WSL" é parte desta entrega, não um passo posterior: a seção só fecha com o manual e o README atualizados.
+
+### 20.11 Notas da implementação (17/12/2026)
+
+- **Portas (§20.5):** Windows, Linux e Mac 47613; WSL 47614. O pedido e a resposta do "abra de novo" levam a instalação (`windows`, `wsl:<distro>`, `linux`, `darwin`); uma home só reabre para a própria instalação e responde à outra com recusa, e a nova home abre a sua página. `ENVGUARD_HOME_PORT` troca a porta num ambiente isolado, como `ENVGUARD_DEVICE`. T89.
+- **Nome da instalação (§20.4):** na barra lateral da home e na linha "Pasta" da aprovação (só exibição, fora do hash do pedido). O setup sugere esse nome para o computador. **Título da janela:** só o lado WSL detecta as duas instalações (procura o `envguard.exe` em `/mnt/c/Users/*/AppData/Local/Programs/envguard`); no Windows, achar a instalação do WSL acordaria o WSL, então o título fica como no §18. T90.
+- **Instaladores (§20.2):** um bloco próprio no fim de cada script. O `install.ps1` usa `wsl.exe -l -q` (sucesso e alguma distribuição). O `install.sh`, só com `WSL_DISTRO_NAME`, descobre o `%LOCALAPPDATA%` por `cmd.exe /c echo %LOCALAPPDATA%` e `wslpath`. T87.
+- **Mesmo cofre (§20.3):** comandos internos, fora da ajuda: `__info-publica` (instalação, nome, se está configurado e o remote sem usuário ou senha), `__dar-acesso <chave pública> <nome>` (pede à home da própria instalação que abra `/cofre?chave=…&nome=…#dar-acesso`; sem home aberta, abre uma numa janela de console própria) e `__home-em <caminho>`. A home só preenche o modal com uma chave pública bem formada; dar o acesso continua exigindo o clique e a aprovação. Se a interop falha (o S12 viu o socket de interop travar numa sessão longa, com 10 s de espera), a opção some. T88.
+- **Fora desta entrega:** o segundo atalho "EnvGuard (WSL Ubuntu)" (decisão 31); o lado no aviso do §19 (depende da implementação do §19); o lado no título da janela do Windows; o caminho inverso (setup do Windows usando o cofre do WSL); sincronizar sozinho depois da aprovação no Windows (o setup termina pedindo **Sincronizar** na home do WSL); as remissões do §18 e do §19 a esta seção; as telas do manual.
 
 ## 21. Aprovar com passkey (aprovado em 17/12/2026)
 

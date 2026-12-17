@@ -32,7 +32,7 @@ depois (05): <cofre>/github.com/voce/api/.env.enc   (versionado no repositório 
 | Linux / WSL | `${XDG_DATA_HOME:-~/.local/share}/envguard/cofre` |
 | macOS | `~/Library/Application Support/envguard/cofre` |
 
-`ENVGUARD_VAULT` troca o local, como `ENVGUARD_DEVICE` e `ENVGUARD_AUDIT`. O Windows e o WSL têm **cada um o seu clone** do cofre, sincronizados pelo remote. Apontar o WSL para o cofre do Windows (`/mnt/c/...`) não é suportado: perde o `0600`, é lento e mistura dois dispositivos num mesmo diretório de trabalho.
+`ENVGUARD_VAULT` troca o local, como `ENVGUARD_DEVICE` e `ENVGUARD_AUDIT`. O Windows e o WSL têm **cada um o seu clone** do cofre, sincronizados pelo remote. Apontar o WSL para o cofre do Windows (`/mnt/c/...`) não é suportado: perde o `0600`, é lento e mistura dois dispositivos num mesmo diretório de trabalho. Para o mesmo usuário, o setup do WSL oferece **usar o mesmo cofre do Windows deste computador** (doc 06 §20.3): continua sendo um clone próprio, do mesmo remote.
 
 ## 3. Identidade de um projeto no cofre
 
@@ -93,7 +93,7 @@ Nova página da home (doc 04 §4.2), sem valores:
 
 ## 7. Máquina nova e ligação de projetos
 
-1. `envguard setup` (método de aprovação, como hoje). Na mesma página: **"Já tenho um cofre"** → URL do remote → clone.
+1. `envguard setup` (método de aprovação, como hoje). Na mesma página: **"Já tenho um cofre"** → URL do remote → clone. No WSL de um Windows que já tem o EnvGuard com repositório privado, a opção recomendada é **"Usar o mesmo cofre do Windows deste computador"**: o endereço vem do Windows e o pedido de acesso abre já preenchido na home do Windows (doc 06 §20.3).
 2. **Dar acesso ao dispositivo novo.** Os arquivos do cofre ainda não estão cifrados para a chave nova. A tela mostra a chave pública e duas saídas:
    - numa máquina que já lê: `envguard recipients add <chave> --cofre` (cifra de novo todo o cofre, um commit, push);
    - sem outra máquina: o mesmo comando aqui, com `--identity recuperacao.txt`.
