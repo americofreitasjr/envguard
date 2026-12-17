@@ -623,3 +623,89 @@ Quem usa o EnvGuard num Linux com área de trabalho (Ubuntu, Fedora, com GNOME, 
 ### 19.11 Manual
 
 Depois de implementar: um caso de uso "Avisos de aprovação no Windows", com a tela do aviso e a seção Avisos da Configuração.
+
+## 20. Onde instalar: Windows, WSL e Linux (aprovado em 17/12/2026)
+
+> Status: **aprovado em 17/12/2026, com as recomendações das decisões 29 a 32.** Implementação pendente; começa pela correção das portas (§20.5) e pelo teste S12. Telas na página "Onde instalar (doc 06 §20)" do Figma.
+
+**Problema.** Quem usa Windows com WSL não sabe se instala num lado, no outro ou nos dois, e nada no produto explica. O README lista os dois comandos sem dizer quando usar cada um; o manual trata "outro computador" como um notebook novo; a home não diz em qual instalação a pessoa está; e o setup do WSL não percebe que o Windows do mesmo computador já tem o EnvGuard. Na revisão desta seção apareceu também um defeito: as duas instalações usam a mesma porta fixa da home (47613) e, com a rede do WSL espelhada, uma pode abrir a home da outra (§20.5).
+
+### 20.1 A regra
+
+**Instale onde os seus projetos rodam.** Para o EnvGuard, o Windows e o WSL do mesmo computador são dois computadores: cada um tem a sua instalação, a sua chave e a sua cópia do cofre, sincronizadas pelo repositório privado (doc 05). Isso não muda: o WSL é tão confiável quanto o que roda nele (doc 01 §7), e uma chave só para os dois juntaria o lado menos protegido ao mais protegido.
+
+| Onde você roda os projetos | Instale em | Configure |
+|---|---|---|
+| Só no Windows (PowerShell, VS Code do Windows) | Windows | `envguard`, primeiro computador |
+| Só no WSL | WSL | `envguard`, primeiro computador |
+| Nos dois | Windows **e** WSL | o primeiro que instalar é o primeiro computador; o outro usa **o mesmo cofre do Windows deste computador** (§20.3) |
+| Linux ou Mac | nele | `envguard`, primeiro computador |
+
+Instalar só no Windows não vale para o WSL, e vice-versa: o `npm run dev` do WSL chama o `envguard` do Linux.
+
+### 20.2 Instalar
+
+- **README e site:** o passo "1. Instale" ganha a tabela do §20.1, em forma curta: "Usa Windows e WSL? Instale nos dois."
+- **`install.ps1`**, no fim: se o computador tem WSL, "Seus projetos também rodam no WSL? Instale lá também:" com o comando do `install.sh`.
+- **`install.sh` dentro do WSL**, no fim: "Este é o WSL. Para projetos do Windows, instale também no Windows:" com o comando do `install.ps1`. Se o EnvGuard do Windows já está instalado, diz isso e lembra o próximo passo (`envguard`, que oferece o mesmo cofre).
+- Como saber: WSL pela variável `WSL_DISTRO_NAME`; EnvGuard do Windows pelo `envguard.exe` em `%LOCALAPPDATA%\Programs\envguard` (lido pelo `/mnt/c` ou pela interop). Nenhum dado é copiado.
+
+### 20.3 Setup do segundo lado
+
+No passo 2 do setup ("Onde ficam seus segredos"), quando o outro lado do mesmo computador já tem o EnvGuard configurado com repositório privado, aparece primeiro e recomendado:
+
+**Usar o mesmo cofre do Windows deste computador** (ou "do WSL", no setup do Windows).
+
+1. O setup pergunta ao outro lado, pela interop, só o que é público: o endereço do repositório do cofre e o nome do computador. Nada de chave ou segredo.
+2. Cria a chave deste lado, como hoje, e clona o cofre.
+3. Pede o acesso ao outro lado: a home do Windows abre em **Cofre → Dar acesso a outro computador** com a chave do WSL já colada e o nome sugerido ("DEV-2024 · WSL (Ubuntu)"). A aprovação é a de sempre, com o final da chave destacado. Sem copiar e colar.
+4. Volta ao setup do WSL, que sincroniza e termina.
+
+- **Cofre sem repositório privado:** a opção aparece desabilitada, com "Para usar o mesmo cofre nos dois lados, ligue o repositório privado no Windows primeiro" e o caminho. Apontar o WSL para a pasta do cofre do Windows continua sem suporte (doc 05 §2).
+- **Precisa de teste antes (S12):** o setup do WSL chamar o `envguard.exe` para ler o endereço do cofre e pedir a abertura da home do Windows. Se a interop falhar, a opção some e vale o caminho de hoje ("Já uso o EnvGuard em outro computador").
+
+### 20.4 Saber onde está
+
+- **Nome da instalação:** "DEV-2024 · Windows", "DEV-2024 · WSL (Ubuntu)", "notebook · Linux", "MacBook · Mac". O nome do computador vem do sistema; a distribuição, de `WSL_DISTRO_NAME`.
+- **Na home:** abaixo da marca, na barra lateral, em todas as páginas.
+- **No título da janela** (§18): "EnvGuard · Início · WSL (Ubuntu)". Só quando há mais de uma instalação no computador; com uma só, fica como no §18.
+- **Na aprovação:** a linha "Pasta" mostra o lado ("WSL (Ubuntu) · ~/src/api-pagamentos").
+- **No aviso** (§19): "api-pagamentos (WSL) pede os valores de …", quando há os dois lados.
+- **No Cofre:** a lista de computadores com acesso sugere esses nomes ao dar acesso.
+
+### 20.5 Uma home por instalação
+
+Hoje, Windows e WSL usam a mesma porta fixa (47613). Com a rede espelhada do WSL, o `127.0.0.1` é o mesmo nos dois lados, então `envguard` no WSL, com a home do Windows aberta, pede a ela para abrir a página, e abre a home errada. (A confirmar no teste; com a rede NAT, a porta do WSL não é alcançável do Windows e o problema não aparece.)
+
+- **Correção:** cada lado tem a sua porta (Windows 47613, WSL 47614), e a resposta do "abra de novo" passa a incluir a instalação; se não for a mesma, a nova home abre a sua própria página.
+- O atalho do menu Iniciar abre a home do Windows. Com os dois lados instalados, o setup do WSL oferece um segundo atalho, **"EnvGuard (WSL Ubuntu)"**, que abre a home do WSL (decisão 31).
+
+### 20.6 Manual e documentação
+
+- **Manual:** um caso de uso novo, "Windows com WSL", com a tabela, a instalação nos dois lados e o setup do segundo lado, com telas. "Outro computador" passa a apontar para ele quando o outro computador é o WSL.
+- **README:** a tabela curta no passo 1. **Site:** a mesma tabela na seção de instalação.
+- **§18 e §19** passam a remeter a esta seção nos pontos que dependem dela (perfil compartilhado da janela, avisos do WSL pelo Windows, atalho).
+
+### 20.7 Fora do escopo
+
+- Uma chave só para Windows e WSL (§20.1).
+- Uma home que mostre os dois lados juntos.
+- Mac com Windows (máquina virtual) e Linux com máquinas virtuais: valem como computadores separados, pela regra do §20.1.
+
+### 20.8 Testes novos (doc 03)
+
+- **T87:** `install.ps1` com WSL presente e `install.sh` dentro do WSL mostram a orientação do outro lado; fora do WSL, o `install.sh` não fala de Windows.
+- **T88:** o setup do WSL com o EnvGuard do Windows configurado oferece "Usar o mesmo cofre do Windows deste computador"; o pedido de acesso chega à home do Windows com a chave e o nome preenchidos; nenhuma chave privada ou segredo passa entre os lados; sem repositório privado, a opção explica o porquê.
+- **T89:** Windows e WSL com as duas homes abertas: cada `envguard` abre a sua; uma home não aceita o "abra de novo" da outra instalação.
+- **T90:** o nome da instalação aparece na barra lateral, no título da janela (com dois lados), na aprovação e no aviso.
+
+### 20.9 Decisões para o autor
+
+- **29. A regra.** Windows e WSL continuam computadores separados, com chave própria. Recomendação: **sim**.
+- **30. Setup do segundo lado.** "Usar o mesmo cofre do Windows deste computador", com o pedido de acesso aberto no outro lado, depois do teste S12. Recomendação: **sim**.
+- **31. Atalho do WSL.** Com os dois lados, um segundo atalho "EnvGuard (WSL Ubuntu)". Recomendação: **sim**.
+- **32. Portas.** Uma porta por lado e a instalação na resposta do "abra de novo". Recomendação: **sim**, e corrigir antes das outras partes, por ser defeito.
+
+### 20.10 Manual
+
+O caso de uso "Windows com WSL" é parte desta entrega, não um passo posterior: a seção só fecha com o manual e o README atualizados.
