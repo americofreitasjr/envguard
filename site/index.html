@@ -126,6 +126,14 @@ aprovação no navegador…</code></pre>
 <section class="band alt" id="instalar">
 <div class="wrap">
 <p class="kicker">Instalar</p>
+<p><b>Instale onde os seus projetos rodam.</b></p>
+<ul>
+<li>Só no Windows (PowerShell, VS Code do Windows): no Windows.</li>
+<li>Só no WSL: no WSL.</li>
+<li>Nos dois: no Windows <b>e</b> no WSL. Cada lado tem a sua instalação e a sua chave; o segundo usa o mesmo cofre do primeiro.</li>
+<li>Linux ou Mac: nele.</li>
+</ul>
+<p>Usa Windows e WSL? Instale nos dois: o <code>npm run dev</code> do WSL chama o <code>envguard</code> do Linux, não o do Windows.</p>
 <p>Linux, WSL ou macOS:</p>
 <pre><code>curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh</code></pre>
 <p>Windows (PowerShell):</p>

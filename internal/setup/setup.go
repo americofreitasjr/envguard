@@ -61,6 +61,24 @@ type Result struct {
 	// key is the vault's, created on the first computer.
 	SharedRecovery bool
 	Rotate         bool
+	// SameVault: "Usar o mesmo cofre do Windows deste computador" (doc 06
+	// §20.3). AccessError says why the other side's home did not open.
+	SameVault   bool
+	AccessError string
+}
+
+// SameVault is the other side of this computer (Windows or WSL), already
+// configured (doc 06 §20.3). It carries only public data.
+type SameVault struct {
+	// Side is "Windows" or "WSL"; Where, the other side's name
+	// ("DEV-2024 · Windows").
+	Side, Where string
+	// Remote is the private repository of its vault; empty disables the
+	// option, with the reason.
+	Remote string
+	// RequestAccess asks the other side's home to open "Dar acesso a outro
+	// computador" filled with this computer's public key and name.
+	RequestAccess func(pub, name string) error
 }
 
 // ReauthChoice is one option of the "reautenticar depois de" field.
@@ -115,6 +133,9 @@ type Server struct {
 	CheckRecovery func(path string) error
 	// Hostname prefills the computer's name.
 	Hostname string
+	// SameVault, when set, offers the vault of the other side of this
+	// computer first (doc 06 §20.3).
+	SameVault *SameVault
 }
 
 type state string
@@ -143,6 +164,7 @@ type pageData struct {
 	VaultChoice   bool
 	VaultURL      string
 	VaultMode     string
+	Same          *SameVault
 	RecoverPath   string
 	Rotate        bool
 	Name          string
@@ -271,10 +293,13 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
 			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
 			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
-			Name: sess.result.Name,
+			Name: sess.result.Name, Same: s.SameVault,
 		}
 		if d.VaultMode == "" {
 			d.VaultMode = "novo"
+			if s.SameVault != nil && s.SameVault.Remote != "" {
+				d.VaultMode = "mesmo"
+			}
 		}
 		if d.Name == "" {
 			d.Name = s.Hostname
@@ -410,7 +435,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		if sess.mode == "perdi" {
 			sess.result.RecoverWith, sess.result.Rotate = sess.recover, sess.rotate
-		} else if sess.mode == "existente" && sess.result.VaultError == "" {
+		} else if (sess.mode == "existente" || sess.mode == "mesmo") && sess.result.VaultError == "" {
 			// The vault already has a recovery key; this computer uses it once
 			// it has access (a key made here would open nothing).
 			sess.result.SharedRecovery = true
@@ -418,6 +443,12 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
 		} else {
 			sess.result.RecoveryPath = p
+		}
+		if sess.mode == "mesmo" && sess.result.VaultError == "" {
+			sess.result.SameVault = true
+			if err := s.SameVault.RequestAccess(pub, s.Hostname); err != nil {
+				sess.result.AccessError = err.Error()
+			}
 		}
 		sess.state = stRecovery
 	}
@@ -440,6 +471,19 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		sess.rotate = r.PostFormValue("trocar") == "1"
 		switch mode {
 		case "novo":
+		case "mesmo":
+			sv := s.SameVault
+			if sv == nil || sv.Remote == "" || sv.RequestAccess == nil {
+				sess.errMsg = "Escolha uma das opções."
+				back(w, r)
+				return
+			}
+			sess.vaultURL = sv.Remote
+			if err := s.TestVault(sv.Remote); err != nil {
+				sess.errMsg = "Não foi possível acessar o cofre: " + err.Error()
+				back(w, r)
+				return
+			}
 		case "existente", "perdi":
 			u := strings.TrimSpace(r.PostFormValue("cofre_url"))
 			sess.vaultURL = u

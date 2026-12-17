@@ -2,6 +2,8 @@
 
 ## Instalador
 
+Instale onde os seus projetos rodam. Com Windows e WSL, instale nos dois: cada lado tem a sua instalação, a sua chave e a sua home, e o segundo usa o mesmo cofre do primeiro (veja o [manual, Windows com WSL](manual/README.md#windows-com-wsl)). No fim, cada instalador lembra do outro lado.
+
 Linux, WSL ou macOS:
 
 ```bash

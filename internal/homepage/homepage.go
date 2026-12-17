@@ -183,8 +183,17 @@ type Server struct {
 	VaultMap func(scan []string) (string, map[string]string)
 	// StartPath is opened instead of Início, e.g. ProtectStart(dir).
 	StartPath string
-	// SinglePort, when > 0, keeps one home per computer (see single.go).
+	// SinglePort, when > 0, keeps one home per installation (see single.go).
 	SinglePort int
+	// Install identifies this installation in "open the page again"
+	// ("windows", "wsl:Ubuntu"; doc 06 §20.5).
+	Install string
+	// InstallName is shown under the brand ("DEV-2024 · WSL (Ubuntu)"), and
+	// InstallSide is added to the window title when TitleSide is set (the
+	// computer has the two installations; doc 06 §20.4).
+	InstallName string
+	InstallSide string
+	TitleSide   bool
 	// Stop closes the home (after an update, so that the new version reopens it).
 	Stop            <-chan struct{}
 	NewRecovery     func() (string, error)
@@ -245,6 +254,13 @@ type pageData struct {
 	Nav     []nav
 	Expires string
 	Status  Status
+	// GrantKey and GrantName prefill "Dar acesso a outro computador" (doc 06
+	// §20.3).
+	GrantKey, GrantName string
+	// Install is this installation's name, under the brand; TitleSide is the
+	// side added to the window title when the computer has two (doc 06 §20.4).
+	Install   string
+	TitleSide string
 
 	// Início
 	Projects    int
@@ -329,7 +345,7 @@ func (s *Server) Run(ctx context.Context) error {
 		var err error
 		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
 			single = nil
-			if openExisting(s.SinglePort, s.StartPath) {
+			if openExisting(s.SinglePort, s.StartPath, s.Install) {
 				fmt.Fprintln(out, "EnvGuard: a home já está aberta em outro terminal; abri de novo no navegador.")
 				return nil
 			}
@@ -822,6 +838,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		Base:         base,
 		Status:       st,
 		Expires:      s.expires.Format("15:04"),
+		Install:      s.InstallName,
 		Csrf:         s.csrf,
 		CanExport:    s.Export != nil && st.Configured,
 		CanUninstall: s.UninstallRun != nil && st.Configured,
@@ -833,6 +850,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			{"auditoria", "Auditoria", base + "/auditoria"},
 			{"configuracao", "Configuração", base + "/configuracao"},
 		},
+	}
+	if s.TitleSide {
+		d.TitleSide = s.InstallSide
 	}
 	left := int(time.Until(s.expires).Seconds())
 	d.EndIn = max(left, 0)
@@ -955,6 +975,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Conflicts, s.conflicts = s.conflicts, nil
 		s.mu.Unlock()
 		d.LinkEntry = q.Get("entrada")
+		// "Usar o mesmo cofre" do outro lado deste computador (doc 06 §20.3):
+		// the modal opens with the other side's public key and name filled in.
+		// Only a well-formed public key is shown; granting still needs the
+		// click and the approval, as always.
+		if k := strings.TrimSpace(q.Get("chave")); grantKeyRE.MatchString(k) {
+			d.GrantKey, d.GrantName = k, GrantName(q.Get("nome"))
+		}
 		if r.Method == http.MethodPost {
 			// Only a failed "Escolher a pasta" reopens its modal; other forms
 			// of this page (Remover do cofre) also send "entrada".

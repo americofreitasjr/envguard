@@ -8,8 +8,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 )
@@ -81,6 +83,7 @@ func (a *App) runHome(args []string, startPath string) int {
 		}
 		close(closeHome)
 	}()
+	inst := install.Current()
 	srv := &homepage.Server{
 		Vault:           hv.view,
 		VaultSync:       hv.sync,
@@ -107,6 +110,10 @@ func (a *App) runHome(args []string, startPath string) int {
 		Stop:            closeHome,
 		StartPath:       startPath,
 		SinglePort:      a.homePort(),
+		Install:         inst.ID,
+		InstallName:     inst.Name(),
+		InstallSide:     inst.Side,
+		TitleSide:       a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
 		NewRecovery:     a.newRecoveryKey,
 		IncludeRecovery: a.includeRecovery,
 		Protect:         a.protect,
@@ -158,7 +165,13 @@ func (a *App) homePort() int {
 	case a.HomePort > 0:
 		return a.HomePort
 	}
-	return defaultHomePort
+	// ENVGUARD_HOME_PORT moves the home of an isolated environment (tests,
+	// spikes) away from the real one, like ENVGUARD_DEVICE.
+	if p, err := strconv.Atoi(os.Getenv("ENVGUARD_HOME_PORT")); err == nil && p > 0 && p < 65536 {
+		return p
+	}
+	// One port per installation (doc 06 §20.5): Windows 47613, WSL 47614.
+	return install.Current().HomePort()
 }
 
 // reopenHome starts the home of the executable just installed at exe, in this

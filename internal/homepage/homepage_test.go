@@ -833,7 +833,7 @@ func TestHomeSingle(t *testing.T) {
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
 	s, _, _ := setup(t)
-	s.SinglePort = port
+	s.SinglePort, s.Install = port, "wsl:Ubuntu"
 	opened := make(chan string, 4)
 	s.OpenBrowser = func(u string) error { opened <- u; return nil }
 	ctx, cancel := context.WithCancel(context.Background())
@@ -842,7 +842,7 @@ func TestHomeSingle(t *testing.T) {
 	first := <-opened
 
 	s2, _, _ := setup(t)
-	s2.SinglePort = port
+	s2.SinglePort, s2.Install = port, "wsl:Ubuntu"
 	s2.StartPath = ProtectStart("/src/api")
 	s2.OpenBrowser = func(string) error { t.Error("a segunda home abriu outra página"); return nil }
 	done := make(chan error, 1)
@@ -872,5 +872,113 @@ func TestHomeSingle(t *testing.T) {
 		if safeStart(p) {
 			t.Errorf("aceitou %q", p)
 		}
+	}
+}
+
+// T89: with the WSL's mirrored network, the Windows and the WSL homes can see
+// each other's port. A home only reopens for its own installation: the other
+// one gets a refusal and opens its own page.
+func TestHomeSingleOtherInstall(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	win, _, _ := setup(t)
+	win.SinglePort, win.Install = port, "windows"
+	opened := make(chan string, 4)
+	win.OpenBrowser = func(u string) error { opened <- u; return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = win.Run(ctx) }()
+	<-opened
+
+	wsl, _, _ := setup(t)
+	wsl.SinglePort, wsl.Install = port, "wsl:Ubuntu"
+	own := make(chan string, 1)
+	wsl.OpenBrowser = func(u string) error { own <- u; return nil }
+	wctx, wcancel := context.WithCancel(context.Background())
+	defer wcancel()
+	done := make(chan error, 1)
+	go func() { done <- wsl.Run(wctx) }()
+	select {
+	case u := <-own:
+		if !strings.HasPrefix(u, "http://127.0.0.1:") || strings.Contains(u, fmt.Sprintf(":%d/", port)) {
+			t.Fatalf("a home do WSL abriu %q", u)
+		}
+	case err := <-done:
+		t.Fatalf("a home do WSL reaproveitou a do Windows: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("a home do WSL não abriu")
+	}
+	select {
+	case u := <-opened:
+		t.Fatalf("a home do Windows abriu %q para o WSL", u)
+	default:
+	}
+	if openExisting(port, "/", "wsl:Ubuntu") {
+		t.Fatal("a home do Windows aceitou o WSL")
+	}
+	if !openExisting(port, "/", "windows") {
+		t.Fatal("a home do Windows recusou a própria instalação")
+	}
+}
+
+// T90 (home): the installation name under the brand on every page; the side
+// in the window title only when the computer has the two installations.
+func TestHomeInstallName(t *testing.T) {
+	s, _, _ := setup(t)
+	s.InstallName, s.InstallSide = "DEV-2024 · WSL (Ubuntu)", "WSL (Ubuntu)"
+	u, stop := serve(t, s)
+	for _, p := range []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao"} {
+		body, _ := do(t, http.MethodGet, u+p, http.StatusOK)
+		if !strings.Contains(body, `class="where"`) || !strings.Contains(body, "DEV-2024 · WSL (Ubuntu)") {
+			t.Errorf("%s sem o nome da instalação", p)
+		}
+		if strings.Contains(body, "Início · WSL") || strings.Contains(body, "Projetos · WSL") {
+			t.Errorf("%s: lado no título com uma instalação só", p)
+		}
+	}
+	stop()
+	s2, _, _ := setup(t)
+	s2.InstallName, s2.InstallSide, s2.TitleSide = "DEV-2024 · WSL (Ubuntu)", "WSL (Ubuntu)", true
+	u, stop = serve(t, s2)
+	defer stop()
+	if body, _ := do(t, http.MethodGet, u, http.StatusOK); !strings.Contains(body, "<title>EnvGuard — Início · WSL (Ubuntu)</title>") {
+		t.Error("título sem o lado com as duas instalações")
+	}
+}
+
+// T88 (home): "Dar acesso a outro computador" opens filled with the other
+// side's public key and name; anything that is not a public key is ignored.
+func TestHomeGrantPrefill(t *testing.T) {
+	s, _, _ := setup(t)
+	s.Vault = func([]string) VaultView {
+		return VaultView{Exists: true, Readable: 2, Remote: "git@github.com:ana/envguard-cofre.git"}
+	}
+	s.VaultCheckKey = func(string) error { return nil }
+	s.VaultGrant = func(string, string) {}
+	u, stop := serve(t, s)
+	defer stop()
+	id, _ := age.GenerateX25519Identity()
+	pub := id.Recipient().String()
+	start := GrantStart(pub, "DEV-2024 · WSL (Ubuntu)")
+	if !safeStart(start) || !strings.HasSuffix(start, "#dar-acesso") {
+		t.Fatalf("caminho %q", start)
+	}
+	body, _ := do(t, http.MethodGet, u+strings.TrimSuffix(start, "#dar-acesso"), http.StatusOK)
+	if !strings.Contains(body, `name="chave" value="`+pub+`"`) || !strings.Contains(body, `name="nome" value="DEV-2024 · WSL (Ubuntu)"`) {
+		t.Fatal("modal sem a chave ou o nome")
+	}
+	if GrantStart("AGE-SECRET-KEY-1FICTICIA", "x") != "" {
+		t.Fatal("aceitou algo que não é chave pública")
+	}
+	body, _ = do(t, http.MethodGet, u+"/cofre?chave=AGE-SECRET-KEY-1FICTICIA&nome=x", http.StatusOK)
+	if strings.Contains(body, "AGE-SECRET-KEY") {
+		t.Fatal("mostrou o que não é chave pública")
+	}
+	if GrantName("a\x00b..c"+strings.Repeat("x", 80)) != "ab.c"+strings.Repeat("x", 56) {
+		t.Fatalf("nome %q", GrantName("a\x00b..c"+strings.Repeat("x", 80)))
 	}
 }

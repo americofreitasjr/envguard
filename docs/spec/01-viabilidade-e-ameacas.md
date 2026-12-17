@@ -160,6 +160,8 @@ As regras de permissão do Claude Code (por exemplo, negar `Read(**/.env*)`) e o
 
 ## 7. Implicações de D1: Windows + WSL2, múltiplos projetos
 
+> **Substituído** pela revisão do §9 (CLI nativa em cada ambiente) e, para quem usa os dois lados, pelo doc 06 §20 (17/12/2026): o Windows e o WSL do mesmo computador são **duas instalações**, cada uma com a sua chave, e o WSL continua tão confiável quanto o que roda nele. O que passa entre os lados, pela interop, é só público: o endereço do repositório do cofre, o nome do computador e a chave pública do WSL (spike S12).
+
 **Premissa:** o Linux é o WSL2 rodando na mesma máquina Windows. Se existirem máquinas Linux separadas (servidor, outro computador), este design não as cobre. Seria preciso um broker Linux com outro mecanismo de gesto, o que fica como evolução.
 
 ### 7.1 Um broker só, no Windows

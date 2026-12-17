@@ -65,6 +65,9 @@ type App struct {
 	// HomePort is the fixed port that keeps one home per computer; 0 means
 	// the default, negative turns it off (tests).
 	HomePort int
+	// WindowsExe is the Windows envguard.exe seen from the WSL (doc 06 §20.3);
+	// empty means the one in /mnt/c, if any (never in tests).
+	WindowsExe string
 
 	// plainMem holds a .env sent from the home (doc 06 §14), by file name: init
 	// and encrypt read it instead of the disk and never remove a file.
@@ -82,9 +85,6 @@ func (a *App) readPlain(name string) ([]byte, error) {
 	}
 	return os.ReadFile(a.at(name))
 }
-
-// defaultHomePort is where the open home answers "open the page again".
-const defaultHomePort = 47613
 
 // retired are the commands that leave the console (doc 06, decision 5): they
 // still work for two versions, with a warning that points to the home page.
@@ -221,6 +221,12 @@ func (a *App) Main(args []string) int {
 		return a.cmdVault(args[1:])
 	case "config":
 		return a.cmdConfig(args[1:])
+	case "__info-publica": // internal (doc 06 §20.3): not in the help
+		return a.cmdPublicInfo(args[1:])
+	case "__dar-acesso":
+		return a.cmdGrantRequest(args[1:])
+	case "__home-em":
+		return a.cmdHomeAt(args[1:])
 	default:
 		fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[0])
 		a.printUsage(a.stderr())

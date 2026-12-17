@@ -60,3 +60,25 @@ case ":$PATH:" in
 esac
 echo
 echo "Próximo passo (fora do agente de IA): envguard setup"
+
+# §20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
+# cada uma com a sua chave. Dentro do WSL, orienta sobre o lado Windows; fora
+# do WSL, nao fala de Windows. So le nomes de arquivo; nada e copiado.
+if [ -n "${WSL_DISTRO_NAME:-}" ]; then
+  winexe=""
+  if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
+    # cmd.exe reclama de pasta atual do Linux; roda a partir de /mnt/c.
+    lad=$( (cd /mnt/c 2>/dev/null || :; cmd.exe /c echo %LOCALAPPDATA% 2>/dev/null) | tr -d '\r') || lad=""
+    case "$lad" in
+      [A-Za-z]:\\*) winexe="$(wslpath -u "$lad" 2>/dev/null)/Programs/envguard/envguard.exe" ;;
+    esac
+  fi
+  echo
+  if [ -n "$winexe" ] && [ -f "$winexe" ]; then
+    echo "Este é o WSL ($WSL_DISTRO_NAME). O EnvGuard do Windows já está instalado neste computador."
+    echo "Próximo passo, aqui no WSL: envguard (oferece usar o mesmo cofre do Windows)."
+  else
+    echo "Este é o WSL ($WSL_DISTRO_NAME). Para projetos do Windows, instale também no Windows (no PowerShell):"
+    echo "  irm https://github.com/$repo/releases/latest/download/install.ps1 | iex"
+  fi
+fi

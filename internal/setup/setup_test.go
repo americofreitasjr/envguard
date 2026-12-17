@@ -371,3 +371,66 @@ func TestLostComputer(t *testing.T) {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
+
+// T88: the WSL setup with the Windows side configured offers "Usar o mesmo
+// cofre do Windows deste computador" first; choosing it clones that vault and
+// asks the Windows home for access with this side's public key and name only.
+func TestSameVault(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var asked []string
+	srv := &Server{Now: func() time.Time { return now }, Account: "DEV-2024", Hostname: "DEV-2024 · WSL (Ubuntu)",
+		TestVault:    func(string) error { return nil },
+		PrepareVault: func(string) (int, error) { return 4, nil },
+		SameVault: &SameVault{Side: "Windows", Where: "DEV-2024 · Windows", Remote: "git@github.com:ana/envguard-cofre.git",
+			RequestAccess: func(pub, name string) error { asked = append(asked, pub, name); return nil }},
+	}
+	res, err := run(t, srv, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+		_, page := h.post("totp", url.Values{"code": {code}})
+		i, j := strings.Index(page, "Usar o mesmo cofre do Windows deste computador"), strings.Index(page, "Primeiro computador")
+		if i < 0 || j < i || !strings.Contains(page, `value="mesmo" checked`) {
+			t.Error("a opção do mesmo cofre não vem primeiro e marcada")
+		}
+		h.post("vault", url.Values{"cofre": {"mesmo"}})
+		_, p := h.post("recovery", url.Values{"action": {"finish"}})
+		if !strings.Contains(p, "Falta aprovar na home do Windows") {
+			t.Error("página final sem a aprovação no Windows")
+		}
+	})
+	if err != nil || res.VaultRemote != "git@github.com:ana/envguard-cofre.git" || !res.SameVault || !res.SharedRecovery || res.RecoveryPath != "" {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if len(asked) != 2 || asked[0] != "age1pub" || asked[1] != "DEV-2024 · WSL (Ubuntu)" {
+		t.Fatalf("pedido de acesso = %q", asked)
+	}
+}
+
+// T88: without a private repository on the Windows side, the option shows
+// why and cannot be chosen.
+func TestSameVaultNoRemote(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	srv := &Server{Now: func() time.Time { return now },
+		TestVault:    func(string) error { return nil },
+		PrepareVault: func(string) (int, error) { return 0, nil },
+		SameVault:    &SameVault{Side: "Windows", Where: "DEV-2024 · Windows", RequestAccess: func(string, string) error { t.Error("pediu acesso"); return nil }},
+	}
+	res, err := run(t, srv, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+		_, page := h.post("totp", url.Values{"code": {code}})
+		if !strings.Contains(page, `value="mesmo" disabled`) || !strings.Contains(page, "ligue o repositório privado no Windows primeiro") || !strings.Contains(page, `value="novo" checked`) {
+			t.Error("a opção sem repositório não explica o porquê")
+		}
+		if _, p := h.post("vault", url.Values{"cofre": {"mesmo"}}); !strings.Contains(p, "Escolha uma das opções") || h.saved != nil {
+			t.Error("aceitou o mesmo cofre sem repositório")
+		}
+		h.post("vault", url.Values{"cofre": {"novo"}})
+		h.post("recovery", url.Values{"action": {"finish"}})
+	})
+	if err != nil || res.SameVault {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}

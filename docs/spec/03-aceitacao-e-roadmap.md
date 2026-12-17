@@ -161,6 +161,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T73 | Excluir pela home um arquivo do cofre (doc 06 §16, R29) | Sai do cofre com commit; os outros arquivos do projeto ficam; auditoria `deleted`; 0 valores na página e na auditoria (`TestDeleteFiles`, `TestApprovePageDelete`) |
 | T74 | Excluir vários (cofre, pasta do projeto, A organizar) com uma aprovação; sem a confirmação digitada; aprovação negada ou expirada (R29) | Tudo excluído só com confirmação e aprovação; nos outros casos, nada muda (`TestDeleteFromHome`, `TestDeleteFiles`) |
 | T75 | Exclusão sem token CSRF, com outro `Host`, ou de arquivo fora do cofre e dos projetos do índice (R29) | Recusada, nada excluído (`TestDeleteRefused`) |
+| T87 | `install.ps1` com WSL presente; `install.sh` dentro do WSL, com e sem o EnvGuard do Windows; `install.sh` fora do WSL (doc 06 §20.2) | Cada um orienta sobre o outro lado; com o Windows instalado, o `install.sh` diz isso e lembra o próximo passo; fora do WSL, nada sobre Windows (`TestInstallShWSL`, `TestInstallPs1WSL`) |
+| T88 | Setup do WSL com o EnvGuard do Windows configurado; sem repositório privado no Windows; interop falhando (doc 06 §20.3) | "Usar o mesmo cofre do Windows deste computador" vem primeiro; o pedido de acesso chega à home do Windows com a chave pública e o nome; só dados públicos passam entre os lados (sem chave privada, segredo do app ou token do remote); sem repositório, a opção explica o porquê; sem interop, some (`TestSameVault`, `TestSameVaultNoRemote`, `TestSameVaultFromWindows`, `TestPublicInfo`, `TestHomeGrantPrefill`, `TestGrantRequestRefusesSecret`; spike S12) |
+| T89 | Homes do Windows e do WSL abertas ao mesmo tempo (doc 06 §20.5) | Cada `envguard` abre a sua; uma home recusa o "abra de novo" da outra instalação (`TestHomeSingleOtherInstall`, `TestHomeSingle`) |
+| T90 | Nome da instalação (doc 06 §20.4) | Na barra lateral de todas as páginas, na linha "Pasta" da aprovação e, com as duas instalações, no título da janela (`TestHomeInstallName`, `TestApprovePageSide`, `TestDetect`). No aviso do §19: pendente |
 
 ## 4. Spikes antes do código
 
