@@ -373,8 +373,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Vault.Readable}}<div class="modal" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
 <div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/cofre/acesso" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<label><b>Chave do outro computador</b><input type="text" name="chave" placeholder="age1…" style="font-family:var(--mono);margin-top:6px"></label>
-<label><b>Nome</b><input type="text" name="nome" placeholder="Notebook do trabalho" maxlength="60" style="margin-top:6px"></label>
+{{if .GrantKey}}<p class="note" style="margin:0">Pedido do outro lado deste computador ({{.GrantName}}). Confira o final da chave com o que aparece lá.</p>{{end}}
+<label><b>Chave do outro computador</b><input type="text" name="chave" value="{{.GrantKey}}" placeholder="age1…" style="font-family:var(--mono);margin-top:6px"></label>
+<label><b>Nome</b><input type="text" name="nome" value="{{.GrantName}}" placeholder="Notebook do trabalho" maxlength="60" style="margin-top:6px"></label>
 <p class="note" style="margin:0">A aprovação mostra o final da chave: confira com o que aparece no outro computador. Todos os arquivos do cofre são cifrados de novo, também para essa chave.</p>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Dar acesso</button></div></form>
 </div></div>{{end}}

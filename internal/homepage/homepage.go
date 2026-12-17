@@ -254,6 +254,9 @@ type pageData struct {
 	Nav     []nav
 	Expires string
 	Status  Status
+	// GrantKey and GrantName prefill "Dar acesso a outro computador" (doc 06
+	// §20.3).
+	GrantKey, GrantName string
 	// Install is this installation's name, under the brand; TitleSide is the
 	// side added to the window title when the computer has two (doc 06 §20.4).
 	Install   string
@@ -972,6 +975,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Conflicts, s.conflicts = s.conflicts, nil
 		s.mu.Unlock()
 		d.LinkEntry = q.Get("entrada")
+		// "Usar o mesmo cofre" do outro lado deste computador (doc 06 §20.3):
+		// the modal opens with the other side's public key and name filled in.
+		// Only a well-formed public key is shown; granting still needs the
+		// click and the approval, as always.
+		if k := strings.TrimSpace(q.Get("chave")); grantKeyRE.MatchString(k) {
+			d.GrantKey, d.GrantName = k, GrantName(q.Get("nome"))
+		}
 		if r.Method == http.MethodPost {
 			// Only a failed "Escolher a pasta" reopens its modal; other forms
 			// of this page (Remover do cofre) also send "entrada".

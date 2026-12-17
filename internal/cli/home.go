@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
@@ -163,6 +164,11 @@ func (a *App) homePort() int {
 		return 0
 	case a.HomePort > 0:
 		return a.HomePort
+	}
+	// ENVGUARD_HOME_PORT moves the home of an isolated environment (tests,
+	// spikes) away from the real one, like ENVGUARD_DEVICE.
+	if p, err := strconv.Atoi(os.Getenv("ENVGUARD_HOME_PORT")); err == nil && p > 0 && p < 65536 {
+		return p
 	}
 	// One port per installation (doc 06 §20.5): Windows 47613, WSL 47614.
 	return install.Current().HomePort()

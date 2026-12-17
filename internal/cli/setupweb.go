@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/setup"
@@ -34,7 +35,7 @@ func (a *App) setupWeb() int {
 	if open == nil {
 		open = release.DefaultOpenBrowser
 	}
-	host, _ := os.Hostname()
+	inst := install.Current()
 	var dev *keystore.Device
 	srv := &setup.Server{
 		ClientID:      DefaultClientID,
@@ -42,8 +43,9 @@ func (a *App) setupWeb() int {
 		OpenBrowser:   open,
 		Out:           stderr,
 		Now:           a.Now,
-		Account:       host,
-		Hostname:      host,
+		Account:       inst.Host,
+		Hostname:      inst.Name(),
+		SameVault:     a.sameVault(),
 		CheckRecovery: checkRecoveryFile,
 		Save: func(cfg keystore.Config) (string, error) {
 			d, err := keystore.New(cfg)
@@ -124,6 +126,8 @@ func (a *App) setupWeb() int {
 		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)
 	case res.RecoverWith != "":
 		return a.recoverVault(res.RecoverWith, res.Rotate)
+	case res.SameVault && res.AccessError == "":
+		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). A home do Windows abriu em Cofre → Dar acesso: confira o final da chave, aprove e depois, aqui, home → Cofre → Sincronizar.\n", res.VaultRemote, res.VaultFiles)
 	case res.VaultRemote != "":
 		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, home → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
 	}

@@ -949,3 +949,36 @@ func TestHomeInstallName(t *testing.T) {
 		t.Error("título sem o lado com as duas instalações")
 	}
 }
+
+// T88 (home): "Dar acesso a outro computador" opens filled with the other
+// side's public key and name; anything that is not a public key is ignored.
+func TestHomeGrantPrefill(t *testing.T) {
+	s, _, _ := setup(t)
+	s.Vault = func([]string) VaultView {
+		return VaultView{Exists: true, Readable: 2, Remote: "git@github.com:ana/envguard-cofre.git"}
+	}
+	s.VaultCheckKey = func(string) error { return nil }
+	s.VaultGrant = func(string, string) {}
+	u, stop := serve(t, s)
+	defer stop()
+	id, _ := age.GenerateX25519Identity()
+	pub := id.Recipient().String()
+	start := GrantStart(pub, "DEV-2024 · WSL (Ubuntu)")
+	if !safeStart(start) || !strings.HasSuffix(start, "#dar-acesso") {
+		t.Fatalf("caminho %q", start)
+	}
+	body, _ := do(t, http.MethodGet, u+strings.TrimSuffix(start, "#dar-acesso"), http.StatusOK)
+	if !strings.Contains(body, `name="chave" value="`+pub+`"`) || !strings.Contains(body, `name="nome" value="DEV-2024 · WSL (Ubuntu)"`) {
+		t.Fatal("modal sem a chave ou o nome")
+	}
+	if GrantStart("AGE-SECRET-KEY-1FICTICIA", "x") != "" {
+		t.Fatal("aceitou algo que não é chave pública")
+	}
+	body, _ = do(t, http.MethodGet, u+"/cofre?chave=AGE-SECRET-KEY-1FICTICIA&nome=x", http.StatusOK)
+	if strings.Contains(body, "AGE-SECRET-KEY") {
+		t.Fatal("mostrou o que não é chave pública")
+	}
+	if GrantName("a\x00b..c"+strings.Repeat("x", 80)) != "ab.c"+strings.Repeat("x", 56) {
+		t.Fatalf("nome %q", GrantName("a\x00b..c"+strings.Repeat("x", 80)))
+	}
+}
