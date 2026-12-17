@@ -709,3 +709,86 @@ Hoje, Windows e WSL usam a mesma porta fixa (47613). Com a rede espelhada do WSL
 ### 20.10 Manual
 
 O caso de uso "Windows com WSL" é parte desta entrega, não um passo posterior: a seção só fecha com o manual e o README atualizados.
+
+## 21. Aprovar com passkey (aprovado em 17/12/2026)
+
+> Status: **aprovado em 17/12/2026.** Implementação pendente. Issue [#6](https://github.com/americofreitasjr/envguard/issues/6). Spike S10 ([`docs/spikes/S10-passkey.md`](../spikes/S10-passkey.md)). Telas na página "Passkey (doc 06 §21)" do Figma. As quatro perguntas da issue foram respondidas pelo autor em 17/12/2026 (§21.9).
+
+**Ideia.** Um terceiro método de aprovação, ao lado do login Google e do app autenticador: **passkey** (WebAuthn). A pessoa clica em **Aprovar com Windows Hello** e confirma com a digital, o rosto ou o PIN, numa janela do próprio sistema. No spike, 6 a 8 s, contra 10 a 15 s do código do app. Sem servidor: a página local verifica a assinatura.
+
+### 21.1 Tipos de passkey
+
+A pessoa escolhe quais usar; pode cadastrar mais de uma.
+
+| Tipo | Como aprova | Tempo no S10 |
+|---|---|---|
+| **Este computador** | Windows Hello (digital, rosto ou PIN), Touch ID no Mac | 6–8 s |
+| **Celular** | escaneia o QR da página com o celular e confirma nele (Android pareado pode avisar sem QR) | 17–21 s (iPhone) |
+| **Chave física** | toca na YubiKey ou similar | a medir |
+
+### 21.2 Cadastrar (pela home, depois do setup)
+
+- O setup continua como está: app autenticador (recomendado) ou Google. A passkey não entra no setup.
+- Depois, o **Início** sugere, uma vez: **"Aprovar mais rápido com Windows Hello"** (ou Touch ID, no Mac), com **Cadastrar** e **Agora não**.
+- Na **Configuração → Aprovação**, a linha **Passkeys** lista as cadastradas (tipo, nome, quando foi cadastrada) com **Cadastrar outra** e **Remover**, e o seletor **Preferida na aprovação**.
+- **Cadastrar exige o método já configurado:** o código do app autenticador ou o login do Google, uma vez, antes de chamar a WebAuthn. É o que impede um agente de cadastrar a própria passkey, o único ataque que deu certo no S10. O modal de cadastro pergunta o tipo (este computador, celular, chave física) e um nome.
+- **Remover** pede o mesmo. Remover a última passkey volta a aprovação para o método anterior.
+- O app autenticador (ou o Google) continua configurado: é o caminho alternativo quando a passkey não está à mão.
+
+### 21.3 Aprovar
+
+A página de aprovação, com passkey cadastrada:
+
+- **Botão principal:** a preferida ("Aprovar com Windows Hello", "Aprovar com o celular", "Aprovar com a chave física").
+- **Outros botões**, menores, para as outras passkeys cadastradas, e o link **"Usar o código do app"** (ou "Entrar com o Google").
+- **Negar** como hoje.
+- Cada botão pede ao navegador só as credenciais daquele tipo (no S10, sem esse filtro, o Windows Hello respondia por todas).
+- **Desafio:** o hash do pedido, como o `nonce` do Google. Uma assinatura vale para um único pedido.
+- **Verificação do usuário obrigatória** (`userVerification=required`): sem digital, rosto, PIN ou toque, não aprova.
+- **Origem exata:** a assinatura só vale se feita na página de aprovação daquele pedido (`http://localhost:<porta do pedido>`). Uma página falsa em outra porta é recusada (S11).
+- A página usa um script curto, liberado no CSP pelo hash, para chamar o navegador; o envio da resposta é o mesmo do §19.3, e a janela se fecha sozinha ao terminar.
+- **Endereço `localhost`:** a WebAuthn não aceita `127.0.0.1`. Com passkey, a página de aprovação abre em `http://localhost:<porta>`; o restante continua em `127.0.0.1`. O login do Google não muda (a página com passkey não usa o Google).
+
+### 21.4 Só PIN
+
+O EnvGuard não consegue saber se a pessoa usou digital, rosto ou PIN. Com PIN, a confirmação é digitada no mesmo computador onde o agente roda.
+
+- Aceito, com aviso. No cadastro do tipo **Este computador**: "Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar."
+- O mesmo aviso, em uma linha, na Configuração, ao lado da passkey do computador.
+
+### 21.5 Sem novo código por um tempo
+
+A opção da Configuração (doc 01 §10.7) vale igual para a passkey: depois de uma aprovação, `run` e `edit` dispensam a digital, o rosto ou o PIN durante o tempo escolhido, e continuam pedindo o clique em Autorizar. Padrão 0. O texto da opção passa a dizer "sem novo código ou passkey por".
+
+### 21.6 Guardar e auditar
+
+- **No arquivo do computador**, embrulhado como a chave TOTP: o ID e a chave pública de cada passkey, o tipo, o nome e a data. Nada de sessão, token ou assinatura.
+- **Auditoria:** `method=passkey` com o tipo (`computador`, `celular`, `chave`) e o nome; cadastro e remoção como `config`. Nunca a assinatura nem o ID completo.
+
+### 21.7 Segurança e mudanças nos outros documentos
+
+- **X5 fecha** com digital, rosto, celular ou chave física: a confirmação acontece numa janela do sistema ou num aparelho fora do alcance da automação do navegador. Com só PIN, fica o risco do §21.4.
+- **Página falsa** (R30, §19.7): com passkey, uma página falsa não consegue usar a assinatura (origem exata). É a melhor defesa contra o aviso falso.
+- **Doc 01:** §10.9 novo (passkey como método); risco **R31** (só PIN: o PIN digitado no mesmo computador; residual aceito com o aviso); R30 ganha a defesa da origem exata; X5 atualizado.
+- **Doc 02:** dependência nova `github.com/go-webauthn/webauthn`, com justificativa: verificar CBOR, COSE e as assinaturas à mão seria criptografia própria. Versão fixada e conferida no `go.sum`.
+- **Doc 03:** X5 e T24 atualizados; testes novos abaixo. O E2 continua como evolução separada: a passkey é o gesto de aprovação, não troca a chave de software.
+
+### 21.8 Testes novos (doc 03)
+
+- **T91:** cadastrar uma passkey sem o código do app (ou o login) é recusado; com ele, cadastra; um agente que chama a WebAuthn direto na página não consegue cadastrar.
+- **T92:** aprovar com uma assinatura de outro pedido, de outra origem (porta), sem verificação do usuário ou de uma credencial não cadastrada é recusado.
+- **T93:** cada botão pede só as credenciais do seu tipo; o preferido é o botão principal; "Usar o código do app" continua funcionando.
+- **T94:** com o tempo "sem novo código" ligado, a segunda aprovação dispensa a passkey e pede o clique; com 0, pede sempre.
+- **T95:** remover a última passkey volta ao método anterior; o arquivo do computador e a auditoria não têm assinatura nem sessão.
+- **Testes manuais:** digital (o leitor não estava disponível no S10), chave física, Touch ID no Mac, Android pareado.
+
+### 21.9 Decisões (respondidas pelo autor em 17/12/2026)
+
+- **33. Celular.** A pessoa decide: pode cadastrar passkey do computador, do celular e chave física, e escolher a preferida.
+- **34. Só PIN.** Aceito, com aviso no cadastro e na Configuração.
+- **35. Setup.** A passkey não entra no setup; a home sugere depois, e o cadastro pede o método já configurado.
+- **36. Tempo sem novo código.** Vale igual ao app autenticador.
+
+### 21.10 Manual
+
+Depois de implementar: caso de uso "Aprovar com passkey" (cadastrar, aprovar, remover) e as telas da aprovação e da Configuração.
