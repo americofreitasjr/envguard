@@ -122,11 +122,12 @@ O requisito "aplicação desktop para visualizar e editar" é atendido pela **p�
 | OIDC | **`golang.org/x/oauth2`** + **`github.com/coreos/go-oidc/v3`** | Bibliotecas consolidadas para fluxo de código + PKCE e validação de ID token/JWKS. Nada de JWT feito à mão |
 | DPAPI e Event Log | **`golang.org/x/sys/windows`** | `CryptProtectData`/`CryptUnprotectData` e `svc/eventlog` já existem, sem cgo |
 | QR do app autenticador | **`rsc.io/qr`** | Gera o QR do cadastro TOTP como SVG embutido, sem JavaScript nem imagem externa (doc 01 §10.6). BSD, sem dependências |
+| Passkey (doc 06 §21) | **`github.com/go-webauthn/webauthn`** v0.18.2 | Verifica o cadastro e a assinatura da passkey (CBOR, COSE, atestação, assinatura e flags). Fazer à mão seria criptografia própria. Versão fixada e conferida no `go.sum`; traz dependências indiretas próprias (`fxamacker/cbor`, `go-tpm`, `golang-jwt`, `google/uuid`, `go-viper/mapstructure`, `tinylib/msgp`, `go-webauthn/x`), nenhuma usada direto pelo EnvGuard |
 | UI | HTML + CSS + JS vanilla embutido (`go:embed`) | Sem Tauri, React, Node ou webview. A superfície de ataque é uma página estática em loopback |
 | Avisos de aprovação (doc 06 §19) | Programas do sistema, sem dependência Go nova: `powershell.exe -NoProfile -NonInteractive -EncodedCommand` (notificação do Windows com o AppUserModelID `EnvGuard`, também pelo interop do WSL) e `notify-send` no Linux com área de trabalho | Sem bandeja nem processo residente: o `envguard` que faz o pedido mostra o aviso e segue. Falhou, nada aparece e nada muda |
 | Config e auditoria | JSON / JSONL (stdlib) | Sem banco e sem dependência de parser |
 
-**Dependências diretas:** 4 (`age`, `oauth2`, `go-oidc`, `x/sys`).
+**Dependências diretas:** 6 (`age`, `oauth2`, `go-oidc`, `x/sys`, `rsc.io/qr` e, desde 17/12/2026, `go-webauthn/webauthn`); `go-jose` só nos testes.
 
 **Descartados e por quê:**
 
