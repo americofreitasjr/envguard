@@ -2,6 +2,25 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.1 — 17/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Janela de aplicativo.** A home e as aprovações podem abrir numa janela própria do Edge ou do Chrome, sem abas nem barra de endereço, com perfil separado do seu navegador. A escolha fica na home, e "Limpar a janela" apaga esse perfil (doc 06 §18).
+* **Avisos de aprovação.** Quando um comando pede aprovação, o Windows, o WSL e o Linux mostram um aviso com o projeto e o que foi pedido; o clique abre a página de aprovação, que fecha sozinha depois. Os avisos são ligados e desligados pela home (doc 06 §19).
+* **Windows e WSL no mesmo computador.** Cada lado é uma instalação própria, com nome e porta próprios, mostrados na home, nas aprovações e nos avisos. O setup do WSL oferece usar o mesmo cofre do Windows, e o instalador explica o outro lado (doc 06 §20).
+* **Aprovar com passkey.** Além do Google e do app autenticador, é possível aprovar com a passkey deste computador (Windows Hello, Touch ID), do celular ou de uma chave física. O cadastro, a remoção e a escolha da preferida ficam na home e pedem o método já configurado (doc 06 §21).
+* **Projetos agrupados e ambiente padrão.** A lista de projetos agrupa os arquivos pela pasta deste computador. "Usar como padrão" escolhe o arquivo usado por `envguard run` sem nome de ambiente, e a aprovação avisa quando o padrão da pasta mudou desde o último uso (doc 06 §22).
+
+#### Correções
+* A lista de projetos contava duas vezes o arquivo que aparecia em mais de uma linha.
+
+#### Atenção ao atualizar
+* Versão de teste. No Windows, o clique no aviso de aprovação ainda pode abrir "Obter um aplicativo para abrir este link"; a página de aprovação continua abrindo sozinha, como antes.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.1
+
 ## v0.4.2 — 17/12/2026
 
 ### O que mudou
