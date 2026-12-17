@@ -340,6 +340,7 @@ type pageData struct {
 	Scanned     []string
 	Notes       []string
 	Total       int
+	Shown       int  // distinct files listed: a vault file under two clones counts once
 	Missing     int  // files from the audit that no longer exist
 	ShowMissing bool // ?ausentes=1 lists them; hidden by default
 
@@ -1024,14 +1025,23 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 			d.Rows = append(d.Rows, rw)
 		}
-		if !d.ShowMissing {
-			d.Total -= d.Missing
+		total := map[string]bool{}
+		for _, p := range list {
+			if !p.Missing || d.ShowMissing {
+				total[p.File] = true
+			}
 		}
+		d.Total = len(total)
 		d.Groups = s.buildGroups(d.Rows)
 		d.Rows = d.Rows[:0]
+		shown := map[string]bool{}
 		for _, g := range d.Groups {
 			d.Rows = append(d.Rows, g.Rows...)
+			for _, rw := range g.Rows {
+				shown[rw.File] = true
+			}
 		}
+		d.Shown = len(shown)
 		d.CanDefault = s.SetDefault != nil && st.Configured
 		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
 		d.CanUpload = s.canUpload(st)

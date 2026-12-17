@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -130,6 +131,11 @@ func TestProjectsGrouped(t *testing.T) {
 	if !strings.Contains(page, `<span class="path">`+cloneA+`</span>`) || !strings.Contains(page, `<span class="path">`+cloneB+`</span>`) {
 		t.Error("os dois clones deveriam aparecer separados")
 	}
+	// The count is of files: the vault file under the two clones counts once.
+	// (9 rows: 8 files, one of them under both clones.)
+	if !strings.Contains(page, ">8 de 8 arquivos.") {
+		t.Errorf("contagem de arquivos: %q", regexp.MustCompile(`\d+ de \d+ arquivos?\.`).FindString(page))
+	}
 	// Vault file without a folder: last group, with Escolher a pasta.
 	none := idx("Sem pasta neste computador")
 	if none < lojaAt || none < siteAt || !strings.Contains(page[none:], `entrada=local%2fantigo#ligar">Escolher a pasta`) {
@@ -147,6 +153,9 @@ func TestProjectsGrouped(t *testing.T) {
 	page, _ = do(t, http.MethodGet, u+"/projetos?q=K_PRD", http.StatusOK)
 	if !strings.Contains(page, ">prd.env.enc<") || strings.Contains(page, ">dev.env.enc<") || strings.Contains(page, `<span class="path">`+site+`</span>`) {
 		t.Error("a busca deveria mostrar só o arquivo que combina")
+	}
+	if !regexp.MustCompile(`>1 de \d+ arquivos\.`).MatchString(page) {
+		t.Error("a busca deveria contar 1 arquivo")
 	}
 }
 
