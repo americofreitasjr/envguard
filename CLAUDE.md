@@ -39,5 +39,6 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 
 - Toda versão publicada traz notas de versão: a seção `## vX.Y.Z` no `CHANGELOG.md`, no formato das notas de release do GitHub, escrita e enviada antes da tag. O workflow de Release não publica sem ela. Passo a passo na skill `release` (`.claude/skills/release/SKILL.md`).
 
+- Toda mudança que altere uma tela ou uma funcionalidade atualiza, no mesmo commit ou logo em seguida, o [manual funcional](docs/manual/README.md): as instruções do caso de uso e as telas em `docs/manual/img/`. As telas vêm de um ambiente isolado com dados fictícios, com a pasta pessoal como `/home/ana` e sem nome de usuário ou caminho real; comprima com pngquant. Se o comportamento mudou e a tela ainda não foi refeita, diga isso no manual.
 - Documentação e mensagens para o usuário em português.
 - Commits no formato Conventional Commits (ver CONTRIBUTING.md).
