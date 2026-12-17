@@ -421,3 +421,14 @@ O arquivo excluído some da lista (vira "não existe mais", escondido por padrã
 - **16. Aprovação.** Autenticação completa a cada exclusão. Recomendação: **sim**, porque excluir é destrutivo, mesmo recuperável pelo histórico.
 - **17. Confirmação digitada** ("excluir N") para mais de um arquivo. Recomendação: **sim**.
 - **18. Arquivos na pasta do projeto** (modelo antigo, sem histórico no cofre). Recomendação: **permitir, com aviso** quando o arquivo não está no git do projeto.
+
+## 17. Correções do teste do manual (16/12/2026)
+
+O teste do [manual funcional](../manual/README.md) achou quatro falhas de gravidade alta no uso com mais de um computador. As correções não mudam garantias; o item 2 cria um caminho novo de entrada (o repositório) e por isso tem a regra abaixo.
+
+1. **Dar acesso chega ao repositório (A1).** Quando o envio de um commit da home é recusado porque o outro computador enviou antes (o nome dele no setup, por exemplo), o EnvGuard junta as mudanças como o Sincronizar e envia de novo. Um conflito de valores continua parando tudo, sem alterar nada. O `computadores.json` é juntado nome a nome; quando os dois lados mudam o mesmo nome, fica o deste computador.
+2. **Uma chave de recuperação por cofre (A2).** O setup "Já uso o EnvGuard em outro computador" não cria chave de recuperação: a do primeiro computador vale para o cofre inteiro. O `computadores.json` guarda a chave pública dela (`"recuperacao"`), gravada ao dar acesso, ao criar outra chave e ao recuperar o cofre. Um computador só passa a usar essa chave quando a dele não abre os arquivos do cofre **e** a do repositório já abre todos eles. Alguém que só escreve no repositório não consegue cifrar os arquivos existentes para uma chave sua, e portanto não consegue impor a chave de recuperação.
+3. **A recuperação não aparece como computador (A3).** Com a chave adotada, o computador novo deixa de listá-la como "Sem nome" com "Tirar acesso".
+4. **Aprovação da chave nova (A4).** "Criar outra" pede a aprovação "Trocar a chave de recuperação", que diz que nenhum outro computador ganha acesso; antes, ela usava o texto de "Dar acesso".
+
+Testes: `TestVaultGrantFromHome` (A1 a A3, inclusive a chave do repositório que não abre o cofre), `TestSyncTwoMachines`, `TestMergeNames`, `TestExistingVault`, `TestApprovePageNewRecovery`.

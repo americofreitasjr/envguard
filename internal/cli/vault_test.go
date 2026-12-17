@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -499,7 +500,9 @@ func TestVaultGrantFromHome(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "cofre.git")
 	gitT(t, tmp, "init", "-q", "--bare", bare)
 	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "recovery", "create", "--out", filepath.Join(t.TempDir(), "rec-a.txt"))
 	mustRun(t, app, 0, "init", "--yes")
+	recA := mustDevice(t, app).Config.RecoveryRecipient
 
 	tmpB := t.TempDir()
 	appB, _, _ := newTestApp(t, tmpB)
@@ -509,6 +512,9 @@ func TestVaultGrantFromHome(t *testing.T) {
 	gitT(t, tmpB, "remote", "add", "origin", "https://github.com/voce/api.git")
 	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	mustRun(t, appB, 0, "vault", "remote", bare)
+	// A key made in B's setup before the fix: it opens nothing (achado A2).
+	mustRun(t, appB, 0, "recovery", "create", "--out", filepath.Join(t.TempDir(), "rec-b.txt"))
+	recB := mustDevice(t, appB).Config.RecoveryRecipient
 	hvB := &homeVault{a: appB}
 	if v := hvB.view(nil); v.NoAccess != 1 || v.Readable != 0 || v.Device == "" {
 		t.Fatalf("B: NoAccess=%d Readable=%d", v.NoAccess, v.Readable)
@@ -528,7 +534,13 @@ func TestVaultGrantFromHome(t *testing.T) {
 	if err := hvA.checkKey(pubB); err != nil {
 		t.Fatal(err)
 	}
+	// B's setup writes its name and pushes first (achado A1): A's grant must
+	// still reach the repository.
+	appB.setComputerName(appB.vaultRepo(mustDevice(t, appB)), pubB, "NOTEBOOK-CASA")
 	hvA.grant(pubB, "Notebook novo")
+	if st := app.vaultRepo(mustDevice(t, app)).Status(); st.Pending != 0 {
+		t.Fatalf("dar acesso ficou pendente: %d commits", st.Pending)
+	}
 
 	mustRun(t, appB, 0, "vault", "sync")
 	if v := hvB.view(nil); v.NoAccess != 0 || v.Readable != 1 {
@@ -550,6 +562,28 @@ func TestVaultGrantFromHome(t *testing.T) {
 	if !named {
 		t.Fatalf("B não aparece com nome: %+v", hvB.view(nil).Computers)
 	}
+	// B takes the vault's recovery key, and it is not listed as a computer
+	// (achados A2 e A3).
+	if got := mustDevice(t, appB).Config.RecoveryRecipient; got != recA {
+		t.Fatalf("recuperação de B = %s, queria a do cofre %s", got, recA)
+	}
+	for _, c := range hvB.view(nil).Computers {
+		if c.Key == recA {
+			t.Fatalf("recuperação listada como computador: %+v", c)
+		}
+	}
+	// A recovery entry the files do not open is never taken from the repository.
+	devB := mustDevice(t, appB)
+	devB.Config.RecoveryRecipient = recB
+	names := loadComputerNames(appB.VaultPath)
+	names[recoveryEntry] = recB
+	data, _ := json.Marshal(names)
+	_ = os.WriteFile(filepath.Join(appB.VaultPath, computersFile), data, 0o644)
+	appB.adoptVaultRecovery(devB)
+	if devB.Config.RecoveryRecipient != recB {
+		t.Fatal("adotou uma chave que não abre o cofre")
+	}
+
 	// Tirar acesso: B no longer opens the vault, and its name is gone.
 	hvA.revoke(pubB)
 	for _, c := range hvA.view(nil).Computers {

@@ -44,7 +44,7 @@ func (a *App) newRecoveryKey() (string, error) {
 		files = append(files, filepath.Join(repo.Dir, filepath.FromSlash(rel)))
 	}
 	if len(files) > 0 {
-		code := a.reencrypt(dev, nil, "recipients-add", []string{"recipients", "add", pub}, files,
+		code := a.reencrypt(dev, nil, "recovery-new", []string{"recuperacao", "nova"}, files,
 			map[string]any{"action": "recovery", "recipient": pub, "previous": old},
 			func(cur []string) []string {
 				var out []string
@@ -64,6 +64,9 @@ func (a *App) newRecoveryKey() (string, error) {
 		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
 	}
 	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub, "previous": old})
+	if len(files) > 0 {
+		a.setVaultRecovery(a.vaultRepo(dev), pub)
+	}
 	return path, nil
 }
 

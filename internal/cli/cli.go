@@ -238,6 +238,7 @@ func (a *App) loadDeviceQuiet() *keystore.Device {
 	if err != nil {
 		return nil
 	}
+	a.adoptVaultRecovery(dev)
 	return dev
 }
 
@@ -256,6 +257,7 @@ func (a *App) loadDevice() *keystore.Device {
 		}
 		return nil
 	}
+	a.adoptVaultRecovery(dev)
 	return dev
 }
 

@@ -46,7 +46,8 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font: 12px var(--mono)
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div><h1>Foi você que pediu isto?</h1><div class="sub">{{.Subject}}</div></div>
 </div>
-{{if .KeyEnd}}<div class="dark"><div class="k">{{if eq .Op "recipients-add"}}CHAVE QUE VAI RECEBER ACESSO{{else}}CHAVE QUE VAI PERDER O ACESSO{{end}}</div><div class="v">{{visible .KeyHead}}{{visible .KeyEnd}}</div>
+{{if eq .Op "recovery-new"}}<div class="warn"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo. A antiga deixa de abrir.</b> Nenhum outro computador ganha acesso.</div>
+{{else if .KeyEnd}}<div class="dark"><div class="k">{{if eq .Op "recipients-add"}}CHAVE QUE VAI RECEBER ACESSO{{else}}CHAVE QUE VAI PERDER O ACESSO{{end}}</div><div class="v">{{visible .KeyHead}}{{visible .KeyEnd}}</div>
 <div class="end">Confira o final: <b>{{visible .KeyEnd}}</b></div></div>
 {{if eq .Op "recipients-add"}}<div class="warn"><b>Só autorize se você acabou de colar a chave do seu outro computador e o final é o mesmo que aparece nele.</b></div>{{end}}
 {{else if .Argv}}<div class="dark"><div class="k">COMANDO</div><div class="v">{{range .Argv}}<span>{{visible .}}</span>{{end}}</div>{{if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>{{end}}

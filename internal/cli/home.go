@@ -193,6 +193,7 @@ func (a *App) homeStatus() homepage.Status {
 		}
 		return st
 	}
+	a.adoptVaultRecovery(dev)
 	cfg := dev.Config
 	st.Configured = true
 	st.TOTP = cfg.Method == keystore.MethodTOTP

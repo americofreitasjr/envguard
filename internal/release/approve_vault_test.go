@@ -52,6 +52,24 @@ func TestApprovePageGrantKey(t *testing.T) {
 	}
 }
 
+// Achado A4 do manual: a new recovery key is not "dar acesso" to a computer.
+func TestApprovePageNewRecovery(t *testing.T) {
+	req := &request.Request{Op: "recovery-new", Argv: []string{"recuperacao", "nova"}, Files: []request.FileRef{{Path: "/cofre/a/.env.enc"}}}
+	var b bytes.Buffer
+	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+		t.Fatal(err)
+	}
+	page := b.String()
+	if !strings.Contains(page, "Trocar a chave de recuperação") || !strings.Contains(page, "Nenhum outro computador ganha acesso") {
+		t.Fatal("página sem o assunto da recuperação")
+	}
+	for _, bad := range []string{"outro computador</div>", "acabou de colar", "CHAVE QUE VAI"} {
+		if strings.Contains(page, bad) {
+			t.Fatalf("página da recuperação com %q", bad)
+		}
+	}
+}
+
 // T72 (page): the approval shows the file and tag used, and the subject names
 // the tag.
 func TestApprovePageTag(t *testing.T) {

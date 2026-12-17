@@ -317,6 +317,8 @@ O fim do setup mostra a chave deste computador e o que falta: dar acesso a parti
 
 ![Setup concluído, falta acesso](img/82-outro-concluido.png)
 
+A chave de recuperação é uma só para o cofre: a do primeiro computador. Nas telas acima (versão 0.4.0), o setup ainda criava uma chave nova aqui, que não abria nada; depois da correção do achado A2, ele não cria, e o computador passa a usar a do cofre quando recebe o acesso.
+
 Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar.
 
 ![Computador novo ainda sem acesso](img/86-b-cofre-antes.png)
@@ -334,8 +336,6 @@ A aprovação mostra a chave e destaca o final: só autorize se acabou de colar 
 No computador novo, **Sincronizar**. Ele passa a abrir os arquivos.
 
 ![Computador novo sincronizado](img/87-b-cofre-sincronizado.png)
-
-> **Atenção (achado A1, [seção 19](#19-achados-do-teste)).** No teste, o "Dar acesso" não chegou ao repositório na primeira vez: o envio foi recusado porque o computador novo tinha gravado o próprio nome antes. Enquanto isso não for corrigido, clique em **Sincronizar** também no computador que deu o acesso, antes de sincronizar o novo.
 
 **UC-20 · Ligar as pastas no computador novo.** Projetos com remote git são achados por **Procurar** (informe onde ficam os seus projetos, por exemplo `~/src`): a ligação vem do remote. Projetos sem remote pedem **Escolher a pasta**. A escolha vale só neste computador, não decifra nada e não pede aprovação.
 
@@ -481,14 +481,14 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 
 ## 19. Achados do teste
 
-Pontos encontrados durante o teste, para correção. Nenhum expõe valores.
+Pontos encontrados durante o teste. Nenhum expõe valores. Os de gravidade alta (A1 a A4) foram corrigidos depois do teste ([doc 06 §17](../spec/06-experiencia-de-uso.md#17-correções-do-teste-do-manual-16122026)); as telas deste manual são da versão 0.4.0, anterior à correção.
 
 | # | Gravidade | Onde | O que acontece |
 |---|---|---|---|
-| A1 | Alta | Cofre → Dar acesso | O computador novo grava o próprio nome no repositório durante o setup. Em seguida, o "Dar acesso" do outro computador é recusado no envio (histórico divergente), e o aviso aparece só no terminal. A página manda clicar em Sincronizar **no computador novo**, o que não resolve: ele continua sem acesso até o computador que deu acesso sincronizar. |
-| A2 | Alta | Setup "Já uso em outro computador" | O setup cria uma chave de recuperação nova no computador novo, mas os arquivos nunca são cifrados para ela: essa chave não abre nada, embora a tela diga que ela "abre os seus segredos". |
-| A3 | Alta | Cofre do computador novo | A chave de recuperação criada no primeiro computador aparece como um computador "Sem nome", com o botão "Tirar acesso". Clicar ali tira a recuperação sem a pessoa saber. |
-| A4 | Alta | Configuração → Criar outra chave de recuperação | A aprovação tem o título "Dar acesso ao cofre para outro computador" e diz "só autorize se você acabou de colar a chave do seu outro computador". O texto não corresponde à operação e acostuma a pessoa a autorizar "dar acesso" sem ter colado nada. |
+| A1 | Alta · corrigido | Cofre → Dar acesso | O computador novo grava o próprio nome no repositório durante o setup. Em seguida, o "Dar acesso" do outro computador é recusado no envio (histórico divergente), e o aviso aparece só no terminal. A página manda clicar em Sincronizar **no computador novo**, o que não resolve: ele continua sem acesso até o computador que deu acesso sincronizar. |
+| A2 | Alta · corrigido | Setup "Já uso em outro computador" | O setup cria uma chave de recuperação nova no computador novo, mas os arquivos nunca são cifrados para ela: essa chave não abre nada, embora a tela diga que ela "abre os seus segredos". |
+| A3 | Alta · corrigido | Cofre do computador novo | A chave de recuperação criada no primeiro computador aparece como um computador "Sem nome", com o botão "Tirar acesso". Clicar ali tira a recuperação sem a pessoa saber. |
+| A4 | Alta · corrigido | Configuração → Criar outra chave de recuperação | A aprovação tem o título "Dar acesso ao cofre para outro computador" e diz "só autorize se você acabou de colar a chave do seu outro computador". O texto não corresponde à operação e acostuma a pessoa a autorizar "dar acesso" sem ter colado nada. |
 | A5 | Média | Cofre → Conectar repositório | Com um endereço que o teste aceita mas a gravação recusa (por exemplo, `file://…`), a página diz "o endereço responde, a aprovação abriu numa nova aba", mas nada abre. O erro aparece só no terminal. |
 | A6 | Média | Aprovações de configuração, cofre, exclusão e recuperação | O bloco "Comando" mostra o comando interno (`vault remote …`, `config reauth 15 minutos`, `vault remove …`, `recovery restore`, `excluir 2`), em vez de descrever a operação. |
 | A7 | Média | Remover do cofre | A aprovação não lista os arquivos que vão sair, ao contrário de Excluir e Exportar. |

@@ -12,6 +12,7 @@ package vault
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -378,7 +379,18 @@ func (r *Repo) PushQuiet() error {
 	if r.Remote == "" {
 		return nil
 	}
-	return r.Push(context.Background())
+	ctx := context.Background()
+	err := r.Push(ctx)
+	if err == nil {
+		return nil
+	}
+	// Refused because another computer pushed first (its name in the setup,
+	// say): join the changes, as Sincronizar does, and push again. A conflict
+	// changes nothing and leaves the push pending.
+	if res, serr := r.Sync(ctx); serr == nil && res.PushErr == nil && (res.Pushed || res.UpToDate) {
+		return nil
+	}
+	return err
 }
 
 func (r *Repo) hasHead() bool {
@@ -756,6 +768,10 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 			continue
 		}
 		b := r.blob(ctx, base, f)
+		if f == NamesFile {
+			writes = append(writes, write{f, mergeNames(b, o, t)})
+			continue
+		}
 		merged, c := MergeEncPrefer(b, o, t, prefer)
 		if c != nil {
 			c.File = f
@@ -841,4 +857,49 @@ func gitRaw(ctx context.Context, dir string, env []string, args ...string) (stri
 		return "", errors.New(redact(msg))
 	}
 	return out.String(), nil
+}
+
+// NamesFile holds the names of the computers with access and the recovery key
+// (public keys only). Both computers change it (the new one in its setup, the
+// other when it gives access), so a sync joins it key by key.
+const NamesFile = "computadores.json"
+
+// mergeNames joins two versions of NamesFile: what each side changed since the
+// base is kept; when both changed the same key, this computer's wins (names are
+// not secret and either side can rename later).
+func mergeNames(base, ours, theirs []byte) []byte {
+	parse := func(b []byte) map[string]string {
+		m := map[string]string{}
+		_ = json.Unmarshal(b, &m)
+		return m
+	}
+	b, o, t := parse(base), parse(ours), parse(theirs)
+	out := map[string]string{}
+	for k, v := range o {
+		out[k] = v
+	}
+	keys := map[string]bool{}
+	for k := range b {
+		keys[k] = true
+	}
+	for k := range t {
+		keys[k] = true
+	}
+	for k := range keys {
+		bv, inB := b[k]
+		tv, inT := t[k]
+		ov, inO := o[k]
+		theirsChanged := inB != inT || bv != tv
+		oursChanged := inB != inO || bv != ov
+		if !theirsChanged || oursChanged {
+			continue
+		}
+		if inT {
+			out[k] = tv
+		} else {
+			delete(out, k)
+		}
+	}
+	data, _ := json.MarshalIndent(out, "", "  ")
+	return append(data, '\n')
 }

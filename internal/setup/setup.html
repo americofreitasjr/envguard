@@ -131,8 +131,9 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 </div>
 
 {{else if eq .State "recovery"}}
-<div><h1>Último passo</h1><p class="sub">{{if .Result.RecoverWith}}Depois de concluir, aprove no navegador a abertura do cofre com a chave de recuperação.{{else}}A chave de recuperação abre os seus segredos se você perder os computadores.{{end}}</p></div>
+<div><h1>Último passo</h1><p class="sub">{{if .Result.SharedRecovery}}A chave de recuperação é a mesma do seu primeiro computador: ela abre o cofre inteiro, inclusive os arquivos que este computador vier a criar.{{else if .Result.RecoverWith}}Depois de concluir, aprove no navegador a abertura do cofre com a chave de recuperação.{{else}}A chave de recuperação abre os seus segredos se você perder os computadores.{{end}}</p></div>
 {{if .RecoveryPath}}<div class="note warn"><b>Chave criada em {{.RecoveryPath}}</b><br>Copie para um pendrive ou gerenciador de senhas e apague daqui. O Início da home avisa enquanto ela estiver neste computador.</div>
+{{else if .Result.SharedRecovery}}<div class="note">Nenhuma chave nova é criada aqui. Se a do primeiro computador ainda estiver nele, tire de lá e guarde fora dos computadores.</div>
 {{else if .Result.RecoverWith}}<div class="note">{{if .Result.Rotate}}Uma chave de recuperação nova será criada e a antiga deixa de abrir o cofre.{{else}}A chave de recuperação continua a mesma.{{end}}</div>
 {{else}}<form method="post" action="{{.Base}}/recovery"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit" name="action" value="create">Tentar criar a chave de recuperação de novo</button></form>{{end}}
 <form method="post" action="{{.Base}}/recovery" id="fim"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="action" value="finish">
@@ -147,7 +148,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <dl><dt>Aprovação</dt><dd>{{.MethodLabel}}</dd>
 {{if .Result.Emails}}<dt>Contas</dt><dd>{{range $i, $e := .Result.Emails}}{{if $i}}, {{end}}{{$e}}{{end}}</dd>{{end}}
 {{if .Result.Name}}<dt>Nome</dt><dd>{{.Result.Name}}</dd>{{end}}
-<dt>Recuperação</dt><dd>{{if .Result.RecoveryPath}}{{.Result.RecoveryPath}}{{else if .Result.RecoverWith}}a do pendrive{{if .Result.Rotate}}, trocada em seguida{{end}}{{else}}não criada — crie na home, em Configuração{{end}}</dd>
+<dt>Recuperação</dt><dd>{{if .Result.RecoveryPath}}{{.Result.RecoveryPath}}{{else if .Result.SharedRecovery}}a mesma do primeiro computador{{else if .Result.RecoverWith}}a do pendrive{{if .Result.Rotate}}, trocada em seguida{{end}}{{else}}não criada — crie na home, em Configuração{{end}}</dd>
 <dt>Chave deste computador</dt><dd class="mono">{{.Result.PublicKey}}</dd>
 {{if .VaultChoice}}<dt>Cofre</dt><dd>{{if .Result.VaultError}}não criado — {{.Result.VaultError}}{{else if .Result.VaultRemote}}trazido de {{.Result.VaultRemote}} ({{.Result.VaultFiles}} arquivos){{else}}novo{{end}}</dd>{{end}}</dl>
 {{if and .Result.VaultRemote (gt .Result.VaultFiles 0) (not .Result.RecoverWith)}}<div class="note"><b>Falta dar acesso a este computador.</b> No outro computador, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>

@@ -61,6 +61,7 @@ func (h *homeVault) device() *keystore.Device {
 	if err != nil {
 		return nil
 	}
+	h.a.adoptVaultRecovery(dev)
 	return dev
 }
 
@@ -402,8 +403,13 @@ func (h *homeVault) grant(pub, name string) {
 		fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")
 		return
 	}
-	if dev := h.device(); dev != nil && cleanComputerName(name) != "" {
-		h.a.setComputerName(h.a.vaultRepo(dev), pub, name)
+	if dev := h.device(); dev != nil {
+		repo := h.a.vaultRepo(dev)
+		if cleanComputerName(name) != "" {
+			h.a.setComputerName(repo, pub, name)
+		}
+		// The new computer takes the vault's recovery key (achado A2).
+		h.a.setVaultRecovery(repo, dev.Config.RecoveryRecipient)
 	}
 }
 

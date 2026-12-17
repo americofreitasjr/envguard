@@ -103,6 +103,7 @@ func (a *App) recoverVault(identityPath string, rotate bool) int {
 		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1
 	}
+	a.setVaultRecovery(a.vaultRepo(dev), dev.Config.RecoveryRecipient)
 	fmt.Fprintln(stdout, "Seus segredos voltaram: este computador abre o cofre.")
 	if newPath != "" {
 		fmt.Fprintf(stdout, "Nova chave de recuperação em %s; a antiga deixou de abrir o cofre. Copie a nova para fora deste computador e apague daqui.\n", newPath)

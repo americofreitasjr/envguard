@@ -14,6 +14,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -21,7 +22,12 @@ import (
 // Computers with access (doc 06 §7-2, option a): names live in the vault, in
 // computadores.json (public key → name). No secret; it changes only inside an
 // approved operation (dar acesso, tirar acesso) or in this computer's setup.
-const computersFile = "computadores.json"
+const computersFile = vault.NamesFile
+
+// recoveryEntry is the key of computadores.json that holds the public key of
+// the recovery key, so every computer knows it is not a computer (achados A2
+// e A3 do manual). Computer keys start with age1, so it never collides.
+const recoveryEntry = "recuperacao"
 
 func loadComputerNames(vaultDir string) map[string]string {
 	names := map[string]string{}
@@ -32,15 +38,38 @@ func loadComputerNames(vaultDir string) map[string]string {
 	return names
 }
 
+// vaultRecovery is the recovery key the vault records, or "".
+func vaultRecovery(vaultDir string) string {
+	if r := loadComputerNames(vaultDir)[recoveryEntry]; strings.HasPrefix(r, "age1") {
+		return r
+	}
+	return ""
+}
+
 // setComputerName writes (or, with an empty name, removes) one name and commits.
 func (a *App) setComputerName(repo *vault.Repo, pub, name string) {
-	names := loadComputerNames(repo.Dir)
-	name = cleanComputerName(name)
-	if name == "" {
-		delete(names, pub)
-	} else {
-		names[pub] = name
+	a.updateNames(repo, func(names map[string]string) {
+		name = cleanComputerName(name)
+		if name == "" {
+			delete(names, pub)
+		} else {
+			names[pub] = name
+		}
+	})
+}
+
+// setVaultRecovery records the recovery key in the vault (empty: nothing).
+func (a *App) setVaultRecovery(repo *vault.Repo, pub string) {
+	if pub == "" || vaultRecovery(repo.Dir) == pub {
+		return
 	}
+	a.updateNames(repo, func(names map[string]string) { names[recoveryEntry] = pub })
+}
+
+// updateNames changes computadores.json, commits and pushes.
+func (a *App) updateNames(repo *vault.Repo, change func(map[string]string)) {
+	names := loadComputerNames(repo.Dir)
+	change(names)
 	data, _ := json.MarshalIndent(names, "", "  ")
 	p := filepath.Join(repo.Dir, computersFile)
 	if err := writeFileAtomic(p, append(data, '\n'), 0o644); err != nil {
@@ -186,4 +215,58 @@ func (a *App) authorizeNoFile(op, event string, argv []string, fn func() (map[st
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 	return 0
+}
+
+// adoptVaultRecovery makes this computer use the recovery key the vault records
+// when it has none of its own that opens the vault files: a computer set up
+// with "Já uso o EnvGuard em outro computador" (and, before the fix, one with a
+// key created in that setup, which opens nothing). A key of its own that opens
+// the files is never replaced by what the repository says.
+func (a *App) adoptVaultRecovery(dev *keystore.Device) {
+	if dev == nil {
+		return
+	}
+	repo := &vault.Repo{Dir: a.vaultDir()}
+	vr := vaultRecovery(repo.Dir)
+	cur := dev.Config.RecoveryRecipient
+	if vr == "" || vr == cur {
+		return
+	}
+	opens := map[string]bool{}
+	files := repo.Files()
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
+		if err != nil {
+			continue
+		}
+		if enc, err := envfile.ParseEnc(data); err == nil {
+			for _, r := range enc.Recipients {
+				opens[r] = true
+			}
+		}
+	}
+	if len(files) == 0 || (cur != "" && opens[cur]) {
+		return
+	}
+	// computadores.json comes from the repository: the key is taken only if it
+	// already opens every vault file, which only the owner's computers can do.
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
+		if err != nil {
+			return
+		}
+		enc, err := envfile.ParseEnc(data)
+		if err != nil {
+			return
+		}
+		has := false
+		for _, r := range enc.Recipients {
+			has = has || r == vr
+		}
+		if !has {
+			return
+		}
+	}
+	dev.Config.RecoveryRecipient = vr
+	_ = keystore.Update(a.devicePath(), dev)
 }

@@ -317,11 +317,14 @@ func TestExistingVault(t *testing.T) {
 		}
 		h.post("vault", url.Values{"cofre": {"existente"}, "cofre_url": {"git@github.com:voce/envguard-cofre.git"}})
 		_, p := h.post("recovery", url.Values{"action": {"finish"}})
+		if !strings.Contains(p, "a mesma do primeiro computador") {
+			t.Error("página final não diz que a recuperação é a do primeiro computador")
+		}
 		if !strings.Contains(p, "trazido de git@github.com:voce/envguard-cofre.git (6 arquivos)") || !strings.Contains(p, "Dar acesso a outro computador") {
 			t.Error("página final sem o cofre ou sem as instruções de acesso")
 		}
 	})
-	if err != nil || res.VaultRemote != "git@github.com:voce/envguard-cofre.git" || res.VaultFiles != 6 {
+	if err != nil || res.VaultRemote != "git@github.com:voce/envguard-cofre.git" || res.VaultFiles != 6 || res.RecoveryPath != "" || !res.SharedRecovery {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 	if len(prepared) != 1 || prepared[0] != res.VaultRemote {

@@ -57,7 +57,10 @@ type Result struct {
 	// opens the vault with it after the setup (with approval). Rotate replaces
 	// the recovery key in the same step.
 	RecoverWith string
-	Rotate      bool
+	// SharedRecovery: "Já uso o EnvGuard em outro computador"; the recovery
+	// key is the vault's, created on the first computer.
+	SharedRecovery bool
+	Rotate         bool
 }
 
 // ReauthChoice is one option of the "reautenticar depois de" field.
@@ -407,6 +410,10 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		if sess.mode == "perdi" {
 			sess.result.RecoverWith, sess.result.Rotate = sess.recover, sess.rotate
+		} else if sess.mode == "existente" && sess.result.VaultError == "" {
+			// The vault already has a recovery key; this computer uses it once
+			// it has access (a key made here would open nothing).
+			sess.result.SharedRecovery = true
 		} else if p, err := s.CreateRecovery(); err != nil {
 			sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
 		} else {
@@ -500,7 +507,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		if r.PostFormValue("action") == "create" && sess.result.RecoveryPath == "" && sess.result.RecoverWith == "" {
+		if r.PostFormValue("action") == "create" && sess.result.RecoveryPath == "" && sess.result.RecoverWith == "" && !sess.result.SharedRecovery {
 			if p, err := s.CreateRecovery(); err != nil {
 				sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
 			} else {

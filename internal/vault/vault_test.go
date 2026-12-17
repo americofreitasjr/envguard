@@ -2,6 +2,7 @@ package vault
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -225,16 +226,21 @@ func TestSyncTwoMachines(t *testing.T) {
 	_ = fb.Set("B", "EGCAN-00000000000000b2", rs)
 	writeEnc(t, b, rel, fb)
 	_ = b.Commit("edit "+rel, []string{rel})
-	if err := b.PushQuiet(); err == nil {
+	if err := b.Push(context.Background()); err == nil {
 		t.Fatal("push sem sincronizar deveria ser recusado")
 	}
 	if st := b.Status(); st.Pending == 0 {
 		t.Fatal("alteração deveria ficar pendente")
 	}
-	res, err := b.Sync(context.Background())
-	if err != nil || !res.Merged || !res.Pushed {
-		t.Fatalf("sync b: %+v %v", res, err)
+	// PushQuiet (commits of the home: names, dar acesso) joins and pushes
+	// instead of leaving the change behind (achado A1 do manual).
+	if err := b.PushQuiet(); err != nil {
+		t.Fatalf("PushQuiet deveria juntar e enviar: %v", err)
 	}
+	if st := b.Status(); st.Pending != 0 {
+		t.Fatalf("pendente após PushQuiet: %d", st.Pending)
+	}
+	var err error
 	if _, err := a.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -275,6 +281,10 @@ func TestSyncTwoMachines(t *testing.T) {
 	}
 	if out := run(t, b.Dir, "status", "--porcelain"); out != "" {
 		t.Fatalf("cofre sujo depois do conflito: %q", out)
+	}
+	// PushQuiet never resolves a conflict on its own.
+	if err := b.PushQuiet(); err == nil || run(t, b.Dir, "rev-parse", "HEAD") != head {
+		t.Fatalf("PushQuiet num conflito: %v", err)
 	}
 }
 
@@ -344,5 +354,26 @@ func TestContainsRemovedFileThroughLink(t *testing.T) {
 	_ = os.Remove(f)
 	if rel, ok := r.Contains(f); !ok || rel != "a-organizar/dev.env.enc" {
 		t.Fatalf("depois de remover: %q %v", rel, ok)
+	}
+}
+
+// Achado A1 do manual: the new computer writes its name, the other gives
+// access and writes another name; the sync joins both.
+func TestMergeNames(t *testing.T) {
+	base := []byte(`{"age1a":"DEV"}`)
+	ours := []byte(`{"age1a":"DEV","age1b":"NOTEBOOK","recuperacao":"age1r"}`)
+	theirs := []byte(`{"age1a":"DEV","age1b":"NOTE-CASA"}`)
+	var got map[string]string
+	if err := json.Unmarshal(mergeNames(base, ours, theirs), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got["age1b"] != "NOTEBOOK" || got["recuperacao"] != "age1r" {
+		t.Fatalf("junção = %v", got)
+	}
+	// A name removed on the other side (tirar acesso) goes away here too.
+	got = nil
+	_ = json.Unmarshal(mergeNames([]byte(`{"age1a":"DEV","age1c":"X"}`), []byte(`{"age1a":"DEV","age1c":"X","age1d":"Y"}`), []byte(`{"age1a":"DEV"}`)), &got)
+	if _, ok := got["age1c"]; ok || got["age1d"] != "Y" {
+		t.Fatalf("remoção = %v", got)
 	}
 }
