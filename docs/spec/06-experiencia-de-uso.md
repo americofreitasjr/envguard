@@ -447,3 +447,76 @@ Os achados de gravidade média e baixa também foram corrigidos (sem efeito em g
 - **A15.** As pastas de Procurar continuam na busca enquanto a home está aberta (só em memória).
 
 Testes: `TestApprovePageNoInternalCommand`, `TestGitErrorLine`, `TestNoJargonInUserText`, `TestExport…` (recarregar depois do download).
+
+## 18. Janela de aplicativo (aprovado em 17/12/2026)
+
+> Status: **aprovado em 17/12/2026, com as recomendações das decisões 19 a 22** (19: sim; 20: sempre o Edge no Windows; 21: perfil compartilhado entre Windows e WSL; 22: sim). Implementação pendente. Issue [#7](https://github.com/americofreitasjr/envguard/issues/7). Telas na página "Janela de aplicativo (doc 06 §18)" do Figma. Testado em 17/12/2026: o Edge do Windows, aberto pelo WSL em modo aplicativo e com um perfil novo, mostrou a página direto, sem barra de endereço, sem abas e sem tela de boas-vindas.
+
+**Ideia.** Hoje a home e as aprovações abrem numa aba do navegador padrão, e o EnvGuard parece um site. Abrir tudo numa **janela própria**, sem barra de endereço nem abas, dá cara de aplicativo e tira as páginas do alcance das extensões do navegador do dia a dia.
+
+### 18.1 Como abre
+
+- **Toda página que o EnvGuard abre** vai para a janela: home, aprovação, editor, exportação, auditoria e setup. É o mesmo ponto do código de hoje (`release.DefaultOpenBrowser`).
+- **Modo aplicativo** do navegador: `--app=<endereço>`, com `--user-data-dir=<perfil do EnvGuard>`, `--no-first-run`, `--no-default-browser-check` e um tamanho inicial (`--window-size=1100,760`).
+- **Navegador:**
+  - **Windows e WSL:** o Edge, que vem em todo Windows. Sem ele, o Chrome.
+  - **Mac e Linux:** o primeiro que existir entre Chrome, Chromium e Edge.
+  - **Nenhum, ou falha ao abrir:** o navegador padrão, como hoje, com um aviso ("abrimos no navegador padrão; a janela própria precisa do Edge ou do Chrome").
+- **Pelo WSL:** o binário do WSL chama o `msedge.exe` do Windows, e o perfil fica do lado do Windows.
+- **Uma janela por página.** Uma aprovação aberta pela home vem numa janela nova, que fecha sozinha ou pode ser fechada depois de aprovar. Os textos "abriu numa nova aba" passam a "abriu numa nova janela".
+- **Uma home só** (§13.3): o atalho do menu Iniciar clicado de novo, com a home aberta, abre outra janela da mesma home.
+
+### 18.2 Perfil do EnvGuard
+
+- Pasta própria do navegador, separada do perfil do dia a dia:
+  - Windows e WSL: `%LOCALAPPDATA%\EnvGuard\navegador`, **a mesma para a instalação do Windows e a do WSL**;
+  - Mac: `~/Library/Application Support/EnvGuard/navegador`;
+  - Linux: `~/.local/share/envguard/navegador`.
+- **Sem extensões:** o perfil nasce vazio, e o EnvGuard não instala nada nele.
+- **Login com o Google só na primeira vez:** o navegador guarda a sessão do Google nesse perfil, e as aprovações seguintes voltam a ser um clique. Novo login só quando o Google expira a sessão. Com o app autenticador, nada muda.
+- Quem guarda a sessão do Google é o navegador, como no perfil normal hoje. O EnvGuard continua sem guardar sessão, token ou aprovação, e cada pedido segue amarrado pelo `nonce` (G1, G2).
+
+### 18.3 Aparência
+
+- **Ícone:** o escudo do EnvGuard como ícone de todas as páginas, embutido na página (sem arquivo externo). É ele que aparece no título da janela e na barra de tarefas. Conferir o CSP: hoje `img-src` é `'none'`; se o navegador aplicar o CSP ao ícone, liberar só `data:` para ele.
+- **Barra de título:** na cor do EnvGuard, com `<meta name="theme-color">`. No teste, ela veio azul-clara, do tema do Edge.
+- **Título:** "EnvGuard" e o nome da página ("EnvGuard · Projetos", "EnvGuard · Aprovar run").
+
+### 18.4 Configuração
+
+Nova seção **Janela** na Configuração da home:
+
+- **Abrir o EnvGuard em:** "janela própria" (padrão) ou "navegador padrão". Muda na hora, sem aprovação, porque não muda quem pode liberar os segredos (como "Verificar ao abrir a home"). Fica no arquivo do dispositivo e na auditoria (`config`).
+- **Limpar a janela:** apaga o perfil do EnvGuard (sai da conta Google nessa janela e esquece o tamanho). Útil para trocar de conta. Não pede aprovação.
+
+### 18.5 Segurança
+
+- **Melhora:** extensões de agente no navegador do dia a dia (ex.: Claude in Chrome) não alcançam o perfil do EnvGuard. Isso dificulta o X5 no caminho mais comum, mesmo com o Google logado.
+- **Não fecha o X5:** um agente que roda comandos pode abrir o navegador com o mesmo perfil e controlá-lo por automação (`--remote-debugging-port`). O app autenticador e a passkey (#6) continuam sendo o que fecha o X5. Atualizar a linha do X5 no doc 01 §10.3 e no doc 03.
+- **A pasta do perfil** tem as permissões das outras pastas do EnvGuard. O **Desinstalar → tudo** (§11) apaga a pasta; o "só o programa" mantém.
+- **Sem dependência nova:** o EnvGuard só monta a linha de comando do navegador.
+
+### 18.6 Fora do escopo
+
+- Ícone na bandeja e avisos de aprovação (#8).
+- Janela embutida (webview): descartada; o Google recusa login OAuth dentro dela, e o modo aplicativo já dá a mesma cara.
+- Instalar a home como PWA.
+
+### 18.7 Testes novos (doc 03)
+
+- **T76:** com Edge ou Chrome disponível, home e aprovação abrem com `--app`, o perfil do EnvGuard e `--no-first-run` (teste do comando montado, com um navegador falso). Pelo WSL, o perfil é a pasta do Windows.
+- **T77:** sem navegador compatível, ou com falha ao abrir, a página abre no navegador padrão e o aviso aparece.
+- **T78:** "navegador padrão" na Configuração volta ao comportamento de hoje; a mudança fica na auditoria, sem valores.
+- **T79:** "Limpar a janela" apaga só o perfil; "Desinstalar → tudo" apaga o perfil; "só o programa" mantém.
+- **T24 (atualizado):** um agente por extensão no navegador do dia a dia não vê a página de aprovação aberta no perfil do EnvGuard.
+
+### 18.8 Decisões para o autor
+
+- **19. Padrão.** Janela própria ligada para todos, com a opção de voltar ao navegador padrão. Recomendação: **sim**.
+- **20. Navegador no Windows.** Sempre o Edge (presente em todo Windows), com o Chrome só se faltar o Edge; ou respeitar o navegador padrão quando ele for Chrome. Recomendação: **sempre o Edge**, para o comportamento ser igual em todo computador.
+- **21. Perfil compartilhado** entre a instalação do Windows e a do WSL. Recomendação: **sim**: um login do Google só.
+- **22. "Limpar a janela"** na Configuração. Recomendação: **sim**.
+
+### 18.9 Manual
+
+Depois de implementar: refazer as telas do manual (`docs/manual/img`) que mostram a home e as aprovações no navegador, e atualizar o texto que diz "abre no navegador" e "nova aba". Documentar a seção Janela da Configuração.
