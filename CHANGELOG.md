@@ -2,6 +2,21 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.4.1 — 17/12/2026
+
+### O que mudou
+
+#### Correções
+* **Dar acesso a outro computador.** O acesso não chegava ao repositório quando o computador novo tinha sido configurado com a home do outro aberta; agora as mudanças são juntadas e enviadas, e o computador novo só precisa sincronizar.
+* **Chave de recuperação no segundo computador.** A configuração com "Já uso o EnvGuard em outro computador" criava uma chave de recuperação que não abria nada. Agora a chave de recuperação é uma só para o cofre, a do primeiro computador, e o computador novo passa a usá-la ao receber o acesso.
+* **"Sem nome" na lista de computadores.** A chave de recuperação aparecia no computador novo como um computador sem nome, com o botão "Tirar acesso". Ela não aparece mais na lista.
+* **Aprovação da nova chave de recuperação.** "Criar outra" mostrava a aprovação de "Dar acesso ao cofre para outro computador". Agora a aprovação diz "Trocar a chave de recuperação".
+
+#### Atenção ao atualizar
+* Se você já configurou um segundo computador, atualize os dois e, no primeiro, abra a home (`envguard`): o cofre passa a registrar a chave de recuperação, e o segundo computador a adota ao sincronizar. A chave de recuperação criada no segundo computador pode ser apagada.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.0...v0.4.1
+
 ## v0.4.0 — 16/12/2026
 
 ### O que mudou

@@ -42,6 +42,9 @@ func (h *homeVault) startSync() {
 	}
 	go func() {
 		_, err := repo.Sync(context.Background())
+		if err == nil {
+			h.a.publishRecovery(dev)
+		}
 		note := ""
 		var ce *vault.ConflictError
 		switch {

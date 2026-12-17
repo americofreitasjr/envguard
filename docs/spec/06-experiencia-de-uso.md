@@ -431,4 +431,6 @@ O teste do [manual funcional](../manual/README.md) achou quatro falhas de gravid
 3. **A recuperação não aparece como computador (A3).** Com a chave adotada, o computador novo deixa de listá-la como "Sem nome" com "Tirar acesso".
 4. **Aprovação da chave nova (A4).** "Criar outra" pede a aprovação "Trocar a chave de recuperação", que diz que nenhum outro computador ganha acesso; antes, ela usava o texto de "Dar acesso".
 
-Testes: `TestVaultGrantFromHome` (A1 a A3, inclusive a chave do repositório que não abre o cofre), `TestSyncTwoMachines`, `TestMergeNames`, `TestExistingVault`, `TestApprovePageNewRecovery`.
+Cofres de antes da v0.4.1 não têm a entrada: o computador cuja chave de recuperação abre todos os arquivos a grava ao sincronizar na abertura da home.
+
+Testes: `TestVaultGrantFromHome` (A1 a A3, cofre antigo sem a entrada, inclusive a chave do repositório que não abre o cofre), `TestSyncTwoMachines`, `TestMergeNames`, `TestExistingVault`, `TestApprovePageNewRecovery`.

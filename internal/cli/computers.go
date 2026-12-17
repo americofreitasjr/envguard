@@ -250,23 +250,50 @@ func (a *App) adoptVaultRecovery(dev *keystore.Device) {
 	}
 	// computadores.json comes from the repository: the key is taken only if it
 	// already opens every vault file, which only the owner's computers can do.
-	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
-		if err != nil {
-			return
-		}
-		enc, err := envfile.ParseEnc(data)
-		if err != nil {
-			return
-		}
-		has := false
-		for _, r := range enc.Recipients {
-			has = has || r == vr
-		}
-		if !has {
-			return
-		}
+	if !opensAll(repo, vr) {
+		return
 	}
 	dev.Config.RecoveryRecipient = vr
 	_ = keystore.Update(a.devicePath(), dev)
+}
+
+// publishRecovery records this computer's recovery key in the vault when the
+// vault has none (vaults from before v0.4.1) and the key opens every file, so
+// the other computers can take it (achado A2).
+func (a *App) publishRecovery(dev *keystore.Device) {
+	if dev == nil || dev.Config.RecoveryRecipient == "" {
+		return
+	}
+	repo := a.vaultRepo(dev)
+	if vaultRecovery(repo.Dir) != "" || !opensAll(repo, dev.Config.RecoveryRecipient) {
+		return
+	}
+	a.setVaultRecovery(repo, dev.Config.RecoveryRecipient)
+}
+
+// opensAll reports whether key is a recipient of every vault file (and there
+// is at least one).
+func opensAll(repo *vault.Repo, key string) bool {
+	files := repo.Files()
+	if len(files) == 0 {
+		return false
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
+		if err != nil {
+			return false
+		}
+		enc, err := envfile.ParseEnc(data)
+		if err != nil {
+			return false
+		}
+		has := false
+		for _, r := range enc.Recipients {
+			has = has || r == key
+		}
+		if !has {
+			return false
+		}
+	}
+	return true
 }

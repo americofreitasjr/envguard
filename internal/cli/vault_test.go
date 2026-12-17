@@ -503,6 +503,14 @@ func TestVaultGrantFromHome(t *testing.T) {
 	mustRun(t, app, 0, "recovery", "create", "--out", filepath.Join(t.TempDir(), "rec-a.txt"))
 	mustRun(t, app, 0, "init", "--yes")
 	recA := mustDevice(t, app).Config.RecoveryRecipient
+	// A vault from before v0.4.1 has no recovery entry; A records it.
+	if vaultRecovery(app.VaultPath) != "" {
+		t.Fatal("cofre já tem a recuperação antes de publicar")
+	}
+	app.publishRecovery(mustDevice(t, app))
+	if vaultRecovery(app.VaultPath) != recA {
+		t.Fatal("A não registrou a chave de recuperação no cofre")
+	}
 
 	tmpB := t.TempDir()
 	appB, _, _ := newTestApp(t, tmpB)
@@ -513,7 +521,7 @@ func TestVaultGrantFromHome(t *testing.T) {
 	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	mustRun(t, appB, 0, "vault", "remote", bare)
 	// A key made in B's setup before the fix: it opens nothing (achado A2).
-	mustRun(t, appB, 0, "recovery", "create", "--out", filepath.Join(t.TempDir(), "rec-b.txt"))
+	mustRun(t, appB, 0, "recovery", "create", "--force", "--out", filepath.Join(t.TempDir(), "rec-b.txt"))
 	recB := mustDevice(t, appB).Config.RecoveryRecipient
 	hvB := &homeVault{a: appB}
 	if v := hvB.view(nil); v.NoAccess != 1 || v.Readable != 0 || v.Device == "" {
