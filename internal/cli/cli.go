@@ -83,9 +83,6 @@ func (a *App) readPlain(name string) ([]byte, error) {
 	return os.ReadFile(a.at(name))
 }
 
-// defaultHomePort is where the open home answers "open the page again".
-const defaultHomePort = 47613
-
 // retired are the commands that leave the console (doc 06, decision 5): they
 // still work for two versions, with a warning that points to the home page.
 var retired = map[string]string{

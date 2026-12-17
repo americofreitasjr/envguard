@@ -183,8 +183,17 @@ type Server struct {
 	VaultMap func(scan []string) (string, map[string]string)
 	// StartPath is opened instead of Início, e.g. ProtectStart(dir).
 	StartPath string
-	// SinglePort, when > 0, keeps one home per computer (see single.go).
+	// SinglePort, when > 0, keeps one home per installation (see single.go).
 	SinglePort int
+	// Install identifies this installation in "open the page again"
+	// ("windows", "wsl:Ubuntu"; doc 06 §20.5).
+	Install string
+	// InstallName is shown under the brand ("DEV-2024 · WSL (Ubuntu)"), and
+	// InstallSide is added to the window title when TitleSide is set (the
+	// computer has the two installations; doc 06 §20.4).
+	InstallName string
+	InstallSide string
+	TitleSide   bool
 	// Stop closes the home (after an update, so that the new version reopens it).
 	Stop            <-chan struct{}
 	NewRecovery     func() (string, error)
@@ -329,7 +338,7 @@ func (s *Server) Run(ctx context.Context) error {
 		var err error
 		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
 			single = nil
-			if openExisting(s.SinglePort, s.StartPath) {
+			if openExisting(s.SinglePort, s.StartPath, s.Install) {
 				fmt.Fprintln(out, "EnvGuard: a home já está aberta em outro terminal; abri de novo no navegador.")
 				return nil
 			}
