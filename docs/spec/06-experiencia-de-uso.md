@@ -525,7 +525,7 @@ Depois de implementar: refazer as telas do manual (`docs/manual/img`) que mostra
 
 - **Um ponto só:** `appwindow.Open` monta a linha de comando; a CLI passa por ele em todas as páginas (home, aprovação, auditoria, setup). Editor e exportação abrem na mesma janela da aprovação.
 - **Aviso de queda para o navegador padrão:** uma linha no terminal e um aviso na página de aprovação, na do setup e na seção Janela da Configuração.
-- **Limpar com a janela aberta:** a própria home costuma estar na janela, então a limpeza não é recusada: espera todas as janelas do EnvGuard fecharem (enquanto a home roda no terminal) e então apaga a pasta. "Desinstalar → tudo" com a janela aberta não apaga o perfil e diz para apagar depois.
+- **Limpar com a janela aberta:** a própria home costuma estar na janela, então a limpeza não é recusada: espera todas as janelas do EnvGuard fecharem (enquanto a home roda no terminal) e então apaga a pasta. Se o terminal fechar antes, nada é apagado e basta clicar de novo. Aceito pelo autor em 17/12/2026, no lugar da recusa da proposta. "Desinstalar → tudo" com a janela aberta não apaga o perfil e diz para apagar depois.
 - **Em uso:** no Windows e no WSL, o navegador mantém o arquivo `lockfile` do perfil aberto; no Mac e no Linux, vale o `SingletonLock`.
 - **Perfil e auditoria:** a escolha fica em `default_browser` no arquivo do computador; mudar e limpar entram na auditoria como `config` (`app_window`, `app_window_cleared`).
 - **CSP:** `img-src data:` em todas as páginas, só para o ícone embutido. Títulos "EnvGuard · <página>".
@@ -692,7 +692,7 @@ No passo 2 do setup ("Onde ficam seus segredos"), quando o outro lado do mesmo c
 - **Na home:** abaixo da marca, na barra lateral, em todas as páginas.
 - **No título da janela** (§18): "EnvGuard · Início · WSL (Ubuntu)". Só quando há mais de uma instalação no computador; com uma só, fica como no §18.
 - **Na aprovação:** a linha "Pasta" mostra o lado ("WSL (Ubuntu) · ~/src/api-pagamentos").
-- **No aviso** (§19): "api-pagamentos (WSL) pede os valores de …", quando há os dois lados.
+- **No aviso** (§19): "api-pagamentos (WSL Ubuntu) pede os valores de …". Os avisos do WSL caem na central de notificações do Windows, então o WSL sempre se identifica; os do Windows, do Linux e do Mac não levam lado.
 - **No Cofre:** a lista de computadores com acesso sugere esses nomes ao dar acesso.
 
 ### 20.5 Uma home por instalação
@@ -738,7 +738,7 @@ O caso de uso "Windows com WSL" é parte desta entrega, não um passo posterior:
 - **Nome da instalação (§20.4):** na barra lateral da home e na linha "Pasta" da aprovação (só exibição, fora do hash do pedido). O setup sugere esse nome para o computador. **Título da janela:** só o lado WSL detecta as duas instalações (procura o `envguard.exe` em `/mnt/c/Users/*/AppData/Local/Programs/envguard`); no Windows, achar a instalação do WSL acordaria o WSL, então o título fica como no §18. T90.
 - **Instaladores (§20.2):** um bloco próprio no fim de cada script. O `install.ps1` usa `wsl.exe -l -q` (sucesso e alguma distribuição). O `install.sh`, só com `WSL_DISTRO_NAME`, descobre o `%LOCALAPPDATA%` por `cmd.exe /c echo %LOCALAPPDATA%` e `wslpath`. T87.
 - **Mesmo cofre (§20.3):** comandos internos, fora da ajuda: `__info-publica` (instalação, nome, se está configurado e o remote sem usuário ou senha), `__dar-acesso <chave pública> <nome>` (pede à home da própria instalação que abra `/cofre?chave=…&nome=…#dar-acesso`; sem home aberta, abre uma numa janela de console própria) e `__home-em <caminho>`. A home só preenche o modal com uma chave pública bem formada; dar o acesso continua exigindo o clique e a aprovação. Se a interop falha (o S12 viu o socket de interop travar numa sessão longa, com 10 s de espera), a opção some. T88.
-- **Fora desta entrega:** o segundo atalho "EnvGuard (WSL Ubuntu)" (decisão 31); o lado no aviso do §19 (depende da implementação do §19); o lado no título da janela do Windows; o caminho inverso (setup do Windows usando o cofre do WSL); sincronizar sozinho depois da aprovação no Windows (o setup termina pedindo **Sincronizar** na home do WSL); as remissões do §18 e do §19 a esta seção; as telas do manual.
+- **Fora desta entrega:** o segundo atalho "EnvGuard (WSL Ubuntu)" (decisão 31); o lado no título da janela do Windows; o caminho inverso (setup do Windows usando o cofre do WSL); sincronizar sozinho depois da aprovação no Windows (o setup termina pedindo **Sincronizar** na home do WSL); as remissões do §18 e do §19 a esta seção; as telas do manual.
 
 ## 21. Aprovar com passkey (aprovado em 17/12/2026)
 

@@ -57,6 +57,15 @@ func TestLinesCleanControlAndDirection(t *testing.T) {
 	if l1 != "p pede os valores de f" {
 		t.Errorf("sem tag: %q", l1)
 	}
+	// The WSL side follows the project (doc 06 §20.4, T90).
+	_, l1, _ = Notice{Project: "app-mobile", File: "dev.env.enc", Tag: "dev", Side: "WSL Ubuntu"}.Lines()
+	if l1 != "app-mobile (WSL Ubuntu) pede os valores de dev.env.enc (tag dev)" {
+		t.Errorf("com o lado: %q", l1)
+	}
+	_, l1, _ = Notice{File: "f", Side: "WSL Ubuntu"}.Lines()
+	if l1 != "WSL Ubuntu pede os valores de f" {
+		t.Errorf("lado sem projeto: %q", l1)
+	}
 }
 
 // T83: the test notice cites no project and has no link.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/release"
@@ -28,6 +29,7 @@ func (a *App) approvalNotice(cfg keystore.Config, req *request.Request) func(ctx
 		return nil
 	}
 	n := noticeOf(req)
+	n.Side = noticeSide(install.Current())
 	show := a.Notify
 	if show == nil {
 		show = a.defaultNotify
@@ -54,6 +56,15 @@ func (a *App) openFunc() func(string) error {
 		return a.OpenBrowser
 	}
 	return release.DefaultOpenBrowser
+}
+
+// noticeSide names the WSL in the notice (doc 06 §20.4): its notices land in
+// the Windows notification center, next to the Windows installation's.
+func noticeSide(inst install.Info) string {
+	if !inst.WSL {
+		return ""
+	}
+	return strings.NewReplacer("(", "", ")", "").Replace(inst.Side)
 }
 
 // noticeOf takes from req only what the approval page already shows.

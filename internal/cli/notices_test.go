@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/release"
@@ -165,6 +166,18 @@ func TestNoticeOf(t *testing.T) {
 	n = noticeOf(&request.Request{Op: "edit", ProjectRoot: "/home/ana/loja/", File: "/home/ana/loja/.env.enc"})
 	if n.Project != "loja" || n.Op != "edit" {
 		t.Errorf("%+v", n)
+	}
+}
+
+func TestNoticeSide(t *testing.T) {
+	if s := noticeSide(install.Info{Side: "WSL (Ubuntu)", WSL: true}); s != "WSL Ubuntu" {
+		t.Errorf("WSL: %q", s)
+	}
+	if s := noticeSide(install.Info{Side: "Windows"}); s != "" {
+		t.Errorf("Windows: %q", s)
+	}
+	if s := noticeSide(install.Info{Side: "Linux"}); s != "" {
+		t.Errorf("Linux: %q", s)
 	}
 }
 

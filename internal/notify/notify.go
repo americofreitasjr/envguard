@@ -66,6 +66,9 @@ type Notice struct {
 	Tag     string
 	// Op is the second line: "run · nest start --watch" or "edit".
 	Op string
+	// Side is the installation when it is the WSL ("WSL Ubuntu"), shown
+	// after the project (doc 06 §20.4); empty elsewhere.
+	Side string
 	// URL is the approval page of this request; the click opens it again
 	// through the envguard: link (Windows) or the notice button (Linux).
 	URL string
@@ -82,6 +85,13 @@ func (n Notice) Lines() (title, line1, line2 string) {
 		return "Aviso de teste", "Os pedidos de aprovação vão aparecer assim.", "Nenhum pedido foi feito."
 	}
 	project, file, tag := clean(n.Project, 60), clean(n.File, 60), clean(n.Tag, 30)
+	if side := clean(n.Side, 30); side != "" {
+		if project != "" {
+			project += " (" + side + ")"
+		} else {
+			project = side
+		}
+	}
 	switch {
 	case project != "" && file != "":
 		line1 = project + " pede os valores de " + file
