@@ -1,6 +1,6 @@
 # Manual funcional do EnvGuard
 
-Versão 0.4.0 · testado em 16/12/2026
+Versão 0.4.1 · testado em 16/12/2026; telas alteradas pelas correções refeitas em 17/12/2026
 
 Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a proteção de projetos, o uso dos segredos, o cofre, outros computadores, a recuperação, a configuração, a auditoria e a linha de comando. Cada caso de uso foi executado de verdade antes de ser descrito, e as imagens são dessas execuções.
 
@@ -31,11 +31,11 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 
 ## Como este manual foi feito
 
-- **Ambiente isolado.** Três "computadores" simulados (DEV-2024, NOTEBOOK-CASA e NOTEBOOK-NOVO), cada um com a sua pasta pessoal, no WSL. Nenhum cofre, conta ou credencial real foi usado.
+- **Ambiente isolado.** Quatro "computadores" simulados (DEV-2024, NOTEBOOK-CASA, NOTEBOOK-NOVO e NOTEBOOK-SALA, este configurado para refazer as telas do segundo computador), cada um com a sua pasta pessoal, no WSL. Nenhum cofre, conta ou credencial real foi usado.
 - **Dados fictícios.** Os projetos `loja-api`, `site-institucional`, `app-mobile` e `api-pagamentos` têm valores de teste, como `FICTICIO_canario_…`.
 - **App autenticador.** Todas as aprovações usaram o código de 6 dígitos. O login Google aparece desativado nas imagens porque o binário de teste não é o oficial; no binário publicado ele vem habilitado e é a opção recomendada.
 - **Caminhos de exemplo.** Nas imagens, a pasta pessoal aparece como `/home/ana`. O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
-- **"Pedido por".** Nas aprovações, a linha "pedido por bash Relay(…)" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
+- **"Pedido por".** Nas aprovações, "pedido por … Relay(…)" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
 
 ## Conceitos
 
@@ -121,7 +121,7 @@ No fim, a página resume o método, o nome, onde está a chave de recuperação 
 
 **UC-02 · Ver o que falta.** A primeira página da home é uma lista do que falta para os segredos ficarem seguros, com o pendente primeiro: tirar a chave de recuperação do computador, conectar um repositório privado, arquivos que este computador não abre, `.env` em texto puro esquecido. O que está certo aparece com ✓, por exemplo a configuração do computador e a integridade da auditoria. Nada aqui libera valores.
 
-![Início com dois pendentes](img/10-home-inicio.png)
+![Início com um pendente](img/10-home-inicio.png)
 
 O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**. O rodapé mostra quando a home encerra. A home avisa dois minutos antes; rodar `envguard` de novo traz a aba de volta.
 
@@ -196,7 +196,7 @@ A lista de **Projetos** mostra cada arquivo protegido com a pasta, o nome do arq
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
 ```
 
-A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo, o caminho no cofre e a pasta. Com o app autenticador, você digita o código; com o Google, faz o login.
+A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo, o caminho no cofre e a pasta. Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login.
 
 ![Aprovação de run](img/30-aprovar-run.png)
 
@@ -317,7 +317,7 @@ O fim do setup mostra a chave deste computador e o que falta: dar acesso a parti
 
 ![Setup concluído, falta acesso](img/82-outro-concluido.png)
 
-A chave de recuperação é uma só para o cofre: a do primeiro computador. Nas telas acima (versão 0.4.0), o setup ainda criava uma chave nova aqui, que não abria nada; depois da correção do achado A2, ele não cria, e o computador passa a usar a do cofre quando recebe o acesso.
+A chave de recuperação é uma só para o cofre: a do primeiro computador. O setup do segundo computador não cria outra, e ele passa a usar a do cofre. Ela nunca aparece na lista de computadores com acesso.
 
 Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar.
 
@@ -388,7 +388,7 @@ E troque as senhas e chaves dos projetos na origem.
 
 ![Acesso tirado](img/127-tirar-acesso-feito.png)
 
-**UC-24 · Remover um projeto do cofre** (projeto encerrado). **Remover…** na linha do projeto: os arquivos saem do cofre em todos os computadores, e o histórico do repositório continua com as versões cifradas. Se ainda precisar dos valores, exporte antes.
+**UC-24 · Remover um projeto do cofre** (projeto encerrado). **Remover…** na linha do projeto: a aprovação lista os arquivos que saem, e eles saem do cofre em todos os computadores, e o histórico do repositório continua com as versões cifradas. Se ainda precisar dos valores, exporte antes.
 
 ![Remover do cofre](img/128-remover-modal.png)
 
@@ -481,7 +481,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 
 ## 19. Achados do teste
 
-Pontos encontrados durante o teste. Nenhum expõe valores. Todos foram corrigidos depois do teste ([doc 06 §17](../spec/06-experiencia-de-uso.md#17-correções-do-teste-do-manual-16122026)): os de gravidade alta na v0.4.1, os outros em seguida. As telas deste manual são da versão 0.4.0, anterior às correções.
+Pontos encontrados durante o teste. Nenhum expõe valores. Todos foram corrigidos depois do teste ([doc 06 §17](../spec/06-experiencia-de-uso.md#17-correções-do-teste-do-manual-16122026)): os de gravidade alta na v0.4.1, os outros em seguida. As telas que as correções mudaram foram refeitas com a versão corrigida; a descrição abaixo é a do comportamento encontrado no teste.
 
 | # | Gravidade | Onde | O que acontece |
 |---|---|---|---|
