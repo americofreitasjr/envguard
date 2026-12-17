@@ -22,6 +22,8 @@ type localApproval struct {
 	Out         io.Writer
 	Now         func() time.Time
 	Continue    Continuation
+	// Notify shows the approval notice (doc 06 §19); see OIDC.Notify.
+	Notify func(ctx context.Context, approvalURL string)
 	// decorate fills the mode-specific fields of the page.
 	decorate func(d *approveData)
 	// verify checks the approve form. ok=false counts as a failed attempt.
@@ -118,6 +120,13 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		defer mu.Unlock()
 		page(w, "")
 	})
+	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		mu.Lock()
+		waiting := !decided
+		mu.Unlock()
+		writeStatus(w, r, waiting)
+	})
 	mux.HandleFunc(pathBase+"/deny", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		if !checkPost(w, r) {
@@ -131,7 +140,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		de := &DenyError{Reason: "negado pelo usuário"}
 		finish(releaseOutcome{err: de})
-		writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
+		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
 	})
 	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
@@ -150,7 +159,11 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			if o.maxAttempts > 0 && attempts >= o.maxAttempts {
 				de := &DenyError{Reason: o.denyReason}
 				finish(releaseOutcome{err: de})
-				writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
+				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
+				return
+			}
+			if wantsJSON(r) {
+				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: o.retryMsg, AttemptsLeft: o.maxAttempts - attempts})
 				return
 			}
 			page(w, o.retryMsg)
@@ -168,15 +181,15 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			path, done, err := o.Continue(ctx, grant, mount, base)
 			if err != nil {
 				finish(releaseOutcome{err: err})
-				writeResultPage(w, http.StatusInternalServerError, "Erro", "Erro ao continuar a operação: "+err.Error())
+				writeDecision(w, r, http.StatusInternalServerError, decision{Result: "erro", Title: "Erro", Message: "Erro ao continuar a operação: " + err.Error()})
 				return
 			}
 			finish(releaseOutcome{grant: grant, done: done})
-			http.Redirect(w, r, path, http.StatusSeeOther)
+			writeDecision(w, r, http.StatusOK, decision{Result: "continuar", Next: path})
 			return
 		}
 		finish(releaseOutcome{grant: grant})
-		writeResultPage(w, http.StatusOK, "Autorizado", "Autorizado. Pode fechar esta aba.")
+		writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Autorizado", Message: approvedMsg})
 	})
 
 	server := &http.Server{Handler: mux}
@@ -188,6 +201,8 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	}()
 
 	fmt.Fprintf(out, "EnvGuard: aprove ou negue no navegador: %s\n", approvalURL)
+	stopNotice := startNotice(ctx, o.Notify, approvalURL)
+	defer stopNotice()
 	openBrowser := o.OpenBrowser
 	if openBrowser == nil {
 		openBrowser = DefaultOpenBrowser

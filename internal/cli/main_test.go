@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"testing"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/notify"
 )
 
 // Tests never write to the real Windows Event Log.
@@ -12,6 +14,9 @@ import (
 // throwaway folder.
 func TestMain(m *testing.M) {
 	audit.MirrorEnabled = false
+	// Nor show real approval notices or touch their registration (doc 06 §19).
+	systemNotify = func(context.Context, notify.Notice, func(string) error) error { return notify.ErrUnsupported }
+	noticeRegistrationFor = func() noticeReg { return noticeReg{} }
 	dir, err := os.MkdirTemp("", "envguard-cofre-teste")
 	if err != nil {
 		panic(err)

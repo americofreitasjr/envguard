@@ -30,6 +30,7 @@ var approveHTML string
 
 var approveTmpl = template.Must(template.New("approve").Funcs(template.FuncMap{
 	"visible": visible,
+	"script":  approveScript,
 }).Parse(approveHTML))
 
 type approveData struct {
@@ -199,6 +200,9 @@ type OIDC struct {
 	// Continue, when set, keeps the local server alive after a valid grant so the
 	// operation can continue in the same browser tab (used by `envguard edit`).
 	Continue Continuation
+	// Notify, when set, shows the approval notice (doc 06 §19) next to the
+	// opening of the page; its context ends with the request.
+	Notify func(ctx context.Context, approvalURL string)
 }
 
 // Mount registers a handler under the operation's private prefix; security
@@ -301,6 +305,11 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 		writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
 	}
 
+	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		writeStatus(w, r, !decisionMade.Load())
+	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		w.WriteHeader(http.StatusNotFound)
@@ -364,7 +373,9 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
-		deny(w, "negado pelo usuário")
+		de := &DenyError{Reason: "negado pelo usuário"}
+		sendOutcome(releaseOutcome{err: de})
+		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
 	})
 
 	mux.HandleFunc(cbPath, func(w http.ResponseWriter, r *http.Request) {
@@ -482,7 +493,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			return
 		}
 		sendOutcome(releaseOutcome{grant: grant})
-		writeResultPage(w, http.StatusOK, "Autorizado", "Autorizado. Pode fechar esta aba.")
+		writeResultPage(w, http.StatusOK, "Autorizado", oidcDoneMsg)
 	})
 
 	server := &http.Server{Handler: mux}
@@ -494,6 +505,8 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 	}()
 
 	fmt.Fprintf(out, "EnvGuard: aprove ou negue no navegador: %s\n", approvalURL)
+	stopNotice := startNotice(ctx, o.Notify, approvalURL)
+	defer stopNotice()
 	openBrowser := o.OpenBrowser
 	if openBrowser == nil {
 		openBrowser = DefaultOpenBrowser
@@ -533,7 +546,7 @@ func visible(s string) string {
 }
 
 func buildCSP(origin string) string {
-	csp := "default-src 'none'; style-src 'unsafe-inline'; "
+	csp := "default-src 'none'; style-src 'unsafe-inline'; script-src " + approveScriptHash + "; connect-src 'self'; "
 	if origin != "" {
 		csp += "form-action 'self' " + origin + "; "
 	} else {

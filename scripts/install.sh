@@ -58,5 +58,28 @@ case ":$PATH:" in
      echo "aviso: $dir não está no PATH. Adicione ao seu ~/.bashrc ou ~/.zshrc:"
      echo "  export PATH=\"$dir:\$PATH\"" ;;
 esac
+# ---- seção 19: avisos de aprovação (doc 06 §19.6) ----
+# No Linux com área de trabalho (fora do WSL, que usa os avisos do Windows): o
+# ícone do escudo para os avisos do notify-send e um lançador que abre a home no
+# menu de aplicativos. O Desinstalar da home apaga os dois.
+if [ "$os" = linux ] && ! grep -qi microsoft /proc/version 2>/dev/null; then
+  icons="$HOME/.local/share/icons/hicolor/128x128/apps"
+  apps="$HOME/.local/share/applications"
+  if mkdir -p "$icons" "$apps" && "$dir/envguard" __icone png "$icons/envguard.png" 2>/dev/null; then
+    cat > "$apps/envguard.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=EnvGuard
+Comment=Home do EnvGuard no navegador
+Exec="$dir/envguard" home
+Icon=envguard
+Terminal=false
+Categories=Utility;Security;
+EOF
+    echo "Atalho EnvGuard criado no menu de aplicativos."
+  fi
+fi
+# ---- fim da seção 19 ----
+
 echo
 echo "Próximo passo (fora do agente de IA): envguard setup"

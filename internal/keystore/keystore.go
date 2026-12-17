@@ -45,6 +45,8 @@ type Config struct {
 	VaultRemote string `json:"vault_remote,omitempty"`
 	// NoUpdateCheck turns off the update check when the home opens (doc 06 §10).
 	NoUpdateCheck bool `json:"no_update_check,omitempty"`
+	// NoApprovalNotice turns off the approval notices (doc 06 §19.4).
+	NoApprovalNotice bool `json:"no_approval_notice,omitempty"`
 }
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

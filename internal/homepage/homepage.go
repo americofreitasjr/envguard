@@ -64,6 +64,18 @@ type UpdateView struct {
 	CheckOnOpen bool
 }
 
+// NoticesView is the "Avisos" section of Configuração (doc 06 §19.4).
+type NoticesView struct {
+	On          bool   // approval notices on (the default)
+	Where       string // Windows, WSL or Linux; empty when Unsupported
+	Unsupported string // why this computer shows no notice
+	Registered  bool   // the EnvGuard shortcut exists (Windows, WSL) or Linux
+	// CanRegisterWSL shows "Ligar avisos do Windows": WSL without the Windows
+	// installation. FromWSL: that registration was already made.
+	CanRegisterWSL bool
+	FromWSL        bool
+}
+
 // UninstallView is the Desinstalar page (doc 06 §11).
 type UninstallView struct {
 	Which     string
@@ -205,6 +217,12 @@ type Server struct {
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
+	// Avisos (doc 06 §19.4): on/off without approval, a test notice and, only
+	// in WSL without the Windows installation, the Windows registration.
+	Notices         func() NoticesView
+	NoticesSet      func(on bool) error
+	NoticesTest     func() error
+	NoticesRegister func() error
 
 	csrf    string
 	expires time.Time
@@ -290,6 +308,7 @@ type pageData struct {
 
 	Windows   []WindowChoice
 	Update    *UpdateView
+	Notices   *NoticesView
 	Uninstall *UninstallView
 	Done      string
 	CanConfig bool
@@ -566,6 +585,37 @@ func (s *Server) Run(ctx context.Context) error {
 			return "A home vai verificar atualização ao abrir.", nil
 		}
 		return "A home não vai mais verificar atualização ao abrir.", nil
+	}))
+	mux.HandleFunc(base+"/avisos/ligar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.NoticesSet == nil {
+			return "", errNotFound
+		}
+		on := r.PostFormValue("ligar") == "1"
+		if err := s.NoticesSet(on); err != nil {
+			return "", err
+		}
+		if on {
+			return "Avisos de aprovação ligados.", nil
+		}
+		return "Avisos de aprovação desligados. Os pedidos continuam abrindo a janela de aprovação.", nil
+	}))
+	mux.HandleFunc(base+"/avisos/testar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.NoticesTest == nil {
+			return "", errNotFound
+		}
+		if err := s.NoticesTest(); err != nil {
+			return "", err
+		}
+		return "Aviso enviado. Se ele não apareceu, confira se o modo Não perturbar está ligado.", nil
+	}))
+	mux.HandleFunc(base+"/avisos/windows", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.NoticesRegister == nil || s.Notices == nil || !s.Notices().CanRegisterWSL {
+			return "", errNotFound
+		}
+		if err := s.NoticesRegister(); err != nil {
+			return "", err
+		}
+		return "Avisos do Windows ligados. O EnvGuard também ganhou um atalho no menu Iniciar.", nil
 	}))
 	mux.HandleFunc(base+"/desinstalar/hook", s.action(host, base, "/desinstalar", func(r *http.Request) (string, error) {
 		if s.RemoveHook == nil || s.Uninstall == nil {
@@ -993,6 +1043,10 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if s.Update != nil {
 			u := s.Update()
 			d.Update = &u
+		}
+		if s.Notices != nil {
+			n := s.Notices()
+			d.Notices = &n
 		}
 		if st.RecoveryRecipient != "" {
 			list, _, _ := s.index(st, "")

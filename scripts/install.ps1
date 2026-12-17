@@ -89,6 +89,63 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
   }
 }
 
+# ---- secao 19: avisos de aprovacao (doc 06, secao 19.4) ----
+# O atalho "EnvGuard" do menu Iniciar ganha o identificador do aplicativo
+# (AppUserModelID = EnvGuard) e o icone do escudo: os avisos do Windows saem com o
+# nome e o logo do EnvGuard. O link envguard: (HKCU\Software\Classes\envguard, sem
+# administrador) so reabre a pagina de um pedido que ainda espera neste computador
+# (envguard __abrir); nunca aprova. Vale tambem para o envguard do WSL.
+# O Desinstalar da home apaga o atalho, o link e os icones.
+if (-not $env:ENVGUARD_NO_SHORTCUT) {
+  try {
+    $ico = Join-Path $dir 'envguard.ico'
+    & $target __icone ico $ico
+    & $target __icone png (Join-Path $dir 'envguard.png')
+    if ($LASTEXITCODE -ne 0) { throw 'esta versao nao traz o icone' }
+    $lnkPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'EnvGuard.lnk'
+    if (-not (Test-Path -LiteralPath $lnkPath)) { throw 'atalho do menu Iniciar ausente' }
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($lnkPath)
+    $lnk.IconLocation = $ico + ',0'
+    $lnk.Save()
+    if (-not ('EnvGuardLnk' -as [type])) {
+      Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPropertyStore {
+  void GetCount(out uint c); void GetAt(uint i, out PropertyKey k);
+  void GetValue(ref PropertyKey k, out PropVariant v); void SetValue(ref PropertyKey k, ref PropVariant v); void Commit();
+}
+[StructLayout(LayoutKind.Sequential, Pack = 4)] public struct PropertyKey { public Guid fmtid; public uint pid; }
+[StructLayout(LayoutKind.Explicit)] public struct PropVariant { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; }
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")] class CShellLink {}
+public static class EnvGuardLnk {
+  public static void SetAppId(string lnk, string id) {
+    var l = new CShellLink();
+    ((IPersistFile)l).Load(lnk, 2);
+    var k = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+    var v = new PropVariant { vt = 31, p = Marshal.StringToCoTaskMemUni(id) };
+    try { var ps = (IPropertyStore)l; ps.SetValue(ref k, ref v); ps.Commit(); ((IPersistFile)l).Save(lnk, true); }
+    finally { Marshal.FreeCoTaskMem(v.p); }
+  }
+}
+"@
+    }
+    [EnvGuardLnk]::SetAppId($lnkPath, 'EnvGuard')
+    $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\envguard')
+    $k.SetValue('', 'URL:EnvGuard')
+    $k.SetValue('URL Protocol', '')
+    $k.CreateSubKey('DefaultIcon').SetValue('', $ico + ',0')
+    $k.CreateSubKey('shell\open\command').SetValue('', '"' + $target + '" __abrir "%1"')
+    $k.Close()
+    Write-Host 'Avisos de aprovacao registrados (atalho EnvGuard e link envguard:).'
+  } catch {
+    Write-Host "Aviso: os avisos de aprovacao nao foram registrados: $($_.Exception.Message)"
+  }
+}
+# ---- fim da secao 19 ----
+
 & $target version
 Write-Host ''
 Write-Host 'Proximo passo (fora do agente de IA): envguard setup'

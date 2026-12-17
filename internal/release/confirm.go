@@ -25,6 +25,8 @@ type Confirm struct {
 	Out         io.Writer
 	Now         func() time.Time
 	Continue    Continuation
+	// Notify shows the approval notice (doc 06 §19).
+	Notify func(ctx context.Context, approvalURL string)
 }
 
 func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, error) {
@@ -35,6 +37,7 @@ func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, er
 		Out:         o.Out,
 		Now:         o.Now,
 		Continue:    o.Continue,
+		Notify:      o.Notify,
 		decorate: func(d *approveData) {
 			d.Confirm = true
 			d.WindowUntil = until.Local().Format("15:04")

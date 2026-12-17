@@ -27,6 +27,8 @@ type TOTP struct {
 	// audit log), so each code works once. Nil means none used.
 	LastStep func() int64
 	Continue Continuation
+	// Notify shows the approval notice (doc 06 §19).
+	Notify func(ctx context.Context, approvalURL string)
 }
 
 func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error) {
@@ -39,6 +41,7 @@ func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error
 		Out:         o.Out,
 		Now:         o.Now,
 		Continue:    o.Continue,
+		Notify:      o.Notify,
 		decorate:    func(d *approveData) { d.TOTP = true },
 		verify: func(r *http.Request, now time.Time) (*Grant, bool) {
 			code := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")

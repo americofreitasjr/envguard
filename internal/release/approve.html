@@ -63,17 +63,17 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font: 12px var(--mono)
 {{if or (eq .Op "export") (eq .Op "export_all")}}<div class="warn">Este pedido entrega os valores de {{if .Files}}todos os {{len .Files}} arquivos acima{{else}}todas as variáveis do arquivo{{end}} de uma vez, para baixar. Depois de autorizar, você escolhe o formato: cifrado com senha ou texto puro.</div>{{end}}
 {{if .Confirm}}<div class="note">Sem novo código ou login até {{.WindowUntil}}: você se autenticou há pouco. Confira o pedido.</div>{{end}}
 {{if .TOTP}}
-<form method="post" action="/a/{{.PathID}}/approve" id="approve">
+<form method="post" action="/a/{{.PathID}}/approve" id="approve" data-decide>
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <div class="code"><label for="code">Código do app autenticador</label>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="000000">
-<div class="sub">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}. Cada código vale uma vez.</div></div>
+<div class="sub"><span id="tentativas">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}</span>. Cada código vale uma vez.</div></div>
 </form>
-{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+<div class="err" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
 {{end}}
 <div class="foot"><span class="grow">Se não foi você, negue.</span>
-<form method="post" action="/a/{{.PathID}}/deny"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
-{{if .Confirm}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar</button></form>
+<form method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
+{{if .Confirm}}<form method="post" action="/a/{{.PathID}}/approve" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar</button></form>
 {{else if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
 {{else}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>{{end}}
 </div>
@@ -91,5 +91,6 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font: 12px var(--mono)
 </dl>
 </details>
 </div>
+<script>{{script}}</script>
 </body>
 </html>
