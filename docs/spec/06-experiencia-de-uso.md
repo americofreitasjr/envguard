@@ -520,3 +520,106 @@ Nova seção **Janela** na Configuração da home:
 ### 18.9 Manual
 
 Depois de implementar: refazer as telas do manual (`docs/manual/img`) que mostram a home e as aprovações no navegador, e atualizar o texto que diz "abre no navegador" e "nova aba". Documentar a seção Janela da Configuração.
+
+## 19. Avisos de aprovação (aprovado em 17/12/2026)
+
+> Status: **aprovado em 17/12/2026, com as recomendações das decisões 23 a 28.** Implementação pendente; o caminho do Linux começa por um teste num Ubuntu. Issue [#8](https://github.com/americofreitasjr/envguard/issues/8). Spike S11 ([`docs/spikes/S11-bandeja.md`](../spikes/S11-bandeja.md)). Telas na página "Avisos de aprovação (doc 06 §19)" do Figma.
+
+**Ideia.** Quando um pedido feito no terminal precisa de aprovação (o `npm run dev` de um projeto, um agente rodando `envguard run`), o Windows mostra uma notificação do EnvGuard, com o nome e o logo do aplicativo no topo, como as do Claude. Quem estava em outra janela fica sabendo, e o aviso fica guardado na central de notificações.
+
+O S11 mostrou que isso **não precisa de bandeja nem de processo residente**: basta o EnvGuard estar registrado como aplicativo no Windows (o atalho do menu Iniciar com um identificador próprio), e o `envguard` que faz o pedido mostra a notificação na hora. A decisão "sem daemon" do doc 02 fica como está.
+
+### 19.1 Quando avisa
+
+- **Pedidos que nascem no terminal:** `run` e `edit`, de uma pessoa ou de um agente.
+- **Não avisa** o que nasce na home (exportar, excluir, conectar o cofre…): quem pediu está olhando para a tela.
+- **Um aviso por pedido**, mostrado junto com a janela de aprovação, que continua abrindo como hoje (na janela própria do §18).
+- **Onde:** Windows, WSL e Linux com área de trabalho (§19.6). No Mac, fica como está (decisão 28).
+
+### 19.2 O que o aviso mostra
+
+- **Topo:** "EnvGuard", com o logo (vem do registro do aplicativo).
+- **Título:** "Pedido de aprovação".
+- **Texto:** "<projeto> pede os valores de <arquivo> (tag <tag>)" e, na segunda linha, a operação ("run · nest start --watch", "edit"). Só nomes, nunca valores.
+- **Logo no corpo** (`appLogoOverride`), como aprovado no spike.
+- O texto é montado com escape de XML: um nome de projeto com `<` ou `&` não muda o aviso.
+
+### 19.3 O clique no aviso e o fim da aprovação
+
+A janela de aprovação abre como hoje. O aviso serve para chamar a atenção de quem está em outra tela ou longe do computador (decisão 25):
+
+- **Clicar no aviso abre o pedido numa janela nova** (a janela do §18). Se a primeira ainda estiver aberta, ficam duas do mesmo pedido; qualquer uma serve, e a outra mostra o resultado.
+- **Como:** o aviso leva o endereço da página de aprovação daquele pedido. O clique chama o EnvGuard por um link próprio, `envguard:`, registrado no Windows junto com o atalho (§19.4). Esse link faz uma única coisa: abrir um endereço `http://127.0.0.1:<porta>/…` no formato das páginas de aprovação, e só se essa página responder que o pedido ainda espera. Qualquer outro endereço, ou um pedido que já terminou, não abre nada. O link não aprova, não recebe outro parâmetro e não abre páginas de fora.
+- **O clique nunca aprova nada:** a aprovação continua na página, com o gesto de sempre.
+
+**A janela se fecha sozinha ao terminar.** Testado no Edge em modo aplicativo (17/12/2026): a página só consegue fechar a própria janela se não tiver trocado de endereço desde que abriu. Por isso:
+
+- **App autenticador e passkey:** "Autorizar" e "Negar" enviam a resposta sem trocar de página (um script curto, liberado no CSP da página de aprovação só pelo hash). A página mostra "Autorizado" ou "Negado" por 2 s e fecha a janela. Sem script, o formulário de hoje continua funcionando, e a janela fica aberta com o resultado.
+- **Google:** o login sempre passa pela página do Google, então a janela não consegue se fechar. A página final mostra "Pronto. Pode fechar esta janela." e o resultado, como hoje.
+- O terminal mostra o resultado nos dois casos.
+
+### 19.4 Registro no Windows
+
+- **Instalação no Windows:** o `install.ps1` grava no atalho "EnvGuard" do menu Iniciar (que já existe) o identificador do aplicativo (`AppUserModelID = EnvGuard`) e o ícone do escudo. O **Desinstalar** (§11) já apaga o atalho.
+- **O que fica registrado:** o atalho com o identificador e o link `envguard:` (em `HKCU\Software\Classes\envguard`, sem administrador). O **Desinstalar** (§11) apaga os dois.
+- **Windows e WSL instalados juntos:** os dois usam o mesmo registro, o da instalação do Windows. Um pedido feito no terminal do WSL mostra o mesmo aviso, com o mesmo nome e logo, e o clique abre a página pelo `envguard.exe` (a porta de `127.0.0.1` é a mesma dos dois lados). Nada a fazer no WSL.
+- **Só o WSL instalado:** a seção **Avisos** da Configuração oferece **Ligar avisos do Windows**, que cria o atalho e o link do lado do Windows, apontando para `wsl.exe envguard`. De quebra, ganha o atalho da home no menu Iniciar. Com a instalação do Windows presente, esse botão não aparece.
+- **Desligar avisos** na mesma seção: os pedidos param de avisar; o atalho fica.
+- **Mostrar um aviso** (aviso de teste): mostra um aviso de exemplo, sem pedido nenhum, para conferir que o Windows deixa o EnvGuard avisar (o modo Não perturbar, por exemplo, segura os avisos).
+- Ligar e desligar mudam na hora, sem aprovação (não mudam quem libera os segredos), e ficam na auditoria (`config`).
+
+### 19.5 Como mostrar (decisão 24)
+
+- **PowerShell** (recomendado): o `envguard` chama `powershell.exe -NoProfile -EncodedCommand …` com o XML do aviso, pelo interop no WSL. ~1 s no spike, em paralelo com a abertura da janela, então não atrasa a aprovação. Não grava arquivo.
+- **APIs do Windows direto em Go** (WinRT por `golang.org/x/sys/windows`): sem PowerShell, mas só funciona no `envguard.exe` do Windows; o binário do WSL teria de chamar o `.exe` de qualquer forma.
+- **Falhou** (PowerShell bloqueado por política da empresa, interop desligado, atalho ausente): nenhum aviso, nenhum erro na tela; o fluxo segue igual. Uma linha no `--verbose`, se houver.
+
+### 19.6 Linux sem Windows
+
+Quem usa o EnvGuard num Linux com área de trabalho (Ubuntu, Fedora, com GNOME, KDE e outras) tem o mesmo aviso, pelo sistema de notificações do próprio Linux.
+
+- **Como mostrar:** o comando `notify-send`, que vem com as áreas de trabalho comuns, com o nome "EnvGuard" e o ícone do escudo. Sem dependência nova no binário.
+- **O clique:** mais simples que no Windows. O `envguard` que fez o pedido continua rodando enquanto espera a aprovação; ele mostra o aviso com o botão **Abrir pedido** (`notify-send --action … --wait`) e, se a pessoa clicar, abre a página na janela do §18. Não há link registrado no sistema: quando o pedido termina, o processo sai e um clique tardio não faz nada.
+- **Versões antigas** do `notify-send` (sem `--action`, como a do Ubuntu 22.04): o aviso aparece sem o botão e termina com "A janela de aprovação está aberta."
+- **Registro:** o `install.sh` grava o ícone em `~/.local/share/icons/hicolor/128x128/apps/envguard.png` e um lançador `~/.local/share/applications/envguard.desktop`, que abre a home. Quem usa Linux ganha também o atalho da home no menu de aplicativos, como no Windows. O Desinstalar apaga os dois.
+- **Padrão:** ligado quando o `notify-send` existe. A seção **Avisos** da Configuração é a mesma da tela 3 (Desligar, Mostrar um aviso), sem o botão do WSL.
+- **Sem área de trabalho** (servidor, SSH, contêiner): sem `notify-send` ou sem sessão gráfica, nenhum aviso e nenhum erro, como hoje.
+- **No WSL** vale o caminho do Windows (§19.4), mesmo que o WSL tenha um sistema de notificações próprio: quem olha a tela vê o Windows.
+- **Não testado ainda:** não há Linux com área de trabalho neste ambiente. A implementação começa por um teste curto num Ubuntu (aviso, botão e ícone).
+
+### 19.7 Segurança
+
+- **O aviso não aprova nada** e não tem valores: só projeto, arquivo, tag e operação, que a página de aprovação já mostra.
+- **Aviso falso (novo risco R30):** qualquer programa do usuário pode mostrar uma notificação com o nome do EnvGuard e, nela, mandar a pessoa para uma página falsa. O aviso falso não precisa do link `envguard:`: um programa local já consegue abrir o que quiser. A defesa real é o método de aprovação: com o **app autenticador**, uma página falsa pode pedir o código e repassá-lo; com a **passkey** (#6), não, porque a assinatura cobre a origem exata da página. Registrar no doc 01 (R30) e no doc 03.
+- **Link `envguard:` chamado por uma página da internet:** o navegador pergunta antes de abrir. Mesmo com o sim, o link só abre uma página de aprovação de um pedido que está esperando neste computador, e o endereço dela tem uma parte aleatória que uma página de fora não conhece. O pior caso é abrir de novo uma aprovação que a própria pessoa pediu.
+- **Endereço guardado na central de notificações:** o endereço da aprovação fica no aviso até a pessoa limpá-lo. Ele só vale enquanto o pedido espera e não libera nada sozinho (falta o gesto ou o código). Não é sessão nem autorização guardada.
+- **Sem bandeja, pipe ou porta nova:** as defesas do S11 para o processo residente não são necessárias.
+
+### 19.8 Fora do escopo
+
+- **Bandeja:** descartada (decisão 23). O atalho do menu Iniciar com a janela do §18 já é o lançador.
+- Aprovar pelo aviso (botões "Aprovar"/"Negar" na notificação): o gesto forte precisa da página.
+- Avisos no Mac (decisão 28).
+
+### 19.9 Testes novos (doc 03)
+
+- **T80:** o XML do aviso escapa nomes com `<`, `&` e aspas; o texto tem só projeto, arquivo, tag e operação, nunca valores.
+- **T81:** sem Windows, sem atalho registrado, com PowerShell falhando ou com os avisos desligados, não há aviso nem erro, e o pedido segue normal.
+- **T82:** `run` e `edit` pelo terminal avisam; operações iniciadas na home não avisam.
+- **T83:** o `install.ps1` grava o identificador no atalho e registra o link; **Ligar avisos do Windows** (só WSL) faz o mesmo e não aparece com a instalação do Windows presente; o aviso de teste não cita projeto nenhum; o Desinstalar remove o atalho e o link.
+- **T84:** o link `envguard:` recusa qualquer endereço fora de `http://127.0.0.1` no formato da aprovação, recusa um pedido que já terminou e nunca aprova.
+- **T85:** com o app autenticador, a janela de aprovação se fecha depois de Autorizar ou Negar; com o Google, mostra "Pode fechar esta janela"; sem script, o formulário funciona e a janela fica com o resultado.
+- **T86:** no Linux com `notify-send`, o pedido mostra o aviso com o botão Abrir pedido; o clique depois do fim do pedido não abre nada; sem `notify-send` ou sem sessão gráfica, nada acontece e o pedido segue normal; no WSL, o aviso vai pelo Windows.
+
+### 19.10 Decisões para o autor
+
+- **23. Sem bandeja.** Avisos pelo aplicativo registrado, e a bandeja sai da #8. Recomendação: **sim**.
+- **24. Como mostrar.** PowerShell ou WinRT direto. Recomendação: **PowerShell**, igual para Windows e WSL.
+- **25. O clique.** Abre o pedido numa janela nova pelo link `envguard:`, restrito a aprovações que estão esperando; a janela se fecha sozinha ao terminar, quando o método permite. Combinado com o autor em 17/12/2026.
+- **26. Quando avisar.** Só pedidos vindos do terminal. Recomendação: **sim**.
+- **27. Padrão.** Ligado quando a instalação do Windows existe, valendo também para o WSL; só com o WSL, depois do **Ligar avisos do Windows**; no Linux, quando o `notify-send` existe. Recomendação: **sim**.
+- **28. Mac.** Fica sem aviso por enquanto: o aviso simples do Mac não tem clique, e o completo pede um aplicativo assinado. Recomendação: **sim**, com issue separada se fizer falta.
+
+### 19.11 Manual
+
+Depois de implementar: um caso de uso "Avisos de aprovação no Windows", com a tela do aviso e a seção Avisos da Configuração.
