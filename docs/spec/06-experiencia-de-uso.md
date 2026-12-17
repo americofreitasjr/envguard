@@ -530,6 +530,7 @@ Depois de implementar: refazer as telas do manual (`docs/manual/img`) que mostra
 - **Perfil e auditoria:** a escolha fica em `default_browser` no arquivo do computador; mudar e limpar entram na auditoria como `config` (`app_window`, `app_window_cleared`).
 - **CSP:** `img-src data:` em todas as páginas, só para o ícone embutido. Títulos "EnvGuard · <página>".
 - **Testes:** `ENVGUARD_BROWSER_PROFILE` troca a pasta do perfil (testes e ensaios), para nunca tocar o perfil real.
+- **Falha depois de abrir (18/12/2026):** um navegador que parecia aberto (passou de 1 s) e sai com erro em até 20 s manda a página para o navegador padrão, com o mesmo aviso. Antes, o pedido se perdia sem aviso.
 
 ## 19. Avisos de aprovação (aprovado em 17/12/2026)
 
@@ -645,6 +646,7 @@ Depois de implementar: um caso de uso "Avisos de aprovação no Windows", com a 
 - **Desinstalar:** no Windows, apaga o atalho, o link e os ícones ao lado do executável; no WSL, só o registro feito por Ligar avisos do Windows; no Linux, o ícone e o `envguard.desktop`.
 - **Testado no Windows 11 (WSL), com identidade de teste** (`EnvGuard.Teste`, atalho e link `envguard-teste:` removidos no fim; `internal/notify/manual_test.go`): registro em ~2 s, aviso em ~1,6 s, os dois avisos na central de notificações, nenhum aviso sem o registro, e o link entregou o endereço exato ao comando. A página de aprovação, num Chrome sem tela: o script roda com o CSP, o código errado fica na página, Autorizar e Negar mostram o resultado e a aba se fecha.
 - **Não verificado:** o clique no aviso pela pessoa (o caminho do link foi testado chamando o link direto), o Desinstalar real no Windows, e o Linux com área de trabalho (T86).
+- **Clique pela pessoa (18/12/2026):** no primeiro teste real, o clique no aviso e o Win+R em `envguard:…` mostraram "Obter um aplicativo para abrir este 'envguard' link", com o registro certo e o link funcionando pelo `Start-Process`. Causa provável: o Windows não soube do link novo. O `install.ps1`, o **Ligar avisos do Windows** e o **Desinstalar** passam a avisar o Windows da mudança (`SHChangeNotify(SHCNE_ASSOCCHANGED)`). A confirmar com o autor.
 
 ## 20. Onde instalar: Windows, WSL e Linux (aprovado em 17/12/2026)
 
