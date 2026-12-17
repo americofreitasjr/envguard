@@ -325,3 +325,24 @@ func TestMergeEncPrefer(t *testing.T) {
 		}
 	}
 }
+
+// A file removed from a vault reached through a link (macOS /var, Windows short
+// names) is still inside the vault, so its removal goes into the commit.
+func TestContainsRemovedFileThroughLink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "cofre")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("sem links simbólicos aqui")
+	}
+	_ = os.MkdirAll(filepath.Join(real, "a-organizar"), 0o700)
+	f := filepath.Join(link, "a-organizar", "dev.env.enc")
+	_ = os.WriteFile(f, []byte("x"), 0o644)
+	r := &Repo{Dir: real}
+	if rel, ok := r.Contains(f); !ok || rel != "a-organizar/dev.env.enc" {
+		t.Fatalf("antes de remover: %q %v", rel, ok)
+	}
+	_ = os.Remove(f)
+	if rel, ok := r.Contains(f); !ok || rel != "a-organizar/dev.env.enc" {
+		t.Fatalf("depois de remover: %q %v", rel, ok)
+	}
+}

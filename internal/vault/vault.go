@@ -247,6 +247,11 @@ func realPath(p string) string {
 	}
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		p = r
+	} else if d, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		// A file just removed (a commit of a deletion) no longer resolves:
+		// resolve its folder, or /var vs /private/var (macOS) and short names
+		// (Windows) put it outside the vault.
+		p = filepath.Join(d, filepath.Base(p))
 	}
 	return filepath.Clean(p)
 }
