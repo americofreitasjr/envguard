@@ -86,6 +86,8 @@ func (r *Request) SetProject(dir, projectFile, vaultRel string) {
 type FileRef struct {
 	Path   string `json:"path"`
 	SHA256 string `json:"sha256"`
+	// Tag is read from the file when the request is made (doc 06 §15).
+	Tag string `json:"tag,omitempty"`
 }
 
 // NewBatch describes one operation over several files; git details come from the first.
@@ -106,7 +108,13 @@ func NewBatch(op string, files []string, argv []string) (*Request, error) {
 		if err != nil {
 			return nil, err
 		}
-		r.Files = append(r.Files, FileRef{Path: abs, SHA256: h})
+		ref := FileRef{Path: abs, SHA256: h}
+		if data, err := os.ReadFile(abs); err == nil && envfile.IsEnc(data) {
+			if f, err := envfile.ParseEnc(data); err == nil {
+				ref.Tag = f.Tag()
+			}
+		}
+		r.Files = append(r.Files, ref)
 	}
 	return r, nil
 }

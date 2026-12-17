@@ -164,6 +164,10 @@ type Server struct {
 	OrganizeLink func(rel, dir, name, tag string, merge bool) (string, error)
 	OrganizeTag  func(rel, tag string) (string, error)
 	SetTag       func(file, tag string) (string, error)
+	// Delete asks for approval and deletes files (doc 06 §16); DeleteInfo
+	// says where a file is and warns when it will not come back.
+	Delete     func(files []string)
+	DeleteInfo func(file string) (where, warn string)
 	// Configuração: each one asks for the code or the login in a new tab.
 	SetWindow     func(sec int)
 	Update        func() UpdateView
@@ -262,6 +266,10 @@ type pageData struct {
 	Link        *linkView      // "Ligar a um projeto" modal
 	TagEdit     *tagView       // "Trocar tag" modal
 	CanTag      bool
+	CanDelete   bool
+	DeleteList  []deleteItem // "Excluir…" (doc 06 §16): nothing checked
+	DeleteOne   *deleteItem  // "Excluir…" of one row
+	DeleteOpen  bool         // reopen the list after an error
 	Rows        []row
 	Query       string
 	Filter      string
@@ -498,6 +506,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/enviar/destino", s.action(host, base, "/projetos", s.destinations))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
+	mux.HandleFunc(base+"/excluir", s.action(host, base, "/projetos", s.deleteAction))
 	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.SetWindow == nil {
 			return "", errNotFound
@@ -687,6 +696,9 @@ func (s *Server) action(host, base, page string, fn func(r *http.Request) (strin
 		// A failed "Ligar" or "Trocar tag" reopens its modal with what was typed.
 		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
 			s.fillOrganize(&d, r, err)
+		}
+		if err != nil && strings.HasSuffix(r.URL.Path, "/excluir") {
+			s.fillDelete(&d, r, err)
 		}
 		if err != nil && strings.HasSuffix(r.URL.Path, "/tag") {
 			f := r.PostFormValue("arquivo")
@@ -901,6 +913,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			d.Upload = s.uploadPage(q.Get("envio"))
 		}
 		s.fillOrganize(&d, r, nil)
+		s.fillDelete(&d, r, nil)
 		d.CanTag = s.SetTag != nil && st.Configured
 		if f := q.Get("tag"); f != "" && d.CanTag {
 			for _, rw := range d.Rows {

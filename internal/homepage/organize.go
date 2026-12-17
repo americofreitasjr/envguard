@@ -11,6 +11,7 @@ import (
 // counts only.
 type OrganizeFile struct {
 	Rel   string // path inside the vault, a-organizar/<name>
+	File  string // absolute path
 	Name  string
 	Tag   string
 	Count int

@@ -135,6 +135,11 @@ func subject(req *request.Request) string {
 		return "Exportar os segredos de " + name
 	case "export_all":
 		return fmt.Sprintf("Exportar os segredos de %d arquivo(s)", len(req.Files))
+	case "delete":
+		if len(req.Files) == 1 {
+			return "Excluir 1 arquivo"
+		}
+		return fmt.Sprintf("Excluir %d arquivos", len(req.Files))
 	case "config":
 		return "Mudar a configuração deste computador"
 	case "recipients-add":

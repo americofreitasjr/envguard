@@ -72,3 +72,18 @@ func TestApprovePageTag(t *testing.T) {
 		t.Fatal("arquivo sem tag não indicado")
 	}
 }
+
+// T73 (page): the deletion approval lists the files with their tags and says
+// what happens to them.
+func TestApprovePageDelete(t *testing.T) {
+	req := &request.Request{Op: "delete", File: "/cofre/a/prd.env.enc", Files: []request.FileRef{{Path: "/cofre/a/prd.env.enc", Tag: "prd"}, {Path: "/src/b/.env.enc"}}}
+	var b bytes.Buffer
+	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Excluir 2 arquivos", "/cofre/a/prd.env.enc · tag prd", "vão ser excluídos", "histórico"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("página sem %q", want)
+		}
+	}
+}

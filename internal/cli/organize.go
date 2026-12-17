@@ -131,7 +131,7 @@ func (a *App) organizeList() []homepage.OrganizeFile {
 		if err != nil {
 			continue
 		}
-		out = append(out, homepage.OrganizeFile{Rel: projects.OrganizeDir + "/" + n, Name: n, Tag: enc.Tag(), Count: len(enc.Vars())})
+		out = append(out, homepage.OrganizeFile{Rel: projects.OrganizeDir + "/" + n, File: filepath.Join(dir, n), Name: n, Tag: enc.Tag(), Count: len(enc.Vars())})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

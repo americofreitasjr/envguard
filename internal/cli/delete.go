@@ -1,0 +1,127 @@
+package cli
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// Excluir arquivos protegidos (doc 06 §16, R29): one full authentication for
+// the list, then each file leaves. In the vault, the removal is a commit and
+// the earlier versions stay in its history. Nothing is decrypted.
+
+// deleteInfo says where file is and, for a file in a project folder that git
+// does not track, that it will not come back.
+func (a *App) deleteInfo(file string) (where, warn string) {
+	repo := &vault.Repo{Dir: a.vaultDir()}
+	if rel, ok := repo.Contains(file); ok {
+		if strings.HasPrefix(rel, projects.OrganizeDir+"/") {
+			return "no cofre (A organizar)", ""
+		}
+		return "no cofre", ""
+	}
+	dir, name := filepath.Split(file)
+	if _, err := runGit(dir, "ls-files", "--error-unmatch", "--", name); err != nil {
+		return "na pasta do projeto", "não está no git do projeto: não volta depois de excluído"
+	}
+	return "na pasta do projeto", ""
+}
+
+// deleteFiles asks for approval and deletes files. It runs from the home, so
+// it reports on stderr, like Remover do cofre.
+func (a *App) deleteFiles(files []string) {
+	stderr := a.stderr()
+	if err := a.deleteNow(files); err != nil {
+		fmt.Fprintf(stderr, "EnvGuard: nada foi excluído: %v\n", err)
+	}
+}
+
+func (a *App) deleteNow(files []string) error {
+	if len(files) == 0 {
+		return errors.New("nenhum arquivo escolhido")
+	}
+	for _, f := range files {
+		if !filepath.IsAbs(f) {
+			return fmt.Errorf("arquivo inválido: %s", f)
+		}
+		if _, _, err := readEnc(f); err != nil {
+			return err
+		}
+	}
+	dev := a.loadDevice()
+	if dev == nil {
+		return errors.New("este computador ainda não foi configurado")
+	}
+	req, err := request.NewBatch("delete", files, []string{"excluir", fmt.Sprint(len(files))})
+	if err != nil {
+		return fmt.Errorf("erro ao preparar pedido: %v", err)
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
+	}
+	// Full authentication, never the window without reauthentication (decision 16).
+	grant, err := a.releaser(dev.Config).Release(context.Background(), req)
+	if err != nil {
+		a.releaseFailed(log, req.ID, err)
+		return errors.New("o pedido não foi aprovado")
+	}
+	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		return fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
+	}
+	repo := a.vaultRepo(dev)
+	var rels []string
+	gone := 0
+	for _, ref := range req.Files {
+		data, err := os.ReadFile(ref.Path)
+		if err != nil {
+			fmt.Fprintf(a.stderr(), "EnvGuard: %s não existe mais; nada a excluir\n", ref.Path)
+			continue
+		}
+		sum := sha256.Sum256(data)
+		if hex.EncodeToString(sum[:]) != ref.SHA256 {
+			// Changed after the request: what was approved is not this file.
+			_ = log.Append("error", req.ID, map[string]any{"file": ref.Path, "error": "arquivo alterado depois do pedido"})
+			fmt.Fprintf(a.stderr(), "EnvGuard: %s mudou depois do pedido e não foi excluído\n", filepath.Base(ref.Path))
+			continue
+		}
+		where, _ := a.deleteInfo(ref.Path)
+		if err := os.Remove(ref.Path); err != nil {
+			fmt.Fprintf(a.stderr(), "EnvGuard: não foi possível excluir %s: %v\n", ref.Path, err)
+			continue
+		}
+		gone++
+		fields := map[string]any{"file": ref.Path, "where": where}
+		if ref.Tag != "" {
+			fields["tag"] = ref.Tag
+		}
+		if rel, ok := repo.Contains(ref.Path); ok {
+			rels = append(rels, rel)
+			fields["vault"] = rel
+		}
+		_ = log.Append("deleted", req.ID, fields)
+	}
+	if len(rels) > 0 {
+		msg := "excluir " + rels[0]
+		if len(rels) > 1 {
+			msg = fmt.Sprintf("excluir %d arquivos", len(rels))
+		}
+		if err := repo.Commit(msg, rels); err != nil {
+			fmt.Fprintf(a.stderr(), "aviso: os arquivos saíram, mas o commit no cofre falhou: %v\n", err)
+		} else if err := repo.PushQuiet(); err != nil {
+			fmt.Fprintf(a.stderr(), "aviso: exclusão gravada no cofre, mas não enviada ao remote (%v); vai no próximo envio\n", err)
+		}
+	}
+	fmt.Fprintf(a.stderr(), "EnvGuard: %d de %d arquivo(s) excluído(s).\n", gone, len(req.Files))
+	return nil
+}

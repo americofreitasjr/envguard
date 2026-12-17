@@ -158,9 +158,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T70 | Envio sem projeto vai para "A organizar"; ligar a um projeto, com conflito de nome (R27) | Cifrado na hora, movido sem decifrar, juntar só com confirmação; nenhum arquivo temporário; 0 valores na página e na auditoria (`TestUploadToOrganize`, `TestOrganizeLink`, `TestOrganizeFromHome`) |
 | T71 | `run dev` com 1, 0 e 2 arquivos com a tag `dev`; `run` sem tag e sem `.env.enc` | Usa o arquivo certo; nos outros casos, erro que lista as opções; nunca escolha implícita (`TestRunByTag`) |
 | T72 | Aprovação de `run dev` com a tag trocada à mão no arquivo (R28) | A página mostra o arquivo e a tag usados (`TestRunTagHandEdited`, `TestApprovePageTag`) |
-| T73 | Excluir pela home um arquivo do cofre (doc 06 §16, R29) | Sai do cofre com commit; os outros arquivos do projeto ficam; auditoria `deleted`; 0 valores na página e na auditoria |
-| T74 | Excluir vários (cofre, pasta do projeto, A organizar) com uma aprovação; sem a confirmação digitada; aprovação negada ou expirada (R29) | Tudo excluído só com confirmação e aprovação; nos outros casos, nada muda |
-| T75 | Exclusão sem token CSRF, com outro `Host`, ou de arquivo fora do cofre e dos projetos do índice (R29) | Recusada, nada excluído |
+| T73 | Excluir pela home um arquivo do cofre (doc 06 §16, R29) | Sai do cofre com commit; os outros arquivos do projeto ficam; auditoria `deleted`; 0 valores na página e na auditoria (`TestDeleteFiles`, `TestApprovePageDelete`) |
+| T74 | Excluir vários (cofre, pasta do projeto, A organizar) com uma aprovação; sem a confirmação digitada; aprovação negada ou expirada (R29) | Tudo excluído só com confirmação e aprovação; nos outros casos, nada muda (`TestDeleteFromHome`, `TestDeleteFiles`) |
+| T75 | Exclusão sem token CSRF, com outro `Host`, ou de arquivo fora do cofre e dos projetos do índice (R29) | Recusada, nada excluído (`TestDeleteRefused`) |
 
 ## 4. Spikes antes do código
 
