@@ -1,0 +1,502 @@
+# Manual funcional do EnvGuard
+
+Versão 0.4.0 · testado em 16/12/2026
+
+Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a proteção de projetos, o uso dos segredos, o cofre, outros computadores, a recuperação, a configuração, a auditoria e a linha de comando. Cada caso de uso foi executado de verdade antes de ser descrito, e as imagens são dessas execuções.
+
+## Sumário
+
+- [Como este manual foi feito](#como-este-manual-foi-feito)
+- [Conceitos](#conceitos)
+- [Mapa dos casos de uso](#mapa-dos-casos-de-uso)
+- [1. Primeiro uso](#1-primeiro-uso)
+- [2. Início](#2-início)
+- [3. Proteger um projeto](#3-proteger-um-projeto)
+- [4. Enviar arquivos .env pelo navegador](#4-enviar-arquivos-env-pelo-navegador)
+- [5. Projetos: tags, nomes e "A organizar"](#5-projetos-tags-nomes-e-a-organizar)
+- [6. Usar os segredos (run)](#6-usar-os-segredos-run)
+- [7. Editar os valores](#7-editar-os-valores)
+- [8. Exportar](#8-exportar)
+- [9. Excluir arquivos protegidos](#9-excluir-arquivos-protegidos)
+- [10. Cofre e repositório privado](#10-cofre-e-repositório-privado)
+- [11. Outro computador](#11-outro-computador)
+- [12. Conflito entre computadores](#12-conflito-entre-computadores)
+- [13. Perdi meu computador](#13-perdi-meu-computador)
+- [14. Tirar acesso e remover do cofre](#14-tirar-acesso-e-remover-do-cofre)
+- [15. Configuração](#15-configuração)
+- [16. Auditoria](#16-auditoria)
+- [17. Linha de comando](#17-linha-de-comando)
+- [18. O que não foi coberto](#18-o-que-não-foi-coberto)
+- [19. Achados do teste](#19-achados-do-teste)
+
+## Como este manual foi feito
+
+- **Ambiente isolado.** Três "computadores" simulados (DEV-2024, NOTEBOOK-CASA e NOTEBOOK-NOVO), cada um com a sua pasta pessoal, no WSL. Nenhum cofre, conta ou credencial real foi usado.
+- **Dados fictícios.** Os projetos `loja-api`, `site-institucional`, `app-mobile` e `api-pagamentos` têm valores de teste, como `FICTICIO_canario_…`.
+- **App autenticador.** Todas as aprovações usaram o código de 6 dígitos. O login Google aparece desativado nas imagens porque o binário de teste não é o oficial; no binário publicado ele vem habilitado e é a opção recomendada.
+- **Caminhos de exemplo.** Nas imagens, a pasta pessoal aparece como `/home/ana`. O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
+- **"Pedido por".** Nas aprovações, a linha "pedido por bash Relay(…)" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
+
+## Conceitos
+
+| Termo | O que é |
+|---|---|
+| **Home** | A página do EnvGuard no navegador, em `127.0.0.1`. Abre com `envguard` e fecha com o terminal ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
+| **Projeto** | Uma pasta de código com segredos. |
+| **Arquivo protegido** | O `.env` cifrado (`.env.enc`, `dev.env.enc`…). Os nomes das variáveis ficam legíveis; os valores, não. |
+| **Tag** | O ambiente do arquivo (`dev`, `hml`, `prd`…). Escolhe o arquivo em `envguard run <tag>`. |
+| **Cofre** | A pasta do usuário onde ficam os arquivos protegidos. É um repositório git, com cópia num repositório privado. |
+| **Aprovação** | A página "Foi você que pediu isto?", aberta numa nova aba a cada uso dos segredos, com código do app ou login. |
+| **Chave do computador** | A identidade de cada computador (`age1…`). É pública e serve para dar acesso. |
+| **Chave de recuperação** | Um arquivo que abre o cofre se você perder os computadores. Deve ficar fora do computador. |
+| **A organizar** | Arquivos enviados pelo navegador que ainda não têm projeto, já cifrados. |
+
+## Mapa dos casos de uso
+
+| # | Caso de uso | Onde | Pede aprovação? |
+|---|---|---|---|
+| UC-01 | Configurar o primeiro computador | navegador (setup) | código do app ao cadastrar |
+| UC-02 | Ver o que falta para ficar seguro | Início | não |
+| UC-03 | Proteger um projeto que tem `.env` | Projetos → Proteger | não |
+| UC-04 | Proteger um projeto só com `.env.example` | Projetos → Proteger | não |
+| UC-05 | Proteger pelo terminal | `envguard init` | não |
+| UC-06 | Enviar um ou vários `.env` pelo navegador | Projetos → Enviar arquivos | não |
+| UC-07 | Ligar um arquivo de "A organizar" a um projeto | Projetos | não |
+| UC-08 | Trocar a tag de um arquivo | Projetos | não |
+| UC-09 | Ver os nomes das variáveis | Projetos | não |
+| UC-10 | Rodar um comando com os segredos | `envguard run` | sim |
+| UC-11 | Escolher o arquivo pela tag | `envguard run <tag>` | sim |
+| UC-12 | Negar um pedido / errar o código | aprovação | — |
+| UC-13 | Aprovar só com o clique, dentro do intervalo | Configuração + `run` | clique |
+| UC-14 | Editar valores no editor visual | `envguard edit` ou Editar | sim |
+| UC-15 | Exportar (cifrado com senha ou texto puro) | Projetos → Exportar | sim, completa |
+| UC-16 | Excluir um ou vários arquivos | Projetos → Excluir | sim, completa |
+| UC-17 | Conectar o repositório privado | Cofre | sim |
+| UC-18 | Sincronizar | Cofre | não |
+| UC-19 | Configurar outro computador e dar acesso | setup + Cofre | sim (dar acesso) |
+| UC-20 | Escolher a pasta de um projeto sem remote | Cofre | não |
+| UC-21 | Resolver um conflito | Cofre | não |
+| UC-22 | Recuperar o cofre num computador novo | setup | sim |
+| UC-23 | Tirar o acesso de um computador | Cofre | sim |
+| UC-24 | Remover um projeto do cofre | Cofre | sim |
+| UC-25 | Mudar o intervalo sem novo código | Configuração | sim |
+| UC-26 | Criar outra chave de recuperação | Configuração | sim |
+| UC-27 | Verificar atualização | Configuração | não |
+| UC-28 | Consultar a auditoria | Auditoria | não |
+| UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
+
+---
+
+## 1. Primeiro uso
+
+**UC-01 · Configurar o primeiro computador.** Rode `envguard` num terminal fora do agente de IA. Na primeira vez, ele abre a configuração no navegador, em três passos. A página fecha sozinha em 10 minutos.
+
+**Passo 1: como você vai aprovar.** Escolha entre o login Google do EnvGuard (recomendado, um clique) e o app autenticador (mais seguro: um agente com acesso ao navegador não consegue aprovar).
+
+![Passo 1: método de aprovação](img/01-setup-inicio.png)
+
+Com o app autenticador, escaneie o QR no app do celular, ou clique em **Digitar a chave manualmente**, e informe o código de 6 dígitos que o app mostrar. A chave do app fica só neste computador, no arquivo protegido de configuração.
+
+![Cadastrar o app autenticador](img/02-setup-totp.png)
+
+![Chave para digitar manualmente](img/03-setup-totp-chave.png)
+
+**Passo 2: seus segredos.** Três opções:
+
+- **Primeiro computador:** começa um cofre novo; o repositório privado é conectado depois, pela home.
+- **Já uso o EnvGuard em outro computador:** traz o cofre do repositório privado (veja a [seção 11](#11-outro-computador)).
+- **Perdi meu computador:** traz o cofre e o abre com a chave de recuperação (veja a [seção 13](#13-perdi-meu-computador)).
+
+![Passo 2: seus segredos](img/05-setup-passo2.png)
+
+**Passo 3: chave de recuperação e nome.** A chave de recuperação é criada na pasta pessoal (ou em Downloads). Copie para um pendrive ou gerenciador de senhas e apague daqui. O nome do computador aparece na lista de computadores com acesso.
+
+![Passo 3: chave de recuperação e nome](img/06-setup-passo3.png)
+
+No fim, a página resume o método, o nome, onde está a chave de recuperação e a chave pública deste computador, e indica o próximo passo: `envguard`.
+
+![Configuração concluída](img/07-setup-concluido.png)
+
+## 2. Início
+
+**UC-02 · Ver o que falta.** A primeira página da home é uma lista do que falta para os segredos ficarem seguros, com o pendente primeiro: tirar a chave de recuperação do computador, conectar um repositório privado, arquivos que este computador não abre, `.env` em texto puro esquecido. O que está certo aparece com ✓, por exemplo a configuração do computador e a integridade da auditoria. Nada aqui libera valores.
+
+![Início com dois pendentes](img/10-home-inicio.png)
+
+O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**. O rodapé mostra quando a home encerra. A home avisa dois minutos antes; rodar `envguard` de novo traz a aba de volta.
+
+## 3. Proteger um projeto
+
+Em **Projetos**, o botão **Proteger um projeto** abre um modal com duas abas: **Pasta do projeto** e **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
+
+![Projetos, ainda vazio](img/11-projetos-vazio.png)
+
+**UC-03 · Projeto com `.env`.** Informe a pasta e clique em **Ver o que muda**. A home mostra o plano antes de fazer qualquer coisa:
+
+- cifrar as N variáveis do `.env` e guardar no cofre;
+- apagar o `.env` em texto puro da pasta;
+- fazer o git ignorar o `.env` (`.gitignore`);
+- instalar a verificação antes de cada commit (hook de pre-commit).
+
+![Modal Proteger um projeto](img/12-proteger-modal.png)
+
+![Plano antes de proteger](img/13-proteger-plano.png)
+
+Em **Proteger**, o arquivo vai para o cofre. Um projeto com remote git fica no caminho do remote (`github.com/ana-exemplo/loja-api/.env.enc`); um projeto sem remote fica em `local/<nome>`. O aviso lembra quando o cofre ainda não tem cópia fora do computador e sugere o próximo passo: `envguard run -- <comando>` nos scripts do `package.json`.
+
+![Projeto protegido](img/14-proteger-feito.png)
+
+O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arquivos `.enc` e os modelos (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`).
+
+**UC-04 · Projeto só com `.env.example`.** Sem `.env`, a home oferece começar do `.env.example`. O modelo continua como está, e os valores de exemplo são trocados depois, no editor ([seção 7](#7-editar-os-valores)).
+
+![Começar do .env.example](img/15-proteger-example.png)
+
+**UC-05 · Pelo terminal.** Dentro da pasta do projeto, `envguard init` abre a home já no modal **Proteger um projeto**, com essa pasta preenchida e o plano à vista. Se a home já estiver aberta, a mesma aba é reaproveitada.
+
+![init pelo terminal abre o plano na home](img/132-init-cli-plano.png)
+
+## 4. Enviar arquivos .env pelo navegador
+
+**UC-06 · Enviar um ou vários `.env`.** Na aba **Enviar arquivos**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação.
+
+![Enviar arquivos](img/16-enviar-modal.png)
+
+Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha.
+
+![Conferir tag e projeto](img/17-enviar-conferir.png)
+
+O resultado diz o que foi ligado a cada projeto e o que ficou em "A organizar", e pede para apagar os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
+
+![Resultado do envio](img/18-enviar-resultado.png)
+
+## 5. Projetos: tags, nomes e "A organizar"
+
+A lista de **Projetos** mostra cada arquivo protegido com a pasta, o nome do arquivo, a tag, quantas variáveis tem, o estado e o último uso. Ela vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável; **Com aviso** mostra só o que precisa de atenção.
+
+![Lista de projetos e A organizar](img/19-projetos-lista.png)
+
+**UC-07 · Ligar um arquivo de "A organizar".** **Ligar a um projeto…** move o arquivo para a pasta do projeto no cofre, sem decifrar, e permite ajustar a tag. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
+
+![Ligar a um projeto](img/20-ligar-modal.png)
+
+**UC-08 · Trocar a tag.** **Trocar tag…** muda a tag sem pedir aprovação (não revela valores), e a troca fica na auditoria. Num mesmo projeto, duas tags não se repetem; vazio significa sem tag.
+
+![Trocar a tag](img/21-trocar-tag.png)
+
+**UC-09 · Ver os nomes das variáveis.** **▸ nomes** abre os nomes das variáveis do arquivo, nunca os valores.
+
+![Nomes das variáveis](img/22-projetos-nomes.png)
+
+## 6. Usar os segredos (run)
+
+**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova aba e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. No `package.json`:
+
+```json
+{ "scripts": { "dev": "envguard run dev -- node server.js" } }
+```
+
+A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo, o caminho no cofre e a pasta. Com o app autenticador, você digita o código; com o Google, faz o login.
+
+![Aprovação de run](img/30-aprovar-run.png)
+
+**Detalhes do pedido** mostra a operação, o arquivo, o diretório, o remote git, o estado do git (com os arquivos alterados), o computador, quem pediu e o identificador, que é o mesmo da auditoria.
+
+![Detalhes do pedido](img/31-aprovar-detalhes.png)
+
+![Autorizado](img/32-aprovado.png)
+
+No terminal, o comando roda normalmente:
+
+```
+$ envguard run dev -- node server.js
+EnvGuard: aprove ou negue no navegador: http://127.0.0.1:…/a/…
+API ouvindo na porta 3000 banco: configurado
+```
+
+**UC-11 · Escolher o arquivo pela tag.** Num projeto com vários arquivos, `envguard run <tag>` escolhe pela tag, seja qual for o nome do arquivo. O EnvGuard nunca escolhe sozinho:
+
+```
+$ envguard run -- npm start
+erro: este projeto não tem .env.enc; escolha pela tag: envguard run <tag> (tags: dev, hml, prd)
+
+$ envguard run qa -- npm start
+erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
+```
+
+`envguard run -f .env.test.enc -- npm test` escolhe pelo nome do arquivo.
+
+**UC-12 · Negar ou errar o código.** Cada pedido aceita três tentativas, e cada código vale uma vez: um código já usado em outra aprovação é recusado, mesmo dentro dos 30 segundos de validade. **Negar** encerra o pedido, o comando não roda, e a negação vai para a auditoria. Um pedido sem resposta expira.
+
+![Código incorreto](img/33-codigo-errado.png)
+
+![Pedido negado](img/34-negado.png)
+
+## 7. Editar os valores
+
+**UC-14 · Editor visual.** `envguard edit` (ou `envguard edit <tag>`, ou o botão **Editar** em Projetos) pede aprovação e abre o editor no navegador. Os valores aparecem mascarados; o ícone de olho mostra um valor. É possível alterar valores, renomear e remover variáveis e **Adicionar variável**. O rodapé conta as alterações antes de salvar.
+
+![Aprovação para editar](img/40-aprovar-edit.png)
+
+![Editor](img/41-editor.png)
+
+![Editor com alterações](img/42-editor-alterado.png)
+
+**Salvar** grava o arquivo cifrado no cofre e mostra o resumo só com nomes (Alterada, Nova, Removida). O terminal mostra o mesmo resumo. **Baixar…** exporta os valores salvos deste arquivo, com aprovação separada.
+
+![Alterações salvas](img/43-editor-salvo.png)
+
+Se o cofre tiver repositório privado, o editor traz as alterações do outro computador antes de abrir. Assim, editar a mesma variável em sequência nos dois computadores não gera conflito.
+
+## 8. Exportar
+
+**UC-15 · Exportar arquivos.** **Exportar…** lista os arquivos (todos vêm marcados; desmarque os que não quer). Pede a autenticação completa, nunca dispensada pelo intervalo sem novo código.
+
+![Exportar](img/50-exportar-modal.png)
+
+A aprovação lista cada arquivo com a tag.
+
+![Aprovação da exportação](img/52-exportar-aprovar.png)
+
+Depois de aprovar, você escolhe o formato:
+
+- **Cifrado com senha (recomendado):** um `.zip.age` cifrado com a senha (mínimo de 10 caracteres). Abre com `age -d arquivo.zip.age > arquivo.zip`. A senha não é guardada.
+- **Texto puro:** exige marcar o alerta de segurança. O arquivo fica legível em Downloads; apague assim que terminar.
+
+O download acontece uma vez. A CLI monta o arquivo na memória e não grava nada no disco.
+
+![Escolher o formato](img/53-exportar-formato.png)
+
+## 9. Excluir arquivos protegidos
+
+**UC-16 · Excluir um ou vários.** Para reimportar arquivos, primeiro exclua os antigos.
+
+- **Excluir…** na linha de um arquivo exclui só aquele. O modal diz onde ele está e o que acontece.
+- **Excluir…** no topo lista todos os arquivos, **nada vem marcado**. Para mais de um, digite `excluir N`.
+
+![Excluir um arquivo](img/60-excluir-um.png)
+
+![Excluir vários](img/61-excluir-varios.png)
+
+O que acontece com o arquivo depende de onde ele está:
+
+- **No cofre:** sai com um commit; as versões anteriores ficam no histórico do cofre.
+- **Na pasta do projeto:** é apagado, e só volta se estiver no git do projeto. O modal avisa em vermelho quando não está.
+
+A aprovação, com autenticação completa, lista os arquivos e as tags. Nada é decifrado. Um arquivo que mudou depois do pedido não é excluído. Para reimportar, use **Proteger um projeto → Enviar arquivos**.
+
+![Aprovação da exclusão](img/63-excluir-aprovar.png)
+
+## 10. Cofre e repositório privado
+
+A página **Cofre** mostra o repositório, a última alteração, o estado do envio, os projetos no cofre (com a pasta neste computador e como ela foi ligada) e os computadores com acesso.
+
+![Cofre sem repositório](img/70-cofre.png)
+
+**UC-17 · Conectar o repositório privado.** Crie um repositório vazio e privado (GitHub, GitLab ou servidor próprio) e cole o endereço em **Conectar repositório**. O EnvGuard usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Primeiro ele testa o endereço, depois pede aprovação para gravar.
+
+![Conectar o repositório](img/71-cofre-conectar.png)
+
+![Aprovação para conectar](img/73-cofre-aprovar.png)
+
+Depois, cada mudança vira um commit e é enviada. O commit registra só a operação e o caminho, nunca nomes ou valores. Mesmo privado, o repositório mostra os nomes dos projetos e das variáveis; os valores vão cifrados.
+
+![Cofre conectado](img/74-cofre-conectado.png)
+
+**UC-18 · Sincronizar.** A home sincroniza ao abrir. **Sincronizar** traz e envia na hora. Mudanças em variáveis diferentes se juntam sozinhas.
+
+## 11. Outro computador
+
+**UC-19 · Configurar o segundo computador.** No computador novo, rode `envguard`, escolha **Já uso o EnvGuard em outro computador** e informe o endereço do repositório do cofre.
+
+![Setup do segundo computador](img/80-outro-setup.png)
+
+![Nome do segundo computador](img/81-outro-passo3.png)
+
+O fim do setup mostra a chave deste computador e o que falta: dar acesso a partir do outro computador.
+
+![Setup concluído, falta acesso](img/82-outro-concluido.png)
+
+Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar.
+
+![Computador novo ainda sem acesso](img/86-b-cofre-antes.png)
+
+No computador que já lê o cofre: **Cofre → Dar acesso a outro computador**, cole a chave e dê um nome.
+
+![Dar acesso](img/83-dar-acesso.png)
+
+A aprovação mostra a chave e destaca o final: só autorize se acabou de colar a chave e o final é o mesmo que aparece no outro computador. Todos os arquivos do cofre são cifrados de novo, também para essa chave.
+
+![Aprovação de dar acesso](img/84-dar-acesso-aprovar.png)
+
+![Dois computadores com acesso](img/85-cofre-dois-computadores.png)
+
+No computador novo, **Sincronizar**. Ele passa a abrir os arquivos.
+
+![Computador novo sincronizado](img/87-b-cofre-sincronizado.png)
+
+> **Atenção (achado A1, [seção 19](#19-achados-do-teste)).** No teste, o "Dar acesso" não chegou ao repositório na primeira vez: o envio foi recusado porque o computador novo tinha gravado o próprio nome antes. Enquanto isso não for corrigido, clique em **Sincronizar** também no computador que deu o acesso, antes de sincronizar o novo.
+
+**UC-20 · Ligar as pastas no computador novo.** Projetos com remote git são achados por **Procurar** (informe onde ficam os seus projetos, por exemplo `~/src`): a ligação vem do remote. Projetos sem remote pedem **Escolher a pasta**. A escolha vale só neste computador, não decifra nada e não pede aprovação.
+
+![Escolher a pasta](img/88-b-escolher-pasta.png)
+
+![Pasta ligada](img/89-b-cofre-ligado.png)
+
+## 12. Conflito entre computadores
+
+**UC-21 · Resolver um conflito.** Se a mesma variável mudou nos dois computadores antes de sincronizar (por exemplo, um deles estava sem rede), a sincronização para e nada é alterado. O Cofre avisa que há alterações pendentes e o que há para trazer.
+
+![Sincronização parada num conflito](img/90-conflito.png)
+
+O botão do topo mostra o arquivo e a variável em conflito, sem valores. Escolha **Ficar com os valores daqui** ou **Ficar com os do outro computador**. Para conferir um valor antes, abra o arquivo no editor.
+
+![Escolher o lado](img/91-conflito-escolher.png)
+
+![Conflito resolvido](img/92-conflito-resolvido.png)
+
+## 13. Perdi meu computador
+
+**UC-22 · Recuperar o cofre.** Num computador novo, rode `envguard`, cadastre o app autenticador e escolha **Perdi meu computador**. Informe onde está a chave de recuperação e o endereço do repositório. Por padrão, a chave de recuperação é trocada em seguida, porque passou por um computador novo.
+
+![Perdi meu computador](img/120-perdi-setup.png)
+
+![Último passo da recuperação](img/121-perdi-depois.png)
+
+Ao concluir, a configuração termina e a aprovação "Abrir o cofre neste computador com a chave de recuperação" abre numa nova aba, com a lista dos arquivos.
+
+![Recuperação: computador configurado](img/122-perdi-concluir.png)
+
+Depois de aprovar, o terminal confirma:
+
+```
+Seus segredos voltaram: este computador abre o cofre.
+Nova chave de recuperação em ~/recuperacao-envguard-2.txt; a antiga deixou de abrir o cofre.
+Agora tire o acesso do computador perdido: envguard → Cofre → Tirar acesso.
+E troque as senhas e chaves dos projetos na origem.
+```
+
+![Cofre do computador recuperado](img/124-c-cofre.png)
+
+## 14. Tirar acesso e remover do cofre
+
+**UC-23 · Tirar o acesso de um computador** (vendido ou perdido). Em **Computadores com acesso**, **Tirar acesso** abre a confirmação. Os arquivos do cofre são cifrados de novo sem essa chave. O computador ainda tem as versões antigas, então troque também as senhas e chaves na origem.
+
+![Tirar acesso](img/125-tirar-acesso-modal.png)
+
+![Aprovação de tirar acesso](img/126-tirar-acesso-aprovar.png)
+
+![Acesso tirado](img/127-tirar-acesso-feito.png)
+
+**UC-24 · Remover um projeto do cofre** (projeto encerrado). **Remover…** na linha do projeto: os arquivos saem do cofre em todos os computadores, e o histórico do repositório continua com as versões cifradas. Se ainda precisar dos valores, exporte antes.
+
+![Remover do cofre](img/128-remover-modal.png)
+
+![Aprovação de remover](img/129-remover-aprovar.png)
+
+![Projeto removido](img/130-remover-feito.png)
+
+## 15. Configuração
+
+A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador e a versão. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
+
+![Configuração](img/110-configuracao.png)
+
+**UC-25 · Sem novo código por.** Depois de um código ou login, `run` e `edit` podem pedir só o clique em Autorizar por 5 minutos a 8 horas. O padrão é a cada pedido, o mais seguro. Nesse tempo, um agente que controle o navegador consegue clicar. O intervalo nunca vale para dar acesso, exportar, excluir ou mudar a configuração.
+
+![Escolher o intervalo](img/111-intervalo.png)
+
+Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique:
+
+![Aprovação sem código](img/112-aprovar-sem-codigo.png)
+
+**UC-26 · Criar outra chave de recuperação.** **Criar outra** gera uma chave nova (em Downloads ou na pasta pessoal). A antiga deixa de abrir o cofre. O Início avisa enquanto a chave estiver no computador.
+
+![Criar outra chave de recuperação](img/113-nova-recuperacao.png)
+
+![Chave nova criada](img/114-recuperacao-nova.png)
+
+**UC-27 · Versão e atualização.** A home verifica atualização ao abrir; dá para desligar, porque a consulta revela o seu IP ao GitHub. **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre a home na versão nova. A versão anterior fica como `envguard.old`.
+
+**Desinstalar** aparece na Configuração quando o EnvGuard foi instalado pelo instalador; veja [Instalação e desinstalação](../instalacao.md#desinstalação).
+
+## 16. Auditoria
+
+**UC-28 · Consultar a auditoria.** A página **Auditoria** mostra cada operação deste computador, da mais recente para a mais antiga: pedidos, aprovações, negações, expirações, execuções, edições, exportações, exclusões, trocas de tag e de configuração. Ela confere a cadeia de hashes ("Auditoria íntegra: N eventos"). Busca e filtro por tipo de evento estão no topo; **Detalhes** abre os campos de cada evento. Nunca há valores.
+
+![Auditoria](img/100-auditoria.png)
+
+![Detalhes de um evento](img/101-auditoria-detalhes.png)
+
+![Filtrada por negado](img/102-auditoria-filtro.png)
+
+No Windows, uma cópia pode ir para o Visualizador de Eventos: `envguard eventlog install`, uma vez, como administrador.
+
+## 17. Linha de comando
+
+```
+$ envguard help
+EnvGuard — segredos do .env cifrados num cofre local e liberados só com a sua aprovação.
+
+Uso:
+  envguard                     abre a home no navegador (ou a configuração, na primeira vez)
+  envguard run [tag] -- <cmd>  pede aprovação e roda o comando com os segredos
+  envguard init                abre "Proteger um projeto" na home, para a pasta atual
+  envguard edit [tag]          abre o editor visual dos valores, após aprovação
+
+Repositório e CI:
+  check         confere se nenhum segredo em texto puro vai para o git
+  hook          instala o hook de pre-commit que roda o check
+
+Outros:
+  eventlog      registra o EnvGuard no Event Log (Windows, como administrador)
+  version       mostra a versão
+  help          mostra esta ajuda, ou a de um comando
+```
+
+**UC-29 · Barrar `.env` em commits.** O hook de pre-commit, instalado ao proteger um projeto (ou com `envguard hook`), roda `envguard check` e bloqueia o commit de um `.env` em texto puro:
+
+```
+$ git add -f .env.local && git commit -m teste
+AVISO: arquivo .env.local em texto puro existe no diretório
+ERRO: arquivo .env rastreado pelo git: .env.local
+```
+
+`envguard check`, sozinho, serve para a CI e responde `OK` quando está tudo certo.
+
+**Comandos que mudaram de lugar.** `config`, `recipients`, `recovery`, `vault`, `log` e `encrypt` ainda funcionam no terminal, mas avisam que vão sair e indicam o lugar na home:
+
+```
+$ envguard log
+aviso: envguard log sai do terminal numa próxima versão; use a home (envguard) → Auditoria.
+```
+
+## 18. O que não foi coberto
+
+- **Login Google:** o binário de teste não traz o cliente oficial; o fluxo é o mesmo, com o login no lugar do código.
+- **Atualizar e Desinstalar pela home:** o binário de teste já era a versão mais nova e não estava instalado no lugar padrão.
+- **Windows:** o atalho do Menu Iniciar e o Event Log não foram testados neste ambiente (WSL).
+- **Exportação em texto puro:** a tela foi conferida, mas o download não foi feito.
+- **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.
+
+## 19. Achados do teste
+
+Pontos encontrados durante o teste, para correção. Nenhum expõe valores.
+
+| # | Gravidade | Onde | O que acontece |
+|---|---|---|---|
+| A1 | Alta | Cofre → Dar acesso | O computador novo grava o próprio nome no repositório durante o setup. Em seguida, o "Dar acesso" do outro computador é recusado no envio (histórico divergente), e o aviso aparece só no terminal. A página manda clicar em Sincronizar **no computador novo**, o que não resolve: ele continua sem acesso até o computador que deu acesso sincronizar. |
+| A2 | Alta | Setup "Já uso em outro computador" | O setup cria uma chave de recuperação nova no computador novo, mas os arquivos nunca são cifrados para ela: essa chave não abre nada, embora a tela diga que ela "abre os seus segredos". |
+| A3 | Alta | Cofre do computador novo | A chave de recuperação criada no primeiro computador aparece como um computador "Sem nome", com o botão "Tirar acesso". Clicar ali tira a recuperação sem a pessoa saber. |
+| A4 | Alta | Configuração → Criar outra chave de recuperação | A aprovação tem o título "Dar acesso ao cofre para outro computador" e diz "só autorize se você acabou de colar a chave do seu outro computador". O texto não corresponde à operação e acostuma a pessoa a autorizar "dar acesso" sem ter colado nada. |
+| A5 | Média | Cofre → Conectar repositório | Com um endereço que o teste aceita mas a gravação recusa (por exemplo, `file://…`), a página diz "o endereço responde, a aprovação abriu numa nova aba", mas nada abre. O erro aparece só no terminal. |
+| A6 | Média | Aprovações de configuração, cofre, exclusão e recuperação | O bloco "Comando" mostra o comando interno (`vault remote …`, `config reauth 15 minutos`, `vault remove …`, `recovery restore`, `excluir 2`), em vez de descrever a operação. |
+| A7 | Média | Remover do cofre | A aprovação não lista os arquivos que vão sair, ao contrário de Excluir e Exportar. |
+| A8 | Média | Exportar → formato | O texto do alerta mostra um termo interno: "(X7)". O teste `TestNoJargonInUserText` não pega esse termo. |
+| A9 | Média | Auditoria | Tipos de evento sem tradução ("deleted", "exported", "init", "organize", "tag", "vault") misturados com os traduzidos; nos detalhes, os nomes dos campos aparecem em inglês ("reason"). No Início, "Último: … · vault". |
+| A10 | Baixa | Cofre, conflito | A mensagem diz "Clique em Sincronizar", mas o botão se chama "Tentar de novo". |
+| A11 | Baixa | Aviso de envio do cofre (terminal) | O erro do git é cortado na última linha: "push do cofre: and the repository exists.". |
+| A12 | Baixa | Pedido negado | A página repete a palavra: "Pedido negado / pedido negado: negado pelo usuário". |
+| A13 | Baixa | Exportar | Depois do download, a página não muda nem confirma que o arquivo foi baixado. |
+| A14 | Baixa | Projetos | Os links "Trocar tag…" usam o azul padrão do navegador e quebram linha em nomes longos; "organize" quebra na coluna Último uso. |
+| A15 | Baixa | Cofre do computador novo | Um projeto achado por **Procurar** volta a "não encontrado aqui" depois de ligar outro projeto com **Escolher a pasta**. |

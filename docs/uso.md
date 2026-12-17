@@ -1,5 +1,7 @@
 # Guia de uso
 
+Passo a passo com imagens de cada tela e todos os casos de uso: [Manual funcional](manual/README.md).
+
 Tudo o que não é rodar um comando acontece na **home**: rode `envguard` num terminal fora do agente de IA. A página fica em `127.0.0.1`, num endereço que só aquele terminal conhece, e fecha quando o terminal fecha (ou depois de 30 minutos, com aviso dois minutos antes). Rodar `envguard` de novo, com a home aberta, só traz a aba de volta.
 
 No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. O EnvGuard do Windows e o do WSL são dois computadores para ele, cada um com a sua home.
