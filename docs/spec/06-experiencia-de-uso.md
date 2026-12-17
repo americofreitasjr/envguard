@@ -792,3 +792,77 @@ A opção da Configuração (doc 01 §10.7) vale igual para a passkey: depois de
 ### 21.10 Manual
 
 Depois de implementar: caso de uso "Aprovar com passkey" (cadastrar, aprovar, remover) e as telas da aprovação e da Configuração.
+
+## 22. Projetos agrupados e ambiente padrão (aprovado em 17/12/2026)
+
+> Status: **aprovado em 17/12/2026**, com o padrão marcado vencendo o `.env.enc`. Implementação pendente. Issues [#4](https://github.com/americofreitasjr/envguard/issues/4) e [#5](https://github.com/americofreitasjr/envguard/issues/5). Telas na página "Projetos e padrão (doc 06 §22)" do Figma. As perguntas das issues foram respondidas pelo autor em 17/12/2026 (§22.8).
+
+**O que é um projeto.** Para o EnvGuard, projeto é **a pasta deste computador** onde o VS Code ou o terminal está aberto e o `npm run` roda. É ela que decide qual arquivo o `envguard run` usa. Dois clones do mesmo repositório em pastas diferentes são dois projetos.
+
+### 22.1 Projetos agrupados (#4)
+
+Hoje, cada arquivo protegido ocupa uma linha, repetindo o nome e a pasta do projeto. Proposta:
+
+- **Uma linha por pasta**, com o nome e o caminho uma vez só, o resumo das tags (`dev · hml · prd`) e quantos arquivos.
+- **Os arquivos embaixo**, um por linha: nome, tag, selo **padrão** (§22.2), variáveis, estado, último uso e as ações (Editar, Trocar tag…, Usar como padrão, Excluir…).
+- **Aberto até 3 arquivos**; com 4 ou mais, recolhido, mostrando o resumo das tags. Sem script (`<details>`).
+- **Ordem dos arquivos:** pela tag, numa ordem conhecida (`dev`, `hml`, `stg`, `prd`), depois as outras em ordem alfabética, por último os sem tag.
+- **Busca e "Com aviso"** continuam por arquivo: a pasta aparece quando algum arquivo dela combina, mostrando só esses arquivos.
+- **Arquivos do cofre sem pasta neste computador** (projeto ligado em outro computador, ou ainda não ligado aqui) ficam num grupo no fim, **"Sem pasta neste computador"**, com **Escolher a pasta** como hoje.
+- O **Excluir…** e o **Exportar…** do topo listam os arquivos agrupados da mesma forma. "A organizar" continua separado.
+
+### 22.2 Ambiente padrão (#5)
+
+Marcar, por pasta, qual arquivo o `run` e o `edit` usam quando vêm sem tag.
+
+- **Onde marcar:** em Projetos, **Usar como padrão** no arquivo; ao proteger ou enviar arquivos; e na página **Conferir: tag e projeto**. Um padrão por pasta.
+- **Como aparece:** o selo **padrão** ao lado da tag, em Projetos e na aprovação ("Arquivo: dev.env.enc · tag dev · padrão").
+- **`envguard run -- cmd` sem tag**, nesta ordem:
+  1. o arquivo marcado como padrão desta pasta;
+  2. senão, o `.env.enc`, se existir (como hoje; aparece com o selo **padrão** quando nada foi marcado);
+  3. senão, o erro de hoje, que passa a dizer também "ou marque um padrão em Projetos".
+- **`envguard run <tag>`** e **`-f arquivo`** sempre vencem o padrão.
+- **`envguard edit` sem tag** segue a mesma ordem.
+- **A decisão 14 muda:** a CLI continua sem escolher sozinha, mas passa a seguir uma escolha explícita do usuário.
+
+### 22.3 Onde fica o padrão
+
+É configuração deste computador, não segredo: fica num arquivo pequeno ao lado da auditoria, **`padroes.json`** (pasta → nome do arquivo), escrito de forma atômica com `0600`, como o `ligacoes.json` (doc 05 §7). Não vai para o cofre nem para os outros computadores. A regra "único estado novo: `ligacoes.json`" (doc 05, C7) ganha esta segunda exceção, aprovada pelo autor.
+
+- Padrão de um arquivo que não existe mais (excluído, renomeado): ignorado, e a home mostra o aviso na pasta.
+- **Desinstalar → tudo** apaga o `padroes.json`.
+
+### 22.4 Trocar o padrão
+
+- **Sem aprovação:** muda na hora, como trocar a tag, e fica na auditoria (`config`, com pasta, arquivo antigo e novo; sem valores).
+- **Alerta na próxima aprovação:** se o arquivo que o `run` sem tag vai usar é diferente do último usado nesta pasta, a página de aprovação destaca: **"O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc."** Calculado da auditoria, sem estado novo.
+
+### 22.5 Segurança
+
+- **Risco novo R32:** um programa que escreva no `padroes.json` troca o padrão de `dev` para `prd`, e o `npm run dev` passa a receber os valores de produção. Defesa: a aprovação mostra o arquivo, a tag e o selo padrão de verdade, e destaca a troca desde o último uso (§22.4). **Residual aceito:** quem aprova sem ler. É o mesmo raciocínio do R28 (tags).
+- Com a janela "sem novo código" ligada, o clique em Autorizar continua sendo pedido, e o alerta aparece nele.
+- Registrar no doc 01 (R32), no doc 05 (C7, segunda exceção) e no doc 03.
+
+### 22.6 Fora do escopo
+
+- Padrão compartilhado entre computadores (pelo cofre): o autor preferiu configuração local.
+- Mudar onde os arquivos ficam no cofre (continua `<projeto>/<arquivo>.enc`).
+
+### 22.7 Testes novos (doc 03)
+
+- **T96:** Projetos agrupa por pasta deste computador; dois clones do mesmo repositório aparecem separados; arquivos sem pasta aqui ficam em "Sem pasta neste computador"; aberto até 3 arquivos; busca e "Com aviso" filtram por arquivo.
+- **T97:** `run` e `edit` sem tag usam o padrão marcado; sem marca, o `.env.enc`; sem os dois, o erro com a sugestão; `run <tag>` e `-f` vencem o padrão.
+- **T98:** o `padroes.json` não tem valores; padrão de arquivo inexistente é ignorado com aviso; Desinstalar → tudo o apaga.
+- **T99:** trocar o padrão fica na auditoria; a aprovação seguinte mostra o alerta "o padrão mudou desde o último uso"; sem troca, não mostra.
+
+### 22.8 Decisões (respondidas pelo autor em 17/12/2026)
+
+- **37. Projeto.** É a pasta deste computador.
+- **38. Aberto ou recolhido.** Aberto até 3 arquivos.
+- **39. Onde fica o padrão.** Arquivo local (`padroes.json`), fora do cofre.
+- **40. Trocar o padrão.** Sem aprovação, na auditoria, com alerta na aprovação seguinte.
+- **41. `edit` sem tag.** Usa o mesmo padrão (padrão da proposta, para `run` e `edit` se comportarem igual).
+
+### 22.9 Manual
+
+Depois de implementar: refazer a tela 19 (Projetos) e o caso de uso de tags com o padrão; acrescentar "Usar um ambiente padrão" ao caso de uso do `run`.
