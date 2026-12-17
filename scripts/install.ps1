@@ -92,3 +92,18 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
 & $target version
 Write-Host ''
 Write-Host 'Proximo passo (fora do agente de IA): envguard setup'
+
+# Sec. 20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
+# cada uma com a sua chave. Se este Windows tem WSL com alguma distribuicao,
+# orienta a instalar la tambem. Nada e copiado entre os lados.
+try {
+  $wslExe = Join-Path $env:SystemRoot 'System32\wsl.exe'
+  if (Test-Path $wslExe) {
+    $distros = & $wslExe -l -q 2>$null
+    if ($LASTEXITCODE -eq 0 -and ((@($distros) -join '') -replace "`0", '').Trim()) {
+      Write-Host ''
+      Write-Host 'Seus projetos tambem rodam no WSL? Instale la tambem (no terminal do WSL):'
+      Write-Host "  curl -fsSL https://github.com/$repo/releases/latest/download/install.sh | sh"
+    }
+  }
+} catch { }
