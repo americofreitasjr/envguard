@@ -108,7 +108,7 @@ var fieldLabels = map[string]string{
 	"action": "ação", "added": "adicionadas", "argv": "comando", "auth_time": "hora do login",
 	"changed": "alteradas", "changed_vars": "variáveis alteradas", "code": "código de saída",
 	"cwd": "diretório", "email": "e-mail", "emails": "e-mails", "enc_uncommitted": "cifrado não commitado",
-	"entry": "pasta no cofre", "error": "erro", "file": "arquivo", "filename": "nome do arquivo",
+	"entry": "pasta no cofre", "error": "erro", "file": "arquivo", "filename": "nome do arquivo", "file_sha256": "hash do arquivo",
 	"files": "arquivos", "folder": "pasta", "format": "formato", "from": "de", "git_dirty": "git com alterações",
 	"git_head": "commit do git", "git_remote": "remote do git", "issuer": "emissor do login",
 	"merged": "juntado", "method": "método", "mode": "modo", "new_recovery": "recuperação nova",

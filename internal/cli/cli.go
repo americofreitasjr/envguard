@@ -1420,6 +1420,9 @@ func opSummary(op string, f map[string]any) string {
 	if s == "" {
 		s = op
 	}
+	if n, ok := f["files"].([]any); ok && len(n) > 1 {
+		return fmt.Sprintf("%s · %d arquivos", s, len(n))
+	}
 	if v, ok := f["vault"].(string); ok && v != "" {
 		return s + " · " + v
 	}
