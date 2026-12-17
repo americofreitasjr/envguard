@@ -352,7 +352,7 @@ O envio deixa de esperar 10 minutos na memória entre os passos 1 e 3, porque ci
 - `envguard run dev -- nest start` e `envguard edit dev` procuram, no projeto da pasta atual (cofre e pasta do projeto, com a precedência do doc 05 §4), o arquivo com a tag `dev`.
   - **Nenhum arquivo:** erro que lista as tags existentes ("este projeto tem: dev, prd").
   - **Mais de um:** erro que lista os arquivos, e você corrige na home.
-- `envguard run -- cmd`, sem tag, continua usando o `.env.enc`. Se ele não existir e o projeto tiver arquivos com tag, o erro sugere `envguard run <tag>`. A CLI não escolhe sozinha (decisão 14).
+- `envguard run -- cmd`, sem tag, continua usando o `.env.enc`. Se ele não existir e o projeto tiver arquivos com tag, o erro sugere `envguard run <tag>`. A CLI não escolhe sozinha (decisão 14). **Revisto pelo §22 (17/12/2026):** antes do `.env.enc` vale o arquivo marcado como padrão da pasta.
 - `-f arquivo` continua valendo para escolher pelo nome.
 - **A página de aprovação mostra a tag ao lado do arquivo** ("Arquivo: prd.env.enc · tag prd"). Um agente que trocasse a linha da tag poderia fazer o `run dev` usar os valores de produção. A defesa é a mesma de hoje: a aprovação mostra o arquivo de verdade antes de liberar (novo risco R28, doc 01).
 - No `package.json`, os scripts ficam assim: `"dev": "envguard run dev -- nest start --watch"`.
@@ -374,7 +374,7 @@ O `.gitignore` que o EnvGuard escreve continua cobrindo `.env` e `.env.*`. Quand
 
 - **12. Onde guardar a tag.** (a) Linha `# envguard:tag` dentro do arquivo cifrado. (b) Um arquivo de tags no cofre. Recomendação: **(a)**, que não cria estado, viaja com o arquivo e é compatível com versões anteriores.
 - **13. Cifrar já no envio**, com "A organizar" para quem não tem projeto, em vez de esperar na memória até escolher a pasta (§14). Recomendação: **sim**.
-- **14. `run` sem tag e sem `.env.enc`.** Usar o único arquivo do projeto, se só houver um, ou pedir a tag sempre. Recomendação: **pedir a tag**, porque uma escolha implícita pode usar os valores de produção sem querer.
+- **14. `run` sem tag e sem `.env.enc`.** Usar o único arquivo do projeto, se só houver um, ou pedir a tag sempre. Recomendação: **pedir a tag**, porque uma escolha implícita pode usar os valores de produção sem querer. *Revisão (§22, 17/12/2026): a CLI continua sem escolher sozinha, mas segue o padrão que o usuário marcou para a pasta (§22.2).*
 - **15. Trocar tag pela home sem aprovação.** Recomendação: **sim**, porque não revela valores. A proteção está na página de aprovação, que mostra a tag e o arquivo usados.
 
 ### 15.8 Recuperação dos arquivos juntados na v0.2.0 (fora do código)
@@ -795,7 +795,7 @@ Depois de implementar: caso de uso "Aprovar com passkey" (cadastrar, aprovar, re
 
 ## 22. Projetos agrupados e ambiente padrão (aprovado em 17/12/2026)
 
-> Status: **aprovado em 17/12/2026**, com o padrão marcado vencendo o `.env.enc`. Implementação pendente. Issues [#4](https://github.com/americofreitasjr/envguard/issues/4) e [#5](https://github.com/americofreitasjr/envguard/issues/5). Telas na página "Projetos e padrão (doc 06 §22)" do Figma. As perguntas das issues foram respondidas pelo autor em 17/12/2026 (§22.8).
+> Status: **aprovado e implementado em 17/12/2026**, com o padrão marcado vencendo o `.env.enc`. Issues [#4](https://github.com/americofreitasjr/envguard/issues/4) e [#5](https://github.com/americofreitasjr/envguard/issues/5). Telas na página "Projetos e padrão (doc 06 §22)" do Figma. As perguntas das issues foram respondidas pelo autor em 17/12/2026 (§22.8).
 
 **O que é um projeto.** Para o EnvGuard, projeto é **a pasta deste computador** onde o VS Code ou o terminal está aberto e o `npm run` roda. É ela que decide qual arquivo o `envguard run` usa. Dois clones do mesmo repositório em pastas diferentes são dois projetos.
 
@@ -865,4 +865,12 @@ Marcar, por pasta, qual arquivo o `run` e o `edit` usam quando vêm sem tag.
 
 ### 22.9 Manual
 
-Depois de implementar: refazer a tela 19 (Projetos) e o caso de uso de tags com o padrão; acrescentar "Usar um ambiente padrão" ao caso de uso do `run`.
+Depois de implementar: refazer a tela 19 (Projetos) e o caso de uso de tags com o padrão; acrescentar "Usar um ambiente padrão" ao caso de uso do `run`. *Feito no texto em 17/12/2026; as telas ainda não foram refeitas (o manual avisa).*
+
+### 22.10 Implementação (17/12/2026)
+
+- **A pasta** de cada arquivo é a pasta onde o `run` o encontra: a pasta do próprio arquivo (num monorepo, `loja/api` é uma pasta à parte de `loja`) ou, para arquivos do cofre, a pasta do projeto neste computador. Um projeto do cofre com dois clones aqui aparece nos dois.
+- **Usar como padrão** está em Projetos (em cada arquivo que ainda não é o padrão) e na coluna **Padrão** de "Conferir: tag e projeto" (um por pasta, e só com o projeto escolhido). No "Proteger um projeto" pela pasta não há a opção: ele cria o `.env.enc`, que já é o padrão quando nada foi marcado.
+- **Não há "desmarcar"**: para voltar ao `.env.enc`, marque-o como padrão.
+- A auditoria registra a troca como `config` com `default_folder`, `from` e `to` (só nomes). O pedido de `run`/`edit` sem tag leva `by_default` e, quando o arquivo mudou, `default_was`, que alimentam o alerta da próxima vez.
+- Padrão de arquivo inexistente: a home mostra o aviso na pasta, e a CLI avisa no terminal e segue para o `.env.enc`.

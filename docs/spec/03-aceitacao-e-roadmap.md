@@ -161,6 +161,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T73 | Excluir pela home um arquivo do cofre (doc 06 §16, R29) | Sai do cofre com commit; os outros arquivos do projeto ficam; auditoria `deleted`; 0 valores na página e na auditoria (`TestDeleteFiles`, `TestApprovePageDelete`) |
 | T74 | Excluir vários (cofre, pasta do projeto, A organizar) com uma aprovação; sem a confirmação digitada; aprovação negada ou expirada (R29) | Tudo excluído só com confirmação e aprovação; nos outros casos, nada muda (`TestDeleteFromHome`, `TestDeleteFiles`) |
 | T75 | Exclusão sem token CSRF, com outro `Host`, ou de arquivo fora do cofre e dos projetos do índice (R29) | Recusada, nada excluído (`TestDeleteRefused`) |
+| T96 | Projetos com vários arquivos por pasta, dois clones do mesmo repositório e arquivos do cofre sem pasta neste computador (doc 06 §22.1) | Uma linha por pasta, arquivos ordenados pela tag (dev, hml, stg, prd, outras, sem tag); clones separados; grupo final "Sem pasta neste computador" com Escolher a pasta; aberto até 3 arquivos; busca e "Com aviso" filtram por arquivo (`TestProjectsGrouped`, `TestVaultFileUnderTwoClones`) |
+| T97 | `run` e `edit` sem tag com padrão marcado, sem padrão (com e sem `.env.enc`); `run <tag>` e `-f` com padrão marcado (doc 06 §22.2) | Usam o padrão; sem ele, o `.env.enc`; sem os dois, o erro com "marque um padrão em Projetos"; a tag e o `-f` vencem (`TestRunDefault`, `TestEditDefaultPick`) |
+| T98 | Conteúdo e permissão do `padroes.json`; padrão de arquivo que não existe mais; Desinstalar → tudo (R32) | Só pasta e nome de arquivo, `0600`, 0 valores; padrão inexistente ignorado com aviso na CLI e na home; o arquivo é apagado (`TestRunDefault`, `TestDefaults`, `TestUninstallFromHome`) |
+| T99 | Trocar o padrão e pedir `run` sem tag; pedir de novo sem trocar (R32) | A troca fica na auditoria (`config`, pasta, antigo e novo); a aprovação seguinte mostra o selo e "O padrão desta pasta mudou desde o último uso"; sem troca, sem alerta (`TestRunDefault`, `TestApprovePageDefault`, `TestProjectsSetDefault`, `TestUploadMarksDefault`) |
 
 ## 4. Spikes antes do código
 

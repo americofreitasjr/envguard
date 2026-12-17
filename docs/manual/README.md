@@ -42,9 +42,10 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | Termo | O que é |
 |---|---|
 | **Home** | A página do EnvGuard no navegador, em `127.0.0.1`. Abre com `envguard` e fecha com o terminal ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
-| **Projeto** | Uma pasta de código com segredos. |
+| **Projeto** | A pasta deste computador onde o VS Code ou o terminal está aberto e o `npm run` roda. É ela que decide qual arquivo o `envguard run` usa. Dois clones do mesmo repositório em pastas diferentes são dois projetos. |
 | **Arquivo protegido** | O `.env` cifrado (`.env.enc`, `dev.env.enc`…). Os nomes das variáveis ficam legíveis; os valores, não. |
 | **Tag** | O ambiente do arquivo (`dev`, `hml`, `prd`…). Escolhe o arquivo em `envguard run <tag>`. |
+| **Padrão** | O arquivo que `envguard run -- <comando>` e `envguard edit` usam numa pasta quando vêm sem tag. Marcado em Projetos; sem marca, é o `.env.enc`. Vale só neste computador. |
 | **Cofre** | A pasta do usuário onde ficam os arquivos protegidos. É um repositório git, com cópia num repositório privado. |
 | **Aprovação** | A página "Foi você que pediu isto?", aberta numa nova aba a cada uso dos segredos, com código do app ou login. |
 | **Chave do computador** | A identidade de cada computador (`age1…`). É pública e serve para dar acesso. |
@@ -84,6 +85,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-27 | Verificar atualização | Configuração | não |
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
+| UC-30 | Usar um arquivo como padrão da pasta | Projetos → Usar como padrão | não |
 
 ---
 
@@ -162,7 +164,9 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Enviar arquivos](img/16-enviar-modal.png)
 
-Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha.
+Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar na pasta (UC-30): um por pasta, e só com a pasta preenchida.
+
+> A tela abaixo ainda não mostra a coluna **Padrão** (doc 06 §22); ela será refeita.
 
 ![Conferir tag e projeto](img/17-enviar-conferir.png)
 
@@ -172,7 +176,11 @@ O resultado diz o que foi ligado a cada projeto e o que ficou em "A organizar", 
 
 ## 5. Projetos: tags, nomes e "A organizar"
 
-A lista de **Projetos** mostra cada arquivo protegido com a pasta, o nome do arquivo, a tag, quantas variáveis tem, o estado e o último uso. Ela vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável; **Com aviso** mostra só o que precisa de atenção.
+A lista de **Projetos** é agrupada pela **pasta deste computador**: uma linha por pasta, com o nome, o caminho, o resumo das tags (`dev · hml · prd`) e quantos arquivos ela tem. Embaixo vêm os arquivos, ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-30), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Excluir…**). Uma pasta com até 3 arquivos vem aberta; com 4 ou mais, vem recolhida, e um clique na linha a abre.
+
+A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção: a pasta aparece com os arquivos que combinam. Dois clones do mesmo repositório aparecem separados, cada um na sua pasta. Arquivos do cofre cujo projeto não tem pasta neste computador (ligado em outro computador, ou ainda não ligado aqui) ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
+
+> A tela abaixo é da versão anterior, com uma linha por arquivo, sem o agrupamento por pasta e sem o selo **padrão** (doc 06 §22). Ela será refeita.
 
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
 
@@ -184,19 +192,21 @@ A lista de **Projetos** mostra cada arquivo protegido com a pasta, o nome do arq
 
 ![Trocar a tag](img/21-trocar-tag.png)
 
+**UC-30 · Usar um arquivo como padrão da pasta.** Numa pasta com vários arquivos (`dev.env.enc`, `prd.env.enc`), **Usar como padrão** escolhe qual deles `envguard run -- <comando>` e `envguard edit` usam quando vêm sem tag. O arquivo ganha o selo **padrão**. Há um padrão por pasta; para trocar, use **Usar como padrão** em outro arquivo, e para voltar ao `.env.enc`, marque-o. A troca não pede aprovação (não revela valores), vale só neste computador e fica na auditoria como mudança de configuração, com a pasta e os arquivos antigo e novo. Na próxima aprovação de `run` sem tag nessa pasta, a página destaca: "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc". Se não foi você que trocou, negue. Quando nada foi marcado, o `.env.enc` aparece com o selo. Se o arquivo marcado foi excluído ou renomeado, a pasta mostra um aviso e o padrão é ignorado até você marcar outro.
+
 **UC-09 · Ver os nomes das variáveis.** **▸ nomes** abre os nomes das variáveis do arquivo, nunca os valores.
 
 ![Nomes das variáveis](img/22-projetos-nomes.png)
 
 ## 6. Usar os segredos (run)
 
-**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova aba e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. No `package.json`:
+**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova aba e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. Sem tag, o arquivo usado é, nesta ordem: o marcado como padrão da pasta (UC-30); senão, o `.env.enc`. No `package.json`:
 
 ```json
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
 ```
 
-A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo, o caminho no cofre e a pasta. Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login.
+A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-30). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login.
 
 ![Aprovação de run](img/30-aprovar-run.png)
 
@@ -214,11 +224,11 @@ EnvGuard: aprove ou negue no navegador: http://127.0.0.1:…/a/…
 API ouvindo na porta 3000 banco: configurado
 ```
 
-**UC-11 · Escolher o arquivo pela tag.** Num projeto com vários arquivos, `envguard run <tag>` escolhe pela tag, seja qual for o nome do arquivo. O EnvGuard nunca escolhe sozinho:
+**UC-11 · Escolher o arquivo pela tag.** Num projeto com vários arquivos, `envguard run <tag>` escolhe pela tag, seja qual for o nome do arquivo. A tag e o `-f` sempre vencem o padrão. O EnvGuard nunca escolhe sozinho: sem tag, ele só segue o padrão que você marcou.
 
 ```
 $ envguard run -- npm start
-erro: este projeto não tem .env.enc; escolha pela tag: envguard run <tag> (tags: dev, hml, prd)
+erro: este projeto não tem .env.enc nem arquivo padrão; escolha pela tag: envguard run <tag> (tags: dev, hml, prd), ou marque um padrão na home: Projetos → Usar como padrão
 
 $ envguard run qa -- npm start
 erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
@@ -234,7 +244,7 @@ erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
 
 ## 7. Editar os valores
 
-**UC-14 · Editor visual.** `envguard edit` (ou `envguard edit <tag>`, ou o botão **Editar** em Projetos) pede aprovação e abre o editor no navegador. Os valores aparecem mascarados; o ícone de olho mostra um valor. É possível alterar valores, renomear e remover variáveis e **Adicionar variável**. O rodapé conta as alterações antes de salvar.
+**UC-14 · Editor visual.** `envguard edit` (ou `envguard edit <tag>`, ou o botão **Editar** em Projetos; sem tag, abre o mesmo arquivo que o `run` usaria: o padrão da pasta ou o `.env.enc`) pede aprovação e abre o editor no navegador. Os valores aparecem mascarados; o ícone de olho mostra um valor. É possível alterar valores, renomear e remover variáveis e **Adicionar variável**. O rodapé conta as alterações antes de salvar.
 
 ![Aprovação para editar](img/40-aprovar-edit.png)
 

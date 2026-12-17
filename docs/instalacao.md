@@ -86,7 +86,7 @@ No [Google Cloud Console](https://console.cloud.google.com/), num projeto só pa
 Pela home: **Configuração → Desinstalar**. As duas opções pedem o código ou o login.
 
 - **Remover só o programa:** apaga o executável e os atalhos. A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
-- **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, as ligações e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar o acesso deste computador dos arquivos (mais uma aprovação). Confirme digitando `remover`.
+- **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, as ligações, os arquivos padrão de cada pasta e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar o acesso deste computador dos arquivos (mais uma aprovação). Confirme digitando `remover`.
 
 A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard run --` dos scripts (a home não edita o `package.json`) e, se quiser, remova o hook de pre-commit (ele já avisa e deixa o commit seguir sem o EnvGuard).
 
