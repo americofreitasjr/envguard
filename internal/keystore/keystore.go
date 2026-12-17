@@ -45,6 +45,9 @@ type Config struct {
 	VaultRemote string `json:"vault_remote,omitempty"`
 	// NoUpdateCheck turns off the update check when the home opens (doc 06 §10).
 	NoUpdateCheck bool `json:"no_update_check,omitempty"`
+	// DefaultBrowser opens the pages in the default browser instead of the
+	// EnvGuard application window (doc 06 §18.4).
+	DefaultBrowser bool `json:"default_browser,omitempty"`
 }
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

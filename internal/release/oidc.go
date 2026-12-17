@@ -21,6 +21,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -75,10 +76,13 @@ type approveData struct {
 	// Side is the installation that asks ("WSL (Ubuntu)"), shown before the
 	// folder (doc 06 §20.4). Display only: not part of the request hash.
 	Side string
+	// WindowNotice says the page opened in the default browser (doc 06 §18.1).
+	WindowNotice string
 }
 
 func pageData(req *request.Request, pathID, csrf string) approveData {
 	d := approveData{
+		WindowNotice:    windowNotice(),
 		PathID:          pathID,
 		Csrf:            csrf,
 		Op:              req.Op,
@@ -538,7 +542,7 @@ func visible(s string) string {
 }
 
 func buildCSP(origin string) string {
-	csp := "default-src 'none'; style-src 'unsafe-inline'; "
+	csp := "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
 	if origin != "" {
 		csp += "form-action 'self' " + origin + "; "
 	} else {
@@ -551,9 +555,18 @@ func buildCSP(origin string) string {
 func writeResultPage(w http.ResponseWriter, status int, title, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard — `+
-		template.HTMLEscapeString(title)+`</title><style>body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}`+
+	io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard · `+
+		template.HTMLEscapeString(title)+`</title>`+appwindow.HeadTags+`<style>body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}`+
 		`.card{max-width:520px;margin:72px auto;padding:32px;text-align:center;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}`+
 		`h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}</style></head><body><div class="card"><h1>`+
 		template.HTMLEscapeString(title)+"</h1><p>"+template.HTMLEscapeString(message)+"</p></div></body></html>")
+}
+
+// windowNotice is the notice of a page that opened in the default browser
+// because the EnvGuard window was not available.
+func windowNotice() string {
+	if appwindow.FellBack() {
+		return appwindow.FallbackNotice
+	}
+	return ""
 }

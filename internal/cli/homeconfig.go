@@ -13,7 +13,7 @@ import (
 // Configuração na home (doc 06 §13.2-3): changes that decide who can release
 // the secrets ask for the code or the login; the page only starts them.
 
-// setWindowFromHome changes the window without new code (approval in a new tab).
+// setWindowFromHome changes the window without new code (approval in a new window).
 func (a *App) setWindowFromHome(sec int) {
 	if code := a.setReauthWindow(sec); code != 0 {
 		fmt.Fprintln(a.stderr(), "EnvGuard: o intervalo não foi mudado.")

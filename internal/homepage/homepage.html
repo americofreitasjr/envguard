@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EnvGuard — {{.Title}}{{if .TitleSide}} · {{.TitleSide}}{{end}}</title>
+<title>EnvGuard · {{.Title}}{{if .TitleSide}} · {{.TitleSide}}{{end}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
 :root { --text:#101828; --muted:#667085; --soft:#98A2B3; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --primary:#0F766E; --primary-bg:#ECFDF5;
   --warn:#B54708; --warn-bg:#FFFAEB; --bad:#D92D20; --bad-bg:#FEF3F2; --ok:#067647; --ok-bg:#ECFDF3;
@@ -268,7 +269,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </form>
 </div></div>{{end}}
 {{if .CanExport}}<div class="modal" id="exportar" role="dialog" aria-labelledby="exportar-t"><div class="box">
-<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa numa nova aba; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa numa nova janela; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/exportar" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <div style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px">{{range .Rows}}{{if and (not .Missing) (not .Problem) (not .PlainValues)}}<label class="opt"><input type="checkbox" name="f" value="{{.File}}" checked> <span><b>{{.Name}}</b> · <span class="mono">{{.Rel}}</span></span></label>{{end}}{{end}}</div>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Exportar</button></div></form>
@@ -435,6 +436,17 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6"><li>Baixa o executável do {{.Which}} e confere o hash e a <b>assinatura</b> do EnvGuard. Sem assinatura válida, nada é trocado.</li><li>A versão atual fica guardada como <span class="mono">envguard.old</span> (voltar atrás: veja a documentação).</li><li>A home fecha e reabre sozinha na versão nova.{{if eq .Which "WSL" "Windows"}} O outro executável (Windows ou WSL) se atualiza pela home dele.{{end}}</li></ul>
 <form method="post" action="{{$.Base}}/atualizacao/instalar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Atualizar</button></form>
 </div></div>{{end}}{{end}}
+{{with .AppWindow}}<section id="janela"><h2>Janela</h2>
+{{if .Notice}}<div class="alert">{{.Notice}}</div>{{end}}
+<div class="crow"><div class="grow"><b>Abrir o EnvGuard em</b><div>{{if .App}}Janela própria{{if .Browser}} ({{.Browser}}){{end}}, sem barra de endereço e longe das extensões do navegador do dia a dia.{{else}}Navegador padrão, numa aba.{{end}}</div></div>
+{{if .Configured}}<form method="post" action="{{$.Base}}/janela/abrir-em"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="modo" value="{{if .App}}navegador{{else}}janela{{end}}"><button class="btn ghost" type="submit">{{if .App}}Usar o navegador padrão{{else}}Usar a janela própria{{end}}</button></form>{{end}}</div>
+<div class="crow"><div class="grow"><b>Limpar a janela</b><div>{{if .Clearing}}Esperando as janelas do EnvGuard fecharem para limpar.{{else}}Sai da conta Google nessa janela e esquece o tamanho. Útil para trocar de conta.{{end}}{{if .Profile}} Pasta: <span class="mono">{{.Profile}}</span>.{{end}}</div></div><a class="btn" href="#limpar-janela">Limpar</a></div>
+</section>
+<div class="modal" id="limpar-janela" role="dialog" aria-labelledby="limpar-janela-t"><div class="box">
+<div class="top"><div><h2 id="limpar-janela-t">Limpar a janela</h2><p>Apaga a pasta da janela própria do EnvGuard: sai da conta Google nela e esquece o tamanho. Os segredos, o cofre e a configuração não mudam. Não pede aprovação.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<p class="note" style="margin:0">Com uma janela do EnvGuard aberta (esta, por exemplo), a limpeza espera você fechar todas elas.</p>
+<form method="post" action="{{$.Base}}/janela/limpar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Limpar</button></form>
+</div></div>{{end}}
 {{if $.CanUninstall}}<section><h2>Desinstalar</h2><div class="crow"><div class="grow"><b>Remover o EnvGuard deste computador</b><div>Só o programa, ou tudo: chave, cofre local e auditoria.</div></div><a class="btn danger" href="{{.Base}}/desinstalar">Desinstalar…</a></div></section>{{end}}
 {{if .Status.Windows}}<section><h2>Windows</h2>
 <div class="crow"><div class="grow"><b>Cópia da auditoria no Visualizador de Eventos</b><div>Opcional. Rode num terminal como administrador:</div></div><pre>envguard eventlog install</pre></div>

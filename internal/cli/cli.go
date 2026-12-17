@@ -1041,10 +1041,7 @@ func (a *App) cmdLog(args []string) int {
 	if *web {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		open := a.OpenBrowser
-		if open == nil {
-			open = release.DefaultOpenBrowser
-		}
+		open := a.openPage
 		srv := &logpage.Server{Path: path, OpenBrowser: open, Out: stderr, Summary: shortField}
 		if err := srv.Run(ctx); err != nil {
 			fmt.Fprintf(stderr, "erro: %v\n", err)
@@ -1380,6 +1377,15 @@ func shortField(ev audit.Event) string {
 	case "config":
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
 			return "reautenticar depois de " + formatWindow(int(v))
+		}
+		if v, ok := ev.Fields["app_window"].(bool); ok {
+			if v {
+				return "abrir em janela própria"
+			}
+			return "abrir no navegador padrão"
+		}
+		if ev.Fields["app_window_cleared"] == true {
+			return "janela limpa"
 		}
 		return ""
 	case "setup":

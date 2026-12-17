@@ -12,7 +12,6 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
-	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/setup"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -31,10 +30,7 @@ func (a *App) setupWeb() int {
 		fmt.Fprintln(stderr, "Para o cofre, abra a home (envguard) → Cofre.")
 		return 1
 	}
-	open := a.OpenBrowser
-	if open == nil {
-		open = release.DefaultOpenBrowser
-	}
+	open := a.openPage
 	inst := install.Current()
 	var dev *keystore.Device
 	srv := &setup.Server{

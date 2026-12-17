@@ -374,10 +374,10 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 | Risco | Mitigação |
 |---|---|
 | A sessão do Google no navegador faz login silencioso (um clique ou nenhum) | Forçar reautenticação (`max_age=0`) e rejeitar `auth_time` antigo. **S7 (2026-12-14): o Google não respeita** — não pede senha e não devolve `auth_time`. **Vale o plano B:** o gesto é o clique em "Autorizar" na página local e o login confirma a identidade (conta e e-mail permitidos) e amarra o pedido pelo `nonce`. Com o Google, o `setup` liga `allow_missing_auth_time` e avisa |
-| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Com o Google, é o residual X5 (doc 03), aceito pelo princípio do §0: o Google não força reautenticação com sessão ativa (S7). **Com o app autenticador (§10.6), fecha:** o código está no celular, fora do alcance do agente. Outras evoluções: provedor com reautenticação forçada (E4, Entra ID) ou Windows Hello/passkey local (E2) |
+| Agente com automação de navegador (ex.: extensões tipo Claude in Chrome) clica em "Autorizar" | Com o Google, é o residual X5 (doc 03), aceito pelo princípio do §0: o Google não força reautenticação com sessão ativa (S7). **Janela de aplicativo (doc 06 §18):** as páginas abrem numa janela do Edge ou do Chrome com perfil próprio, sem extensões, então uma extensão do navegador do dia a dia não alcança a aprovação; isso dificulta o X5 no caminho mais comum, mas não o fecha: um agente que roda comandos pode abrir o navegador com o mesmo perfil e controlá-lo por automação (`--remote-debugging-port`). **Com o app autenticador (§10.6), fecha:** o código está no celular, fora do alcance do agente. Outras evoluções: provedor com reautenticação forçada (E4, Entra ID) ou Windows Hello/passkey local (E2) |
 | Outro processo local acessa `127.0.0.1:<porta>` e aprova | Porta aleatória, `id` imprevisível na URL, PKCE e servidor encerrado após um uso. Sem o login Google válido com o `nonce` certo, nada é liberado |
 | Phishing: página falsa pedindo login | O login acontece no domínio do Google, e a página local não recebe senha |
-| Vários pedidos simultâneos (fadiga) | Uma aba por pedido, com o comando em destaque. Negar é a ação padrão |
+| Vários pedidos simultâneos (fadiga) | Uma janela por pedido, com o comando em destaque. Negar é a ação padrão |
 
 ### 10.4 Recomendação
 

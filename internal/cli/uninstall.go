@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/vault"
@@ -66,6 +68,9 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 		if p != "" && fileExists(p) {
 			v.Data = append(v.Data, p)
 		}
+	}
+	if p, err := appwindow.ProfileDir(); err == nil && fileExists(p) {
+		v.Data = append(v.Data, p)
 	}
 	dev := a.loadDeviceQuiet()
 	if dev != nil {
@@ -200,6 +205,18 @@ func (u *homeUninstall) run(all, revoke bool) {
 			if p != "" && fileExists(p) {
 				rm(p, false)
 				_ = os.Remove(filepath.Dir(p)) // only if empty
+			}
+		}
+		// The window's browser profile (doc 06 §18.5); "só o programa" keeps it.
+		if p, err := appwindow.ProfileDir(); err == nil && fileExists(p) {
+			switch err := appwindow.Clear(); {
+			case err == nil:
+				removed = append(removed, p)
+				_ = os.Remove(filepath.Dir(p)) // only if empty
+			case errors.Is(err, appwindow.ErrInUse):
+				failed = append(failed, p+" (feche as janelas do EnvGuard e apague você)")
+			default:
+				failed = append(failed, p)
 			}
 		}
 	}

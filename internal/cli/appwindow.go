@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/keystore"
+)
+
+// Janela de aplicativo (doc 06 §18): every page the EnvGuard opens goes
+// through openPage.
+
+// openPage opens url in the EnvGuard window, or in the default browser when
+// the user chose it in Configuração → Janela. App.OpenBrowser replaces it.
+func (a *App) openPage(url string) error {
+	if a.OpenBrowser != nil {
+		return a.OpenBrowser(url)
+	}
+	o := appwindow.Options{Warn: a.stderr()}
+	if dev := a.loadDeviceQuiet(); dev != nil {
+		o.DefaultBrowser = dev.Config.DefaultBrowser
+	}
+	return appwindow.Open(url, o)
+}
+
+// homeAppWindow is the Janela section of Configuração.
+type homeAppWindow struct {
+	a        *App
+	mu       sync.Mutex
+	clearing bool
+	stop     <-chan struct{}
+}
+
+func (w *homeAppWindow) view() homepage.AppWindowView {
+	v := homepage.AppWindowView{App: true}
+	if appwindow.FellBack() {
+		v.Notice = appwindow.FallbackNotice
+	}
+	if dev := w.a.loadDeviceQuiet(); dev != nil {
+		v.Configured = true
+		v.App = !dev.Config.DefaultBrowser
+	}
+	if b, ok := appwindow.Find(); ok {
+		v.Browser = b.Name
+	}
+	if p, err := appwindow.ProfileDir(); err == nil {
+		v.Profile = p
+	}
+	w.mu.Lock()
+	v.Clearing = w.clearing
+	w.mu.Unlock()
+	return v
+}
+
+// set changes where the pages open. It does not change who can release the
+// secrets, so it needs no approval; it goes to the audit as config.
+func (w *homeAppWindow) set(app bool) error {
+	a := w.a
+	dev := a.loadDevice()
+	if dev == nil {
+		return errors.New("este computador ainda não foi configurado")
+	}
+	before := !dev.Config.DefaultBrowser
+	if before == app {
+		return nil
+	}
+	dev.Config.DefaultBrowser = !app
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		return fmt.Errorf("não foi possível gravar a configuração: %w", err)
+	}
+	if err := audit.Open(a.auditPath()).Append("config", "", map[string]any{"app_window": app, "previous_app_window": before}); err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: auditoria: %v\n", err)
+	}
+	return nil
+}
+
+// clear deletes the window's profile. With an EnvGuard window open (this home
+// itself, usually), it waits until they close, while the home is running.
+func (w *homeAppWindow) clear() (string, error) {
+	err := appwindow.Clear()
+	if err == nil {
+		w.cleared()
+		return "A janela foi limpa. Na próxima vez, ela abre sem conta Google e no tamanho inicial.", nil
+	}
+	if !errors.Is(err, appwindow.ErrInUse) {
+		return "", err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.clearing {
+		w.clearing = true
+		go w.waitAndClear()
+	}
+	return "A janela está aberta. Feche todas as janelas do EnvGuard (esta também): a limpeza acontece assim que elas fecharem, enquanto a home estiver rodando no terminal. Depois, abra a home de novo.", nil
+}
+
+func (w *homeAppWindow) waitAndClear() {
+	defer func() {
+		w.mu.Lock()
+		w.clearing = false
+		w.mu.Unlock()
+	}()
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-w.stop:
+			return
+		case <-tick.C:
+		}
+		err := appwindow.Clear()
+		if errors.Is(err, appwindow.ErrInUse) {
+			continue
+		}
+		if err != nil {
+			fmt.Fprintf(w.a.stderr(), "EnvGuard: a janela não foi limpa: %v\n", err)
+			return
+		}
+		w.cleared()
+		fmt.Fprintln(w.a.stderr(), "EnvGuard: a janela foi limpa.")
+		return
+	}
+}
+
+func (w *homeAppWindow) cleared() {
+	_ = audit.Open(w.a.auditPath()).Append("config", "", map[string]any{"app_window_cleared": true})
+}

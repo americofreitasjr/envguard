@@ -450,7 +450,7 @@ Testes: `TestApprovePageNoInternalCommand`, `TestGitErrorLine`, `TestNoJargonInU
 
 ## 18. Janela de aplicativo (aprovado em 17/12/2026)
 
-> Status: **aprovado em 17/12/2026, com as recomendações das decisões 19 a 22** (19: sim; 20: sempre o Edge no Windows; 21: perfil compartilhado entre Windows e WSL; 22: sim). Implementação pendente. Issue [#7](https://github.com/americofreitasjr/envguard/issues/7). Telas na página "Janela de aplicativo (doc 06 §18)" do Figma. Testado em 17/12/2026: o Edge do Windows, aberto pelo WSL em modo aplicativo e com um perfil novo, mostrou a página direto, sem barra de endereço, sem abas e sem tela de boas-vindas.
+> Status: **aprovado em 17/12/2026, com as recomendações das decisões 19 a 22** (19: sim; 20: sempre o Edge no Windows; 21: perfil compartilhado entre Windows e WSL; 22: sim). Implementado em 17/12/2026 (pacote `internal/appwindow`; ajustes da implementação no §18.10). Issue [#7](https://github.com/americofreitasjr/envguard/issues/7). Telas na página "Janela de aplicativo (doc 06 §18)" do Figma. Testado em 17/12/2026: o Edge do Windows, aberto pelo WSL em modo aplicativo e com um perfil novo, mostrou a página direto, sem barra de endereço, sem abas e sem tela de boas-vindas.
 
 **Ideia.** Hoje a home e as aprovações abrem numa aba do navegador padrão, e o EnvGuard parece um site. Abrir tudo numa **janela própria**, sem barra de endereço nem abas, dá cara de aplicativo e tira as páginas do alcance das extensões do navegador do dia a dia.
 
@@ -520,6 +520,16 @@ Nova seção **Janela** na Configuração da home:
 ### 18.9 Manual
 
 Depois de implementar: refazer as telas do manual (`docs/manual/img`) que mostram a home e as aprovações no navegador, e atualizar o texto que diz "abre no navegador" e "nova aba". Documentar a seção Janela da Configuração.
+
+### 18.10 Ajustes da implementação
+
+- **Um ponto só:** `appwindow.Open` monta a linha de comando; a CLI passa por ele em todas as páginas (home, aprovação, auditoria, setup). Editor e exportação abrem na mesma janela da aprovação.
+- **Aviso de queda para o navegador padrão:** uma linha no terminal e um aviso na página de aprovação, na do setup e na seção Janela da Configuração.
+- **Limpar com a janela aberta:** a própria home costuma estar na janela, então a limpeza não é recusada: espera todas as janelas do EnvGuard fecharem (enquanto a home roda no terminal) e então apaga a pasta. "Desinstalar → tudo" com a janela aberta não apaga o perfil e diz para apagar depois.
+- **Em uso:** no Windows e no WSL, o navegador mantém o arquivo `lockfile` do perfil aberto; no Mac e no Linux, vale o `SingletonLock`.
+- **Perfil e auditoria:** a escolha fica em `default_browser` no arquivo do computador; mudar e limpar entram na auditoria como `config` (`app_window`, `app_window_cleared`).
+- **CSP:** `img-src data:` em todas as páginas, só para o ícone embutido. Títulos "EnvGuard · <página>".
+- **Testes:** `ENVGUARD_BROWSER_PROFILE` troca a pasta do perfil (testes e ensaios), para nunca tocar o perfil real.
 
 ## 19. Avisos de aprovação (aprovado em 17/12/2026)
 

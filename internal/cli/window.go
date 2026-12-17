@@ -75,7 +75,7 @@ func (a *App) confirmReleaser(cfg keystore.Config, cont release.Continuation) re
 	if last.After(now) || now.Sub(last) >= window {
 		return nil
 	}
-	return &release.Confirm{Config: cfg, LastAuth: last, Window: window, Out: a.stderr(), Continue: cont, OpenBrowser: a.OpenBrowser, Now: a.Now}
+	return &release.Confirm{Config: cfg, LastAuth: last, Window: window, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Now: a.Now}
 }
 
 // formatWindow describes the window for people: "a cada solicitação" for 0.

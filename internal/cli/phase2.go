@@ -61,9 +61,9 @@ func (a *App) editReleaser(cfg keystore.Config, cont release.Continuation) relea
 // defaultReleaser picks the approval method configured on this device.
 func (a *App) defaultReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
 	if cfg.Method == keystore.MethodTOTP {
-		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.OpenBrowser, Now: a.Now}
+		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Now: a.Now}
 	}
-	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont, OpenBrowser: a.OpenBrowser, Now: a.Now}
+	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Now: a.Now}
 }
 
 // lastTOTPStep reads the highest authenticator time step already used to approve,
