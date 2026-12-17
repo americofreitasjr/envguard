@@ -1,6 +1,6 @@
 # S10 — Passkey (WebAuthn) como método de aprovação
 
-**Data:** 17/12/2026 · **Situação:** concluído · **Decisão:** nenhuma ainda; a proposta segue na issue do método de aprovação por passkey.
+**Data:** 17/12/2026 · **Situação:** concluído · **Decisão:** nenhuma ainda; a proposta segue na [issue #6](https://github.com/americofreitasjr/envguard/issues/6).
 
 ## Pergunta
 
