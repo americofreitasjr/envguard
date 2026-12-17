@@ -2,6 +2,20 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.4.2 — 17/12/2026
+
+### O que mudou
+
+#### Correções
+* **Conectar repositório.** Um endereço recusado agora é avisado na própria página, antes da aprovação; antes, a página dizia que a aprovação tinha aberto e o erro aparecia só no terminal.
+* **Aprovações mais claras.** O bloco "Comando" aparece só ao rodar um comando seu; nas outras operações, a página mostra quem pediu. "Remover do cofre" passa a listar os arquivos que saem.
+* **Auditoria em português.** Tipos de evento, campos dos detalhes e resumos dos pedidos estão traduzidos; o Início e a coluna "Último uso" usam os mesmos nomes.
+* **Exportação.** Recarregar a página depois do download confirma o arquivo e a hora. O alerta do texto puro não mostra mais um código interno.
+* **Cofre.** O aviso de conflito cita o botão certo ("Tentar de novo"), o erro do envio diz o que falhou, e as pastas de Procurar continuam na busca depois de ligar outro projeto.
+* **Textos e aparência.** "Pedido negado" não repete a palavra; os links "Trocar tag…" seguem o estilo da página e não quebram linha.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.1...v0.4.2
+
 ## v0.4.1 — 17/12/2026
 
 ### O que mudou
