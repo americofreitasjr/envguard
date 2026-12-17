@@ -481,7 +481,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 
 ## 19. Achados do teste
 
-Pontos encontrados durante o teste. Nenhum expõe valores. Os de gravidade alta (A1 a A4) foram corrigidos depois do teste ([doc 06 §17](../spec/06-experiencia-de-uso.md#17-correções-do-teste-do-manual-16122026)); as telas deste manual são da versão 0.4.0, anterior à correção.
+Pontos encontrados durante o teste. Nenhum expõe valores. Todos foram corrigidos depois do teste ([doc 06 §17](../spec/06-experiencia-de-uso.md#17-correções-do-teste-do-manual-16122026)): os de gravidade alta na v0.4.1, os outros em seguida. As telas deste manual são da versão 0.4.0, anterior às correções.
 
 | # | Gravidade | Onde | O que acontece |
 |---|---|---|---|
@@ -489,14 +489,14 @@ Pontos encontrados durante o teste. Nenhum expõe valores. Os de gravidade alta 
 | A2 | Alta · corrigido | Setup "Já uso em outro computador" | O setup cria uma chave de recuperação nova no computador novo, mas os arquivos nunca são cifrados para ela: essa chave não abre nada, embora a tela diga que ela "abre os seus segredos". |
 | A3 | Alta · corrigido | Cofre do computador novo | A chave de recuperação criada no primeiro computador aparece como um computador "Sem nome", com o botão "Tirar acesso". Clicar ali tira a recuperação sem a pessoa saber. |
 | A4 | Alta · corrigido | Configuração → Criar outra chave de recuperação | A aprovação tem o título "Dar acesso ao cofre para outro computador" e diz "só autorize se você acabou de colar a chave do seu outro computador". O texto não corresponde à operação e acostuma a pessoa a autorizar "dar acesso" sem ter colado nada. |
-| A5 | Média | Cofre → Conectar repositório | Com um endereço que o teste aceita mas a gravação recusa (por exemplo, `file://…`), a página diz "o endereço responde, a aprovação abriu numa nova aba", mas nada abre. O erro aparece só no terminal. |
-| A6 | Média | Aprovações de configuração, cofre, exclusão e recuperação | O bloco "Comando" mostra o comando interno (`vault remote …`, `config reauth 15 minutos`, `vault remove …`, `recovery restore`, `excluir 2`), em vez de descrever a operação. |
-| A7 | Média | Remover do cofre | A aprovação não lista os arquivos que vão sair, ao contrário de Excluir e Exportar. |
-| A8 | Média | Exportar → formato | O texto do alerta mostra um termo interno: "(X7)". O teste `TestNoJargonInUserText` não pega esse termo. |
-| A9 | Média | Auditoria | Tipos de evento sem tradução ("deleted", "exported", "init", "organize", "tag", "vault") misturados com os traduzidos; nos detalhes, os nomes dos campos aparecem em inglês ("reason"). No Início, "Último: … · vault". |
-| A10 | Baixa | Cofre, conflito | A mensagem diz "Clique em Sincronizar", mas o botão se chama "Tentar de novo". |
-| A11 | Baixa | Aviso de envio do cofre (terminal) | O erro do git é cortado na última linha: "push do cofre: and the repository exists.". |
-| A12 | Baixa | Pedido negado | A página repete a palavra: "Pedido negado / pedido negado: negado pelo usuário". |
-| A13 | Baixa | Exportar | Depois do download, a página não muda nem confirma que o arquivo foi baixado. |
-| A14 | Baixa | Projetos | Os links "Trocar tag…" usam o azul padrão do navegador e quebram linha em nomes longos; "organize" quebra na coluna Último uso. |
-| A15 | Baixa | Cofre do computador novo | Um projeto achado por **Procurar** volta a "não encontrado aqui" depois de ligar outro projeto com **Escolher a pasta**. |
+| A5 | Média · corrigido | Cofre → Conectar repositório | Com um endereço que o teste aceita mas a gravação recusa (por exemplo, `file://…`), a página diz "o endereço responde, a aprovação abriu numa nova aba", mas nada abre. O erro aparece só no terminal. |
+| A6 | Média · corrigido | Aprovações de configuração, cofre, exclusão e recuperação | O bloco "Comando" mostra o comando interno (`vault remote …`, `config reauth 15 minutos`, `vault remove …`, `recovery restore`, `excluir 2`), em vez de descrever a operação. |
+| A7 | Média · corrigido | Remover do cofre | A aprovação não lista os arquivos que vão sair, ao contrário de Excluir e Exportar. |
+| A8 | Média · corrigido | Exportar → formato | O texto do alerta mostra um termo interno: "(X7)". O teste `TestNoJargonInUserText` não pega esse termo. |
+| A9 | Média · corrigido | Auditoria | Tipos de evento sem tradução ("deleted", "exported", "init", "organize", "tag", "vault") misturados com os traduzidos; nos detalhes, os nomes dos campos aparecem em inglês ("reason"). No Início, "Último: … · vault". |
+| A10 | Baixa · corrigido | Cofre, conflito | A mensagem diz "Clique em Sincronizar", mas o botão se chama "Tentar de novo". |
+| A11 | Baixa · corrigido | Aviso de envio do cofre (terminal) | O erro do git é cortado na última linha: "push do cofre: and the repository exists.". |
+| A12 | Baixa · corrigido | Pedido negado | A página repete a palavra: "Pedido negado / pedido negado: negado pelo usuário". |
+| A13 | Baixa · corrigido | Exportar | Depois do download, a página não muda nem confirma que o arquivo foi baixado. |
+| A14 | Baixa · corrigido | Projetos | Os links "Trocar tag…" usam o azul padrão do navegador e quebram linha em nomes longos; "organize" quebra na coluna Último uso. |
+| A15 | Baixa · corrigido | Cofre do computador novo | Um projeto achado por **Procurar** volta a "não encontrado aqui" depois de ligar outro projeto com **Escolher a pasta**. |

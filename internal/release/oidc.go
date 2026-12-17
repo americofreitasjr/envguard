@@ -298,7 +298,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 	deny := func(w http.ResponseWriter, reason string) {
 		de := &DenyError{Reason: reason}
 		sendOutcome(releaseOutcome{err: de})
-		writeResultPage(w, http.StatusOK, "Pedido negado", de.Error())
+		writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
 	}
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

@@ -65,14 +65,14 @@ h1 { font-size:18px; font-weight:600; margin:0; } .sub { font:12px var(--mono); 
 <ul>
 <li>O arquivo volta a ser um .env em texto puro no disco, exatamente o que o EnvGuard remove.</li>
 <li>Qualquer programa do seu usuário lê o arquivo, sem aprovação e sem registro.</li>
-<li>Com o login Google, um agente com automação de navegador consegue pedir esta exportação (X7). Com o app autenticador, não.</li>
+<li>Com o login Google, um agente com automação de navegador consegue pedir esta exportação. Com o app autenticador, não.</li>
 <li>Apague o arquivo assim que terminar e não o coloque em pastas sincronizadas.</li>
 </ul>
 <label><input type="checkbox" name="entendo" value="sim"> Entendo que os segredos ficarão legíveis no disco.</label>
 </div>
 </section>
 <div class="foot">
-<span class="grow">O download acontece uma vez.</span>
+<span class="grow">O download acontece uma vez. Depois, esta página não muda: o arquivo está em Downloads, e recarregar a página confirma.</span>
 <button class="btn" type="submit" formaction="{{.Base}}/cancelar" formnovalidate>Cancelar</button>
 <button class="btn primary" type="submit">Baixar</button>
 </div>

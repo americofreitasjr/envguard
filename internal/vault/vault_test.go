@@ -377,3 +377,17 @@ func TestMergeNames(t *testing.T) {
 		t.Fatalf("remoção = %v", got)
 	}
 }
+
+// Achado A11 do manual: the git error names what failed, not git's advice.
+func TestGitErrorLine(t *testing.T) {
+	in := "fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+	if got := gitErrorLine(in); got != "Could not read from remote repository." {
+		t.Fatalf("got %q", got)
+	}
+	if got := gitErrorLine("hint: x\n ! [rejected] main -> main (fetch first)\nerror: failed to push some refs\n"); got != "! [rejected] main -> main (fetch first)" {
+		t.Fatalf("got %q", got)
+	}
+	if got := gitErrorLine("algo\n"); got != "algo" {
+		t.Fatalf("got %q", got)
+	}
+}

@@ -212,6 +212,7 @@ type Server struct {
 	busy    bool
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
+	searched  []string // folders of Procurar in this home (memory only)
 	// files sent from the browser, waiting for Proteger (upload.go)
 	uploads map[string]*pendingUpload
 }
@@ -860,7 +861,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		if events, err := audit.ReadAll(s.AuditPath); err == nil && len(events) > 0 {
 			ev := events[len(events)-1]
-			d.LastEvent = ev.Time.Local().Format("02/01 15:04") + " · " + ev.Type
+			d.LastEvent = ev.Time.Local().Format("02/01 15:04") + " · " + logpage.TypeLabel(ev.Type)
 			if s.Summary != nil {
 				if sum := s.Summary(ev); sum != "" {
 					d.LastEvent += " · " + sum
@@ -935,6 +936,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		q := r.URL.Query()
 		d.Folder = strings.TrimSpace(q.Get("pasta"))
 		scan := append([]string(nil), s.Scan...)
+		// Folders searched with Procurar stay in the search while the home is
+		// open (memory only), so linking another project does not undo them
+		// (achado A15 do manual).
+		s.mu.Lock()
+		if d.Folder != "" && q.Get("entrada") == "" && !containsString(s.searched, d.Folder) {
+			s.searched = append(s.searched, d.Folder)
+		}
+		scan = append(scan, s.searched...)
+		s.mu.Unlock()
 		if d.Folder != "" {
 			scan = append(scan, d.Folder)
 		}
@@ -1083,7 +1093,7 @@ func toRow(p projects.Project) row {
 	if !p.LastTime.IsZero() {
 		rw.Last = p.LastTime.Local().Format("02/01 15:04")
 		if p.LastOp != "" {
-			rw.Last += " · " + p.LastOp
+			rw.Last += " · " + lastOpLabel(p.LastOp)
 		}
 	}
 	if !p.Missing && p.Problem == "" {
@@ -1124,4 +1134,30 @@ func randomHex(chars int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// lastOpLabel names the last operation on a file for the Último uso column.
+func lastOpLabel(op string) string {
+	switch op {
+	case "run":
+		return "run"
+	case "edit":
+		return "editor"
+	case "export", "export_all":
+		return "exportado"
+	case "delete":
+		return "excluído"
+	case "recipients-add", "recipients-remove", "recipients-recover", "recovery-new":
+		return "acesso"
+	}
+	return logpage.TypeLabel(op)
+}
+
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

@@ -105,3 +105,33 @@ func TestApprovePageDelete(t *testing.T) {
 		}
 	}
 }
+
+// Achados A6 e A7 do manual: internal commands stay out of the page, and
+// removing a project lists its files.
+func TestApprovePageNoInternalCommand(t *testing.T) {
+	for _, req := range []*request.Request{
+		{Op: "vault-remove", Argv: []string{"vault", "remove", "local/app"}, Origin: []string{"bash"}, Files: []request.FileRef{{Path: "/cofre/local/app/dev.env.enc", Tag: "dev"}}},
+		{Op: "config", Argv: []string{"config", "reauth", "15 minutos"}, Origin: []string{"bash"}},
+		{Op: "delete", Argv: []string{"excluir", "2"}, Origin: []string{"bash"}, Files: []request.FileRef{{Path: "/cofre/a/.env.enc"}, {Path: "/cofre/b/.env.enc"}}},
+	} {
+		var b bytes.Buffer
+		if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+			t.Fatal(err)
+		}
+		page := b.String()
+		if strings.Contains(page, "COMANDO") || strings.Contains(page, ">"+req.Argv[1]+"<") || !strings.Contains(page, "PEDIDO POR") {
+			t.Fatalf("%s: página com o comando interno ou sem quem pediu", req.Op)
+		}
+		for _, f := range req.Files {
+			if !strings.Contains(page, f.Path) {
+				t.Fatalf("%s: página sem o arquivo %s", req.Op, f.Path)
+			}
+		}
+	}
+	run := &request.Request{Op: "run", Argv: []string{"npm", "start"}, Origin: []string{"bash"}}
+	var b bytes.Buffer
+	_ = approveTmpl.Execute(&b, pageData(run, "x", "y"))
+	if !strings.Contains(b.String(), "COMANDO") || !strings.Contains(b.String(), "npm") {
+		t.Fatal("run sem o comando")
+	}
+}

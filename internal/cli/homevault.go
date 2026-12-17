@@ -49,7 +49,7 @@ func (h *homeVault) startSync() {
 		var ce *vault.ConflictError
 		switch {
 		case errors.As(err, &ce):
-			note = "A sincronização ao abrir a home parou num conflito. Clique em Sincronizar para ver as variáveis e escolher o lado."
+			note = "A sincronização ao abrir a home parou num conflito. Clique em Tentar de novo, no topo, para ver as variáveis e escolher o lado."
 		case err != nil:
 			note = "Não foi possível sincronizar ao abrir a home: " + err.Error()
 		}
@@ -376,6 +376,14 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 }
 
 func (h *homeVault) test(url string) error {
+	// The same checks as the connection itself, so a refusal shows here and
+	// not only in the terminal (achado A5 do manual).
+	if vault.NormalizeRemote(url) == "" && !filepath.IsAbs(url) {
+		return errors.New("endereço inválido; use o do repositório privado, ex.: git@github.com:voce/envguard-cofre.git")
+	}
+	if dev := h.device(); dev != nil && dev.Config.VaultRemote == url && h.a.vaultRepo(dev).Exists() {
+		return errors.New("o cofre já usa esse repositório")
+	}
 	_, err := vault.LsRemote(context.Background(), url)
 	return err
 }
@@ -385,6 +393,9 @@ func (h *homeVault) test(url string) error {
 func (h *homeVault) connect(url string) {
 	if code := h.a.vaultRemote(url); code != 0 {
 		fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
+		h.mu.Lock()
+		h.syncNote = "O repositório não foi conectado (aprovação negada ou erro; o motivo está no terminal onde a home foi aberta)."
+		h.mu.Unlock()
 	}
 }
 

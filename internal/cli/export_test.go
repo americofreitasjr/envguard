@@ -155,6 +155,13 @@ func TestExportSingleEncrypted(t *testing.T) {
 		if resp2, _ := download(t, client, base+"/baixar", url.Values{"csrf": {csrf}, "formato": {"cifrado"}, "senha": {pass}, "senha2": {pass}}); resp2.StatusCode != http.StatusGone {
 			t.Errorf("second download = %d, want 410", resp2.StatusCode)
 		}
+		if resp3, err := client.Get(base); err == nil {
+			body, _ := io.ReadAll(resp3.Body)
+			resp3.Body.Close()
+			if resp3.StatusCode != http.StatusOK || !strings.Contains(string(body), "foi baixado às") || strings.Contains(string(body), canary) {
+				t.Errorf("recarregar depois do download = %d %q", resp3.StatusCode, body)
+			}
+		}
 	})
 	msg, err := app.exportFiles(context.Background(), opExport, []string{file}, "envguard edit")
 	if err != nil {

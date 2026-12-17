@@ -166,7 +166,16 @@ func (h *homeVault) removeEntry(entry string) {
 		fmt.Fprintf(stderr, "EnvGuard: %s não está no cofre.\n", entry)
 		return
 	}
-	if code := a.authorizeNoFile("vault-remove", "vault", []string{"vault", "remove", entry}, func() (map[string]any, error) {
+	var full []string
+	for _, f := range files {
+		full = append(full, filepath.Join(repo.Dir, filepath.FromSlash(f)))
+	}
+	req, err := request.NewBatch("vault-remove", full, []string{"vault", "remove", entry})
+	if err != nil {
+		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return
+	}
+	if code := a.authorizeRequest(req, "vault", func() (map[string]any, error) {
 		for _, f := range files {
 			if err := os.Remove(filepath.Join(repo.Dir, filepath.FromSlash(f))); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return nil, err
@@ -193,6 +202,17 @@ func (a *App) authorizeNoFile(op, event string, argv []string, fn func() (map[st
 	req, err := request.NewNoFile(op, argv)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
+		return 1
+	}
+	return a.authorizeRequest(req, event, fn)
+}
+
+// authorizeRequest is authorizeNoFile for a request already made (one that
+// lists files, so the approval shows them).
+func (a *App) authorizeRequest(req *request.Request, event string, fn func() (map[string]any, error)) int {
+	stderr := a.stderr()
+	dev := a.loadDevice()
+	if dev == nil {
 		return 1
 	}
 	log := audit.Open(a.auditPath())

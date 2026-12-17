@@ -35,7 +35,9 @@ h2 { font-size:16px; font-weight:600; margin:0; }
 .tag.bad { color:var(--bad); background:var(--bad-bg); } .tag.neutral { color:var(--muted); background:var(--bg); }
 .tags { display:flex; flex-wrap:wrap; gap:6px; }
 .tag.env { color:var(--primary); background:#F0FDFA; font-family:var(--mono); }
-.tagline { margin-top:4px; font-size:12px; display:flex; gap:8px; align-items:center; }
+.tagline { margin-top:4px; font-size:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.tagline a { color:var(--muted); text-decoration:underline; text-underline-offset:2px; white-space:nowrap; }
+.tagline a:hover { color:var(--primary); }
 .org { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:16px; background:#fff; }
 .orghead { display:flex; gap:12px; align-items:baseline; margin-bottom:8px; } .orghead h2 { font-size:15px; margin:0; }
 .modal label.field { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:500; }
@@ -165,7 +167,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <td><span class="mono">{{.Rel}}</span>{{if not .Missing}}<div class="tagline">{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}{{if $.CanTag}} <a href="{{$.Base}}/projetos?tag={{.File}}#trocar-tag">Trocar tag…</a>{{end}}{{if and $.CanDelete (not .Problem)}} <a class="danger-link" href="{{$.Base}}/projetos?excluir={{.File}}#excluir-um">Excluir…</a>{{end}}</div>{{end}}</td>
 <td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div></details>{{else}}—{{end}}</td>
 <td><div class="tags">{{range .Warn}}<span class="tag {{if or (eq . ".env em texto puro") (eq . "valor sem cifra") (eq . "ignorado pelo git")}}bad{{else if eq . "não encontrado"}}neutral{{else}}warn{{end}}">{{.}}</span>{{else}}<span class="tag ok">ok</span>{{end}}</div></td>
-<td class="path">{{.Last}}</td>
+<td class="path" style="white-space:nowrap">{{.Last}}</td>
 <td>{{if and .PlainEnv $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Root}}#proteger">Proteger</a>{{else if and .EditCmd $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}">Editar</button>{{else if .EditCmd}}<details><summary>Editar</summary><pre>{{.EditCmd}}</pre></details>{{end}}</td>
 </tr>{{else}}<tr><td colspan="6" class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum projeto protegido ainda. Clique em Proteger um projeto, ou procure numa pasta (por exemplo ~/source).{{end}}</td></tr>{{end}}
 </tbody>

@@ -16,7 +16,7 @@ import (
 
 // jargon são termos internos que não devem chegar ao usuário (doc 06 §4):
 // códigos da spec e vocabulário substituído pelo glossário.
-var jargon = regexp.MustCompile(`\bX5\b|\bS7\b|spike|recifr|dispositivo|heurística`)
+var jargon = regexp.MustCompile(`\b[XSGRT][0-9]+\b|spike|recifr|dispositivo|heurística`)
 
 // TestNoJargonInUserText confere as mensagens da CLI (literais de string em
 // código que não é de teste) e as páginas que o usuário vê.

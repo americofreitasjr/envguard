@@ -131,7 +131,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		de := &DenyError{Reason: "negado pelo usuário"}
 		finish(releaseOutcome{err: de})
-		writeResultPage(w, http.StatusOK, "Pedido negado", de.Error())
+		writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
 	})
 	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
@@ -150,7 +150,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			if o.maxAttempts > 0 && attempts >= o.maxAttempts {
 				de := &DenyError{Reason: o.denyReason}
 				finish(releaseOutcome{err: de})
-				writeResultPage(w, http.StatusOK, "Pedido negado", de.Error())
+				writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
 				return
 			}
 			page(w, o.retryMsg)

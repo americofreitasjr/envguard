@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -56,6 +57,17 @@ type DenyError struct {
 
 func (e *DenyError) Error() string {
 	return "pedido negado: " + e.Reason
+}
+
+// denyText is the reason for the result page, without repeating its title
+// ("Pedido negado"): "Negado pelo usuário."
+func denyText(e *DenyError) string {
+	r := strings.TrimSpace(e.Reason)
+	if r == "" {
+		return "Nada foi liberado."
+	}
+	rs := []rune(r)
+	return strings.ToUpper(string(rs[0])) + string(rs[1:]) + ". Nada foi liberado."
 }
 
 func (e *DenyError) Unwrap() error {

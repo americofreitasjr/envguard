@@ -90,9 +90,45 @@ var typeLabels = map[string]string{
 	"edited":           "editado",
 	"cancelled":        "cancelado",
 	"encrypt":          "cifrado",
-	"init":             "init",
+	"init":             "protegido",
 	"recovery_created": "recuperação criada",
-	"reencrypted":      "cifrado de novo",
+	"reencrypted":      "acesso alterado",
+	"deleted":          "excluído",
+	"exported":         "exportado",
+	"organize":         "organizado",
+	"tag":              "tag trocada",
+	"vault":            "cofre",
+	"updated":          "atualizado",
+	"uninstalled":      "desinstalado",
+}
+
+// fieldLabels names the audit fields in the details (achado A9 do manual);
+// a field without a label shows its key.
+var fieldLabels = map[string]string{
+	"action": "ação", "added": "adicionadas", "argv": "comando", "auth_time": "hora do login",
+	"changed": "alteradas", "changed_vars": "variáveis alteradas", "code": "código de saída",
+	"cwd": "diretório", "email": "e-mail", "emails": "e-mails", "enc_uncommitted": "cifrado não commitado",
+	"entry": "pasta no cofre", "error": "erro", "file": "arquivo", "filename": "nome do arquivo",
+	"files": "arquivos", "folder": "pasta", "format": "formato", "from": "de", "git_dirty": "git com alterações",
+	"git_head": "commit do git", "git_remote": "remote do git", "issuer": "emissor do login",
+	"merged": "juntado", "method": "método", "mode": "modo", "new_recovery": "recuperação nova",
+	"nonce": "nonce", "op": "operação", "origin_heuristic": "pedido por", "plain_env_present": ".env em texto puro presente",
+	"previous": "anterior", "previous_folder": "pasta anterior", "previous_reauth_window_sec": "intervalo anterior (s)",
+	"previous_vault_remote": "repositório anterior", "project": "projeto", "project_root": "pasta do projeto",
+	"pulled": "trazido", "pushed": "enviado", "reason": "motivo", "reauth_window_sec": "intervalo sem novo código (s)",
+	"recipient": "chave", "recipients": "chaves", "recovery": "recuperação", "removed": "removidas",
+	"replaced": "substituídas", "replaces_process": "substitui o processo", "request_hash": "hash do pedido",
+	"result": "resultado", "subject": "conta", "tag": "tag", "to": "para", "totp": "app autenticador",
+	"totp_step": "janela do código", "twin": "arquivo gêmeo", "var_count": "variáveis", "vars": "variáveis",
+	"vault": "no cofre", "vault_remote": "repositório do cofre", "version": "versão", "where": "onde",
+}
+
+// TypeLabel names an audit event type for people.
+func TypeLabel(t string) string {
+	if l := typeLabels[t]; l != "" {
+		return l
+	}
+	return t
 }
 
 func typeClass(t string) string {
@@ -276,7 +312,11 @@ func (s *Server) row(ev audit.Event) row {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		rw.Fields = append(rw.Fields, field{Key: k, Value: fieldValue(ev.Fields[k])})
+		label := fieldLabels[k]
+		if label == "" {
+			label = k
+		}
+		rw.Fields = append(rw.Fields, field{Key: label, Value: fieldValue(ev.Fields[k])})
 	}
 	return rw
 }

@@ -434,3 +434,16 @@ O teste do [manual funcional](../manual/README.md) achou quatro falhas de gravid
 Cofres de antes da v0.4.1 não têm a entrada: o computador cuja chave de recuperação abre todos os arquivos a grava ao sincronizar na abertura da home.
 
 Testes: `TestVaultGrantFromHome` (A1 a A3, cofre antigo sem a entrada, inclusive a chave do repositório que não abre o cofre), `TestSyncTwoMachines`, `TestMergeNames`, `TestExistingVault`, `TestApprovePageNewRecovery`.
+
+Os achados de gravidade média e baixa também foram corrigidos (sem efeito em garantias):
+
+- **A5.** "Conectar repositório" faz as mesmas verificações antes da aprovação (endereço válido, não é o atual), e uma falha depois dela aparece no aviso do Cofre.
+- **A6, A7.** O bloco "Comando" da aprovação aparece só no `run`; nas outras operações, a página mostra quem pediu. "Remover do cofre" lista os arquivos que saem.
+- **A8.** Sem códigos da especificação na exportação; o teste de jargão passa a recusar qualquer código (`X7`, `R12`, `T40`…).
+- **A9.** Tipos de evento e campos da auditoria em português; o resumo do pedido diz a operação, e o Início e a coluna "Último uso" usam os mesmos nomes.
+- **A10 a A12.** O aviso de conflito cita o botão "Tentar de novo"; o erro do git mostra a linha que diz o que falhou; "Pedido negado" não repete a palavra.
+- **A13.** Recarregar a página da exportação depois do download confirma o arquivo e a hora.
+- **A14.** Os links "Trocar tag…" seguem o estilo da página e não quebram; "Último uso" não quebra.
+- **A15.** As pastas de Procurar continuam na busca enquanto a home está aberta (só em memória).
+
+Testes: `TestApprovePageNoInternalCommand`, `TestGitErrorLine`, `TestNoJargonInUserText`, `TestExport…` (recarregar depois do download).

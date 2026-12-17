@@ -847,10 +847,7 @@ func gitRaw(ctx context.Context, dir string, env []string, args ...string) (stri
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", ErrNoGit
 		}
-		msg := strings.TrimSpace(errb.String())
-		if i := strings.LastIndex(msg, "\n"); i >= 0 {
-			msg = strings.TrimSpace(msg[i+1:])
-		}
+		msg := gitErrorLine(errb.String())
 		if msg == "" {
 			return "", err
 		}
@@ -902,4 +899,27 @@ func mergeNames(base, ours, theirs []byte) []byte {
 	}
 	data, _ := json.MarshalIndent(out, "", "  ")
 	return append(data, '\n')
+}
+
+// gitErrorLine picks the line of git's stderr that says what failed: the first
+// "fatal:", "error:" or rejected ("!") line, else the last one. Git often ends
+// with advice ("and the repository exists."), which alone says nothing.
+func gitErrorLine(stderr string) string {
+	var last string
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		last = line
+		for _, p := range []string{"fatal: ", "error: ", "remote: error: "} {
+			if strings.HasPrefix(line, p) {
+				return strings.TrimSpace(strings.TrimPrefix(line, p))
+			}
+		}
+		if strings.HasPrefix(line, "! ") {
+			return line
+		}
+	}
+	return last
 }

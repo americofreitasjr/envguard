@@ -13,6 +13,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"errors"
+	"html"
 	"html/template"
 	"io"
 	"net/http"
@@ -121,10 +122,18 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 
 	var mu sync.Mutex
 	closed := false
+	downloaded, at := "", ""
 	guard := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			defer mu.Unlock()
+			if closed && downloaded != "" && r.Method == http.MethodGet {
+				// The page does not change after the download (no script);
+				// reloading it confirms (achado A13 do manual).
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title><body style="font:14px system-ui;padding:48px;text-align:center">`+html.EscapeString(downloaded)+` foi baixado às `+at+`. Ele não pode ser baixado de novo. Pode fechar esta aba.</body></html>`)
+				return
+			}
 			if closed {
 				http.Error(w, "exportação encerrada", http.StatusGone)
 				return
@@ -185,6 +194,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		h.Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
+		downloaded, at = name, time.Now().Format("15:04")
 		s.finish(nil)
 	}))
 	mount("/cancelar", guard(func(w http.ResponseWriter, r *http.Request) {

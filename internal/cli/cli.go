@@ -1339,8 +1339,28 @@ func formatAuditEvent(ev audit.Event) string {
 
 func shortField(ev audit.Event) string {
 	switch ev.Type {
-	case "requested", "executed":
+	case "requested":
+		// Only run carries the person's own command; the others are named by
+		// what they do (achado A9 do manual).
+		if op, _ := ev.Fields["op"].(string); op != "" && op != "run" {
+			return opSummary(op, ev.Fields)
+		}
 		return joinAny(ev.Fields["argv"])
+	case "executed":
+		return joinAny(ev.Fields["argv"])
+	case "edited", "exported", "deleted", "init", "tag", "organize", "vault", "encrypt":
+		if n, ok := ev.Fields["files"].([]any); ok {
+			return fmt.Sprintf("%d arquivo(s)", len(n))
+		}
+		if n, ok := ev.Fields["files"].(float64); ok {
+			return fmt.Sprintf("%d arquivo(s)", int(n))
+		}
+		for _, k := range []string{"vault", "file", "entry", "where"} {
+			if s, ok := ev.Fields[k].(string); ok && s != "" {
+				return s
+			}
+		}
+		return ""
 	case "denied":
 		return fmt.Sprint(ev.Fields["reason"])
 	case "approved":
@@ -1385,4 +1405,29 @@ func joinAny(v any) string {
 	default:
 		return fmt.Sprint(v)
 	}
+}
+
+// opSummary names a request by what it asks, for the audit summary.
+func opSummary(op string, f map[string]any) string {
+	labels := map[string]string{
+		"edit": "editar", "export": "exportar", "export_all": "exportar", "delete": "excluir",
+		"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
+		"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
+		"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
+		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
+	}
+	s := labels[op]
+	if s == "" {
+		s = op
+	}
+	if v, ok := f["vault"].(string); ok && v != "" {
+		return s + " · " + v
+	}
+	if v, ok := f["file"].(string); ok && v != "" {
+		return s + " · " + filepath.Base(v)
+	}
+	if n, ok := f["files"].([]any); ok && len(n) > 0 {
+		return fmt.Sprintf("%s · %d arquivo(s)", s, len(n))
+	}
+	return s
 }
