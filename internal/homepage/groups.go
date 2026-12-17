@@ -196,7 +196,8 @@ func (s *Server) setDefault(host, base string) http.HandlerFunc {
 		if s.SetDefault == nil || !st.Configured {
 			return "", errNotFound
 		}
-		dir, file, ok := strings.Cut(r.PostFormValue("padrao"), "\n")
+		// The browser sends the line break of the button value as CRLF.
+		dir, file, ok := strings.Cut(strings.ReplaceAll(r.PostFormValue("padrao"), "\r\n", "\n"), "\n")
 		if !ok || dir == "" || file == "" {
 			return "", errors.New("escolha o arquivo na lista")
 		}
