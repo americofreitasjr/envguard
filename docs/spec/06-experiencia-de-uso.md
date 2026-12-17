@@ -1,6 +1,6 @@
 # 06 — Experiência de uso: avaliação e plano
 
-> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2. F2–F4 e o §13 implementados em 15/12/2026: home com 5 itens e lista de verificação, Proteger um projeto, Exportar e Remover em modais, Cofre por estados com computadores com nome, aprovação com a pergunta primeiro, setup em três passos com "Perdi meu computador", Configuração pela home, atualização assinada (novo risco R26 no doc 01, testes T63–T65 no doc 03), desinstalação pela home, console reduzido (`envguard` abre a home ou o setup; os comandos retirados avisam por duas versões) e README curto com `docs/uso.md`, `docs/instalacao.md` e `docs/seguranca.md`. Ficam abertos: trocar o método de aprovação e as contas pela home (§13.2-9), o caminho do JSON do cliente OAuth na página do setup (decisão 5) e a F5 (validação com pessoas). O §14 (enviar arquivos .env pelo navegador) foi aprovado e implementado em 16/12/2026, sem a caixa de colar (decisão 11: não, por enquanto). O §15 (tags de ambiente e "A organizar") foi aprovado e implementado em 16/12/2026, com as recomendações das decisões 12 a 15 (falta a recuperação do §15.8, feita com o autor).
+> Status: **aprovada em 15/12/2026**, com as recomendações do §7 (1: sim; 2: opção (a); 3: manter 30 minutos com aviso; 4: substituída pela 5; 5: sim) e com os modais do §8. As seções 9–12 (README, atualização, desinstalação) foram acrescentadas e aprovadas em 15/12/2026, com as recomendações do §12 (6: assinar; 7: (b); 8: sim; 9: a ordem proposta). O §13 (reavaliação funcional e decisão 10) foi aprovado em 15/12/2026. Não muda garantias (G1–G4) nem riscos (R1–R18). F1 implementada em 15/12/2026, exceto a revisão uma a uma de todas as mensagens de erro (princípio 4), que segue junto com a F2. F2–F4 e o §13 implementados em 15/12/2026: home com 5 itens e lista de verificação, Proteger um projeto, Exportar e Remover em modais, Cofre por estados com computadores com nome, aprovação com a pergunta primeiro, setup em três passos com "Perdi meu computador", Configuração pela home, atualização assinada (novo risco R26 no doc 01, testes T63–T65 no doc 03), desinstalação pela home, console reduzido (`envguard` abre a home ou o setup; os comandos retirados avisam por duas versões) e README curto com `docs/uso.md`, `docs/instalacao.md` e `docs/seguranca.md`. Ficam abertos: trocar o método de aprovação e as contas pela home (§13.2-9), o caminho do JSON do cliente OAuth na página do setup (decisão 5) e a F5 (validação com pessoas). O §14 (enviar arquivos .env pelo navegador) foi aprovado e implementado em 16/12/2026, sem a caixa de colar (decisão 11: não, por enquanto). O §15 (tags de ambiente e "A organizar") foi aprovado e implementado em 16/12/2026, com as recomendações das decisões 12 a 15 (falta a recuperação do §15.8, feita com o autor). O §16 (excluir arquivos protegidos) foi aprovado em 16/12/2026, com as recomendações das decisões 16 a 18.
 
 ## 1. Por que este documento
 
@@ -380,3 +380,44 @@ O `.gitignore` que o EnvGuard escreve continua cobrindo `.env` e `.env.*`. Quand
 ### 15.8 Recuperação dos arquivos juntados na v0.2.0 (fora do código)
 
 Os projetos em que o `prd.env` substituiu o `dev.env` têm a versão anterior no histórico do cofre. Depois de implementado o §15, ela é restaurada como `dev.env.enc` (tag `dev`), e a atual é renomeada para `prd.env.enc` (tag `prd`). Isso é feito com o autor, arquivo por arquivo, sem decifrar nada.
+
+## 16. Excluir arquivos protegidos (aprovado em 16/12/2026)
+
+> Status: **aprovado em 16/12/2026**, com as recomendações das decisões 16 a 18 (16: sim; 17: sim; 18: permitir com aviso) e com as telas da página "Excluir arquivos (doc 06 §16)" do Figma. Nasceu do uso real: para reimportar com tags, foi preciso excluir vários `.env.enc`, e a home só tinha **Remover do cofre**, que tira o projeto inteiro.
+
+**Ideia.** Excluir um ou vários arquivos protegidos pela home, sem mexer no resto do projeto, com uma aprovação para o lote.
+
+### 16.1 Onde
+
+- **Na linha do arquivo** (Projetos): **Excluir…**, ao lado de Trocar tag. Abre o modal com aquele arquivo já marcado.
+- **Vários de uma vez**: botão **Excluir…** ao lado de Exportar…, com a mesma lista de caixas do Exportar, todas **desmarcadas** (excluir nunca vem pré-selecionado). Busca e filtros da página valem para a lista.
+- **A organizar**: cada linha ganha **Excluir…**, para descartar um envio que não serve.
+
+### 16.2 Confirmação e aprovação
+
+1. O modal lista os arquivos marcados (projeto, nome, tag, contagem de variáveis) e diz, para cada um, o que acontece:
+   - **no cofre**: sai do cofre com commit e envio ao remote. As versões anteriores ficam no histórico do cofre (recuperáveis);
+   - **na pasta do projeto** (modelo antigo): o arquivo é apagado; só volta se estiver no git do projeto. O modal avisa quando não está.
+2. Um campo pede para digitar a quantidade de arquivos ("excluir 3"), como proteção contra clique por engano. Com um só arquivo, basta o botão.
+3. **Excluir N arquivos** abre a aprovação, com **autenticação completa** (como Remover do cofre e Exportar; nunca pela janela sem reautenticação). A página de aprovação mostra a lista de arquivos e tags.
+4. Depois de aprovado: os arquivos saem, há um commit no cofre ("excluir N arquivos") e a auditoria registra `deleted` com caminho, tag e onde estava. Nada é decifrado.
+5. A tela final diz quantos saíram e lembra: **para reimportar, use Enviar arquivos**.
+
+O arquivo excluído some da lista (vira "não existe mais", escondido por padrão).
+
+### 16.3 Fora do escopo
+
+- Recuperar pela home um arquivo excluído (fica no histórico do git do cofre; uma tela de recuperação seria outra proposta).
+- Excluir pela CLI. A exclusão é só pela home, como Remover do cofre (doc 06 §13: console reduzido ao essencial).
+
+### 16.4 Testes novos (doc 03)
+
+- **T73:** excluir um arquivo do cofre pela linha: sai do cofre com commit, os outros arquivos do projeto ficam, a auditoria registra `deleted`; nenhum valor na página nem na auditoria.
+- **T74:** excluir vários (cofre, pasta do projeto e A organizar) com uma aprovação; sem a confirmação digitada, ou com a aprovação negada ou expirada, nada é excluído.
+- **T75:** pedido de exclusão vindo de outro `Host` ou sem token CSRF é recusado; arquivo fora do cofre e fora dos projetos do índice é recusado.
+
+### 16.5 Decisões para o autor
+
+- **16. Aprovação.** Autenticação completa a cada exclusão. Recomendação: **sim**, porque excluir é destrutivo, mesmo recuperável pelo histórico.
+- **17. Confirmação digitada** ("excluir N") para mais de um arquivo. Recomendação: **sim**.
+- **18. Arquivos na pasta do projeto** (modelo antigo, sem histórico no cofre). Recomendação: **permitir, com aviso** quando o arquivo não está no git do projeto.
