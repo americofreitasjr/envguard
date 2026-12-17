@@ -82,7 +82,13 @@ fi
 # ---- fim da seção 19 ----
 
 echo
-echo "Próximo passo (fora do agente de IA): envguard setup"
+if "$dir/envguard" __info-publica 2>/dev/null | grep -q '"configurado":true'; then
+  configurado=1
+  echo "Este computador já está configurado. Para abrir a home: envguard"
+else
+  configurado=""
+  echo "Próximo passo (fora do agente de IA): envguard setup"
+fi
 
 # §20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
 # cada uma com a sua chave. Dentro do WSL, orienta sobre o lado Windows; fora
@@ -99,7 +105,7 @@ if [ -n "${WSL_DISTRO_NAME:-}" ]; then
   echo
   if [ -n "$winexe" ] && [ -f "$winexe" ]; then
     echo "Este é o WSL ($WSL_DISTRO_NAME). O EnvGuard do Windows já está instalado neste computador."
-    echo "Próximo passo, aqui no WSL: envguard (oferece usar o mesmo cofre do Windows)."
+    [ -n "${configurado:-}" ] || echo "Próximo passo, aqui no WSL: envguard (oferece usar o mesmo cofre do Windows)."
   else
     echo "Este é o WSL ($WSL_DISTRO_NAME). Para projetos do Windows, instale também no Windows (no PowerShell):"
     echo "  irm https://github.com/$repo/releases/latest/download/install.ps1 | iex"
