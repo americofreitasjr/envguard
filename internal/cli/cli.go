@@ -23,6 +23,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/logpage"
+	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/runner"
@@ -68,6 +69,11 @@ type App struct {
 	// WindowsExe is the Windows envguard.exe seen from the WSL (doc 06 §20.3);
 	// empty means the one in /mnt/c, if any (never in tests).
 	WindowsExe string
+	// Notify shows an approval notice (doc 06 §19); nil uses the system's.
+	Notify func(ctx context.Context, n notify.Notice) error
+	// NoticeEnv and WSLState override what the Avisos section detects (tests).
+	NoticeEnv *notify.Env
+	WSLState  func() (notify.WSLState, bool)
 
 	// plainMem holds a .env sent from the home (doc 06 §14), by file name: init
 	// and encrypt read it instead of the disk and never remove a file.
@@ -227,6 +233,10 @@ func (a *App) Main(args []string) int {
 		return a.cmdGrantRequest(args[1:])
 	case "__home-em":
 		return a.cmdHomeAt(args[1:])
+	case "__abrir":
+		return a.cmdOpenApproval(args[1:])
+	case "__icone":
+		return a.cmdIcon(args[1:])
 	default:
 		fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[0])
 		a.printUsage(a.stderr())
@@ -775,7 +785,7 @@ func (a *App) cmdRun(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	releaser := a.runReleaser(dev.Config)
+	releaser := withNotice(a.runReleaser(dev.Config), a.approvalNotice(dev.Config, req))
 
 	grant, err := releaser.Release(ctx, req)
 	if err != nil {
@@ -1395,6 +1405,15 @@ func shortField(ev audit.Event) string {
 		}
 		if ev.Fields["app_window_cleared"] == true {
 			return "janela limpa"
+		}
+		if v, ok := ev.Fields["approval_notice"].(bool); ok {
+			if v {
+				return "avisos de aprovação ligados"
+			}
+			return "avisos de aprovação desligados"
+		}
+		if _, ok := ev.Fields["approval_notice_windows"]; ok {
+			return "avisos do Windows registrados para o WSL"
 		}
 		return ""
 	case "setup":

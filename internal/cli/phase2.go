@@ -305,7 +305,11 @@ func (a *App) editWith(path, origin string, byDefault bool) int {
 		return s.Continue(ctx, g, mount, base)
 	}
 
-	_, err = a.editReleaser(dev.Config, cont).Release(ctx, req)
+	releaser := a.editReleaser(dev.Config, cont)
+	if origin == "" { // from the terminal; the home's own edits do not notify (§19.1)
+		releaser = withNotice(releaser, a.approvalNotice(dev.Config, req))
+	}
+	_, err = releaser.Release(ctx, req)
 	if errors.Is(err, editor.ErrCancelled) {
 		_ = log.Append("cancelled", req.ID, nil)
 		fmt.Fprintln(stdout, "Edição cancelada; nada foi alterado.")

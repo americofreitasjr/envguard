@@ -89,8 +89,9 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
 | UC-30 | Windows com WSL: instalar e configurar os dois lados | instaladores + setup do WSL + Cofre do Windows | sim (dar acesso) |
-| UC-30 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
-| UC-30 | Usar um arquivo como padrão da pasta | Projetos → Usar como padrão | não |
+| UC-31 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
+| UC-32 | Usar um arquivo como padrão da pasta | Projetos → Usar como padrão | não |
+| UC-33 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
 
 ---
 
@@ -170,7 +171,7 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Enviar arquivos](img/16-enviar-modal.png)
 
-Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar na pasta (UC-30): um por pasta, e só com a pasta preenchida.
+Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar na pasta (UC-32): um por pasta, e só com a pasta preenchida.
 
 > A tela abaixo ainda não mostra a coluna **Padrão** (doc 06 §22); ela será refeita.
 
@@ -182,7 +183,7 @@ O resultado diz o que foi ligado a cada projeto e o que ficou em "A organizar", 
 
 ## 5. Projetos: tags, nomes e "A organizar"
 
-A lista de **Projetos** é agrupada pela **pasta deste computador**: uma linha por pasta, com o nome, o caminho, o resumo das tags (`dev · hml · prd`) e quantos arquivos ela tem. Embaixo vêm os arquivos, ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-30), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Excluir…**). Uma pasta com até 3 arquivos vem aberta; com 4 ou mais, vem recolhida, e um clique na linha a abre.
+A lista de **Projetos** é agrupada pela **pasta deste computador**: uma linha por pasta, com o nome, o caminho, o resumo das tags (`dev · hml · prd`) e quantos arquivos ela tem. Embaixo vêm os arquivos, ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-32), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Excluir…**). Uma pasta com até 3 arquivos vem aberta; com 4 ou mais, vem recolhida, e um clique na linha a abre.
 
 A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção: a pasta aparece com os arquivos que combinam. Dois clones do mesmo repositório aparecem separados, cada um na sua pasta. Arquivos do cofre cujo projeto não tem pasta neste computador (ligado em outro computador, ou ainda não ligado aqui) ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
 
@@ -198,7 +199,7 @@ A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por 
 
 ![Trocar a tag](img/21-trocar-tag.png)
 
-**UC-30 · Usar um arquivo como padrão da pasta.** Numa pasta com vários arquivos (`dev.env.enc`, `prd.env.enc`), **Usar como padrão** escolhe qual deles `envguard run -- <comando>` e `envguard edit` usam quando vêm sem tag. O arquivo ganha o selo **padrão**. Há um padrão por pasta; para trocar, use **Usar como padrão** em outro arquivo, e para voltar ao `.env.enc`, marque-o. A troca não pede aprovação (não revela valores), vale só neste computador e fica na auditoria como mudança de configuração, com a pasta e os arquivos antigo e novo. Na próxima aprovação de `run` sem tag nessa pasta, a página destaca: "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc". Se não foi você que trocou, negue. Quando nada foi marcado, o `.env.enc` aparece com o selo. Se o arquivo marcado foi excluído ou renomeado, a pasta mostra um aviso e o padrão é ignorado até você marcar outro.
+**UC-32 · Usar um arquivo como padrão da pasta.** Numa pasta com vários arquivos (`dev.env.enc`, `prd.env.enc`), **Usar como padrão** escolhe qual deles `envguard run -- <comando>` e `envguard edit` usam quando vêm sem tag. O arquivo ganha o selo **padrão**. Há um padrão por pasta; para trocar, use **Usar como padrão** em outro arquivo, e para voltar ao `.env.enc`, marque-o. A troca não pede aprovação (não revela valores), vale só neste computador e fica na auditoria como mudança de configuração, com a pasta e os arquivos antigo e novo. Na próxima aprovação de `run` sem tag nessa pasta, a página destaca: "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc". Se não foi você que trocou, negue. Quando nada foi marcado, o `.env.enc` aparece com o selo. Se o arquivo marcado foi excluído ou renomeado, a pasta mostra um aviso e o padrão é ignorado até você marcar outro.
 
 **UC-09 · Ver os nomes das variáveis.** **▸ nomes** abre os nomes das variáveis do arquivo, nunca os valores.
 
@@ -206,13 +207,13 @@ A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por 
 
 ## 6. Usar os segredos (run)
 
-**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova janela e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. Sem tag, o arquivo usado é, nesta ordem: o marcado como padrão da pasta (UC-30); senão, o `.env.enc`. No `package.json`:
+**UC-10 · Rodar um comando.** `envguard run -- <comando>` abre a aprovação numa nova janela e, depois de aprovada, roda o comando com as variáveis no ambiente. Nada é gravado em disco. Sem tag, o arquivo usado é, nesta ordem: o marcado como padrão da pasta (UC-32); senão, o `.env.enc`. No `package.json`:
 
 ```json
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
 ```
 
-A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-30). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login.
+A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-32). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login.
 
 ![Aprovação de run](img/30-aprovar-run.png)
 
@@ -221,6 +222,10 @@ A página de aprovação diz o que será liberado (projeto e tag), o comando, o 
 ![Detalhes do pedido](img/31-aprovar-detalhes.png)
 
 ![Autorizado](img/32-aprovado.png)
+
+Com o app autenticador, **Autorizar** e **Negar** respondem sem trocar de página: a janela mostra "Autorizado" ou "Negado" por 2 segundos e se fecha sozinha. Com o Google, o login passa pela página do Google e a janela não consegue se fechar; a página final diz "Pronto. Pode fechar esta janela." Se o navegador bloquear o script da página, os botões funcionam como antes e a janela fica aberta com o resultado. *(A imagem acima ainda é a da versão anterior, que dizia "Pode fechar esta aba"; a tela nova não foi refeita.)*
+
+Quando o pedido vem do terminal, o sistema também mostra um aviso do EnvGuard; veja [Avisos de aprovação](#uc-33--avisos-de-aprovação).
 
 No terminal, o comando roda normalmente:
 
@@ -447,7 +452,7 @@ E troque as senhas e chaves dos projetos na origem.
 
 ## 15. Configuração
 
-A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador, a versão e a janela. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
+A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador, a versão, a janela e os avisos. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
 
 ![Configuração](img/110-configuracao.png)
 
@@ -467,11 +472,30 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique:
 
 **UC-27 · Versão e atualização.** A home verifica atualização ao abrir; dá para desligar, porque a consulta revela o seu IP ao GitHub. **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre a home na versão nova. A versão anterior fica como `envguard.old`.
 
-**UC-30 · Janela.** A seção **Janela** mostra onde as páginas do EnvGuard abrem. O padrão é a **janela própria**: o Edge (no Windows e no WSL; o Chrome, se faltar o Edge) ou o Chrome, o Chromium ou o Edge (no Mac e no Linux), em modo aplicativo e com uma pasta só do EnvGuard, longe das extensões do navegador do dia a dia. **Usar o navegador padrão** volta ao comportamento antigo, numa aba; **Usar a janela própria** desfaz. A troca vale na próxima página aberta, não pede aprovação e fica na auditoria. Se a janela própria não puder abrir, a página vai para o navegador padrão e o aviso "Abrimos no navegador padrão; a janela própria precisa do Edge ou do Chrome." aparece no terminal, na página e nesta seção.
+**UC-31 · Janela.** A seção **Janela** mostra onde as páginas do EnvGuard abrem. O padrão é a **janela própria**: o Edge (no Windows e no WSL; o Chrome, se faltar o Edge) ou o Chrome, o Chromium ou o Edge (no Mac e no Linux), em modo aplicativo e com uma pasta só do EnvGuard, longe das extensões do navegador do dia a dia. **Usar o navegador padrão** volta ao comportamento antigo, numa aba; **Usar a janela própria** desfaz. A troca vale na próxima página aberta, não pede aprovação e fica na auditoria. Se a janela própria não puder abrir, a página vai para o navegador padrão e o aviso "Abrimos no navegador padrão; a janela própria precisa do Edge ou do Chrome." aparece no terminal, na página e nesta seção.
 
 **Limpar a janela** apaga a pasta da janela própria: sai da conta Google nela e esquece o tamanho. Serve para trocar de conta. Não pede aprovação e não mexe nos segredos, no cofre nem na configuração. Como a própria home costuma estar aberta na janela, a limpeza espera você fechar todas as janelas do EnvGuard (com a home ainda rodando no terminal); depois, abra a home de novo com `envguard`. No Windows e no WSL, a pasta é a mesma para as duas instalações, então limpar numa limpa a outra. **Desinstalar → tudo** também apaga essa pasta; **só o programa** a mantém.
 
 > A tela da seção Janela ainda não foi refeita para o manual.
+
+<a id="uc-33--avisos-de-aprovação"></a>
+**UC-33 · Avisos de aprovação.** Quando um `envguard run` ou `envguard edit` feito no terminal (por você, pelo `npm run dev` ou por um agente) precisa de aprovação, o computador mostra um aviso do EnvGuard, com o nome e o logo no topo, junto com a janela de aprovação, que abre como sempre. Assim você fica sabendo mesmo se estiver em outra janela. O que você inicia na home (exportar, excluir, editar pela home) não avisa: você já está olhando para a tela.
+
+- **O que o aviso diz:** "Pedido de aprovação", "<projeto> pede os valores de <arquivo> (tag <tag>)" e, na segunda linha, a operação (por exemplo, `run · npm run dev` ou `edit`). Só nomes, nunca valores.
+- **Clicar no aviso** abre o pedido numa janela nova, se ele ainda estiver esperando. Se a primeira janela ainda estiver aberta, ficam duas do mesmo pedido; qualquer uma serve. Depois que o pedido termina, o clique não abre nada. **O aviso nunca aprova:** a aprovação é sempre na janela, com o código ou o login.
+- **Windows:** o aviso fica guardado na central de notificações. Ele depende do atalho EnvGuard do menu Iniciar, que o instalador (`install.ps1`) registra. O EnvGuard do WSL usa o mesmo registro: com o EnvGuard instalado no Windows, não há nada a fazer no WSL.
+- **Só o WSL instalado:** em **Configuração → Avisos**, **Ligar avisos do Windows** registra o EnvGuard no Windows, apontando para o WSL. Você ganha também o atalho EnvGuard no menu Iniciar, que abre a home. Com o EnvGuard do Windows instalado, esse botão não aparece.
+- **Linux com área de trabalho:** o aviso vem pelo sistema de notificações (`notify-send`), com o botão **Abrir pedido**. Em versões antigas, sem botão, o aviso termina com "A janela de aprovação está aberta." Sem área de trabalho (servidor, SSH), não há aviso.
+- **Mac:** sem aviso por enquanto.
+
+Em **Configuração → Avisos**:
+
+- **Desligar** / **Ligar:** muda na hora, sem aprovação (não muda quem libera os segredos), e fica na auditoria. Desligados, os pedidos continuam abrindo a janela de aprovação.
+- **Mostrar um aviso:** mostra um aviso de exemplo, sem pedido nenhum. Se ele não aparecer, confira o modo Não perturbar do Windows.
+
+**Cuidado com avisos falsos.** Qualquer programa do seu computador consegue mostrar uma notificação parecida e levar você a uma página falsa que pede o código do app autenticador. Confira o pedido na janela antes de digitar o código. A passkey, quando estiver disponível, não pode ser repassada por uma página falsa.
+
+*As telas do aviso e da seção Avisos ainda não foram feitas para este manual: o comportamento acima foi implementado em 17/12/2026, e as imagens virão no próximo teste do manual.*
 
 **Desinstalar** aparece na Configuração quando o EnvGuard foi instalado pelo instalador; veja [Instalação e desinstalação](../instalacao.md#desinstalação).
 
@@ -531,6 +555,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 - **Login Google:** o binário de teste não traz o cliente oficial; o fluxo é o mesmo, com o login no lugar do código.
 - **Atualizar e Desinstalar pela home:** o binário de teste já era a versão mais nova e não estava instalado no lugar padrão.
 - **Windows:** o atalho do Menu Iniciar e o Event Log não foram testados neste ambiente (WSL).
+- **Avisos de aprovação (UC-33):** sem telas ainda; o clique no aviso e o Linux com área de trabalho não foram testados.
 - **Exportação em texto puro:** a tela foi conferida, mas o download não foi feito.
 - **Janela própria:** as telas foram feitas no navegador com abas, antes do doc 06 §18; a janela de aplicativo e a seção Janela da Configuração não aparecem nas imagens.
 - **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.

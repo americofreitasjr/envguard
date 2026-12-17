@@ -19,6 +19,7 @@ irm https://github.com/americofreitasjr/envguard/releases/latest/download/instal
 O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). Prefere ler antes? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1).
 
 - **Atalho no Windows:** o instalador cria **EnvGuard** no Menu Iniciar, que abre a home. Para criar também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`; para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano.
+- **Avisos de aprovação:** o atalho recebe o identificador e o ícone do EnvGuard, e o instalador registra o link `envguard:` (em `HKCU`, sem administrador), para os avisos do Windows saírem com o nome e o logo e o clique reabrir o pedido. No Linux com área de trabalho, o `install.sh` grava o ícone e um atalho EnvGuard no menu de aplicativos. Veja o [manual, UC-30](manual/README.md#uc-30--avisos-de-aprovação).
 - **Outra pasta:** `ENVGUARD_INSTALL_DIR`.
 - **Versão específica:** `ENVGUARD_VERSION=v0.1.1` antes do comando.
 
@@ -87,7 +88,7 @@ No [Google Cloud Console](https://console.cloud.google.com/), num projeto só pa
 
 Pela home: **Configuração → Desinstalar**. As duas opções pedem o código ou o login.
 
-- **Remover só o programa:** apaga o executável e os atalhos. A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
+- **Remover só o programa:** apaga o executável, os atalhos e o registro dos avisos (link `envguard:` e ícones). A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
 - **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, as ligações, os arquivos padrão de cada pasta e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar o acesso deste computador dos arquivos (mais uma aprovação). Confirme digitando `remover`.
 
 A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard run --` dos scripts (a home não edita o `package.json`) e, se quiser, remova o hook de pre-commit (ele já avisa e deixa o commit seguir sem o EnvGuard).

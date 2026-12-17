@@ -48,6 +48,8 @@ type Config struct {
 	// DefaultBrowser opens the pages in the default browser instead of the
 	// EnvGuard application window (doc 06 §18.4).
 	DefaultBrowser bool `json:"default_browser,omitempty"`
+	// NoApprovalNotice turns off the approval notices (doc 06 §19.4).
+	NoApprovalNotice bool `json:"no_approval_notice,omitempty"`
 }
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

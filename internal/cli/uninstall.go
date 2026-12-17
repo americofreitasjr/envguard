@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -64,6 +66,7 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 		}
 	}
 	v.Program = append(v.Program, shortcuts()...)
+	v.Program = append(v.Program, noticeRegistrationFor().items...)
 	for _, p := range []string{a.devicePath(), a.vaultDir(), a.linksPath(), a.defaultsPath(), a.auditPath()} {
 		if p != "" && fileExists(p) {
 			v.Data = append(v.Data, p)
@@ -223,6 +226,17 @@ func (u *homeUninstall) run(all, revoke bool) {
 	for _, s := range shortcuts() {
 		rm(s, false)
 	}
+	reg := noticeRegistrationFor()
+	for _, p := range reg.files {
+		rm(p, false)
+	}
+	if reg.remove != nil {
+		if err := reg.remove(); err != nil {
+			failed = append(failed, reg.what)
+		} else {
+			removed = append(removed, reg.what)
+		}
+	}
 	exe, err := u.exe()
 	if err == nil {
 		if old := oldExecutable(exe); fileExists(old) {
@@ -258,6 +272,54 @@ func (u *homeUninstall) run(all, revoke bool) {
 		time.Sleep(time.Minute)
 		u.once.Do(func() { close(u.stopped) })
 	}()
+}
+
+// noticeReg is what the approval notices registered (doc 06 §19.4, §19.6):
+// items to list on the page, files to delete and the Windows registration.
+type noticeReg struct {
+	items  []string
+	files  []string
+	what   string
+	remove func() error
+}
+
+// noticeRegistrationFor is replaced in tests, which never touch the real
+// registration.
+var noticeRegistrationFor = noticeRegistration
+
+func noticeRegistration() noticeReg {
+	var r noticeReg
+	switch {
+	case runtime.GOOS == "windows":
+		exe, err := currentExecutable()
+		if err == nil {
+			for _, name := range []string{"envguard.png", "envguard.ico"} {
+				if p := filepath.Join(filepath.Dir(exe), name); fileExists(p) {
+					r.files = append(r.files, p)
+				}
+			}
+		}
+		r.what = `HKCU\Software\Classes\` + notify.Scheme
+		r.items = append(append(r.items, r.files...), r.what)
+		r.remove = func() error { return notify.RunPowerShell(context.Background(), notify.UnregisterScript("", "")) }
+	case notify.IsWSL():
+		f, err := notify.FindWindowsFolders()
+		if err != nil || !notify.StateOf(f).FromWSL {
+			return r
+		}
+		_, winDir := f.WSLIconDir()
+		r.what = "atalho EnvGuard e link envguard: do Windows (" + winDir + ")"
+		r.items = []string{f.WinAppData + `\Microsoft\Windows\Start Menu\Programs\EnvGuard.lnk`, winDir, `HKCU\Software\Classes\` + notify.Scheme}
+		r.remove = func() error { return notify.UnregisterFromWSL(context.Background(), f) }
+	case runtime.GOOS == "linux":
+		for _, p := range []string{notify.LinuxIcon(), notify.LinuxDesktopFile()} {
+			if p != "" && fileExists(p) {
+				r.files = append(r.files, p)
+			}
+		}
+		r.items = r.files
+	}
+	return r
 }
 
 func oldExecutable(exe string) string {

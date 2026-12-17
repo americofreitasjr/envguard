@@ -533,7 +533,7 @@ Depois de implementar: refazer as telas do manual (`docs/manual/img`) que mostra
 
 ## 19. Avisos de aprovação (aprovado em 17/12/2026)
 
-> Status: **aprovado em 17/12/2026, com as recomendações das decisões 23 a 28.** Implementação pendente; o caminho do Linux começa por um teste num Ubuntu. Issue [#8](https://github.com/americofreitasjr/envguard/issues/8). Spike S11 ([`docs/spikes/S11-bandeja.md`](../spikes/S11-bandeja.md)). Telas na página "Avisos de aprovação (doc 06 §19)" do Figma.
+> Status: **aprovado em 17/12/2026, com as recomendações das decisões 23 a 28; implementado em 17/12/2026** (detalhes em §19.12). Pendentes: o teste num Ubuntu com área de trabalho e o clique real no aviso. Issue [#8](https://github.com/americofreitasjr/envguard/issues/8). Spike S11 ([`docs/spikes/S11-bandeja.md`](../spikes/S11-bandeja.md)). Telas na página "Avisos de aprovação (doc 06 §19)" do Figma.
 
 **Ideia.** Quando um pedido feito no terminal precisa de aprovação (o `npm run dev` de um projeto, um agente rodando `envguard run`), o Windows mostra uma notificação do EnvGuard, com o nome e o logo do aplicativo no topo, como as do Claude. Quem estava em outra janela fica sabendo, e o aviso fica guardado na central de notificações.
 
@@ -633,6 +633,18 @@ Quem usa o EnvGuard num Linux com área de trabalho (Ubuntu, Fedora, com GNOME, 
 ### 19.11 Manual
 
 Depois de implementar: um caso de uso "Avisos de aprovação no Windows", com a tela do aviso e a seção Avisos da Configuração.
+
+### 19.12 Implementação (17/12/2026)
+
+- **Pacote `internal/notify`:** monta o aviso (título "Pedido de aprovação", "<projeto> pede os valores de <arquivo> (tag <tag>)" e a operação), sem caracteres de controle nem de direção, com escape de XML. No Windows e no WSL, um script do PowerShell (passado em `-EncodedCommand`; o XML vai dentro em base64) confere que o atalho "EnvGuard" existe **e** tem o identificador `EnvGuard`, acrescenta o logo do corpo (o `.png` ao lado do ícone do atalho) e mostra o aviso. No Linux, `notify-send`; a versão sem `--action` é detectada pela saída de `--help`. O aviso roda em paralelo com a abertura da página e termina com o pedido.
+- **Clique:** o aviso leva `envguard:http://127.0.0.1:<porta>/a/<parte aleatória>`. O subcomando interno `envguard __abrir` aceita só esse formato (também com `localhost`, trocado por `127.0.0.1`), pergunta à página `GET …/estado` (resposta `{"esperando":true|false}`, nada sobre o pedido) e só então abre a página com a função de abertura de sempre. No Linux, o processo do pedido faz a mesma conferência antes de abrir.
+- **Fechar a janela:** `approve.js`, liberado no CSP por `script-src 'sha256-…'` e `connect-src 'self'`, envia Autorizar e Negar por `fetch` (cabeçalho `X-EnvGuard: fetch`); a resposta JSON diz `autorizado`, `negado`, `tentar` (código errado, a página fica) ou `continuar` (o editor do `edit`). A função `envguardDecide(ação, campos)` e o `writeDecision` do Go são o ponto que a passkey (§21) reaproveita.
+- **Ícone:** o binário traz o escudo (128×128). Os instaladores o gravam com o subcomando interno `envguard __icone png|ico <arquivo>`, sem baixar nada a mais.
+- **Registro no Windows:** o bloco "seção 19" do `install.ps1` (o arquivo continua só ASCII) grava o ícone, o identificador no atalho (`IPropertyStore`, `PKEY_AppUserModel_ID`) e o link `envguard:` com `"<envguard.exe>" __abrir "%1"`. **Ligar avisos do Windows** (só WSL sem o EnvGuard do Windows) grava o mesmo pelo PowerShell, com o ícone em `%LOCALAPPDATA%\EnvGuard`, o atalho abrindo a home por `wsl.exe -d <distribuição> -e <envguard> home` e o link chamando `wsl.exe … __abrir "%1"`. O código C# do identificador é o mesmo nos dois (um teste confere).
+- **Configuração:** `no_approval_notice` no arquivo do computador (padrão: ligados); ligar e desligar gravam `config` na auditoria.
+- **Desinstalar:** no Windows, apaga o atalho, o link e os ícones ao lado do executável; no WSL, só o registro feito por Ligar avisos do Windows; no Linux, o ícone e o `envguard.desktop`.
+- **Testado no Windows 11 (WSL), com identidade de teste** (`EnvGuard.Teste`, atalho e link `envguard-teste:` removidos no fim; `internal/notify/manual_test.go`): registro em ~2 s, aviso em ~1,6 s, os dois avisos na central de notificações, nenhum aviso sem o registro, e o link entregou o endereço exato ao comando. A página de aprovação, num Chrome sem tela: o script roda com o CSP, o código errado fica na página, Autorizar e Negar mostram o resultado e a aba se fecha.
+- **Não verificado:** o clique no aviso pela pessoa (o caminho do link foi testado chamando o link direto), o Desinstalar real no Windows, e o Linux com área de trabalho (T86).
 
 ## 20. Onde instalar: Windows, WSL e Linux (aprovado em 17/12/2026)
 

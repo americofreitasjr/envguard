@@ -459,6 +459,17 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <p class="note" style="margin:0">Com uma janela do EnvGuard aberta (esta, por exemplo), a limpeza espera você fechar todas elas.</p>
 <form method="post" action="{{$.Base}}/janela/limpar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Limpar</button></form>
 </div></div>{{end}}
+{{with .Notices}}<section id="avisos"><h2>Avisos</h2>
+{{if .Unsupported}}<div class="crow"><div class="grow"><b>Avisos de aprovação</b><div>{{.Unsupported}}</div></div></div>
+{{else}}<div class="crow"><div class="grow"><b>Avisos de aprovação</b><div>Quando um <code>envguard run</code> ou <code>edit</code> do terminal pede aprovação, o {{if eq .Where "Linux"}}Linux{{else}}Windows{{end}} mostra um aviso do EnvGuard com o projeto e o arquivo, nunca os valores. Clicar no aviso abre o pedido; aprovar continua sendo na janela.</div></div>
+{{if .On}}<span class="tag ok">ligados</span>{{else}}<span class="tag">desligados</span>{{end}}
+<form method="post" action="{{$.Base}}/avisos/ligar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="ligar" value="{{if .On}}0{{else}}1{{end}}"><button class="btn ghost" type="submit">{{if .On}}Desligar{{else}}Ligar{{end}}</button></form></div>
+{{if .CanRegisterWSL}}<div class="crow"><div class="grow"><b>Avisos do Windows</b><div>{{if .FromWSL}}Registrados: o atalho EnvGuard do menu Iniciar abre a home deste WSL.{{else}}O EnvGuard não está instalado no Windows. Para os avisos aparecerem, registre o EnvGuard no Windows: cria o atalho EnvGuard no menu Iniciar (que também abre a home) e o link que abre o pedido.{{end}}</div></div>
+{{if .FromWSL}}<span class="tag ok">registrados</span>{{else}}<form method="post" action="{{$.Base}}/avisos/windows"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Ligar avisos do Windows</button></form>{{end}}</div>
+{{else if and (ne .Where "Linux") (not .Registered)}}<div class="crow"><div class="grow alert" style="margin:0">O atalho EnvGuard do menu Iniciar não foi encontrado; sem ele, o Windows não mostra os avisos. Instale de novo com o install.ps1.</div></div>{{end}}
+<div class="crow"><div class="grow"><b>Mostrar um aviso</b><div>Um aviso de exemplo, sem pedido nenhum, para conferir que o {{if eq .Where "Linux"}}sistema{{else}}Windows{{end}} deixa o EnvGuard avisar.</div></div>
+<form method="post" action="{{$.Base}}/avisos/testar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Mostrar um aviso</button></form></div>{{end}}
+</section>{{end}}
 {{if $.CanUninstall}}<section><h2>Desinstalar</h2><div class="crow"><div class="grow"><b>Remover o EnvGuard deste computador</b><div>Só o programa, ou tudo: chave, cofre local e auditoria.</div></div><a class="btn danger" href="{{.Base}}/desinstalar">Desinstalar…</a></div></section>{{end}}
 {{if .Status.Windows}}<section><h2>Windows</h2>
 <div class="crow"><div class="grow"><b>Cópia da auditoria no Visualizador de Eventos</b><div>Opcional. Rode num terminal como administrador:</div></div><pre>envguard eventlog install</pre></div>

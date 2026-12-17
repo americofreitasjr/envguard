@@ -1,0 +1,310 @@
+package notify
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// LinkTypeCS writes the AppUserModelID on an existing shortcut, through the
+// shortcut's IPropertyStore (PKEY_AppUserModel_ID). The same text is in the
+// §19 block of scripts/install.ps1; a test keeps both equal.
+const LinkTypeCS = `using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPropertyStore {
+  void GetCount(out uint c); void GetAt(uint i, out PropertyKey k);
+  void GetValue(ref PropertyKey k, out PropVariant v); void SetValue(ref PropertyKey k, ref PropVariant v); void Commit();
+}
+[StructLayout(LayoutKind.Sequential, Pack = 4)] public struct PropertyKey { public Guid fmtid; public uint pid; }
+[StructLayout(LayoutKind.Explicit)] public struct PropVariant { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; }
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")] class CShellLink {}
+public static class EnvGuardLnk {
+  public static void SetAppId(string lnk, string id) {
+    var l = new CShellLink();
+    ((IPersistFile)l).Load(lnk, 2);
+    var k = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+    var v = new PropVariant { vt = 31, p = Marshal.StringToCoTaskMemUni(id) };
+    try { var ps = (IPropertyStore)l; ps.SetValue(ref k, ref v); ps.Commit(); ((IPersistFile)l).Save(lnk, true); }
+    finally { Marshal.FreeCoTaskMem(v.p); }
+  }
+}`
+
+// Registration is what "Ligar avisos do Windows" writes on the Windows side
+// (§19.4): the Start menu shortcut with the EnvGuard identity and icon, and
+// the envguard: link. Paths are Windows paths.
+type Registration struct {
+	AppID    string // AppUserModelID; empty = AppID
+	Shortcut string // shortcut name without .lnk; empty = Shortcut
+	Scheme   string // link scheme; empty = Scheme
+	Icon     string // .ico; the .png with the same name is the logo in the body
+	// Target and Args of the shortcut (opens the home).
+	Target, Args string
+	// Command run by the link; %1 is the address.
+	Command string
+}
+
+func (r Registration) names() (appID, shortcut, scheme string) {
+	appID, shortcut, scheme = r.AppID, r.Shortcut, r.Scheme
+	if appID == "" {
+		appID = AppID
+	}
+	if shortcut == "" {
+		shortcut = Shortcut
+	}
+	if scheme == "" {
+		scheme = Scheme
+	}
+	return
+}
+
+// Script is the PowerShell that writes the registration, without administrator.
+func (r Registration) Script() string {
+	appID, shortcut, scheme := r.names()
+	return `$ErrorActionPreference = 'Stop'
+$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) ` + psQuote(shortcut+".lnk") + `
+$ico = ` + psQuote(r.Icon) + `
+$l = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$l.TargetPath = ` + psQuote(r.Target) + `
+$l.Arguments = ` + psQuote(r.Args) + `
+$l.WorkingDirectory = $env:USERPROFILE
+$l.WindowStyle = 1
+$l.IconLocation = $ico + ',0'
+$l.Description = 'Home do EnvGuard no navegador'
+$l.Save()
+Add-Type -TypeDefinition @"
+` + LinkTypeCS + `
+"@
+[EnvGuardLnk]::SetAppId($lnk, ` + psQuote(appID) + `)
+$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\` + scheme + `')
+$k.SetValue('', 'URL:EnvGuard')
+$k.SetValue('URL Protocol', '')
+$k.CreateSubKey('DefaultIcon').SetValue('', $ico + ',0')
+$k.CreateSubKey('shell\open\command').SetValue('', ` + psQuote(r.Command) + `)
+$k.Close()
+`
+}
+
+// UnregisterScript removes the shortcut and the link written by Script or by
+// install.ps1 (Desinstalar, §19.4).
+func UnregisterScript(shortcut, scheme string) string {
+	if shortcut == "" {
+		shortcut = Shortcut
+	}
+	if scheme == "" {
+		scheme = Scheme
+	}
+	return `$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) ` + psQuote(shortcut+".lnk") + `) -Force
+[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\Classes\` + scheme + `', $false)
+`
+}
+
+// RunPowerShell runs script and returns its error, with the first line it
+// printed on error.
+func RunPowerShell(ctx context.Context, script string) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, PowerShell(), PowerShellArgs(script)...)
+	cmd.Dir = windowsCwd()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		line := strings.TrimSpace(string(out))
+		if i := strings.IndexByte(line, '\n'); i > 0 {
+			line = strings.TrimSpace(line[:i])
+		}
+		if line != "" {
+			return fmt.Errorf("%v: %s", err, line)
+		}
+		return err
+	}
+	return nil
+}
+
+// windowsCwd avoids the "UNC paths are not supported" warning of Windows
+// programs started from a WSL folder.
+func windowsCwd() string {
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat("/mnt/c"); err == nil {
+			return "/mnt/c"
+		}
+	}
+	return ""
+}
+
+// WindowsFolders are the user's Windows folders, as paths of this system
+// (on WSL, /mnt/c/...) and as Windows paths.
+type WindowsFolders struct {
+	LocalAppData, AppData       string // paths here
+	WinLocalAppData, WinAppData string // C:\Users\...
+}
+
+// StartMenuShortcut is the EnvGuard shortcut, as a path here.
+func (f WindowsFolders) StartMenuShortcut() string {
+	if f.AppData == "" {
+		return ""
+	}
+	return filepath.Join(f.AppData, "Microsoft", "Windows", "Start Menu", "Programs", Shortcut+".lnk")
+}
+
+// InstalledExe is envguard.exe where install.ps1 puts it by default.
+func (f WindowsFolders) InstalledExe() string {
+	if f.LocalAppData == "" {
+		return ""
+	}
+	return filepath.Join(f.LocalAppData, "Programs", "envguard", "envguard.exe")
+}
+
+// WSLIconDir is where "Ligar avisos do Windows" writes the icons.
+func (f WindowsFolders) WSLIconDir() (here, win string) {
+	if f.LocalAppData == "" {
+		return "", ""
+	}
+	return filepath.Join(f.LocalAppData, "EnvGuard"), f.WinLocalAppData + `\EnvGuard`
+}
+
+// FindWindowsFolders finds the user's Windows folders: from the environment on Windows,
+// through cmd.exe and wslpath on WSL.
+func FindWindowsFolders() (WindowsFolders, error) {
+	var f WindowsFolders
+	switch {
+	case runtime.GOOS == "windows":
+		f.LocalAppData, f.AppData = os.Getenv("LOCALAPPDATA"), os.Getenv("APPDATA")
+		f.WinLocalAppData, f.WinAppData = f.LocalAppData, f.AppData
+	case IsWSL():
+		var err error
+		if f.WinLocalAppData, err = winEnv("LOCALAPPDATA"); err != nil {
+			return f, err
+		}
+		if f.WinAppData, err = winEnv("APPDATA"); err != nil {
+			return f, err
+		}
+		if f.LocalAppData, err = wslpath(f.WinLocalAppData); err != nil {
+			return f, err
+		}
+		if f.AppData, err = wslpath(f.WinAppData); err != nil {
+			return f, err
+		}
+	default:
+		return f, ErrUnsupported
+	}
+	if f.LocalAppData == "" || f.AppData == "" {
+		return f, fmt.Errorf("pastas do Windows não encontradas")
+	}
+	return f, nil
+}
+
+func winEnv(name string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "cmd.exe", "/c", "echo %"+name+"%")
+	cmd.Dir = windowsCwd()
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("cmd.exe: %v", err)
+	}
+	v := strings.TrimSpace(string(out))
+	if v == "" || strings.Contains(v, "%") {
+		return "", fmt.Errorf("%s não definido no Windows", name)
+	}
+	return v, nil
+}
+
+func wslpath(win string) (string, error) {
+	out, err := exec.Command("wslpath", "-u", win).Output()
+	if err != nil {
+		return "", fmt.Errorf("wslpath: %v", err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// WSLState is the Windows side as seen from WSL, for the Avisos section.
+type WSLState struct {
+	// WindowsInstalled: envguard.exe is installed on Windows; its
+	// registration serves WSL too, and "Ligar avisos do Windows" is hidden.
+	WindowsInstalled bool
+	// Registered: the shortcut exists (from install.ps1 or from WSL).
+	Registered bool
+	// FromWSL: the registration was made by "Ligar avisos do Windows".
+	FromWSL bool
+}
+
+// StateOf reads the Windows side from f.
+func StateOf(f WindowsFolders) WSLState {
+	var s WSLState
+	s.Registered = exists(f.StartMenuShortcut())
+	dir, _ := f.WSLIconDir()
+	s.FromWSL = s.Registered && dir != "" && exists(filepath.Join(dir, "envguard.ico"))
+	s.WindowsInstalled = exists(f.InstalledExe()) || (s.Registered && !s.FromWSL)
+	return s
+}
+
+func exists(p string) bool {
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// RegisterFromWSL is "Ligar avisos do Windows" (§19.4, only WSL without the
+// Windows installation): it writes the icons in %LOCALAPPDATA%\EnvGuard, the
+// Start menu shortcut (it opens the home through wsl.exe) and the envguard:
+// link, which calls this WSL's envguard to open an approval page.
+func RegisterFromWSL(ctx context.Context, f WindowsFolders, distro, exe string) error {
+	if distro == "" || exe == "" {
+		return fmt.Errorf("distribuição do WSL ou executável não encontrados")
+	}
+	dir, winDir := f.WSLIconDir()
+	if dir == "" {
+		return fmt.Errorf("pastas do Windows não encontradas")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "envguard.ico"), IconICO(), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "envguard.png"), IconPNG(), 0o644); err != nil {
+		return err
+	}
+	return RunPowerShell(ctx, WSLRegistration(winDir, distro, exe).Script())
+}
+
+// WSLRegistration is the registration that points to wsl.exe.
+func WSLRegistration(winIconDir, distro, exe string) Registration {
+	wsl := `C:\Windows\System32\wsl.exe`
+	cmdExe := `C:\Windows\System32\cmd.exe`
+	return Registration{
+		Icon:    winIconDir + `\envguard.ico`,
+		Target:  cmdExe,
+		Args:    `/c title EnvGuard - feche para encerrar & ` + wsl + ` -d ` + winArg(distro) + ` -e ` + winArg(exe) + ` home || pause`,
+		Command: `"` + wsl + `" -d ` + winArg(distro) + ` -e ` + winArg(exe) + ` __abrir "%1"`,
+	}
+}
+
+// UnregisterFromWSL removes what RegisterFromWSL wrote; nothing if the
+// registration belongs to the Windows installation.
+func UnregisterFromWSL(ctx context.Context, f WindowsFolders) error {
+	if !StateOf(f).FromWSL {
+		return nil
+	}
+	if err := RunPowerShell(ctx, UnregisterScript("", "")); err != nil {
+		return err
+	}
+	dir, _ := f.WSLIconDir()
+	return os.RemoveAll(dir)
+}
+
+func winArg(s string) string {
+	if strings.ContainsAny(s, " \t&|<>^") {
+		return `"` + s + `"`
+	}
+	return s
+}
