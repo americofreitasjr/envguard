@@ -174,6 +174,9 @@ type Server struct {
 	OrganizeLink func(rel, dir, name, tag string, merge bool) (string, error)
 	OrganizeTag  func(rel, tag string) (string, error)
 	SetTag       func(file, tag string) (string, error)
+	// FolderDefault and SetDefault: the default file of a folder (doc 06 §22).
+	FolderDefault func(dir string) FolderDefault
+	SetDefault    func(dir, file string) (string, error)
 	// Delete asks for approval and deletes files (doc 06 §16); DeleteInfo
 	// says where a file is and warns when it will not come back.
 	Delete     func(files []string)
@@ -195,7 +198,7 @@ type Server struct {
 	Uninstalled    func() string // non-empty once uninstalled: every page shows it
 	// VaultMap gives the vault folder and its entries (entry -> project folder
 	// here, "" if unknown), so that vault files show under their project.
-	VaultMap func(scan []string) (string, map[string]string)
+	VaultMap func(scan []string) (string, map[string][]string)
 	// StartPath is opened instead of Início, e.g. ProtectStart(dir).
 	StartPath string
 	// SinglePort, when > 0, keeps one home per installation (see single.go).
@@ -251,6 +254,14 @@ type row struct {
 	Last     string
 	EditCmd  string
 	Selected bool
+	// Base is the file name; Default marks the folder's default (badge
+	// "padrão") and CanDefault offers "Usar como padrão" (doc 06 §22).
+	Base       string
+	Default    bool
+	CanDefault bool
+	// Choose is the vault entry whose folder can be chosen (projects without
+	// remote) for a file without a folder here.
+	Choose string
 }
 
 // checkItem is one line of the Início checklist.
@@ -303,6 +314,8 @@ type pageData struct {
 	DeleteOne   *deleteItem  // "Excluir…" of one row
 	DeleteOpen  bool         // reopen the list after an error
 	Rows        []row
+	Groups      []group // Rows by folder of this computer (doc 06 §22.1)
+	CanDefault  bool
 	Query       string
 	Filter      string
 	Folder      string
@@ -539,6 +552,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/enviar/destino", s.action(host, base, "/projetos", s.destinations))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
+	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
 	mux.HandleFunc(base+"/excluir", s.action(host, base, "/projetos", s.deleteAction))
 	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.SetWindow == nil {
@@ -963,6 +977,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if !d.ShowMissing {
 			d.Total -= d.Missing
 		}
+		d.Groups = s.buildGroups(d.Rows)
+		d.Rows = d.Rows[:0]
+		for _, g := range d.Groups {
+			d.Rows = append(d.Rows, g.Rows...)
+		}
+		d.CanDefault = s.SetDefault != nil && st.Configured
 		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
 		d.CanUpload = s.canUpload(st)
 		if d.CanUpload {
@@ -1139,9 +1159,16 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 
 func (s *Server) summarize(d *pageData, list []projects.Project) {
 	roots := map[string]bool{}
+	files := map[string]bool{}
 	for _, p := range list {
 		if !p.Missing {
 			roots[p.Root] = true
+		}
+		if files[p.File] {
+			continue // a vault file shown under two clones counts once
+		}
+		files[p.File] = true
+		if !p.Missing {
 			d.Files++
 		}
 		if len(p.Warnings()) > 0 && !p.Missing {
@@ -1155,7 +1182,10 @@ func (s *Server) summarize(d *pageData, list []projects.Project) {
 }
 
 func toRow(p projects.Project) row {
-	rw := row{Project: p, Warn: p.Warnings()}
+	rw := row{Project: p, Warn: p.Warnings(), Base: filepath.Base(p.Rel)}
+	if p.Dir == "" {
+		rw.Choose = organizeEntry(p.Entry)
+	}
 	if !p.LastTime.IsZero() {
 		rw.Last = p.LastTime.Local().Format("02/01 15:04")
 		if p.LastOp != "" {

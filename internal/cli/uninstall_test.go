@@ -73,10 +73,14 @@ func TestUninstallFromHome(t *testing.T) {
 		t.Fatal("removeu hook de outra ferramenta")
 	}
 
+	// T98: Desinstalar → tudo also removes padroes.json.
+	if _, err := app.setDefault(tmp, ".env.enc"); err != nil || !fileExists(app.defaultsPath()) {
+		t.Fatalf("padrão não gravado: %v", err)
+	}
 	u2 := newHomeUninstall(app)
 	u2.exe = func() (string, error) { return bin, nil }
 	u2.run(true, false)
-	for _, p := range []string{app.devicePath(), app.vaultDir(), app.auditPath(), prof} {
+	for _, p := range []string{app.devicePath(), app.vaultDir(), app.auditPath(), prof, app.defaultsPath()} {
 		if fileExists(p) {
 			t.Fatalf("tudo: %s ficou", p)
 		}

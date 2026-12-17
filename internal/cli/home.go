@@ -122,6 +122,8 @@ func (a *App) runHome(args []string, startPath string) int {
 		OrganizeLink:    a.organizeLink,
 		OrganizeTag:     a.organizeTag,
 		SetTag:          a.setTag,
+		FolderDefault:   a.homeDefault,
+		SetDefault:      a.setDefault,
 		Delete:          a.deleteFiles,
 		DeleteInfo:      a.deleteInfo,
 		VaultMap:        a.vaultMap,

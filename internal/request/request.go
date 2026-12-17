@@ -50,6 +50,14 @@ type Request struct {
 	// Tag is the file's tag, read from the file itself when the request is
 	// made (doc 06 §15.4, R28): the page shows the tag actually used.
 	Tag string `json:"tag,omitempty"`
+	// Default is set when the file is the default of the folder where the
+	// command runs (doc 06 §22.2): the page shows the "padrão" badge.
+	// ByDefault says the file was chosen as that default (run or edit without
+	// a tag). DefaultWas is the file used the last time without a tag in this
+	// folder, when it was another one (§22.4, R32).
+	Default    bool   `json:"default,omitempty"`
+	ByDefault  bool   `json:"by_default,omitempty"`
+	DefaultWas string `json:"default_was,omitempty"`
 }
 
 // SetProject fills the project details (root, remote, head, dirty files) for a
@@ -323,7 +331,7 @@ func (r *Request) Hash() string {
 }
 
 func (r *Request) AuditFields() map[string]any {
-	return map[string]any{
+	f := map[string]any{
 		"op":                r.Op,
 		"file":              r.File,
 		"file_sha256":       r.FileSHA256,
@@ -342,4 +350,11 @@ func (r *Request) AuditFields() map[string]any {
 		"vault":             r.Vault,
 		"twin":              r.Twin,
 	}
+	if r.ByDefault {
+		f["by_default"] = true
+	}
+	if r.DefaultWas != "" {
+		f["default_was"] = r.DefaultWas
+	}
+	return f
 }

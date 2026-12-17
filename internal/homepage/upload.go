@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -42,6 +43,8 @@ type upFile struct {
 	Tag    string
 	Dir    string
 	DirErr string
+	// Default marks the file as the folder's default (doc 06 §22.2).
+	Default bool
 }
 
 type pendingUpload struct {
@@ -332,6 +335,22 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			continue
 		}
 		f.Tag = tag
+		f.Default = s.SetDefault != nil && r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
+	}
+	marked := map[string]string{}
+	for _, f := range p.files {
+		if f.Err != "" || !f.Default {
+			continue
+		}
+		if f.Dir == "" {
+			f.DirErr, bad = "para ser o padrão, escolha o projeto", true
+			continue
+		}
+		if other, ok := marked[filepath.Clean(f.Dir)]; ok {
+			f.DirErr, bad = "só um padrão por pasta (já marcado: "+other+")", true
+			continue
+		}
+		marked[filepath.Clean(f.Dir)] = f.Name
 	}
 	if bad {
 		s.put(p)
@@ -346,6 +365,13 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			if err == nil {
 				p.done = append(p.done, "✓ "+msg)
 				p.ok++
+				if f.Default {
+					if _, err := s.SetDefault(f.Dir, path.Base(f.Rel)); err != nil {
+						p.done = append(p.done, fmt.Sprintf("  %s não virou o padrão: %v", f.Name, err))
+					} else {
+						p.done = append(p.done, fmt.Sprintf("  %s é o padrão da pasta", path.Base(f.Rel)))
+					}
+				}
 				continue
 			}
 			var c *NameConflict

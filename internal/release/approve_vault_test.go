@@ -91,6 +91,29 @@ func TestApprovePageTag(t *testing.T) {
 	}
 }
 
+// T99 (page): the default badge next to the tag, and the alert when the
+// folder's default changed since its last use (doc 06 §22.4, R32); none
+// without a change.
+func TestApprovePageDefault(t *testing.T) {
+	req := &request.Request{Op: "run", File: "/cofre/github.com/voce/api/prd.env.enc", Vault: "github.com/voce/api/prd.env.enc", ProjectRoot: "/src/api", Tag: "prd", Argv: []string{"nest", "start"},
+		Default: true, ByDefault: true, DefaultWas: "dev.env.enc"}
+	var b bytes.Buffer
+	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"prd.env.enc · tag prd · padrão", "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc."} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("página sem %q", want)
+		}
+	}
+	req.DefaultWas, req.Default = "", false
+	b.Reset()
+	_ = approveTmpl.Execute(&b, pageData(req, "x", "y"))
+	if strings.Contains(b.String(), "padrão") {
+		t.Fatal("selo ou alerta sem padrão")
+	}
+}
+
 // T73 (page): the deletion approval lists the files with their tags and says
 // what happens to them.
 func TestApprovePageDelete(t *testing.T) {

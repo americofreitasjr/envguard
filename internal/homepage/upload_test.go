@@ -387,3 +387,42 @@ func TestUploadDiscarded(t *testing.T) {
 		t.Fatalf("depois de fechar: %d tela(s), %d guardado(s), %d ligado(s)", n, len(f.stored), len(f.linked))
 	}
 }
+
+// doc 06 §22.2: "Conferir: tag e projeto" marks the default of the folder; one
+// per folder, and only with a project.
+func TestUploadMarksDefault(t *testing.T) {
+	s, dir, _ := uploadServer(t)
+	var mu sync.Mutex
+	var marked [][2]string
+	s.SetDefault = func(d, file string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		marked = append(marked, [2]string{d, file})
+		return "ok", nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_up_d1\n"}, part{"prd.env", "A=ENVGUARD_CANARY_up_p1\n"})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)[1]
+	if !strings.Contains(page, `name="padrao-0"`) {
+		t.Fatal("coluna Padrão ausente")
+	}
+	proj := t.TempDir()
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {proj}, "pasta-1": {proj}, "tag-0": {"dev"}, "tag-1": {"prd"}, "padrao-0": {"1"}, "padrao-1": {"1"}}
+	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "só um padrão por pasta") {
+		t.Fatalf("dois padrões na mesma pasta = %d", code)
+	}
+	form.Del("padrao-1")
+	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
+		t.Fatalf("guardar = %d", code)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(marked) != 1 || marked[0] != [2]string{proj, "dev.env.enc"} {
+		t.Fatalf("padrão marcado = %v", marked)
+	}
+	_ = dir
+}

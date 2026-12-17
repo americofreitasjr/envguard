@@ -16,6 +16,9 @@ type deleteItem struct {
 	File, Project, Name, Tag string
 	Where, Warn              string
 	Checked                  bool
+	// Head and HeadPath open a folder of the list (doc 06 §22.1): set on the
+	// first file of each folder.
+	Head, HeadPath string
 }
 
 func (s *Server) canDelete(st Status) bool {
@@ -99,17 +102,29 @@ func (s *Server) fillDelete(d *pageData, r *http.Request, err error) {
 		}
 	}
 	d.DeleteList = nil
-	for _, rw := range d.Rows {
-		if rw.Missing || rw.Problem != "" {
-			continue
+	listed := map[string]bool{}
+	for _, g := range d.Groups {
+		head := true
+		for _, rw := range g.Rows {
+			if rw.Missing || rw.Problem != "" || listed[filepath.Clean(rw.File)] {
+				continue
+			}
+			listed[filepath.Clean(rw.File)] = true
+			it := s.deleteItemFor(rw.File, rw.Name, rw.Base, rw.Tag)
+			it.Checked = checked[filepath.Clean(rw.File)]
+			if head {
+				it.Head, it.HeadPath, head = g.Name, g.Dir, false
+			}
+			d.DeleteList = append(d.DeleteList, it)
 		}
-		it := s.deleteItemFor(rw.File, rw.Name, rw.Rel, rw.Tag)
-		it.Checked = checked[filepath.Clean(rw.File)]
-		d.DeleteList = append(d.DeleteList, it)
 	}
+	head := true
 	for _, f := range d.Organize {
 		it := s.deleteItemFor(f.File, "A organizar", f.Name, f.Tag)
 		it.Checked = checked[filepath.Clean(f.File)]
+		if head {
+			it.Head, head = "A organizar", false
+		}
 		d.DeleteList = append(d.DeleteList, it)
 	}
 	one := r.URL.Query().Get("excluir")

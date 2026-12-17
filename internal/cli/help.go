@@ -104,11 +104,13 @@ projeto, Git). Se você aprovar, decifra os valores só na memória e roda o
 comando com eles no ambiente. Cada execução pede aprovação de novo.
 
 A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
-nome dele. Sem tag, usa o .env.enc. A tag de cada arquivo aparece e se troca
-na home (Projetos).
+nome dele. Sem tag, usa o arquivo marcado como padrão desta pasta (home:
+Projetos → Usar como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f
+sempre vencem o padrão. A tag de cada arquivo aparece e se troca na home
+(Projetos).
 
 Opções (antes do --):
-  -f <arquivo>     arquivo cifrado pelo nome (padrão: .env.enc)
+  -f <arquivo>     arquivo cifrado pelo nome
 
 Exemplos:
   envguard run dev -- nest start --watch
@@ -120,10 +122,12 @@ Exemplos:
   envguard edit [tag | arquivo.enc]
 
 Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
-salvar, grava o .env.enc cifrado; nada fica em texto puro no disco.
+salvar, grava o .env.enc cifrado; nada fica em texto puro no disco. Sem tag nem
+arquivo, abre o mesmo arquivo que envguard run usaria: o padrão desta pasta ou
+o .env.enc.
 
 Opções:
-  -f <arquivo>     arquivo cifrado (padrão: .env.enc)
+  -f <arquivo>     arquivo cifrado pelo nome
 `,
 	"recipients": `Uso:
   envguard recipients list [-f <arquivo.env.enc>]
