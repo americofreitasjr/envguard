@@ -612,3 +612,34 @@ func TestVaultGrantFromHome(t *testing.T) {
 	}
 	assertNoCanaryInAudit(t, app, canary)
 }
+
+// Running at the repository root when the project's file is in a subfolder
+// (api/.env.enc) points to that folder instead of suggesting init.
+func TestVaultRunPointsToSubfolder(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/gateway.git", "")
+	approveAll(app)
+	api := filepath.Join(tmp, "api")
+	if err := os.MkdirAll(api, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(tmp, ".env"))
+	if err := os.WriteFile(filepath.Join(api, ".env"), []byte("SECRET=EGCAN-sub0000000000001\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chdirTemp(t, api)
+	app.Getwd = func() (string, error) { return api, nil }
+	mustRun(t, app, 0, "init", "--yes")
+
+	chdirTemp(t, tmp)
+	app.Getwd = func() (string, error) { return tmp, nil }
+	errBuf := app.Stderr.(interface{ String() string })
+	mustRun(t, app, 1, "run", "--", "node", "x.js")
+	all := errBuf.String()
+	msg := all[strings.LastIndex(all, "erro:"):]
+	if !strings.Contains(msg, "api/.env.enc") || !strings.Contains(msg, "cd api") || strings.Contains(msg, "envguard init") {
+		t.Fatalf("erro sem apontar a subpasta: %q", msg)
+	}
+	if strings.Contains(msg, "EGCAN") {
+		t.Fatal("valor no erro")
+	}
+}

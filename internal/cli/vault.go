@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -123,9 +124,61 @@ func (a *App) resolveEnc(name string) (encTarget, error) {
 		}
 	}
 	if hasEntry {
+		if hint := a.otherFolderHint(vt, p); hint != "" {
+			return encTarget{}, fmt.Errorf("%s não existe nesta pasta; %s", name, hint)
+		}
 		return encTarget{}, fmt.Errorf("%s não existe no projeto nem no cofre (%s); crie com: envguard init", name, vt.VaultRel)
 	}
 	return encTarget{}, fmt.Errorf("%s não existe; crie com: envguard init", name)
+}
+
+// otherFolderHint names the folders of this project that do have protected
+// files in the vault, when the command ran in another one (for example the
+// repository root, with the file in api/). Empty when there are none.
+func (a *App) otherFolderHint(vt encTarget, missing string) string {
+	entry := strings.TrimSuffix(vt.VaultRel, "/"+filepath.ToSlash(projects.RelPath(vt.ProjectDir, missing)))
+	if entry == vt.VaultRel || entry == "" {
+		return ""
+	}
+	here := filepath.Dir(missing)
+	var files []string
+	seen := map[string]bool{}
+	var dirs []string
+	for _, f := range (&vault.Repo{Dir: a.vaultDir()}).Files() {
+		rel, ok := strings.CutPrefix(f, entry+"/")
+		if !ok {
+			continue
+		}
+		dir := filepath.Join(vt.ProjectDir, filepath.FromSlash(path.Dir(rel)))
+		if dir == here {
+			continue
+		}
+		files = append(files, rel)
+		if !seen[dir] {
+			seen[dir] = true
+			dirs = append(dirs, dir)
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	const max = 3
+	shown := files
+	if len(shown) > max {
+		shown = shown[:max]
+	}
+	msg := "este projeto tem arquivos protegidos em outra pasta: " + strings.Join(shown, ", ")
+	if len(files) > max {
+		msg += fmt.Sprintf(" e mais %d", len(files)-max)
+	}
+	if len(dirs) == 1 {
+		if rel, err := filepath.Rel(here, dirs[0]); err == nil {
+			msg += ". Rode o comando lá: cd " + filepath.ToSlash(rel)
+		}
+	} else {
+		msg += ". Rode o comando na pasta do arquivo"
+	}
+	return msg
 }
 
 // twinWarning is shown when the project and the vault both hold the file.
