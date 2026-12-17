@@ -427,3 +427,4 @@ Nos dois casos o formato é o mesmo: a identidade age local é "embrulhada" por 
 | S8 | Pelo WSL2: abrir o navegador do Windows e receber o callback em `127.0.0.1` funciona sem configuração? |
 | S9 | (Opção 3) Latência e experiência do `decrypt` no KMS em cada `run` |
 | S10 | Passkey (WebAuthn) como método de aprovação: funciona pelo WSL? O celular recebe notificação? Um agente consegue aprovar? **Concluído em 17/12/2026**, resultado em [`docs/spikes/S10-passkey.md`](../spikes/S10-passkey.md) |
+| S11 | Bandeja do Windows com avisos de aprovação: como o WSL fala com ela? O processo residente cabe no modelo de ameaças? **Concluído em 17/12/2026**, resultado em [`docs/spikes/S11-bandeja.md`](../spikes/S11-bandeja.md) |
