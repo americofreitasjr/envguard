@@ -254,6 +254,10 @@ type pageData struct {
 	Nav     []nav
 	Expires string
 	Status  Status
+	// Install is this installation's name, under the brand; TitleSide is the
+	// side added to the window title when the computer has two (doc 06 §20.4).
+	Install   string
+	TitleSide string
 
 	// Início
 	Projects    int
@@ -831,6 +835,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		Base:         base,
 		Status:       st,
 		Expires:      s.expires.Format("15:04"),
+		Install:      s.InstallName,
 		Csrf:         s.csrf,
 		CanExport:    s.Export != nil && st.Configured,
 		CanUninstall: s.UninstallRun != nil && st.Configured,
@@ -842,6 +847,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			{"auditoria", "Auditoria", base + "/auditoria"},
 			{"configuracao", "Configuração", base + "/configuracao"},
 		},
+	}
+	if s.TitleSide {
+		d.TitleSide = s.InstallSide
 	}
 	left := int(time.Until(s.expires).Seconds())
 	d.EndIn = max(left, 0)

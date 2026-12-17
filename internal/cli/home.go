@@ -112,7 +112,7 @@ func (a *App) runHome(args []string, startPath string) int {
 		Install:         inst.ID,
 		InstallName:     inst.Name(),
 		InstallSide:     inst.Side,
-		TitleSide:       inst.OtherSide(),
+		TitleSide:       a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
 		NewRecovery:     a.newRecoveryKey,
 		IncludeRecovery: a.includeRecovery,
 		Protect:         a.protect,

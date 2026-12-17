@@ -135,3 +135,20 @@ func TestApprovePageNoInternalCommand(t *testing.T) {
 		t.Fatal("run sem o comando")
 	}
 }
+
+// T90 (approval): the "Pasta" line names the installation that asks.
+func TestApprovePageSide(t *testing.T) {
+	req := &request.Request{Op: "run", File: "/src/api/.env.enc", ProjectRoot: "/src/api"}
+	d := pageData(req, "x", "y")
+	if d.Side == "" {
+		t.Fatal("sem a instalação")
+	}
+	d.Side = "WSL (Ubuntu)"
+	var b bytes.Buffer
+	if err := approveTmpl.Execute(&b, d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "WSL (Ubuntu) · /src/api") {
+		t.Fatal("a linha Pasta não mostra a instalação")
+	}
+}

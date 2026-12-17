@@ -924,3 +924,28 @@ func TestHomeSingleOtherInstall(t *testing.T) {
 		t.Fatal("a home do Windows recusou a própria instalação")
 	}
 }
+
+// T90 (home): the installation name under the brand on every page; the side
+// in the window title only when the computer has the two installations.
+func TestHomeInstallName(t *testing.T) {
+	s, _, _ := setup(t)
+	s.InstallName, s.InstallSide = "DEV-2024 · WSL (Ubuntu)", "WSL (Ubuntu)"
+	u, stop := serve(t, s)
+	for _, p := range []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao"} {
+		body, _ := do(t, http.MethodGet, u+p, http.StatusOK)
+		if !strings.Contains(body, `class="where"`) || !strings.Contains(body, "DEV-2024 · WSL (Ubuntu)") {
+			t.Errorf("%s sem o nome da instalação", p)
+		}
+		if strings.Contains(body, "Início · WSL") || strings.Contains(body, "Projetos · WSL") {
+			t.Errorf("%s: lado no título com uma instalação só", p)
+		}
+	}
+	stop()
+	s2, _, _ := setup(t)
+	s2.InstallName, s2.InstallSide, s2.TitleSide = "DEV-2024 · WSL (Ubuntu)", "WSL (Ubuntu)", true
+	u, stop = serve(t, s2)
+	defer stop()
+	if body, _ := do(t, http.MethodGet, u, http.StatusOK); !strings.Contains(body, "<title>EnvGuard — Início · WSL (Ubuntu)</title>") {
+		t.Error("título sem o lado com as duas instalações")
+	}
+}

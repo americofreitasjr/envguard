@@ -21,6 +21,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
@@ -71,6 +72,9 @@ type approveData struct {
 	// (doc 06 §13.2-1: the person compares it with the other computer).
 	Subject         string
 	KeyHead, KeyEnd string
+	// Side is the installation that asks ("WSL (Ubuntu)"), shown before the
+	// folder (doc 06 §20.4). Display only: not part of the request hash.
+	Side string
 }
 
 func pageData(req *request.Request, pathID, csrf string) approveData {
@@ -97,6 +101,7 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
 		Subject:         subject(req),
+		Side:            install.Current().Side,
 	}
 	if req.File != "" && len(req.Files) == 0 {
 		d.FileName = filepath.Base(req.File)
