@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
 
@@ -19,6 +20,10 @@ type Grant struct {
 	// TOTPStep is the authenticator time step used (MethodTOTP only); the next
 	// approval must use a later one.
 	TOTPStep int64
+	// PasskeyKind and PasskeyName say which passkey approved (MethodPasskey
+	// only). Never its ID or the signature (doc 06 §21.6).
+	PasskeyKind string
+	PasskeyName string
 }
 
 func (g *Grant) AuditFields() map[string]any {
@@ -28,6 +33,9 @@ func (g *Grant) AuditFields() map[string]any {
 	}
 	if g.Method == MethodConfirm {
 		return map[string]any{"method": g.Method, "auth_time": authTime, "nonce": g.Nonce}
+	}
+	if g.Method == keystore.MethodPasskey {
+		return map[string]any{"method": g.Method, "passkey_kind": g.PasskeyKind, "passkey_name": g.PasskeyName, "auth_time": authTime, "nonce": g.Nonce}
 	}
 	if g.Method == "totp" {
 		return map[string]any{"method": g.Method, "totp_step": g.TOTPStep, "nonce": g.Nonce}

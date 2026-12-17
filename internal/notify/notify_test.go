@@ -200,7 +200,7 @@ func TestShowLinuxClickOpensOnlyWaiting(t *testing.T) {
 	if err := nt.Show(context.Background(), Notice{Project: "p", File: "f", URL: page}); err != nil {
 		t.Fatal(err)
 	}
-	if len(opened) != 1 || !strings.HasPrefix(opened[0], "http://127.0.0.1:") {
+	if len(opened) != 1 || opened[0] != page {
 		t.Fatalf("abriu %q", opened)
 	}
 	waiting = false
@@ -218,7 +218,7 @@ func TestParseApprovalURL(t *testing.T) {
 	ok := map[string]string{
 		"envguard:http://127.0.0.1:4321/a/" + id:       "http://127.0.0.1:4321/a/" + id,
 		"ENVGUARD:http://127.0.0.1:4321/a/" + id:       "http://127.0.0.1:4321/a/" + id,
-		"http://localhost:4321/a/" + id:                "http://127.0.0.1:4321/a/" + id,
+		"http://localhost:4321/a/" + id:                "http://localhost:4321/a/" + id,
 		"envguard:http://127.0.0.1:4321/a/" + id + "/": "http://127.0.0.1:4321/a/" + id,
 	}
 	for in, want := range ok {
