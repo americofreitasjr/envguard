@@ -727,7 +727,7 @@ func (a *App) cmdRun(args []string) int {
 	if dev == nil {
 		return 1
 	}
-	target, err := a.pickEnc(*file, tag, flagSet(fs, "f"), "run")
+	target, byDefault, err := a.pickEnc(*file, tag, flagSet(fs, "f"), "run")
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
@@ -757,6 +757,7 @@ func (a *App) cmdRun(args []string) int {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
 	}
+	a.markDefault(req, target, byDefault)
 
 	auditLog := audit.Open(a.auditPath())
 	// Fail closed: nothing is released or executed without being recorded first (G4).
@@ -1372,6 +1373,14 @@ func shortField(ev audit.Event) string {
 		}
 		return fmt.Sprint(ev.Fields["email"])
 	case "config":
+		if dir, ok := ev.Fields["default_folder"].(string); ok {
+			from, _ := ev.Fields["from"].(string)
+			to, _ := ev.Fields["to"].(string)
+			if from == "" {
+				from = "nenhum"
+			}
+			return fmt.Sprintf("padrão de %s: %s → %s", filepath.Base(dir), from, to)
+		}
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
 			return "reautenticar depois de " + formatWindow(int(v))
 		}

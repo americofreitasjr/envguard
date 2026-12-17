@@ -54,8 +54,12 @@ type approveData struct {
 	Vault string
 	Twin  string
 	// Tag is the tag of the file used (doc 06 §15.4); FileName its base name.
-	Tag         string
-	FileName    string
+	Tag      string
+	FileName string
+	// Default shows the "padrão" badge; DefaultWas, the alert that the
+	// folder's default changed since its last use (doc 06 §22.4, R32).
+	Default     bool
+	DefaultWas  string
 	RequestHash string
 	Files       []request.FileRef
 	// TOTP shows a code field instead of the login button.
@@ -94,6 +98,8 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		Vault:           req.Vault,
 		Twin:            req.Twin,
 		Tag:             req.Tag,
+		Default:         req.Default,
+		DefaultWas:      req.DefaultWas,
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
 		Subject:         subject(req),

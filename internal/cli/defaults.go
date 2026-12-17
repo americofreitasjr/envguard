@@ -1,0 +1,177 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// Ambiente padrão por pasta (doc 06 §22.2-22.4, R32): padroes.json, next to
+// the audit, maps a folder of this computer to the file that run and edit use
+// there without a tag. Changing it needs no approval (it reveals no value), is
+// recorded in the audit, and the next approval shows when the file used without
+// a tag changed since the last time.
+
+func (a *App) defaultsPath() string { return vault.DefaultsPath(a.auditPath()) }
+
+func (a *App) loadDefaults() vault.Defaults {
+	d, err := vault.LoadDefaults(a.defaultsPath())
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: %v\n", err)
+		return vault.Defaults{}
+	}
+	return d
+}
+
+// folderDefault is what run and edit use without a tag in a folder.
+type folderDefault struct {
+	Marked string         // the name in padroes.json, "" if none
+	Stale  bool           // Marked names a file that no longer exists here
+	File   *protectedFile // the file used: Marked, else .env.enc; nil if none
+}
+
+func (a *App) folderDefault(dir string) folderDefault {
+	fd := folderDefault{Marked: a.loadDefaults().Get(dir)}
+	files := a.projectFiles(dir)
+	pick := func(name string) *protectedFile {
+		for i := range files {
+			if files[i].Name == name {
+				return &files[i]
+			}
+		}
+		return nil
+	}
+	if fd.Marked != "" {
+		if fd.File = pick(fd.Marked); fd.File == nil {
+			fd.Stale = true
+		}
+	}
+	if fd.File == nil {
+		fd.File = pick(".env.enc")
+	}
+	return fd
+}
+
+// homeDefault feeds the Projetos page (selo "padrão" and the stale warning).
+func (a *App) homeDefault(dir string) homepage.FolderDefault {
+	fd := a.folderDefault(dir)
+	out := homepage.FolderDefault{Marked: fd.Marked, Stale: fd.Stale}
+	if fd.File != nil {
+		out.File = fd.File.Name
+	}
+	return out
+}
+
+// staleDefaultWarning is shown when the marked default was deleted or renamed.
+func staleDefaultWarning(name string) string {
+	return fmt.Sprintf("o arquivo padrão desta pasta (%s) não existe mais e foi ignorado; marque outro na home: Projetos → Usar como padrão", name)
+}
+
+// markDefault fills the default details of a run or edit request: the badge
+// when the file is the folder's default, and, when it was chosen as the
+// default, the file used the last time without a tag if it was another one.
+func (a *App) markDefault(req *request.Request, t encTarget, byDefault bool) {
+	dir := a.cwd()
+	if dir == "" {
+		return
+	}
+	if fd := a.folderDefault(dir); fd.File != nil && sameFile(fd.File.Target.Path, t.Path) {
+		req.Default = true
+	}
+	if !byDefault {
+		return
+	}
+	req.ByDefault = true
+	if prev := a.lastDefaultUse(dir); prev != "" && !sameFile(prev, t.Path) {
+		req.DefaultWas = filepath.Base(prev)
+	}
+}
+
+func sameFile(a, b string) bool {
+	if a == b {
+		return true
+	}
+	return vault.SameFolder(a, b)
+}
+
+// lastDefaultUse is the file of the last approved run or edit without a tag in
+// dir, from the audit; "" if there is none. No state besides the audit.
+func (a *App) lastDefaultUse(dir string) string {
+	events, err := audit.ReadAll(a.auditPath())
+	if err != nil {
+		return ""
+	}
+	pending := map[string]string{}
+	last := ""
+	for _, ev := range events {
+		switch ev.Type {
+		case "requested":
+			if ev.RequestID == "" || ev.Fields["by_default"] != true {
+				continue
+			}
+			op, _ := ev.Fields["op"].(string)
+			cwd, _ := ev.Fields["cwd"].(string)
+			file, _ := ev.Fields["file"].(string)
+			if (op == "run" || op == "edit") && file != "" && vault.SameFolder(cwd, dir) {
+				pending[ev.RequestID] = file
+			}
+		case "approved":
+			if f, ok := pending[ev.RequestID]; ok {
+				last = f
+			}
+		}
+	}
+	return last
+}
+
+// setDefault marks file as the default of dir (doc 06 §22.4): no approval,
+// recorded in the audit as config, with the folder and the old and new names.
+func (a *App) setDefault(dir, file string) (string, error) {
+	dir, err := checkFolder(dir)
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Base(file)
+	if !vault.ValidDefaultName(name) {
+		return "", errors.New("arquivo inválido")
+	}
+	found := false
+	for _, f := range a.projectFiles(dir) {
+		found = found || f.Name == name
+	}
+	if !found {
+		return "", fmt.Errorf("%s não é um arquivo protegido desta pasta", name)
+	}
+	defs, err := vault.LoadDefaults(a.defaultsPath())
+	if err != nil {
+		return "", err
+	}
+	old := defs.Set(dir, name)
+	if old == name {
+		return fmt.Sprintf("%s já é o padrão de %s.", name, filepath.Base(dir)), nil
+	}
+	if err := defs.Save(a.defaultsPath()); err != nil {
+		return "", fmt.Errorf("não foi possível gravar o padrão: %v", err)
+	}
+	fields := map[string]any{"default_folder": dir, "from": old, "to": name}
+	if err := audit.Open(a.auditPath()).Append("config", "", fields); err != nil {
+		if old == "" {
+			delete(defs, filepath.Clean(dir))
+			for k := range defs {
+				if vault.SameFolder(k, dir) {
+					delete(defs, k)
+				}
+			}
+		} else {
+			defs.Set(dir, old)
+		}
+		_ = defs.Save(a.defaultsPath())
+		return "", fmt.Errorf("não foi possível gravar a auditoria (%v); o padrão não mudou", err)
+	}
+	return fmt.Sprintf("%s agora é o padrão de %s: envguard run -- <comando> e envguard edit, sem tag, usam este arquivo.", name, filepath.Base(dir)), nil
+}

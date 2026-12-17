@@ -54,6 +54,10 @@ type Project struct {
 	Entry string
 	// Tag names the file's environment (doc 06 §15.1); "" when it has none.
 	Tag string
+	// Dir is the folder of this computer where envguard run finds the file
+	// (doc 06 §22.1): the file's folder, or the project folder of a vault
+	// file. "" for a vault file whose project has no folder here.
+	Dir string
 }
 
 // Warnings lists the problems shown as badges in the index.
@@ -87,9 +91,10 @@ type Options struct {
 	DeviceRecipient   string
 	RecoveryRecipient string
 	// VaultDir and VaultEntries show vault files under their project: entry
-	// (e.g. github.com/acme/api or local/site) -> folder here ("" if unknown).
+	// (e.g. github.com/acme/api or local/site) -> folders here (none if
+	// unknown; two clones of one repository give two folders, doc 06 §22).
 	VaultDir     string
-	VaultEntries map[string]string
+	VaultEntries map[string][]string
 }
 
 // OrganizeDir is the vault folder of files without a project yet (doc 06
@@ -195,11 +200,12 @@ func Build(opt Options) ([]Project, []string) {
 
 	out := make([]Project, 0, len(paths))
 	for p, s := range paths {
-		pr := inspect(p, opt)
-		pr.LastOp, pr.LastTime, pr.FromScan = s.op, s.time, s.scan
-		out = append(out, pr)
+		for _, pr := range inspect(p, opt) {
+			pr.LastOp, pr.LastTime, pr.FromScan = s.op, s.time, s.scan
+			out = append(out, pr)
+		}
 	}
-	sort.Slice(out, func(i, j int) bool {
+	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Name != out[j].Name {
 			return out[i].Name < out[j].Name
 		}
@@ -253,9 +259,19 @@ func Scan(dir string) ([]string, error) {
 	return out, err
 }
 
-func inspect(path string, opt Options) Project {
+// inspect describes the file at path. A vault file whose project has more
+// than one folder here (clones) gives one Project per folder.
+func inspect(path string, opt Options) []Project {
+	p := inspectFile(path, opt)
+	if p.Missing || p.Problem != "" {
+		return []Project{p}
+	}
+	return inVault(p, opt)
+}
+
+func inspectFile(path string, opt Options) Project {
 	dir := filepath.Dir(path)
-	p := Project{File: path, Root: dir}
+	p := Project{File: path, Root: dir, Dir: dir}
 	info, err := os.Lstat(path)
 	if err != nil {
 		p.Missing = true
@@ -313,45 +329,64 @@ func inspect(path string, opt Options) Project {
 		p.Uncommitted = git(p.Root, "status", "--porcelain", "--", p.Rel) != ""
 		p.Ignored = gitOK(p.Root, "check-ignore", "-q", "--", p.Rel)
 	}
-	inVault(&p, opt)
 	return p
 }
 
 // inVault shows a vault file as its project: the name of the project (and its
 // subfolder) instead of "cofre", and the project folder when it is known here.
-func inVault(p *Project, opt Options) {
+// A project with two folders here (two clones) shows the file under each one;
+// one with none keeps the vault folder as Root and an empty Dir.
+func inVault(p Project, opt Options) []Project {
 	if opt.VaultDir == "" || !samePath(p.Root, opt.VaultDir) {
-		return
+		return []Project{p}
 	}
 	rel := filepath.ToSlash(p.Rel)
 	dir := path.Dir(rel)
 	if dir == "." {
-		return
+		return []Project{p}
 	}
-	best, folder := "", ""
+	best := ""
+	var folders []string
 	for e, f := range opt.VaultEntries {
 		if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(best) {
-			best, folder = e, f
+			best, folders = e, f
 		}
 	}
 	p.Entry = dir
 	p.Remote, p.Uncommitted, p.Ignored = "", false, false
 	p.Rel = path.Base(rel)
+	p.Dir = ""
 	if best == "" {
 		p.Name = path.Base(dir)
 		p.Root = filepath.Join(opt.VaultDir, filepath.FromSlash(dir))
-		return
+		return []Project{p}
 	}
 	sub := strings.TrimPrefix(strings.TrimPrefix(dir, best), "/")
 	p.Name = path.Base(best)
 	if sub != "" {
 		p.Name += "/" + sub
 	}
-	if folder != "" {
-		p.Root = filepath.Join(folder, filepath.FromSlash(sub))
-	} else {
-		p.Root = filepath.Join(opt.VaultDir, filepath.FromSlash(dir))
+	var out []Project
+	seen := map[string]bool{}
+	for _, folder := range folders {
+		if folder == "" || seen[folder] {
+			continue
+		}
+		seen[folder] = true
+		q := p
+		q.Root = filepath.Join(folder, filepath.FromSlash(sub))
+		q.Dir = q.Root
+		q.Name = filepath.Base(folder)
+		if sub != "" {
+			q.Name += "/" + sub
+		}
+		out = append(out, q)
 	}
+	if len(out) == 0 {
+		p.Root = filepath.Join(opt.VaultDir, filepath.FromSlash(dir))
+		return []Project{p}
+	}
+	return out
 }
 
 func samePath(a, b string) bool {

@@ -144,14 +144,19 @@ func (a *App) tagOwner(dir, tag, except string) string {
 	return ""
 }
 
-// noDefaultHint explains, when .env.enc is missing but the project has tagged
-// files, that a tag must be given (decision 14).
+// noDefaultHint explains, when the folder has neither a default nor .env.enc
+// but has protected files, how to choose one (decision 14, revised by doc 06
+// §22.2: the CLI never chooses on its own, but follows the default the person
+// marked).
 func (a *App) noDefaultHint(cmd string) string {
-	tags := tagList(a.projectFiles(a.cwd()))
-	if len(tags) == 0 {
+	files := a.projectFiles(a.cwd())
+	if len(files) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("este projeto não tem .env.enc; escolha pela tag: envguard %s <tag> (tags: %s)", cmd, strings.Join(tags, ", "))
+	if tags := tagList(files); len(tags) > 0 {
+		return fmt.Sprintf("este projeto não tem .env.enc nem arquivo padrão; escolha pela tag: envguard %s <tag> (tags: %s), ou marque um padrão na home: Projetos → Usar como padrão", cmd, strings.Join(tags, ", "))
+	}
+	return fmt.Sprintf("este projeto não tem .env.enc nem arquivo padrão; marque um padrão na home: Projetos → Usar como padrão, ou escolha o arquivo: envguard %s -f <arquivo>", cmd)
 }
 
 // looksLikeTag tells a tag from a file name in "edit <arg>": names have a dot
@@ -160,18 +165,32 @@ func looksLikeTag(arg string) bool {
 	return !strings.ContainsAny(arg, `./\`) && envfile.IsTag(strings.ToLower(arg))
 }
 
-// pickEnc chooses the file of run: by tag, by -f, or the default .env.enc.
-func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (encTarget, error) {
+// pickEnc chooses the file of run and edit (doc 06 §22.2): by tag, by -f, or,
+// without either, the default marked for the folder, else .env.enc. byDefault
+// tells the file came from the default.
+func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget, byDefault bool, err error) {
 	if tag != "" {
-		return a.resolveTag(tag)
+		t, err = a.resolveTag(tag)
+		return t, false, err
 	}
-	t, err := a.resolveEnc(file)
-	if err != nil && !explicit {
+	if explicit {
+		t, err = a.resolveEnc(file)
+		return t, false, err
+	}
+	fd := a.folderDefault(a.cwd())
+	if fd.Stale {
+		fmt.Fprintf(a.stderr(), "aviso: %s\n", staleDefaultWarning(fd.Marked))
+	} else if fd.Marked != "" && fd.File != nil {
+		return fd.File.Target, true, nil
+	}
+	t, err = a.resolveEnc(file)
+	if err != nil {
 		if hint := a.noDefaultHint(cmd); hint != "" {
-			return encTarget{}, fmt.Errorf("%s", hint)
+			return encTarget{}, false, fmt.Errorf("%s", hint)
 		}
+		return t, false, err
 	}
-	return t, err
+	return t, true, nil
 }
 
 // flagSet reports whether the flag name was given on the command line.

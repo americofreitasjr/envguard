@@ -168,7 +168,7 @@ func TestVaultFilesShowTheirProject(t *testing.T) {
 	folder := filepath.Join(dir, "src", "loja")
 
 	list, _ := Build(Options{Scan: []string{vault}, VaultDir: vault,
-		VaultEntries: map[string]string{"github.com/acme/loja": folder, "local/site": ""}})
+		VaultEntries: map[string][]string{"github.com/acme/loja": {folder}, "local/site": nil}})
 	m := byFile(list)
 	p := m[web]
 	if p.Name != "loja/web" || p.Root != filepath.Join(folder, "web") || p.Rel != ".env.enc" || p.Entry != "github.com/acme/loja/web" {
@@ -177,5 +177,48 @@ func TestVaultFilesShowTheirProject(t *testing.T) {
 	q := m[other]
 	if q.Name != "site" || q.Root != filepath.Join(vault, "local", "site") || q.Rel != ".env.prd.enc" {
 		t.Errorf("arquivo do cofre sem pasta conhecida = %+v", q)
+	}
+}
+
+// T96 (index): a vault project cloned in two folders shows its file under each
+// one; Dir is the folder where run finds it, "" without a folder here.
+func TestVaultFileUnderTwoClones(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("sem git")
+	}
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	vault := filepath.Join(dir, "cofre")
+	_ = exec.Command("git", "init", "-q", vault).Run()
+	f := filepath.Join(vault, "github.com", "acme", "loja", "dev.env.enc")
+	writeEnc(t, f, id, "K=ENVGUARD_CANARY_clone\n")
+	lost := filepath.Join(vault, "local", "site", ".env.enc")
+	writeEnc(t, lost, id, "K=ENVGUARD_CANARY_clone2\n")
+	a, b := filepath.Join(dir, "src", "loja"), filepath.Join(dir, "outro", "loja-2")
+	local := filepath.Join(dir, "src", "api", "web", ".env.enc")
+	writeEnc(t, local, id, "K=ENVGUARD_CANARY_clone3\n")
+
+	list, _ := Build(Options{Scan: []string{vault, filepath.Join(dir, "src", "api")}, VaultDir: vault,
+		VaultEntries: map[string][]string{"github.com/acme/loja": {b, a}}})
+	var dirs []string
+	for _, p := range list {
+		switch p.File {
+		case f:
+			dirs = append(dirs, p.Dir)
+			if p.Root != p.Dir {
+				t.Errorf("Root %s, Dir %s", p.Root, p.Dir)
+			}
+		case lost:
+			if p.Dir != "" {
+				t.Errorf("arquivo sem pasta aqui com Dir %q", p.Dir)
+			}
+		case local:
+			if p.Dir != filepath.Dir(local) {
+				t.Errorf("arquivo da pasta com Dir %q", p.Dir)
+			}
+		}
+	}
+	if len(dirs) != 2 || !(dirs[0] == a && dirs[1] == b || dirs[0] == b && dirs[1] == a) {
+		t.Fatalf("pastas do arquivo = %v", dirs)
 	}
 }

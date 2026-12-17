@@ -62,7 +62,7 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 		}
 	}
 	v.Program = append(v.Program, shortcuts()...)
-	for _, p := range []string{a.devicePath(), a.vaultDir(), a.linksPath(), a.auditPath()} {
+	for _, p := range []string{a.devicePath(), a.vaultDir(), a.linksPath(), a.defaultsPath(), a.auditPath()} {
 		if p != "" && fileExists(p) {
 			v.Data = append(v.Data, p)
 		}
@@ -196,7 +196,7 @@ func (u *homeUninstall) run(all, revoke bool) {
 				failed = append(failed, vdir+" (não parece o cofre; apague você)")
 			}
 		}
-		for _, p := range []string{a.linksPath(), a.devicePath(), a.auditPath()} {
+		for _, p := range []string{a.linksPath(), a.defaultsPath(), a.devicePath(), a.auditPath()} {
 			if p != "" && fileExists(p) {
 				rm(p, false)
 				_ = os.Remove(filepath.Dir(p)) // only if empty

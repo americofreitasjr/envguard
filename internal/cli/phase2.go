@@ -141,23 +141,40 @@ func (a *App) cmdEdit(args []string) int {
 				fmt.Fprintf(stderr, "erro: %v\n", err)
 				return 1
 			}
-			return a.editFile(t.Path, "")
+			return a.editFile(editPath(t), "")
 		}
 		*file = fset.Arg(0)
 	} else if !flagSet(fset, "f") {
-		if _, err := a.resolveEnc(*file); err != nil {
-			if hint := a.noDefaultHint("edit"); hint != "" {
-				fmt.Fprintf(stderr, "erro: %s\n", hint)
-				return 1
-			}
+		// Without a tag: the folder's default, else .env.enc (doc 06 §22.2,
+		// decision 41: run and edit behave the same).
+		t, byDefault, err := a.pickEnc(*file, "", false, "edit")
+		if err == nil {
+			return a.editWith(editPath(t), "", byDefault)
+		}
+		if hint := a.noDefaultHint("edit"); hint != "" {
+			fmt.Fprintf(stderr, "erro: %s\n", hint)
+			return 1
 		}
 	}
 	return a.editFile(*file, "")
 }
 
+// editPath is the path to give editFile for t: the place in the project, so the
+// vault file keeps its project details on the approval page.
+func editPath(t encTarget) string {
+	if t.ProjectFile != "" {
+		return t.ProjectFile
+	}
+	return t.Path
+}
+
 // editFile runs the edit flow for one file; origin, when set, is shown first in
 // the heuristic origin (e.g. "envguard home").
-func (a *App) editFile(path, origin string) int {
+func (a *App) editFile(path, origin string) int { return a.editWith(path, origin, false) }
+
+// editWith is editFile; byDefault says the file is the folder's default,
+// chosen by edit without a tag (doc 06 §22.4).
+func (a *App) editWith(path, origin string, byDefault bool) int {
 	stderr, stdout := a.stderr(), a.stdout()
 	dev := a.loadDevice()
 	if dev == nil {
@@ -205,6 +222,9 @@ func (a *App) editFile(path, origin string) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
+	}
+	if origin == "" {
+		a.markDefault(req, target, byDefault)
 	}
 	if origin != "" {
 		req.Origin = append([]string{origin}, req.Origin...)
