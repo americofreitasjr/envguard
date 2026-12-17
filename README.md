@@ -100,6 +100,7 @@ O resto (cofre, outros computadores, recuperação, auditoria, exportação, atu
 | Documento | Para quem |
 |---|---|
 | [Guia de uso](docs/uso.md) | Dia a dia: home, cofre, outro computador, exportação, recuperação |
+| [Manual funcional](docs/manual/README.md) | Cada tela e cada caso de uso, com imagens |
 | [Instalação e desinstalação](docs/instalacao.md) | Instalação manual, versões de teste, código-fonte, cliente OAuth próprio |
 | [Segurança](docs/seguranca.md) | O que o EnvGuard garante e os ataques que funcionam de propósito |
 | [Node.js](docs/node.md) | Scripts do `package.json`, `.env.test`, frameworks |
