@@ -139,6 +139,12 @@ public static class EnvGuardLnk {
     $k.CreateSubKey('DefaultIcon').SetValue('', $ico + ',0')
     $k.CreateSubKey('shell\open\command').SetValue('', '"' + $target + '" __abrir "%1"')
     $k.Close()
+    # Avisa o Windows do link novo; sem isso, o clique no aviso pode dizer
+    # "Obter um aplicativo para abrir este link" ate o proximo login.
+    if (-not ('EnvGuardAssoc' -as [type])) {
+      Add-Type -TypeDefinition 'public static class EnvGuardAssoc { [System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b); }'
+    }
+    [EnvGuardAssoc]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
     Write-Host 'Avisos de aprovacao registrados (atalho EnvGuard e link envguard:).'
   } catch {
     Write-Host "Aviso: os avisos de aprovacao nao foram registrados: $($_.Exception.Message)"
@@ -148,7 +154,13 @@ public static class EnvGuardLnk {
 
 & $target version
 Write-Host ''
-Write-Host 'Proximo passo (fora do agente de IA): envguard setup'
+$configured = $false
+try { $configured = ((& $target __info-publica 2>$null) -join '') -match '"configurado":true' } catch { }
+if ($configured) {
+  Write-Host 'Este computador ja esta configurado. Para abrir a home: envguard'
+} else {
+  Write-Host 'Proximo passo (fora do agente de IA): envguard setup'
+}
 
 # Sec. 20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
 # cada uma com a sua chave. Se este Windows tem WSL com alguma distribuicao,

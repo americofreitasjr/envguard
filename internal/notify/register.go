@@ -64,6 +64,16 @@ func (r Registration) names() (appID, shortcut, scheme string) {
 	return
 }
 
+// AssocChangedPS tells Windows that a link type was registered
+// (SHChangeNotify with SHCNE_ASSOCCHANGED). Without it, the Explorer, the
+// notices and Win+R may keep the old list of links and answer "Obter um
+// aplicativo para abrir este link" until the next sign-in.
+const AssocChangedPS = `if (-not ('EnvGuardAssoc' -as [type])) {
+  Add-Type -TypeDefinition 'public static class EnvGuardAssoc { [System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b); }'
+}
+[EnvGuardAssoc]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+`
+
 // Script is the PowerShell that writes the registration, without administrator.
 func (r Registration) Script() string {
 	appID, shortcut, scheme := r.names()
@@ -88,7 +98,7 @@ $k.SetValue('URL Protocol', '')
 $k.CreateSubKey('DefaultIcon').SetValue('', $ico + ',0')
 $k.CreateSubKey('shell\open\command').SetValue('', ` + psQuote(r.Command) + `)
 $k.Close()
-`
+` + AssocChangedPS
 }
 
 // UnregisterScript removes the shortcut and the link written by Script or by
@@ -103,7 +113,7 @@ func UnregisterScript(shortcut, scheme string) string {
 	return `$ErrorActionPreference = 'SilentlyContinue'
 Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) ` + psQuote(shortcut+".lnk") + `) -Force
 [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\Classes\` + scheme + `', $false)
-`
+` + AssocChangedPS
 }
 
 // RunPowerShell runs script and returns its error, with the first line it
