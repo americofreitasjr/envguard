@@ -84,6 +84,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-27 | Verificar atualização | Configuração | não |
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
+| UC-30 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
 
 ---
 
@@ -205,6 +206,10 @@ A página de aprovação diz o que será liberado (projeto e tag), o comando, o 
 ![Detalhes do pedido](img/31-aprovar-detalhes.png)
 
 ![Autorizado](img/32-aprovado.png)
+
+Com o app autenticador, **Autorizar** e **Negar** respondem sem trocar de página: a janela mostra "Autorizado" ou "Negado" por 2 segundos e se fecha sozinha. Com o Google, o login passa pela página do Google e a janela não consegue se fechar; a página final diz "Pronto. Pode fechar esta janela." Se o navegador bloquear o script da página, os botões funcionam como antes e a janela fica aberta com o resultado. *(A imagem acima ainda é a da versão anterior, que dizia "Pode fechar esta aba"; a tela nova não foi refeita.)*
+
+Quando o pedido vem do terminal, o sistema também mostra um aviso do EnvGuard; veja [Avisos de aprovação](#uc-30--avisos-de-aprovação).
 
 No terminal, o comando roda normalmente:
 
@@ -398,7 +403,7 @@ E troque as senhas e chaves dos projetos na origem.
 
 ## 15. Configuração
 
-A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador e a versão. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
+A página **Configuração** reúne a aprovação, a recuperação, a chave deste computador, a versão e os avisos. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora.
 
 ![Configuração](img/110-configuracao.png)
 
@@ -417,6 +422,25 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique:
 ![Chave nova criada](img/114-recuperacao-nova.png)
 
 **UC-27 · Versão e atualização.** A home verifica atualização ao abrir; dá para desligar, porque a consulta revela o seu IP ao GitHub. **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre a home na versão nova. A versão anterior fica como `envguard.old`.
+
+<a id="uc-30--avisos-de-aprovação"></a>
+**UC-30 · Avisos de aprovação.** Quando um `envguard run` ou `envguard edit` feito no terminal (por você, pelo `npm run dev` ou por um agente) precisa de aprovação, o computador mostra um aviso do EnvGuard, com o nome e o logo no topo, junto com a janela de aprovação, que abre como sempre. Assim você fica sabendo mesmo se estiver em outra janela. O que você inicia na home (exportar, excluir, editar pela home) não avisa: você já está olhando para a tela.
+
+- **O que o aviso diz:** "Pedido de aprovação", "<projeto> pede os valores de <arquivo> (tag <tag>)" e, na segunda linha, a operação (por exemplo, `run · npm run dev` ou `edit`). Só nomes, nunca valores.
+- **Clicar no aviso** abre o pedido numa janela nova, se ele ainda estiver esperando. Se a primeira janela ainda estiver aberta, ficam duas do mesmo pedido; qualquer uma serve. Depois que o pedido termina, o clique não abre nada. **O aviso nunca aprova:** a aprovação é sempre na janela, com o código ou o login.
+- **Windows:** o aviso fica guardado na central de notificações. Ele depende do atalho EnvGuard do menu Iniciar, que o instalador (`install.ps1`) registra. O EnvGuard do WSL usa o mesmo registro: com o EnvGuard instalado no Windows, não há nada a fazer no WSL.
+- **Só o WSL instalado:** em **Configuração → Avisos**, **Ligar avisos do Windows** registra o EnvGuard no Windows, apontando para o WSL. Você ganha também o atalho EnvGuard no menu Iniciar, que abre a home. Com o EnvGuard do Windows instalado, esse botão não aparece.
+- **Linux com área de trabalho:** o aviso vem pelo sistema de notificações (`notify-send`), com o botão **Abrir pedido**. Em versões antigas, sem botão, o aviso termina com "A janela de aprovação está aberta." Sem área de trabalho (servidor, SSH), não há aviso.
+- **Mac:** sem aviso por enquanto.
+
+Em **Configuração → Avisos**:
+
+- **Desligar** / **Ligar:** muda na hora, sem aprovação (não muda quem libera os segredos), e fica na auditoria. Desligados, os pedidos continuam abrindo a janela de aprovação.
+- **Mostrar um aviso:** mostra um aviso de exemplo, sem pedido nenhum. Se ele não aparecer, confira o modo Não perturbar do Windows.
+
+**Cuidado com avisos falsos.** Qualquer programa do seu computador consegue mostrar uma notificação parecida e levar você a uma página falsa que pede o código do app autenticador. Confira o pedido na janela antes de digitar o código. A passkey, quando estiver disponível, não pode ser repassada por uma página falsa.
+
+*As telas do aviso e da seção Avisos ainda não foram feitas para este manual: o comportamento acima foi implementado em 17/12/2026, e as imagens virão no próximo teste do manual.*
 
 **Desinstalar** aparece na Configuração quando o EnvGuard foi instalado pelo instalador; veja [Instalação e desinstalação](../instalacao.md#desinstalação).
 
@@ -476,6 +500,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 - **Login Google:** o binário de teste não traz o cliente oficial; o fluxo é o mesmo, com o login no lugar do código.
 - **Atualizar e Desinstalar pela home:** o binário de teste já era a versão mais nova e não estava instalado no lugar padrão.
 - **Windows:** o atalho do Menu Iniciar e o Event Log não foram testados neste ambiente (WSL).
+- **Avisos de aprovação (UC-30):** sem telas ainda; o clique no aviso e o Linux com área de trabalho não foram testados.
 - **Exportação em texto puro:** a tela foi conferida, mas o download não foi feito.
 - **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.
 
