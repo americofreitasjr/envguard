@@ -921,3 +921,70 @@ Depois de implementar: refazer a tela 19 (Projetos) e o caso de uso de tags com 
 - **Não há "desmarcar"**: para voltar ao `.env.enc`, marque-o como padrão.
 - A auditoria registra a troca como `config` com `default_folder`, `from` e `to` (só nomes). O pedido de `run`/`edit` sem tag leva `by_default` e, quando o arquivo mudou, `default_was`, que alimentam o alerta da próxima vez.
 - Padrão de arquivo inexistente: a home mostra o aviso na pasta, e a CLI avisa no terminal e segue para o `.env.enc`.
+
+## 23. Instalação de teste ao lado da principal (aprovado em 18/12/2026)
+
+> Status: **aprovado em 18/12/2026**, para a v0.5.0-rc.3. Pedido do autor em 18/12/2026: testar cada versão candidata (RC) no próprio computador **sem** trocar a instalação que cuida dos projetos de verdade. Vale já para os testes da v0.5.0, que ficam pausados até a rc.3.
+
+**O problema.** Hoje o computador tem uma instalação só. Testar uma RC é trocar a versão da operação: um erro da RC atinge os projetos de verdade, e voltar para a versão anterior pode falhar, porque a RC pode gravar configurações novas (passkey, padrões). Um "canal de RC" escolheria só qual versão a instalação única segue, e não resolve isso.
+
+**A proposta.** Duas instalações independentes no mesmo computador, que não compartilham nada:
+
+| | Principal (operação) | Teste |
+|---|---|---|
+| Comando | `envguard` | `envguard-rc` |
+| Versão | a última oficial | a mais nova, RC ou oficial |
+| Chave do computador | `envguard` (como hoje) | `envguard-rc` |
+| Cofre, auditoria, `ligacoes.json`, `padroes.json`, perfil da janela | pastas `envguard` | pastas `envguard-rc` |
+| Porta da home (Windows / WSL) | 47613 / 47614 | 47615 / 47616 |
+| Link dos avisos | `envguard:` | `envguard-rc:` |
+| Atalho, ícone e nome nos avisos | EnvGuard | EnvGuard RC |
+| Instalador | `install.ps1` / `install.sh` | `install-rc.ps1` / `install-rc.sh` |
+
+### 23.1 Como o programa sabe qual é
+
+Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a instalação de teste; qualquer outro nome é a principal. É o mesmo binário do release; só o instalador muda o nome. Assim o clique num aviso, o atalho e a atualização pela home continuam na instalação certa, sem variável de ambiente.
+
+### 23.2 Instalador de teste
+
+- `install-rc.ps1` e `install-rc.sh` vão em todo release, ao lado dos instaladores de hoje. Eles instalam a versão **mais nova**, contando as RCs (pela lista de releases do GitHub), com a mesma conferência do hash.
+- Link fixo: `…/releases/latest/download/install-rc.sh` (e `.ps1`). Ele só passa a existir quando sair uma versão oficial com esses arquivos (a v0.5.0); até lá, o link leva o número da RC (`…/releases/download/v0.5.0-rc.3/install-rc.sh`).
+- Windows: `%LOCALAPPDATA%\Programs\envguard-rc\envguard-rc.exe`, atalho "EnvGuard RC", link `envguard-rc:`, pasta no PATH. Linux/WSL: `~/.local/bin/envguard-rc` e `envguard-rc.desktop`.
+- A dica "instale também do outro lado" aponta para o instalador do mesmo tipo.
+- `ENVGUARD_VERSION` continua valendo nos dois, para fixar uma versão.
+
+### 23.3 Na tela
+
+- Uma **faixa "Versão de teste"** no topo da home, do setup e da página de aprovação, com a versão; o título da janela e o nome no aviso são "EnvGuard RC". A ideia é nunca confundir qual instalação está pedindo a aprovação.
+- O setup da instalação de teste avisa: **use dados de teste e um repositório de cofre separado**, nunca o da instalação principal.
+- No WSL, "Usar o mesmo cofre do Windows" liga a instalação de teste do WSL à **de teste** do Windows.
+
+### 23.4 Atualizar e desinstalar
+
+- A atualização pela home da instalação de teste segue a versão mais nova, RC ou oficial; a principal continua só com versões oficiais (regra de hoje, pelo hífen da versão, passa a valer também pelo nome da instalação).
+- **Desinstalar** pela home remove só a própria instalação. A principal nunca é tocada pela de teste, e vice-versa.
+
+### 23.5 Segurança
+
+- Nenhuma garantia muda: cada instalação tem a própria chave, o próprio cofre e a própria auditoria, com as mesmas regras.
+- **Risco novo R33:** confundir as duas instalações e aprovar na errada, ou ligar a de teste ao cofre de verdade. Defesa: faixa "Versão de teste" e nome "EnvGuard RC" em toda tela e aviso, portas e links diferentes, e o aviso do setup. **Residual aceito:** quem usa dados de verdade na instalação de teste assume o risco da RC.
+- Registrar no doc 01 (R33) e no doc 03.
+
+### 23.6 Fora do escopo
+
+- Mais de duas instalações, ou instalação de teste com outro nome.
+- Copiar dados da principal para a de teste (dá para exportar pela home e importar na de teste, se a pessoa quiser).
+- Um link de RC fora do GitHub (o site só é publicado a partir do `main`).
+
+### 23.7 Testes novos (doc 03)
+
+- **T100:** com o executável chamado `envguard-rc`, chave, cofre, auditoria, `ligacoes.json`, `padroes.json`, perfil da janela, porta, link, atalho e nome nos avisos são os da instalação de teste; com `envguard`, os de hoje.
+- **T101:** `install-rc.sh` e `install-rc.ps1` instalam a versão mais nova contando RCs, conferem o hash e não tocam na instalação principal; a dica do outro lado aponta para o instalador de teste.
+- **T102:** a home, o setup e a aprovação da instalação de teste mostram a faixa "Versão de teste"; os da principal, não.
+- **T103:** a atualização da instalação de teste oferece RCs; a da principal, não.
+- **T104:** Desinstalar → tudo na instalação de teste não apaga nada da principal (e vice-versa).
+
+### 23.8 Decisões (respondidas pelo autor em 18/12/2026)
+
+- **42. Nome.** `envguard-rc` (comando) e "EnvGuard RC" (atalho e avisos).
+- **43. A instalação principal agora.** Fica sem instalação até a v0.5.0 oficial; até lá, só a de teste, com dados de teste.
