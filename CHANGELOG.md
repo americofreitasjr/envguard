@@ -2,6 +2,18 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.4 — 18/12/2026
+
+### O que mudou
+
+#### Correções
+* **Primeira abertura pelo atalho.** Num computador ainda não configurado, o atalho do menu Iniciar abre a configuração; antes abria a home só com a pendência "Configure este computador".
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 e as correções da rc.2 e da rc.3. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.4
+
 ## v0.5.0-rc.3 — 18/12/2026
 
 ### O que mudou
