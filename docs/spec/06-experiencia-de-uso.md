@@ -1028,13 +1028,16 @@ Projeto "Loja"                 ← nome escolhido pela pessoa
 
 Fica no repositório do cofre, ao lado dos arquivos, e vai junto no commit e no push de sempre:
 
+Um único arquivo, `<cofre>/projetos.json`, com duas partes:
+
 ```
-<cofre>/projetos/<id>.json        nome do projeto e os arquivos dele (com tag e padrão)
-<cofre>/maquinas/<chave>.json     as pastas desta máquina: pasta → projeto
+projetos   nome de cada projeto e os arquivos dele (com tag e padrão), compartilhados por todas as máquinas
+maquinas   uma seção por máquina (pela chave dela): as pastas daquela máquina, pasta → projeto
 ```
 
-- **Um arquivo por máquina** para as pastas: cada máquina só escreve o seu, então Windows, WSL e outro computador mudando ao mesmo tempo não geram conflito no git.
-- **Um arquivo por projeto** para nome, arquivos e padrão: renomear um projeto num computador e outro projeto noutro também não conflita. Conflito no mesmo projeto: vale o mais recente e a home avisa.
+- **Cada máquina só escreve a sua seção** em `maquinas`; a parte `projetos` é a mesma para todas.
+- **Gravar:** baixa o cofre, aplica a mudança, faz o commit e o push (como hoje).
+- **Conflito** (outra máquina gravou entre o baixar e o push, caso raro com um usuário só): a máquina desfaz o próprio commit, baixa o cofre de novo e a home avisa "Outro computador gravou ao mesmo tempo. Faça a mudança de novo." Nada é juntado por conta própria e nada da outra máquina se perde.
 - **Só nomes e caminhos**, nunca valores. O cofre já é um repositório privado da pessoa; os caminhos passam a ir para ele (antes ficavam só no computador).
 - O `ligacoes.json` e o `padroes.json` deixam de existir depois da migração (§24.8). O C7 do doc 05 volta a não ter exceções locais.
 
@@ -1042,15 +1045,15 @@ Fica no repositório do cofre, ao lado dos arquivos, e vai junto no commit e no 
 
 Ameaça nova: quem consegue escrever no repositório do cofre (um token do GitHub vazado, por exemplo) edita o registro e liga a pasta de um projeto a outro arquivo, por exemplo o de produção.
 
-- **Cada máquina assina o seu `maquinas/<chave>.json`** com uma chave de assinatura própria (Ed25519 da biblioteca padrão do Go, como a atualização assinada do R26; nada de criptografia própria). A chave privada fica no arquivo do dispositivo, embrulhada como a chave age.
-- **O `run` desta máquina só confia na assinatura desta máquina:** o mapeamento pasta → projeto que ele usa é o do arquivo dela, conferido com a chave dela. Arquivo desta máquina alterado ou sem assinatura: o `run` para e a home pede para conferir e regravar (com aprovação).
-- Os arquivos de **outras** máquinas servem só para mostrar ("este projeto também está no Notebook"), nunca para decidir o que o `run` daqui usa.
-- Os `projetos/<id>.json` (nome, tag, padrão) também levam a assinatura de quem gravou por último, conferida com as chaves do `computadores.json`. Conferência falha: a home avisa e a aprovação destaca o arquivo e a tag, como o R28 e o R32 já fazem.
+- **Cada máquina assina a sua seção de `maquinas`** com uma chave de assinatura própria (Ed25519 da biblioteca padrão do Go, como a atualização assinada do R26; nada de criptografia própria). A chave privada fica no arquivo do dispositivo, embrulhada como a chave age.
+- **O `run` desta máquina só confia na assinatura desta máquina:** o mapeamento pasta → projeto que ele usa é o da seção dela, conferido com a chave dela. Seção desta máquina alterada ou sem assinatura: o `run` para e a home pede para conferir e regravar (com aprovação).
+- As seções de **outras** máquinas servem só para mostrar ("este projeto também está no Notebook"), nunca para decidir o que o `run` daqui usa.
+- Cada projeto da parte `projetos` (nome, tag, padrão) também leva a assinatura de quem gravou por último, conferida com as chaves do `computadores.json`. Conferência falha: a home avisa e a aprovação destaca o arquivo e a tag, como o R28 e o R32 já fazem.
 
 ### 24.4 Qual arquivo o `run` usa
 
 1. A máquina é a desta instalação.
-2. A pasta é a mais específica do `maquinas/<esta>.json` que contém a pasta atual (num monorepo, `loja/api` vence `loja`).
+2. A pasta é a mais específica da seção desta máquina que contém a pasta atual (num monorepo, `loja/api` vence `loja`).
 3. O projeto é o daquela pasta. O arquivo é o da tag pedida (`envguard run <tag>`), senão o padrão do projeto.
 4. **Transição:** sem pasta no registro, vale a regra de hoje (o `.env.enc` no projeto e o remote git), e a home oferece **Adicionar esta pasta ao projeto**.
 
@@ -1058,7 +1061,7 @@ A página de aprovação passa a mostrar **projeto, pasta e arquivo**: "Loja · 
 
 ### 24.5 Padrão
 
-- **Por projeto**, gravado no `projetos/<id>.json`: o mesmo em todas as pastas e máquinas (decisão 39 muda).
+- **Por projeto**, gravado no projeto, em `projetos.json`: o mesmo em todas as pastas e máquinas (decisão 39 muda).
 - Trocar o padrão continua sem aprovação, fica na auditoria, e a aprovação seguinte destaca a troca (§22.4).
 
 ### 24.6 Telas
@@ -1096,13 +1099,13 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 
 - **Risco novo R34:** alteração do registro no repositório do cofre para ligar uma pasta a outro arquivo. Defesa: §24.3 (assinatura por máquina, e o `run` só confia na da própria máquina) e a aprovação mostrando projeto, pasta e arquivo. **Residual:** quem aprova sem ler, como no R28 e no R32.
 - **Risco novo R35:** o seletor de pastas mostra os nomes das pastas do computador na página local. Defesa: a página é a mesma home (token na URL, CSRF, `127.0.0.1`), só lista nomes de pastas e não segue links para fora da pasta escolhida. **Residual aceito:** um programa que já controla o navegador vê os nomes das pastas, o que ele já veria no disco.
-- O R32 (troca do padrão) passa a valer também para o `projetos/<id>.json`, com a mesma defesa.
+- O R32 (troca do padrão) passa a valer também para o `projetos.json`, com a mesma defesa.
 - Nenhuma garantia (G1–G4) muda: o registro não tem valores, e a liberação continua por operação.
 - Atualizar o doc 01 (R34, R35, R32), o doc 05 (§3, §7, §9 e C7) e o doc 03.
 
 ### 24.10 Testes novos (doc 03)
 
-- **T105:** o registro tem projetos, pastas por máquina e arquivos com tag; não tem valores; cada máquina só escreve o seu `maquinas/<chave>.json`; Windows e WSL gravando ao mesmo tempo não geram conflito.
+- **T105:** o registro (`projetos.json`) tem projetos, pastas por máquina e arquivos com tag; não tem valores; cada máquina só escreve a sua seção; gravação com conflito no push desfaz o commit local, não junta nada e a home pede para refazer.
 - **T106:** `run` acha o projeto pela pasta mais específica desta máquina e usa a tag pedida ou o padrão do projeto; sem pasta no registro, vale a regra de hoje.
 - **T107:** arquivo desta máquina alterado ou sem assinatura: o `run` para, e a home pede para conferir; arquivos de outras máquinas nunca decidem o `run` daqui.
 - **T108:** a migração cria um projeto por entrada do cofre, traz as pastas e o padrão, e só apaga o `ligacoes.json` e o `padroes.json` depois de gravar.
@@ -1112,7 +1115,7 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 ### 24.11 Decisões para o autor
 
 - **44. O que é um projeto.** Recomendação: **um nome escolhido pela pessoa, com pastas em várias máquinas** (muda a decisão 37).
-- **45. Um JSON ou vários.** Recomendação: **um por máquina (pastas) e um por projeto (nome, arquivos, padrão)**, para não haver conflito no git quando duas máquinas gravam ao mesmo tempo. Alternativa: um único `projetos.json`, mais simples de ler e com conflitos.
+- **45. Um JSON ou vários.** **Decidido pelo autor (18/12/2026): um JSON único** (`projetos.json`), com uma seção por máquina assinada por ela. Conflito no push é raro (um usuário só): a máquina desfaz a própria gravação e pede para fazer de novo.
 - **46. Assinatura.** Recomendação: **sim, Ed25519 por máquina**, com o `run` confiando só na assinatura da própria máquina (§24.3).
 - **47. Padrão.** Recomendação: **por projeto** (muda a decisão 39). Alternativa: por pasta, como hoje, mas no registro.
 - **48. Onde ficam os `.enc` no cofre.** Recomendação: **não mudam de lugar** (`github.com/dono/repo/…`, `local/<nome>/…`); o registro aponta para eles. Alternativa: mover para `projetos/<id>/…`, mais organizado, com uma migração maior.
