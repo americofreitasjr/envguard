@@ -2,6 +2,21 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.6 — 18/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Projetos com nome.** Cada projeto tem um nome, as pastas em cada computador e um arquivo padrão. Tudo isso fica no cofre e é igual em todos os computadores, inclusive no Windows e no WSL. Em Projetos dá para renomear, juntar dois projetos que são o mesmo e adicionar ou remover pastas (doc 06 §24).
+* **Seletor de pastas.** Adicionar pasta, Procurar a pasta e Proteger um projeto abrem um seletor que mostra só as pastas, com atalhos para a pasta pessoal e para as pastas do Windows (doc 06 §24).
+* **Nome da instalação no título.** O título das páginas mostra qual instalação está aberta, por exemplo "EnvGuard RC" (issue #17).
+
+#### Atenção ao atualizar
+* Na primeira abertura, Projetos pede para conferir e gravar os seus projetos no novo formato. Nada é decifrado e os arquivos do cofre não mudam de lugar. Faça isso em cada computador.
+* Versão de teste, com as novidades da v0.5.0-rc.1 e as correções da rc.2 à rc.5. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.6
+
 ## v0.5.0-rc.5 — 18/12/2026
 
 ### O que mudou
