@@ -140,7 +140,9 @@ func (a *App) otherFolderHint(vt encTarget, missing string) string {
 	if entry == vt.VaultRel || entry == "" {
 		return ""
 	}
-	here := filepath.Dir(missing)
+	// Compare folders relative to the project: RelPath resolves symbolic
+	// links (macOS keeps temporary folders under /var -> /private/var).
+	here := path.Dir(filepath.ToSlash(projects.RelPath(vt.ProjectDir, missing)))
 	var files []string
 	seen := map[string]bool{}
 	var dirs []string
@@ -149,7 +151,7 @@ func (a *App) otherFolderHint(vt encTarget, missing string) string {
 		if !ok {
 			continue
 		}
-		dir := filepath.Join(vt.ProjectDir, filepath.FromSlash(path.Dir(rel)))
+		dir := path.Dir(rel)
 		if dir == here {
 			continue
 		}
@@ -172,7 +174,7 @@ func (a *App) otherFolderHint(vt encTarget, missing string) string {
 		msg += fmt.Sprintf(" e mais %d", len(files)-max)
 	}
 	if len(dirs) == 1 {
-		if rel, err := filepath.Rel(here, dirs[0]); err == nil {
+		if rel, err := filepath.Rel(filepath.FromSlash(here), filepath.FromSlash(dirs[0])); err == nil {
 			msg += ". Rode o comando lá: cd " + filepath.ToSlash(rel)
 		}
 	} else {
