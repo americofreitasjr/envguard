@@ -15,7 +15,7 @@ body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans
 .head { display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; } .head .step { margin-left:auto; font-weight:400; font-size:13px; color:var(--muted); }
 h1 { font-size:22px; font-weight:600; margin:0 0 4px; } .sub { margin:0; color:var(--muted); }
 .opt { display:flex; gap:12px; padding:16px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
-.opt:has(input:checked) { border:2px solid var(--teal); background:var(--teal-bg); padding:15px; }
+.opt:has(> input:checked) { border:2px solid var(--teal); background:var(--teal-bg); padding:15px; }
 .opt.off { opacity:.55; cursor:not-allowed; }
 .opt input { accent-color:var(--teal); margin-top:4px; width:18px; height:18px; flex:none; }
 .field { display:flex; flex-direction:column; gap:6px; margin-top:16px; } .field b { font-size:14px; }

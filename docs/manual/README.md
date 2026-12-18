@@ -174,8 +174,6 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar na pasta (UC-32): um por pasta, e só com a pasta preenchida.
 
-> A tela abaixo ainda não mostra a coluna **Padrão** (doc 06 §22); ela será refeita.
-
 ![Conferir tag e projeto](img/17-enviar-conferir.png)
 
 O resultado diz o que foi ligado a cada projeto e o que ficou em "A organizar", e pede para apagar os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
@@ -188,8 +186,6 @@ A lista de **Projetos** é agrupada pela **pasta deste computador**: uma linha p
 
 A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção: a pasta aparece com os arquivos que combinam. Dois clones do mesmo repositório aparecem separados, cada um na sua pasta. Arquivos do cofre cujo projeto não tem pasta neste computador (ligado em outro computador, ou ainda não ligado aqui) ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
 
-> A tela abaixo é da versão anterior, com uma linha por arquivo, sem o agrupamento por pasta e sem o selo **padrão** (doc 06 §22). Ela será refeita.
-
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
 
 **UC-07 · Ligar um arquivo de "A organizar".** **Ligar a um projeto…** move o arquivo para a pasta do projeto no cofre, sem decifrar, e permite ajustar a tag. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
@@ -201,6 +197,8 @@ A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por 
 ![Trocar a tag](img/21-trocar-tag.png)
 
 **UC-32 · Usar um arquivo como padrão da pasta.** Numa pasta com vários arquivos (`dev.env.enc`, `prd.env.enc`), **Usar como padrão** escolhe qual deles `envguard run -- <comando>` e `envguard edit` usam quando vêm sem tag. O arquivo ganha o selo **padrão**. Há um padrão por pasta; para trocar, use **Usar como padrão** em outro arquivo, e para voltar ao `.env.enc`, marque-o. A troca não pede aprovação (não revela valores), vale só neste computador e fica na auditoria como mudança de configuração, com a pasta e os arquivos antigo e novo. Na próxima aprovação de `run` sem tag nessa pasta, a página destaca: "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc". Se não foi você que trocou, negue. Quando nada foi marcado, o `.env.enc` aparece com o selo. Se o arquivo marcado foi excluído ou renomeado, a pasta mostra um aviso e o padrão é ignorado até você marcar outro.
+
+![Padrão da pasta mudou](img/160-padrao-mudou.png)
 
 **UC-09 · Ver os nomes das variáveis.** **▸ nomes** abre os nomes das variáveis do arquivo, nunca os valores.
 
@@ -369,8 +367,6 @@ No computador novo, **Sincronizar**. Ele passa a abrir os arquivos.
 
 ### Windows com WSL
 
-> As telas desta parte ainda não foram refeitas: o texto descreve o comportamento da versão atual, e as imagens virão no próximo teste do manual.
-
 **UC-30 · Instalar e configurar os dois lados.** A regra é **instale onde os seus projetos rodam**. Para o EnvGuard, o Windows e o WSL do mesmo computador são dois computadores: cada um tem a sua instalação, a sua chave e a sua cópia do cofre, sincronizadas pelo repositório privado. Instalar só no Windows não vale para o WSL, e vice-versa: o `npm run dev` do WSL chama o `envguard` do Linux.
 
 | Onde você roda os projetos | Instale em | Configure |
@@ -388,6 +384,9 @@ No computador novo, **Sincronizar**. Ele passa a abrir os arquivos.
 **Configurar o segundo lado.** Comece pelo Windows: configure-o como primeiro computador e conecte o repositório privado (Cofre → Conectar repositório, [seção 10](#10-cofre-e-repositório-privado)). Depois, no WSL, rode `envguard`:
 
 1. No passo 2 do setup, a primeira opção é **Usar o mesmo cofre do Windows deste computador** (recomendada). O setup perguntou ao Windows, pela integração do WSL, só o que é público: o endereço do repositório do cofre e o nome do computador. Nenhuma chave ou segredo passa entre os lados.
+
+   ![Usar o mesmo cofre do Windows](img/95-wsl-mesmo-cofre.png)
+
 2. Ao continuar, o setup cria a chave do WSL e traz o cofre do repositório.
 3. A home do Windows abre em **Cofre → Dar acesso a outro computador** com a chave do WSL já colada e o nome sugerido ("DEV-2024 · WSL (Ubuntu)"). Confira o final da chave com o que o setup do WSL mostra, clique em **Dar acesso** e aprove, como sempre.
 4. No WSL, abra a home (`envguard`) e clique em **Sincronizar**: ele passa a abrir os arquivos.
@@ -477,7 +476,7 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique:
 
 **Limpar a janela** apaga a pasta da janela própria: sai da conta Google nela e esquece o tamanho. Serve para trocar de conta. Não pede aprovação e não mexe nos segredos, no cofre nem na configuração. Como a própria home costuma estar aberta na janela, a limpeza espera você fechar todas as janelas do EnvGuard (com a home ainda rodando no terminal); depois, abra a home de novo com `envguard`. No Windows e no WSL, a pasta é a mesma para as duas instalações, então limpar numa limpa a outra. **Desinstalar → tudo** também apaga essa pasta; **só o programa** a mantém.
 
-> A tela da seção Janela ainda não foi refeita para o manual.
+![Janela e Avisos na Configuração](img/150-janela-avisos.png)
 
 <a id="uc-33--avisos-de-aprovação"></a>
 **UC-33 · Avisos de aprovação.** Quando um `envguard run` ou `envguard edit` feito no terminal (por você, pelo `npm run dev` ou por um agente) precisa de aprovação, o computador mostra um aviso do EnvGuard, com o nome e o logo no topo, junto com a janela de aprovação, que abre como sempre. Assim você fica sabendo mesmo se estiver em outra janela. O que você inicia na home (exportar, excluir, editar pela home) não avisa: você já está olhando para a tela.
@@ -497,21 +496,38 @@ Em **Configuração → Avisos**:
 
 **Cuidado com avisos falsos.** Qualquer programa do seu computador consegue mostrar uma notificação parecida e levar você a uma página falsa que pede o código do app autenticador. Confira o pedido na janela antes de digitar o código. A passkey (UC-34) não pode ser repassada por uma página falsa.
 
-*As telas do aviso e da seção Avisos ainda não foram feitas para este manual: o comportamento acima foi implementado em 17/12/2026, e as imagens virão no próximo teste do manual.*
+A seção **Avisos** aparece na imagem da UC-31, acima. *A tela do próprio aviso ainda não foi feita para este manual: ela depende do Windows de verdade, e virá no próximo teste com o autor.*
 
 <a id="uc-34--aprovar-com-passkey"></a>
 **UC-34 · Aprovar com passkey.** Uma passkey aprova os pedidos sem digitar o código: você confirma com a digital, o rosto ou o PIN do **Windows Hello** (no Mac, o **Touch ID**), com o **celular** (escaneando o QR que o navegador mostra) ou tocando numa **chave física** (YubiKey ou similar). A passkey não entra no setup: ela é cadastrada depois, pela home, e o app autenticador (ou o login Google) continua configurado como alternativa.
 
 - **Sugestão no Início:** depois do setup, o Início mostra uma vez **"Aprovar mais rápido com Windows Hello"**, com **Cadastrar** e **Agora não**. "Agora não" esconde a sugestão; dá para cadastrar depois pela Configuração.
+
+  ![Sugestão de passkey no Início](img/140-passkey-sugestao.png)
+
 - **Cadastrar:** em **Configuração → Aprovação**, a linha **Passkeys** tem **Cadastrar** (ou **Cadastrar outra**). O modal pergunta o tipo (este computador, celular ou chave física) e um nome, por exemplo "Notebook do trabalho". **Cadastrar** abre uma nova janela que **pede primeiro o código do app (ou o login)**: é isso que impede um programa de cadastrar a própria passkey. Depois do código, a mesma janela mostra **Cadastrar a passkey**; **Criar a passkey** chama o Windows Hello, o QR do celular ou a chave. A janela diz "Passkey cadastrada" e se fecha sozinha. A primeira passkey cadastrada vira a preferida.
+
+  ![Cadastrar uma passkey](img/142-passkey-modal.png)
+
+  ![Código antes do cadastro](img/143-passkey-codigo.png)
+
+  ![Criar a passkey](img/144-passkey-cadastro.png)
+
+  ![Passkey cadastrada](img/145-passkey-cadastrada.png)
+
 - **Só com PIN:** o EnvGuard não consegue saber se você usou digital, rosto ou PIN. O cadastro do tipo **Este computador** e a linha dela na Configuração avisam: "Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar."
 - **Aprovar:** com passkey cadastrada, a página de aprovação abre em `http://localhost:<porta>` (a passkey não funciona em `127.0.0.1`). O botão principal é a passkey preferida ("Aprovar com Windows Hello", "Aprovar com o celular" ou "Aprovar com a chave física"); as outras aparecem como botões menores, e cada botão pede só as passkeys daquele tipo. **Usar o código do app** abre o campo do código na mesma página; com o login Google, **Entrar com o Google** fecha esta página e abre a do login. **Negar** continua igual. Cancelar a janela do Windows Hello não gasta tentativa; três passkeys ou códigos recusados negam o pedido. A assinatura vale só para aquele pedido e só naquela página.
+
+  ![Aprovar com passkey](img/146-aprovar-passkey.png)
+
+  ![Usar o código do app](img/147-aprovar-passkey-codigo.png)
+
 - **Preferida:** **Usar como preferida**, ao lado de cada passkey, troca o botão principal. Não pede aprovação (não muda quem pode aprovar) e fica na auditoria.
 - **Remover:** **Remover** pede o código do app (ou o login). Sem nenhuma passkey, a aprovação volta a ser só pelo código (ou pelo login).
 - **Sem novo código ou passkey por (UC-25):** vale igual. Depois de uma aprovação com passkey, `run` e `edit` pedem só o clique em Autorizar durante o tempo escolhido.
 - **Auditoria:** a aprovação aparece como "passkey Notebook do trabalho" (tipo e nome; nunca a assinatura nem o ID). O cadastro, a remoção e a troca da preferida aparecem como mudança de configuração.
 
-*As telas da passkey (sugestão no Início, linha Passkeys e modal de cadastro na Configuração, página de cadastro e página de aprovação com passkey) ainda não foram feitas para este manual: o comportamento acima foi implementado em 17/12/2026, e as imagens virão no próximo teste do manual. A tela da Configuração acima ainda mostra "Sem novo código por", nome antigo da opção.*
+*As telas foram feitas com uma passkey de teste, simulada no navegador. A janela do Windows Hello, o QR do celular e a chave física ainda não aparecem aqui.*
 
 **Desinstalar** aparece na Configuração quando o EnvGuard foi instalado pelo instalador; veja [Instalação e desinstalação](../instalacao.md#desinstalação).
 
