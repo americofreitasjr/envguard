@@ -2,6 +2,22 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.2 — 18/12/2026
+
+### O que mudou
+
+#### Correções
+* **Clique no aviso do Windows.** O instalador e a ativação dos avisos avisam o Windows do link `envguard:`, para o clique no aviso abrir a aprovação em vez de "Obter um aplicativo para abrir este link" (doc 06 §19).
+* **Janela de aplicativo.** Se o Edge ou o Chrome abre e fecha logo em seguida com erro, a página abre no navegador padrão (doc 06 §18).
+* **Arquivo em outra pasta.** Quando `envguard run` não acha o arquivo na pasta atual mas o projeto tem arquivos protegidos numa subpasta, o erro mostra a pasta certa (por exemplo, `cd api`).
+* **Instalador.** Num computador já configurado, o instalador indica como abrir a home em vez de pedir o setup de novo.
+* **Setup.** "Perdi meu computador" não aparece mais destacado antes de ser escolhido.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.2
+
 ## v0.5.0-rc.1 — 17/12/2026
 
 ### O que mudou
