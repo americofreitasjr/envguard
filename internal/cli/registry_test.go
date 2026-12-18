@@ -230,3 +230,17 @@ func TestRegistryJoin(t *testing.T) {
 		t.Fatalf("%d projetos depois de juntar", n)
 	}
 }
+
+// On macOS the temporary folder is behind a link (/var → /private/var): a
+// folder that does not exist yet still resolves through its parent.
+func TestRealPathMissingFolder(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "atalho")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("sem links")
+	}
+	r, _ := filepath.EvalSymlinks(real)
+	if got := realPath(filepath.Join(link, "api", "v2")); got != filepath.Join(r, "api", "v2") {
+		t.Fatalf("realPath = %s", got)
+	}
+}

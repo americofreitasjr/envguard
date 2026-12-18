@@ -183,7 +183,7 @@ func (a *App) migratePlan(reg *registry.Registry, mine *registry.Machine) *homep
 		seen := map[string]bool{}
 		for dir, name := range defs {
 			for _, f := range row.Folders {
-				if vault.SameFolder(dir, f) || strings.HasPrefix(filepath.Clean(dir), filepath.Clean(f)+string(filepath.Separator)) {
+				if vault.SameFolder(dir, f) || strings.HasPrefix(realPath(dir), realPath(f)+string(filepath.Separator)) {
 					if !seen[name] {
 						seen[name] = true
 						row.Defaults = append(row.Defaults, name)
@@ -456,4 +456,23 @@ func sameFolders(a, b map[string]string) bool {
 		}
 	}
 	return true
+}
+
+// realPath resolves links in the longest part of p that exists, so a folder
+// that is gone (or not created yet) still compares with its parent (on macOS,
+// /var is a link to /private/var).
+func realPath(p string) string {
+	p = filepath.Clean(p)
+	rest := ""
+	for dir := p; ; {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
+	}
 }
