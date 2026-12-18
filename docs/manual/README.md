@@ -21,6 +21,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - [10. Cofre e repositório privado](#10-cofre-e-repositório-privado)
 - [11. Outro computador](#11-outro-computador)
   - [Windows com WSL](#windows-com-wsl)
+  - [Instalação de teste (versões candidatas)](#instalação-de-teste-versões-candidatas)
 - [12. Conflito entre computadores](#12-conflito-entre-computadores)
 - [13. Perdi meu computador](#13-perdi-meu-computador)
 - [14. Tirar acesso e remover do cofre](#14-tirar-acesso-e-remover-do-cofre)
@@ -396,6 +397,33 @@ Se o Windows ainda não tem repositório privado, a opção aparece desabilitada
 **Saber em qual lado você está.** A barra lateral da home mostra, abaixo da marca, o nome da instalação: "DEV-2024 · Windows" ou "DEV-2024 · WSL (Ubuntu)". A aprovação mostra o lado na linha **Pasta** ("WSL (Ubuntu) · /home/ana/src/api-pagamentos"). No WSL, quando o Windows do mesmo computador também tem o EnvGuard, o título da janela da home também leva o lado ("EnvGuard — Início · WSL (Ubuntu)"). No Windows, o título ainda não mostra o lado.
 
 **Uma home por lado.** As duas homes podem ficar abertas ao mesmo tempo, cada uma com a sua porta. Rodar `envguard` no WSL abre a home do WSL, nunca a do Windows, e vice-versa.
+
+### Instalação de teste (versões candidatas)
+
+Para testar uma versão candidata (RC) sem trocar a instalação que cuida dos seus projetos, instale a **versão de teste** ao lado da principal (doc 06 §23). Ela é o comando `envguard-rc`, com chave, cofre, auditoria, porta, link dos avisos e atalho ("EnvGuard RC") próprios. Nada dela toca na instalação principal (`envguard`), e vice-versa.
+
+No Windows (PowerShell):
+
+```powershell
+irm https://github.com/americofreitasjr/envguard/releases/latest/download/install-rc.ps1 | iex
+```
+
+No Linux, WSL ou Mac:
+
+```bash
+curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install-rc.sh | sh
+```
+
+O instalador de teste instala a versão mais nova, contando as RCs. Até sair a primeira versão oficial com ele (a v0.5.0), troque `latest/download` por `download/<versão>`, por exemplo `download/v0.5.0-rc.3`.
+
+Depois, `envguard-rc` abre a home ou o setup da instalação de teste. Toda página dela traz a faixa **Versão de teste** no topo, e o título da janela e os avisos dizem "EnvGuard RC":
+
+![Setup da instalação de teste, com a faixa no topo](img/96-instalacao-teste.png)
+
+- **Use só dados de teste** e um repositório de cofre separado. Nunca ligue a instalação de teste ao cofre da principal.
+- No WSL, "Usar o mesmo cofre do Windows" liga a instalação de teste do WSL à **de teste** do Windows.
+- A atualização pela home da instalação de teste oferece as RCs novas e a versão oficial; a da principal, só as oficiais.
+- **Desinstalar** pela home da instalação de teste remove só ela.
 
 ## 12. Conflito entre computadores
 

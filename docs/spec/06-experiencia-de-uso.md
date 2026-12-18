@@ -988,3 +988,12 @@ Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a ins
 
 - **42. Nome.** `envguard-rc` (comando) e "EnvGuard RC" (atalho e avisos).
 - **43. A instalação principal agora.** Fica sem instalação até a v0.5.0 oficial; até lá, só a de teste, com dados de teste.
+
+### 23.9 Implementação (18/12/2026)
+
+- `internal/instance` decide pela base do nome do executável (`envguard-rc` ou `envguard-rc.exe`, sem diferenciar maiúsculas). Os pacotes de chave, auditoria, cofre, janela, avisos, instalação e atualização pegam dele os nomes, as pastas e as portas.
+- Pastas da instalação de teste: `envguard-rc` no lugar de `envguard` (ou `EnvGuard`) em cada caminho de hoje, por exemplo `%LOCALAPPDATA%\envguard-rc\cofre` e `~/.config/envguard-rc/device`.
+- A faixa entra por um embrulho dos servidores locais (`instance.Mark`): só respostas HTML, sem `Content-Disposition`; downloads e JSON passam intactos. Na instalação principal o embrulho nem é aplicado.
+- Os instaladores `install.sh` e `install.ps1` servem as duas instalações; `install-rc.*` só escolhem a versão (a primeira da lista do GitHub que já traz o `install-rc`) e chamam o `install.*` da mesma versão com `ENVGUARD_INSTALACAO=teste`. A dica do outro lado leva a mesma versão quando ela foi fixada (antes apontava sempre para a última oficial).
+- O release passa a ter 12 arquivos (os dois `install-rc`), e as notas de pré-lançamento indicam a instalação de teste.
+- A origem do Event Log do Windows continua "EnvGuard" nas duas.
