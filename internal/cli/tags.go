@@ -169,6 +169,9 @@ func looksLikeTag(arg string) bool {
 // without either, the default marked for the folder, else .env.enc. byDefault
 // tells the file came from the default.
 func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget, byDefault bool, err error) {
+	if a.regTampered() {
+		return encTarget{}, false, tamperedError()
+	}
 	if tag != "" {
 		t, err = a.resolveTag(tag)
 		return t, false, err

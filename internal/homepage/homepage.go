@@ -229,6 +229,16 @@ type Server struct {
 	UninstallRun   func(all, revoke bool)
 	RemoveHook     func(dir string) error
 	Uninstalled    func() string // non-empty once uninstalled: every page shows it
+	// Registry is the project registry of the vault (doc 06 §24); the others
+	// change it: no approval (they reveal no value), except Resign, which
+	// asks for the code or the login in a new window.
+	Registry      func() RegView
+	RenameProject func(id, name string) (string, error)
+	JoinProject   func(into, from string) (string, error)
+	AddFolder     func(id, dir string) (string, error)
+	RemoveFolder  func(dir string) (string, error)
+	Migrate       func(defaults map[string]string) (string, error)
+	Resign        func()
 	// VaultMap gives the vault folder and its entries (entry -> project folder
 	// here, "" if unknown), so that vault files show under their project.
 	VaultMap func(scan []string) (string, map[string][]string)
@@ -354,7 +364,12 @@ type pageData struct {
 	DeleteOne   *deleteItem  // "Excluir…" of one row
 	DeleteOpen  bool         // reopen the list after an error
 	Rows        []row
-	Groups      []group // Rows by folder of this computer (doc 06 §22.1)
+	Groups      []group     // Rows by project, or by folder of this computer (doc 06 §22.1, §24.6)
+	Reg         RegView     // the registry of the vault (doc 06 §24)
+	Picker      *pickerView // "Adicionar pasta…", "Procurar a pasta" (doc 06 §24.7)
+	Rename      *RegProject // "Renomear" modal
+	Join        *RegProject // "Juntar com outro projeto…" modal
+	JoinOthers  []RegProject
 	CanDefault  bool
 	Query       string
 	Filter      string
@@ -597,6 +612,12 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
+	mux.HandleFunc(base+"/projeto/renomear", s.renameProject(host, base))
+	mux.HandleFunc(base+"/projeto/juntar", s.joinProject(host, base))
+	mux.HandleFunc(base+"/projeto/pasta", s.addFolder(host, base))
+	mux.HandleFunc(base+"/projeto/remover-pasta", s.removeFolder(host, base))
+	mux.HandleFunc(base+"/projetos/migrar", s.migrate(host, base))
+	mux.HandleFunc(base+"/projetos/regravar", s.resign(host, base))
 	mux.HandleFunc(base+"/excluir", s.action(host, base, "/projetos", s.deleteAction))
 	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.SetWindow == nil {
@@ -1125,7 +1146,20 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 		}
 		d.Total = len(total)
+		d.Reg = s.regView()
 		d.Groups = s.buildGroups(d.Rows)
+		d.Picker = s.buildPicker(q)
+		if p := s.regProject(q.Get("renomear")); p != nil {
+			d.Rename = p
+		}
+		if p := s.regProject(q.Get("juntar")); p != nil {
+			d.Join = p
+			for _, o := range d.Reg.Projects {
+				if o.ID != p.ID {
+					d.JoinOthers = append(d.JoinOthers, o)
+				}
+			}
+		}
 		d.Rows = d.Rows[:0]
 		shown := map[string]bool{}
 		for _, g := range d.Groups {
@@ -1162,6 +1196,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	case "/cofre", "/cofre/ligar":
 		d.Page, d.Title = "cofre", "Cofre"
 		q := r.URL.Query()
+		d.Picker = s.buildPicker(q)
 		d.Folder = strings.TrimSpace(q.Get("pasta"))
 		scan := append([]string(nil), s.Scan...)
 		// Folders searched with Procurar stay in the search while the home is

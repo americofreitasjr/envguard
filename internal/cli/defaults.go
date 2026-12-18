@@ -7,6 +7,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -37,6 +38,11 @@ type folderDefault struct {
 
 func (a *App) folderDefault(dir string) folderDefault {
 	fd := folderDefault{Marked: a.loadDefaults().Get(dir)}
+	if lk := a.regFind(dir); lk.Project != nil {
+		// The default is the project's, the same in every folder and machine
+		// (doc 06 §24.5).
+		fd.Marked = lk.Project.Default
+	}
 	files := a.projectFiles(dir)
 	pick := func(name string) *protectedFile {
 		for i := range files {
@@ -147,6 +153,9 @@ func (a *App) setDefault(dir, file string) (string, error) {
 	if !found {
 		return "", fmt.Errorf("%s não é um arquivo protegido desta pasta", name)
 	}
+	if entry, root := a.projectEntry(dir); entry != "" {
+		return a.setProjectDefault(dir, entry, root, name)
+	}
 	defs, err := vault.LoadDefaults(a.defaultsPath())
 	if err != nil {
 		return "", err
@@ -174,4 +183,34 @@ func (a *App) setDefault(dir, file string) (string, error) {
 		return "", fmt.Errorf("não foi possível gravar a auditoria (%v); o padrão não mudou", err)
 	}
 	return fmt.Sprintf("%s agora é o padrão de %s: envguard run -- <comando> e envguard edit, sem tag, usam este arquivo.", name, filepath.Base(dir)), nil
+}
+
+// setProjectDefault marks name as the default of the project of dir in the
+// registry (doc 06 §24.5): the folder joins the registry if it was not there.
+func (a *App) setProjectDefault(dir, entry, root, name string) (string, error) {
+	lk := a.regFind(dir)
+	var old, pname string
+	err := a.regUpdate(nil, "projetos: padrão "+name, func(reg *registry.Registry, mine *registry.Machine) ([]string, error) {
+		id := lk.ID
+		if id == "" || reg.Projects[id] == nil {
+			if id = reg.ByEntry(entry); id == "" {
+				id = registry.NewID()
+				reg.Projects[id] = &registry.Project{Name: registry.NameFromEntry(entry), Entry: entry}
+			}
+			mine.AddFolder(root, id)
+		}
+		p := reg.Projects[id]
+		old, pname = p.Default, p.Name
+		p.Default = name
+		return []string{id}, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if old == name {
+		return fmt.Sprintf("%s já é o padrão de %s.", name, pname), nil
+	}
+	fields := map[string]any{"default_folder": dir, "project_name": pname, "from": old, "to": name}
+	_ = audit.Open(a.auditPath()).Append("config", "", fields)
+	return fmt.Sprintf("%s agora é o padrão do projeto %s, em todas as pastas e computadores: envguard run -- <comando> e envguard edit, sem tag, usam este arquivo.", name, pname), nil
 }

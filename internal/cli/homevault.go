@@ -99,6 +99,14 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 	for e, f := range a.loadLinks() {
 		entries[e] = f
 	}
+	// "Pasta neste computador" comes from the registry (doc 06 §24.6).
+	if reg, mine := a.myRegistry(); mine != nil {
+		for _, f := range sortedKeys(mine.Folders) {
+			if _, p := reg.Resolve(mine.Folders[f]); p != nil {
+				entries[p.Entry] = f
+			}
+		}
+	}
 	dirty := map[string]bool{}
 	for _, d := range st.Dirty {
 		dirty[d] = true
@@ -226,6 +234,19 @@ func (a *App) vaultMap(scan []string) (string, map[string][]string) {
 	}
 	for e, f := range a.loadLinks() {
 		entries[e] = []string{f}
+	}
+	// The folders of this machine in the registry (doc 06 §24) win.
+	if reg, mine := a.myRegistry(); mine != nil {
+		reged := map[string][]string{}
+		for f, id := range mine.Folders {
+			if p := reg.Projects[id]; p != nil {
+				reged[p.Entry] = append(reged[p.Entry], f)
+			}
+		}
+		for e, fs := range reged {
+			sort.Strings(fs)
+			entries[e] = fs
+		}
 	}
 	return a.vaultDir(), entries
 }

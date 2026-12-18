@@ -1000,7 +1000,7 @@ Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a ins
 
 ## 24. Projetos com nome, pastas por máquina e registro no cofre
 
-> Status: **aprovado em 18/12/2026** (decisões 44–50 no §24.11), implementação pendente. Issues [#15](https://github.com/americofreitasjr/envguard/issues/15) (modelo e registro no cofre) e [#16](https://github.com/americofreitasjr/envguard/issues/16) (seletor de pastas). Telas na página "#15 · Projetos com nome, pastas por máquina e arquivos por tag" do Figma. Reabre as decisões 37 (projeto é a pasta) e 39 (padrão local), e as exceções ao C7 do doc 05 (`ligacoes.json` e `padroes.json`).
+> Status: **aprovado e implementado em 18/12/2026** (decisões 44–50 no §24.11; notas da implementação no §24.12). Issues [#15](https://github.com/americofreitasjr/envguard/issues/15) (modelo e registro no cofre) e [#16](https://github.com/americofreitasjr/envguard/issues/16) (seletor de pastas). Telas na página "#15 · Projetos com nome, pastas por máquina e arquivos por tag" do Figma. Reabre as decisões 37 (projeto é a pasta) e 39 (padrão local), e as exceções ao C7 do doc 05 (`ligacoes.json` e `padroes.json`).
 
 **Problema.** Hoje o projeto é a pasta deste computador (decisão 37), e o que liga um arquivo do cofre a uma pasta fica espalhado e local: o remote git (recalculado a cada varredura), o `ligacoes.json` (projetos sem remote) e o `padroes.json` (ambiente padrão), em cada instalação. Windows e WSL do mesmo computador, ou dois computadores, não sabem o que o outro ligou: cada um liga de novo, e aparecem "não encontrado aqui", "Sem pasta neste computador" e padrões diferentes em cada lado.
 
@@ -1121,3 +1121,14 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - **48. Onde ficam os `.enc` no cofre.** Aprovado: **não mudam de lugar** (`github.com/dono/repo/…`, `local/<nome>/…`); o registro aponta para eles. Alternativa: mover para `projetos/<id>/…`, mais organizado, com uma migração maior.
 - **49. Migração.** Aprovado: **automática na primeira abertura, com tela de conferência antes de gravar**.
 - **50. Seletor de pastas.** Aprovado: **começar na pasta pessoal, sem pastas ocultas, com o campo de colar caminho recolhido**.
+
+### 24.12 Notas da implementação
+
+- **Pacote `internal/registry`:** o `projetos.json` (`versao`, `projetos`, `maquinas`). Projeto: `nome`, `entrada` (a pasta do cofre com os arquivos), `padrao` e, depois de juntado, `juntado_em`. Máquina (pela chave age dela): `nome`, `chave` (Ed25519 pública), `pastas` (pasta → projeto) e `assinatura`.
+- **Chave de assinatura:** uma semente Ed25519 nova no arquivo do dispositivo (`sign_key`), criada no setup ou na primeira vez que a máquina grava o registro. O `run` confere a seção desta máquina com a chave do dispositivo, nunca com a que está escrita no arquivo.
+- **Resolução:** um único ponto (`projectEntry`) consulta o registro antes do remote git e do `ligacoes.json`, então `run`, `edit`, Trocar tag, Excluir e Exportar seguem o registro. Seção alterada: `run` e `edit` param com o aviso, e a home oferece **Conferir e gravar de novo** (aprovação com autenticação completa, que lista as pastas).
+- **Gravação:** sincroniza, aplica a mudança, assina, grava, faz o commit e sincroniza de novo. Se o `projetos.json` mudou aqui e no remote, a sincronização fica com a versão do remote e a home mostra "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." (decisão 45).
+- **Juntar com outro projeto:** move os arquivos do outro projeto para a entrada deste dentro do cofre, sem decifrar; um nome repetido para antes de mudar qualquer coisa. O projeto juntado fica com `juntado_em`, para as pastas das outras máquinas o seguirem até cada uma gravar de novo.
+- **Migração:** o aviso aparece em Projetos quando esta máquina ainda não tem seção ou ainda tem `ligacoes.json`/`padroes.json`. O `ligacoes.json` e o `padroes.json` são apagados depois que o registro foi gravado no cofre local (o envio ao remote pode ficar para depois: o registro local já vale).
+- **Seletor de pastas:** mostra o selo **git**, mas não o remote (seria um `git` por pasta listada). Links e pastas ocultas ficam de fora; no máximo 300 pastas por nível.
+- **Proteger um projeto** ganhou **Escolher a pasta…** e ainda não pergunta o nome: o projeto nasce com o nome do repositório ou da pasta, e **Renomear** troca depois.

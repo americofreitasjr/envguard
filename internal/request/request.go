@@ -58,6 +58,9 @@ type Request struct {
 	Default    bool   `json:"default,omitempty"`
 	ByDefault  bool   `json:"by_default,omitempty"`
 	DefaultWas string `json:"default_was,omitempty"`
+	// Project is the name of the project in the registry of the vault (doc 06
+	// §24.4): the page shows project, folder and file.
+	Project string `json:"project,omitempty"`
 }
 
 // SetProject fills the project details (root, remote, head, dirty files) for a
@@ -355,6 +358,9 @@ func (r *Request) AuditFields() map[string]any {
 	}
 	if r.DefaultWas != "" {
 		f["default_was"] = r.DefaultWas
+	}
+	if r.Project != "" {
+		f["project_name"] = r.Project
 	}
 	return f
 }

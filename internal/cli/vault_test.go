@@ -109,9 +109,9 @@ func TestVaultInitWithoutRemoteLinks(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(app.VaultPath, "local", "scripts", ".env.enc")); err != nil {
 		t.Fatal(err)
 	}
-	links, err := vault.LoadLinks(app.linksPath())
-	if err != nil || links["local/scripts"] != gitT(t, tmp, "rev-parse", "--show-toplevel") && links["local/scripts"] != tmp {
-		t.Fatalf("ligação = %v %v", links, err)
+	// The folder goes to the registry of the vault (doc 06 §24.6).
+	if lk := app.regFind(tmp); lk.Project == nil || lk.Project.Entry != "local/scripts" || lk.Project.Name != "scripts" {
+		t.Fatalf("registro = %+v", lk)
 	}
 	// A second project cannot take the same name.
 	other := t.TempDir()

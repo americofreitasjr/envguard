@@ -63,6 +63,11 @@ type encTarget struct {
 // normalized git remote, or a manual link (projects without remote). root is
 // the project folder.
 func (a *App) projectEntry(dir string) (entry, root string) {
+	// The registry of the vault first (doc 06 §24.4): the most specific folder
+	// of this machine that contains dir.
+	if lk := a.regFind(dir); lk.Project != nil {
+		return lk.Project.Entry, lk.Folder
+	}
 	root = gitRoot(dir)
 	if root != "" {
 		if e := vault.RemoteEntry(root); e != "" {
@@ -199,6 +204,13 @@ func (a *App) newRequest(op string, t encTarget, argv []string) (*request.Reques
 	}
 	if t.Twin != "" {
 		req.Twin = t.Twin
+	}
+	dir := t.ProjectDir
+	if dir == "" {
+		dir = a.cwd()
+	}
+	if lk := a.regFind(dir); lk.Project != nil {
+		req.Project = lk.Project.Name
 	}
 	return req, nil
 }
@@ -662,15 +674,17 @@ func (a *App) vaultLink(args []string) int {
 		fmt.Fprintf(stderr, "erro: %s não é uma pasta\n", folder)
 		return 2
 	}
-	links := a.loadLinks()
-	if other, f := links.EntryFor(abs); other != "" && other != entry && f == abs {
+	before := a.loadLinks()[entry]
+	if other, f := a.loadLinks().EntryFor(abs); other != "" && other != entry && f == abs {
 		fmt.Fprintf(stderr, "erro: %s já está ligada a %s\n", abs, other)
 		return 1
 	}
-	before := links[entry]
-	links[entry] = abs
-	if err := links.Save(a.linksPath()); err != nil {
-		fmt.Fprintf(stderr, "erro ao gravar as ligações: %v\n", err)
+	if lk := a.regFind(abs); lk.Project != nil && lk.Project.Entry != entry && samePath(lk.Folder, abs) {
+		fmt.Fprintf(stderr, "erro: %s já está ligada a %s\n", abs, lk.Project.Entry)
+		return 1
+	}
+	if _, err := a.registerFolder(nil, entry, abs, ""); err != nil {
+		fmt.Fprintf(stderr, "erro ao gravar a ligação: %v\n", err)
 		return 1
 	}
 	_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "link", "entry": entry, "folder": abs, "previous_folder": before})

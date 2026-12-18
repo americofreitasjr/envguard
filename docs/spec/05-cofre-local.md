@@ -98,7 +98,7 @@ Nova página da home (doc 04 §4.2), sem valores:
    - numa máquina que já lê: `envguard recipients add <chave> --cofre` (cifra de novo todo o cofre, um commit, push);
    - sem outra máquina: o mesmo comando aqui, com `--identity recuperacao.txt`.
 3. **Ligar projetos.** A home varre as pastas que você indicar e liga cada projeto cujo remote bate com uma entrada do cofre: **sem estado novo**, a ligação é recalculada a cada varredura.
-4. Projetos `local/<nome>` (sem remote) precisam de ligação manual: escolher a pasta na home. Essa ligação é **estado local por máquina**, num arquivo pequeno ao lado da auditoria (`ligacoes.json`: entrada → pasta). Não tem segredo. É uma exceção à regra "home sem estado novo" (C7). A segunda, aprovada pelo autor em 17/12/2026 (doc 06 §22.3), é o `padroes.json`, também ao lado da auditoria: pasta deste computador → nome do arquivo que `run` e `edit` usam sem tag. Também não tem segredo e não vai para o cofre.
+4. Projetos `local/<nome>` (sem remote) precisam de ligação manual: escolher a pasta na home. Essa ligação é **estado local por máquina**, num arquivo pequeno ao lado da auditoria (`ligacoes.json`: entrada → pasta). Não tem segredo. É uma exceção à regra "home sem estado novo" (C7). A segunda, aprovada pelo autor em 17/12/2026 (doc 06 §22.3), é o `padroes.json`, também ao lado da auditoria: pasta deste computador → nome do arquivo que `run` e `edit` usam sem tag. Também não tem segredo e não vai para o cofre. Desde o doc 06 §24 (18/12/2026), os dois saem: as pastas e os padrões vão para o registro de projetos no cofre (`projetos.json`, uma seção assinada por computador), e os arquivos antigos são apagados depois da migração.
 
 ## 8. Migração do doc 04
 
@@ -170,7 +170,7 @@ O compartilhamento entre pessoas sai do escopo: o `--recipient` e o `recipients 
 | C4 | `.env.enc` no projeto continua valendo (compatibilidade) e tem precedência; `init --no-cofre` mantém o modelo antigo | **Sim** |
 | C5 | Identidade do projeto = remote normalizado + caminho; sem remote, `local/<nome>` | **Sim** |
 | C6 | Commit automático só dos arquivos da operação; push automático se houver remote | **Sim** |
-| C7 | `ligacoes.json` por máquina só para projetos sem remote (exceção à regra "home sem estado novo"). Segunda exceção, aprovada em 17/12/2026: `padroes.json` por máquina, com o ambiente padrão de cada pasta (doc 06 §22.3) | **Sim** |
+| C7 | `ligacoes.json` por máquina só para projetos sem remote (exceção à regra "home sem estado novo"). Segunda exceção, aprovada em 17/12/2026: `padroes.json` por máquina, com o ambiente padrão de cada pasta (doc 06 §22.3). Substituídas em 18/12/2026 pelo `projetos.json` no cofre (doc 06 §24) | **Sim** |
 | C8 | URL do remote no arquivo do dispositivo, passada explicitamente; mudar autentica | **Sim** |
 | C9 | Pull na home, no Sincronizar e antes do `edit`; nunca no `run` | **Sim** |
 | C10 | Conflito na mesma variável: abortar e mostrar, nunca resolver sozinho | **Sim** |

@@ -82,6 +82,9 @@ type App struct {
 	// plainMem holds a .env sent from the home (doc 06 §14), by file name: init
 	// and encrypt read it instead of the disk and never remove a file.
 	plainMem map[string][]byte
+
+	// reg caches the project registry of the vault (doc 06 §24).
+	reg *regCache
 }
 
 // readPlain reads the plaintext .env named name: from memory when it came from
@@ -433,7 +436,7 @@ func (a *App) cmdInit(args []string) int {
 				fmt.Fprintln(stderr, "erro: nome inválido para o cofre; use --nome <nome>")
 				return 2
 			}
-			if f, taken := a.loadLinks()[entry]; taken && f != vt.ProjectDir {
+			if f := a.localEntryTaken(entry, vt.ProjectDir); f != "" {
 				fmt.Fprintf(stderr, "erro: %s já está ligado a %s; escolha outro nome com --nome\n", entry, f)
 				return 1
 			}
@@ -528,11 +531,16 @@ func (a *App) cmdInit(args []string) int {
 		fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", written, err)
 		return 1
 	}
-	if newLink != "" {
-		links := a.loadLinks()
-		links[newLink] = vt.ProjectDir
-		if err := links.Save(a.linksPath()); err != nil {
-			fmt.Fprintf(stderr, "aviso: não foi possível gravar a ligação %s → %s: %v\n", newLink, vt.ProjectDir, err)
+	if vt.InVault {
+		// Proteger um projeto já registra a pasta desta máquina (doc 06 §24.6).
+		entry := newLink
+		if entry == "" {
+			entry, _ = a.projectEntry(vt.ProjectDir)
+		}
+		if entry != "" {
+			if _, err := a.registerFolder(dev, entry, vt.ProjectDir, *nome); err != nil {
+				fmt.Fprintf(stderr, "aviso: o arquivo foi protegido, mas a pasta não entrou no registro de projetos (%v)\n", err)
+			}
 		}
 	}
 

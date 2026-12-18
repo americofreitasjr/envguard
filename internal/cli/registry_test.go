@@ -1,0 +1,232 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/registry"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
+)
+
+// captureRun makes run record the request and the environment.
+func captureRun(app *App) (*request.Request, *[]string) {
+	got := &request.Request{}
+	env := &[]string{}
+	app.Releaser = func(keystore.Config) release.Releaser {
+		return fakeReleaser{fn: func(_ context.Context, r *request.Request) (*release.Grant, error) {
+			*got = *r
+			return testGrant, nil
+		}}
+	}
+	app.Exec = func(argv, e []string) (int, error) { *env = e; return 0, nil }
+	return got, env
+}
+
+// T106 and T110: init registers the folder; another folder of this machine
+// (a clone without remote) added to the project runs with the project's files
+// and default; the approval shows the project.
+func TestRegistryRunUsesProject(t *testing.T) {
+	canary := "EGCAN-24rg00aa11bb22cc"
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET="+canary+"\n")
+	mustRun(t, app, 0, "init", "--yes")
+	lk := app.regFind(tmp)
+	if lk.Project == nil || lk.Project.Entry != "github.com/voce/loja" || lk.Project.Name != "loja" {
+		t.Fatalf("init não registrou a pasta: %+v", lk)
+	}
+	if _, err := app.renameProject(lk.ID, "Loja"); err != nil {
+		t.Fatal(err)
+	}
+
+	other := t.TempDir()
+	if _, err := app.addProjectFolder(lk.ID, other); err != nil {
+		t.Fatal(err)
+	}
+	chdirTemp(t, other)
+	app.Getwd = func() (string, error) { return other, nil }
+	got, env := captureRun(app)
+	mustRun(t, app, 0, "run", "--", "node")
+	if !envContains(*env, "SECRET", canary) {
+		t.Fatal("a pasta nova não usou o arquivo do projeto")
+	}
+	if got.Project != "Loja" || got.ProjectRoot != other {
+		t.Fatalf("pedido: projeto=%q pasta=%q", got.Project, got.ProjectRoot)
+	}
+
+	// The default is the project's: marked in one folder, used in the other.
+	enc := filepath.Join(app.VaultPath, "github.com", "voce", "loja", ".env.enc")
+	data, _ := os.ReadFile(enc)
+	_ = os.WriteFile(filepath.Join(filepath.Dir(enc), "dev.env.enc"), data, 0o644)
+	if _, err := app.setDefault(tmp, filepath.Join(tmp, "dev.env.enc")); err != nil {
+		t.Fatal(err)
+	}
+	if fd := app.folderDefault(other); fd.Marked != "dev.env.enc" || fd.File == nil || fd.File.Name != "dev.env.enc" {
+		t.Fatalf("padrão na outra pasta = %+v", fd)
+	}
+	if _, err := app.removeProjectFolder(other); err != nil {
+		t.Fatal(err)
+	}
+	if app.regFind(other).Project != nil {
+		t.Fatal("a pasta removida continua no registro")
+	}
+}
+
+// T107: this machine's section changed outside EnvGuard stops run.
+func TestRegistryTamperStopsRun(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24tp00aa11bb22cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	reg, _, err := registry.Load(app.VaultPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range reg.Machines {
+		m.Folders[filepath.Join(tmp, "outra")] = reg.ByEntry("github.com/voce/loja")
+	}
+	if err := reg.Save(app.VaultPath); err != nil {
+		t.Fatal(err)
+	}
+	app.regInvalidate()
+	captureRun(app)
+	mustRun(t, app, 1, "run", "--", "node")
+	if out := app.Stdout.(interface{ String() string }).String(); !strings.Contains(out, "alterada fora do EnvGuard") {
+		t.Fatalf("sem o erro de registro alterado: %s", out)
+	}
+	if v := app.homeRegistry(); !v.Tampered {
+		t.Fatal("a home não mostra o registro alterado")
+	}
+}
+
+// Decision 45: projetos.json changed here and in the remote keeps the
+// remote's version and discards the local change.
+func TestRegistryConflictDiscards(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24cf00aa11bb22cc\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	id := app.regFind(tmp).ID
+
+	tmpB := t.TempDir()
+	appB, _, _ := newTestApp(t, tmpB)
+	approveAll(appB)
+	chdirTemp(t, tmpB)
+	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	mustRun(t, appB, 0, "vault", "clone", bare)
+
+	// B changes the registry offline (commit, no push)...
+	s, _ := appB.regSigner()
+	reg, _, _ := appB.loadRegistry()
+	reg.Projects[id].Name = "Nome de B"
+	reg.Section(s).AddFolder(tmpB, id)
+	reg.Sign(s, id)
+	_ = reg.Save(appB.VaultPath)
+	repoB := appB.vaultRepo(mustDevice(t, appB))
+	if err := repoB.Commit("b", []string{registry.File}); err != nil {
+		t.Fatal(err)
+	}
+	// ...while A renames and pushes.
+	chdirTemp(t, tmp)
+	if _, err := app.renameProject(id, "Nome de A"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := repoB.Sync(context.Background())
+	if err != nil || !res.RegistryDropped {
+		t.Fatalf("sync de B: %+v %v", res, err)
+	}
+	appB.regInvalidate()
+	reg, _, _ = appB.loadRegistry()
+	if reg.Projects[id].Name != "Nome de A" {
+		t.Fatalf("ficou %q, quer a versão do remote", reg.Projects[id].Name)
+	}
+	if !errors.Is(ErrRegistryConflict, ErrRegistryConflict) || !strings.Contains(ErrRegistryConflict.Error(), "faça de novo") {
+		t.Fatal("mensagem do conflito")
+	}
+}
+
+// T108: ligacoes.json and padroes.json become the registry after the
+// conference screen, and then leave.
+func TestRegistryMigration(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24mg00aa11bb22cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	// Back to before doc 06 §24: no registry, the old files of this machine.
+	_ = os.Remove(registry.Path(app.VaultPath))
+	repo := app.vaultRepo(mustDevice(t, app))
+	_ = repo.Commit("sem registro", []string{registry.File})
+	app.regInvalidate()
+	local := filepath.Join(app.VaultPath, "local", "scripts")
+	_ = os.MkdirAll(local, 0o700)
+	data, _ := os.ReadFile(filepath.Join(app.VaultPath, "github.com", "voce", "loja", ".env.enc"))
+	_ = os.WriteFile(filepath.Join(local, ".env.enc"), data, 0o644)
+	scripts := t.TempDir()
+	_ = (vault.Links{"local/scripts": scripts}).Save(app.linksPath())
+	_ = (vault.Defaults{tmp: "dev.env.enc", filepath.Join(tmp, "api"): "prd.env.enc"}).Save(app.defaultsPath())
+
+	v := app.homeRegistry()
+	if v.Migrate == nil || len(v.Migrate.Rows) != 2 {
+		t.Fatalf("plano: %+v", v.Migrate)
+	}
+	var loja homepageRow
+	for _, r := range v.Migrate.Rows {
+		if r.Entry == "github.com/voce/loja" {
+			loja = homepageRow{r.Folders, r.Defaults}
+		}
+	}
+	if len(loja.defaults) != 2 {
+		t.Fatalf("dois padrões diferentes deveriam pedir escolha: %+v", loja)
+	}
+	if _, err := app.migrate(map[string]string{"github.com/voce/loja": "dev.env.enc"}); err != nil {
+		t.Fatal(err)
+	}
+	if lk := app.regFind(scripts); lk.Project == nil || lk.Project.Entry != "local/scripts" {
+		t.Fatalf("ligação não migrou: %+v", lk)
+	}
+	if lk := app.regFind(tmp); lk.Project == nil || lk.Project.Default != "dev.env.enc" {
+		t.Fatalf("padrão não migrou: %+v", lk)
+	}
+	if len(app.legacyFiles()) != 0 {
+		t.Fatal("ligacoes.json e padroes.json ficaram")
+	}
+	if app.homeRegistry().Migrate != nil {
+		t.Fatal("a migração continua pendente")
+	}
+}
+
+type homepageRow struct {
+	folders, defaults []string
+}
+
+// Juntar com outro projeto: the files move inside the vault, the folders follow.
+func TestRegistryJoin(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24jn00aa11bb22cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	into := app.regFind(tmp).ID
+	other := t.TempDir()
+	gitT(t, other, "init", "-q")
+	_ = os.WriteFile(filepath.Join(other, "dev.env"), []byte("B=EGCAN-24jn00aa11bb22dd\n"), 0o600)
+	chdirTemp(t, other)
+	app.Getwd = func() (string, error) { return other, nil }
+	mustRun(t, app, 0, "init", "--yes", "--nome", "loja-wsl", "dev.env")
+	from := app.regFind(other).ID
+	if from == "" || from == into {
+		t.Fatal("segundo projeto")
+	}
+	if _, err := app.joinProjects(into, from); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(app.VaultPath, "github.com", "voce", "loja", "dev.env.enc")); err != nil {
+		t.Fatal("o arquivo não foi para o projeto")
+	}
+	if lk := app.regFind(other); lk.ID != into {
+		t.Fatalf("a pasta não seguiu o projeto: %+v", lk)
+	}
+	if n := len(app.homeRegistry().Projects); n != 1 {
+		t.Fatalf("%d projetos depois de juntar", n)
+	}
+}

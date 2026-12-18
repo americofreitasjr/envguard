@@ -601,6 +601,10 @@ type SyncResult struct {
 	Pushed   bool
 	PushErr  error
 	UpToDate bool
+	// RegistryDropped: projetos.json changed here and in the remote; the
+	// remote's version was kept and the local change discarded (doc 06 §24.2,
+	// decision 45). The person makes the change again.
+	RegistryDropped bool
 }
 
 // Sync fetches from the remote, joins changes and pushes. Changes to different
@@ -679,9 +683,11 @@ func (r *Repo) SyncPrefer(ctx context.Context, prefer string) (SyncResult, error
 		res.Pulled = true
 		return res, nil
 	default:
-		if err := r.mergeByVariable(ctx, base, ours, theirs, prefer); err != nil {
+		dropped, err := r.mergeByVariable(ctx, base, ours, theirs, prefer)
+		if err != nil {
 			return res, err
 		}
+		res.RegistryDropped = dropped
 		res.Pulled, res.Merged = true, true
 	}
 	res.PushErr = r.Push(ctx)
@@ -736,17 +742,20 @@ func (r *Repo) blob(ctx context.Context, rev, path string) []byte {
 	return out.Bytes()
 }
 
-func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer string) error {
+// RegistryFile is the project registry (doc 06 §24), kept here to merge it.
+const RegistryFile = "projetos.json"
+
+func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer string) (registryDropped bool, err error) {
 	oursChanged, err := r.changedFiles(ctx, base, ours)
 	if err != nil {
-		return err
+		return false, err
 	}
 	theirsChanged, err := r.changedFiles(ctx, base, theirs)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := r.checkClean(ctx, base, theirs); err != nil {
-		return err
+		return false, err
 	}
 	inOurs := map[string]bool{}
 	for _, f := range oursChanged {
@@ -769,6 +778,11 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 			continue
 		}
 		b := r.blob(ctx, base, f)
+		if f == RegistryFile {
+			writes = append(writes, write{f, t})
+			registryDropped = true
+			continue
+		}
 		if f == NamesFile {
 			writes = append(writes, write{f, mergeNames(b, o, t)})
 			continue
@@ -782,12 +796,12 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 		writes = append(writes, write{f, merged})
 	}
 	if len(conflicts) > 0 {
-		return &ConflictError{Conflicts: conflicts}
+		return false, &ConflictError{Conflicts: conflicts}
 	}
 	// Record the merge: a merge commit with both parents whose tree is ours plus
 	// the remote's changes. Nothing is written before every file merged cleanly.
 	if _, err := git(ctx, r.Dir, nil, append(append([]string(nil), commitConfig...), "merge", "-q", "--no-ff", "--no-commit", "-s", "ours", remoteRef)...); err != nil {
-		return fmt.Errorf("merge do cofre: %w", err)
+		return false, fmt.Errorf("merge do cofre: %w", err)
 	}
 	var paths []string
 	for _, w := range writes {
@@ -797,11 +811,11 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 		} else {
 			if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 				_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
-				return err
+				return false, err
 			}
 			if err := os.WriteFile(full, w.data, 0o644); err != nil {
 				_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
-				return err
+				return false, err
 			}
 		}
 		paths = append(paths, filepath.FromSlash(w.path))
@@ -809,14 +823,14 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 	if len(paths) > 0 {
 		if _, err := git(ctx, r.Dir, nil, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
 			_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
-			return err
+			return false, err
 		}
 	}
 	if _, err := git(ctx, r.Dir, nil, append(append([]string(nil), commitConfig...), "commit", "-q", "-m", "sincronizar")...); err != nil {
 		_, _ = git(ctx, r.Dir, nil, "merge", "--abort")
-		return fmt.Errorf("commit da sincronização: %w", err)
+		return false, fmt.Errorf("commit da sincronização: %w", err)
 	}
-	return nil
+	return registryDropped, nil
 }
 
 // ---------------------------------------------------------------- git

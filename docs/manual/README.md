@@ -91,9 +91,11 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
 | UC-30 | Windows com WSL: instalar e configurar os dois lados | instaladores + setup do WSL + Cofre do Windows | sim (dar acesso) |
 | UC-31 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
-| UC-32 | Usar um arquivo como padrão da pasta | Projetos → Usar como padrão | não |
+| UC-32 | Usar um arquivo como padrão do projeto | Projetos → Usar como padrão | não |
 | UC-33 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
 | UC-34 | Aprovar com passkey: cadastrar, aprovar, escolher a preferida e remover | Início / Configuração → Aprovação + aprovação | código do app ou login para cadastrar e remover |
+| UC-35 | Passar os projetos para o novo formato (registro no cofre) | Projetos → Seus projetos no novo formato | não |
+| UC-36 | Escolher uma pasta no seletor; adicionar, remover, renomear e juntar projetos | Projetos e Cofre | não |
 
 ---
 
@@ -183,9 +185,26 @@ O resultado diz o que foi ligado a cada projeto e o que ficou em "A organizar", 
 
 ## 5. Projetos: tags, nomes e "A organizar"
 
-A lista de **Projetos** é agrupada pela **pasta deste computador**: uma linha por pasta, com o nome, o caminho, o resumo das tags (`dev · hml · prd`) e quantos arquivos ela tem. Embaixo vêm os arquivos, ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-32), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Excluir…**). Uma pasta com até 3 arquivos vem aberta; com 4 ou mais, vem recolhida, e um clique na linha a abre.
+A lista de **Projetos** mostra um bloco por **projeto**, com o nome que você escolheu. O registro dos projetos fica no cofre, então é o mesmo em todos os computadores (Windows, WSL, outro computador). Dentro de cada bloco:
 
-A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção: a pasta aparece com os arquivos que combinam. Dois clones do mesmo repositório aparecem separados, cada um na sua pasta. Arquivos do cofre cujo projeto não tem pasta neste computador (ligado em outro computador, ou ainda não ligado aqui) ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**, que abre a busca num modal. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
+- **Pastas:** onde o projeto está em cada computador. As deste computador vêm primeiro, com o selo **este computador** e **Remover**; as de outros computadores aparecem apagadas, só para informação. **+ Adicionar pasta deste computador…** abre o seletor de pastas (UC-36).
+- **Arquivos:** ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-32), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Excluir…**).
+
+No cabeçalho do bloco ficam **Renomear** (o nome aparece em todos os computadores e na aprovação) e **Juntar com outro…**, para quando dois projetos são o mesmo: os arquivos e as pastas do outro passam para este, sem decifrar nada. Um projeto com até 3 arquivos vem aberto. Pastas com arquivos protegidos que ainda não estão no registro continuam aparecendo como antes, agrupadas pela pasta.
+
+A lista vem do registro, da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção. Arquivos do cofre sem projeto nem pasta neste computador ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**, que abre o seletor de pastas. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
+
+**UC-35 · Passar os projetos para o novo formato.** Na primeira vez que esta versão abre em cada computador, Projetos mostra **Seus projetos no novo formato** com **Conferir**. A tela lista um projeto por entrada do cofre, com as pastas deste computador e o padrão. Se duas pastas do mesmo projeto tinham padrões diferentes, ela pede para escolher um. **Gravar no cofre** grava o registro e envia; nada é decifrado e os arquivos do cofre não mudam de lugar. Depois disso, o `ligacoes.json` e o `padroes.json` deste computador saem. Se dois computadores gravarem ao mesmo tempo, um deles mostra "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo."
+
+![Seus projetos no novo formato](img/171-migrar.png)
+
+**UC-36 · Escolher uma pasta.** **Adicionar pasta…**, **Procurar a pasta** e **Escolher a pasta…** (em Proteger um projeto) abrem o seletor de pastas. Ele começa na pasta pessoal e tem atalhos no topo (no WSL, as pastas do Windows; no Windows, as unidades). Clique numa pasta para entrar nela; o caminho no topo volta a qualquer nível. Pastas que são repositório git têm o selo **git**, e a pasta que já é de um projeto mostra o nome dele. **Escolher esta pasta** confirma. Só os nomes das pastas aparecem, sem arquivos nem pastas ocultas. Para colar um caminho, abra **Colar um caminho**.
+
+![Seletor de pastas](img/170-seletor-pastas.png)
+
+**Juntar com outro…** lista os outros projetos; o escolhido passa para este, com os arquivos e as pastas. Se os dois têm um arquivo com o mesmo nome, nada muda até você renomear ou excluir um deles.
+
+![Juntar com outro projeto](img/172-juntar.png)
 
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
 
@@ -197,7 +216,7 @@ A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por 
 
 ![Trocar a tag](img/21-trocar-tag.png)
 
-**UC-32 · Usar um arquivo como padrão da pasta.** Numa pasta com vários arquivos (`dev.env.enc`, `prd.env.enc`), **Usar como padrão** escolhe qual deles `envguard run -- <comando>` e `envguard edit` usam quando vêm sem tag. O arquivo ganha o selo **padrão**. Há um padrão por pasta; para trocar, use **Usar como padrão** em outro arquivo, e para voltar ao `.env.enc`, marque-o. A troca não pede aprovação (não revela valores), vale só neste computador e fica na auditoria como mudança de configuração, com a pasta e os arquivos antigo e novo. Na próxima aprovação de `run` sem tag nessa pasta, a página destaca: "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc". Se não foi você que trocou, negue. Quando nada foi marcado, o `.env.enc` aparece com o selo. Se o arquivo marcado foi excluído ou renomeado, a pasta mostra um aviso e o padrão é ignorado até você marcar outro.
+**UC-32 · Usar um arquivo como padrão do projeto.** Num projeto com vários arquivos (`dev.env.enc`, `prd.env.enc`), **Usar como padrão** escolhe qual deles `envguard run -- <comando>` e `envguard edit` usam quando vêm sem tag. O arquivo ganha o selo **padrão**. Há um padrão por projeto, o mesmo em todas as pastas e em todos os computadores. Para trocar, use **Usar como padrão** em outro arquivo, e para voltar ao `.env.enc`, marque-o. A troca não pede aprovação (não revela valores) e fica na auditoria como mudança de configuração, com o projeto e os arquivos antigo e novo. Na próxima aprovação de `run` sem tag nessa pasta, a página destaca: "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc". Se não foi você que trocou, negue. Quando nada foi marcado, o `.env.enc` aparece com o selo. Se o arquivo marcado foi excluído ou renomeado, o projeto mostra um aviso e o padrão é ignorado até você marcar outro. Uma pasta que ainda não está no registro passa a fazer parte dele quando você marca o padrão.
 
 ![Padrão da pasta mudou](img/160-padrao-mudou.png)
 
@@ -213,7 +232,9 @@ A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por 
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
 ```
 
-A página de aprovação diz o que será liberado (projeto e tag), o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-32). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
+Sem tag, `run` acha o projeto pela pasta: a pasta mais específica deste computador no registro que contém a pasta atual (num monorepo, `loja/api` vence `loja`). Se a parte deste computador no registro foi alterada fora do EnvGuard, `run` e `edit` param e a home pede para conferir as pastas e gravar de novo, com aprovação.
+
+A página de aprovação diz o que será liberado (projeto e tag), o nome do projeto, o comando, o arquivo com a tag e o selo **padrão** quando ele é o padrão da pasta (por exemplo, "dev.env.enc · tag dev · padrão"), o caminho no cofre e a pasta. Se o arquivo usado sem tag mudou desde o último uso nesta pasta, ela destaca a troca (UC-32). Nas outras operações (editar, exportar, excluir, cofre, configuração), no lugar do comando aparece quem pediu. Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
 
 ![Aprovação de run](img/30-aprovar-run.png)
 

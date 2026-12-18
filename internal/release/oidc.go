@@ -62,8 +62,10 @@ type approveData struct {
 	FileName string
 	// Default shows the "padrão" badge; DefaultWas, the alert that the
 	// folder's default changed since its last use (doc 06 §22.4, R32).
-	Default     bool
-	DefaultWas  string
+	Default    bool
+	DefaultWas string
+	// Project is the project's name in the registry (doc 06 §24.4).
+	Project     string
 	RequestHash string
 	Files       []request.FileRef
 	// TOTP shows a code field instead of the login button.
@@ -116,6 +118,7 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		Tag:             req.Tag,
 		Default:         req.Default,
 		DefaultWas:      req.DefaultWas,
+		Project:         req.Project,
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
 		Subject:         subject(req),
@@ -146,6 +149,9 @@ func subject(req *request.Request) string {
 	if i := strings.LastIndexAny(name, `/\`); i >= 0 && i < len(name)-1 {
 		name = name[i+1:]
 	}
+	if req.Project != "" {
+		name = req.Project
+	}
 	if req.Tag != "" && (req.Op == "run" || req.Op == "edit" || req.Op == "export") {
 		name += " · " + req.Tag
 	}
@@ -165,6 +171,8 @@ func subject(req *request.Request) string {
 		return fmt.Sprintf("Excluir %d arquivos", len(req.Files))
 	case "config":
 		return "Mudar a configuração deste computador"
+	case "projects":
+		return "Gravar de novo as pastas deste computador no registro de projetos"
 	case "recipients-add":
 		return "Dar acesso ao cofre para outro computador"
 	case "recipients-remove":

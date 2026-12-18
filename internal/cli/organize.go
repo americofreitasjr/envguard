@@ -163,7 +163,7 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 	if entry == "" {
 		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; ligue a pasta pelo Cofre")
 	}
-	if f, taken := a.loadLinks()[entry]; taken && f != vt.ProjectDir {
+	if f := a.localEntryTaken(entry, vt.ProjectDir); f != "" {
 		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, ligado a %s", entry, f)
 	}
 	rel := projects.RelPath(vt.ProjectDir, projectFile)
@@ -238,9 +238,7 @@ func (a *App) organizeLink(rel, dir, name, tag string, merge bool) (string, erro
 		return "", fmt.Errorf("o arquivo foi copiado, mas não saiu de A organizar: %v", err)
 	}
 	if newLink != "" {
-		links := a.loadLinks()
-		links[newLink] = vt.ProjectDir
-		_ = links.Save(a.linksPath())
+		_, _ = a.registerFolder(dev, newLink, vt.ProjectDir, "")
 	}
 	fields := map[string]any{"file": absPath(vt.Path), "from": rel, "vault": vt.VaultRel, "project": vt.ProjectDir, "merged": merged}
 	if tag != "" {

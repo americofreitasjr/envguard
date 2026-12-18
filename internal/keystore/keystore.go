@@ -3,6 +3,9 @@
 package keystore
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,6 +113,9 @@ type Device struct {
 	Version  int    `json:"version"`
 	Identity string `json:"identity"`
 	Config   Config `json:"config"`
+	// SignKey is the Ed25519 seed (base64) this machine signs its section of
+	// the project registry with (doc 06 §24.3). Created when first needed.
+	SignKey string `json:"sign_key,omitempty"`
 }
 
 func DefaultPath() (string, error) {
@@ -145,7 +151,32 @@ func New(cfg Config) (*Device, error) {
 		return nil, err
 	}
 	cfg.applyDefaults()
-	return &Device{Version: 1, Identity: id.String(), Config: cfg}, nil
+	d := &Device{Version: 1, Identity: id.String(), Config: cfg}
+	d.EnsureSignKey()
+	return d, nil
+}
+
+// EnsureSignKey creates the signing key when the device has none (devices
+// from before doc 06 §24) and reports whether it did: the caller saves.
+func (d *Device) EnsureSignKey() bool {
+	if _, ok := d.SignPrivate(); ok {
+		return false
+	}
+	seed := make([]byte, ed25519.SeedSize)
+	if _, err := rand.Read(seed); err != nil {
+		panic(err)
+	}
+	d.SignKey = base64.StdEncoding.EncodeToString(seed)
+	return true
+}
+
+// SignPrivate is the Ed25519 key of this machine, if it has one.
+func (d *Device) SignPrivate() (ed25519.PrivateKey, bool) {
+	seed, err := base64.StdEncoding.DecodeString(d.SignKey)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, false
+	}
+	return ed25519.NewKeyFromSeed(seed), true
 }
 
 // Save writes the device file atomically. It refuses to overwrite an existing file.

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"github.com/americofreitasjr/envguard/internal/vault"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,7 +75,7 @@ func TestUninstallFromHome(t *testing.T) {
 	}
 
 	// T98: Desinstalar → tudo also removes padroes.json.
-	if _, err := app.setDefault(tmp, ".env.enc"); err != nil || !fileExists(app.defaultsPath()) {
+	if err := (vault.Defaults{tmp: ".env.enc"}).Save(app.defaultsPath()); err != nil {
 		t.Fatalf("padrão não gravado: %v", err)
 	}
 	u2 := newHomeUninstall(app)

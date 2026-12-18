@@ -31,6 +31,9 @@ type group struct {
 	Open     bool   // up to 3 files: shown open (doc 06 §22.1, decision 38)
 	Stale    string // marked default that no longer exists
 	NoFolder bool
+	// Project is the project of the registry this group shows (doc 06 §24.6);
+	// nil for a folder that is not in the registry.
+	Project *RegProject
 }
 
 // maxOpenGroup is how many files a folder shows without being opened.
@@ -94,7 +97,33 @@ func (s *Server) buildGroups(rows []row) []group {
 	byDir := map[string]*group{}
 	var order []string
 	var none *group
+	// Projects of the registry first (doc 06 §24.6): every one, even without
+	// files listed, so its folders show.
+	reg := s.regView()
+	byProject := map[string]*group{}
+	var projOrder []string
+	for i := range reg.Projects {
+		p := &reg.Projects[i]
+		g := &group{Name: p.Name, Project: p}
+		for _, f := range p.Folders {
+			if f.Mine {
+				g.Dir = f.Path
+				break
+			}
+		}
+		byProject[p.ID] = g
+		projOrder = append(projOrder, p.ID)
+	}
+	seenFile := map[string]bool{}
 	for _, rw := range rows {
+		if id := projectOf(reg.Projects, rw); id != "" {
+			if seenFile[rw.File] {
+				continue
+			}
+			seenFile[rw.File] = true
+			byProject[id].Rows = append(byProject[id].Rows, rw)
+			continue
+		}
 		if rw.Dir == "" {
 			if none == nil {
 				none = &group{NoFolder: true, Name: "Sem pasta neste computador"}
@@ -112,12 +141,20 @@ func (s *Server) buildGroups(rows []row) []group {
 		g.Rows = append(g.Rows, rw)
 	}
 	var out []group
+	for _, id := range projOrder {
+		g := byProject[id]
+		s.markDefault(g)
+		out = append(out, *g)
+	}
+	nProjects := len(out)
 	for _, k := range order {
 		g := byDir[k]
 		s.markDefault(g)
 		out = append(out, *g)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
+	rest := out[nProjects:]
+	sort.SliceStable(rest, func(i, j int) bool {
+		out := rest
 		if out[i].Name != out[j].Name {
 			return out[i].Name < out[j].Name
 		}
@@ -152,17 +189,58 @@ func (s *Server) buildGroups(rows []row) []group {
 			g.Tags = append(g.Tags, "sem tag")
 		}
 		g.Open = len(g.Rows) <= maxOpenGroup
+		if g.Project != nil {
+			g.Open = g.Open || len(g.Rows) == 0
+		}
 	}
 	return out
+}
+
+// projectOf is the id of the registry project a row belongs to: its vault
+// entry, or a folder of this machine that contains its folder.
+func projectOf(ps []RegProject, rw row) string {
+	best, bestLen := "", 0
+	for _, p := range ps {
+		if rw.Entry != "" && (rw.Entry == p.Entry || strings.HasPrefix(rw.Entry, p.Entry+"/")) {
+			return p.ID
+		}
+		if rw.Entry != "" || rw.Dir == "" {
+			continue
+		}
+		for _, f := range p.Folders {
+			if !f.Mine {
+				continue
+			}
+			fp := filepath.Clean(f.Path)
+			d := filepath.Clean(rw.Dir)
+			if (d == fp || strings.HasPrefix(d, fp+string(filepath.Separator))) && len(fp) > bestLen {
+				best, bestLen = p.ID, len(fp)
+			}
+		}
+	}
+	return best
 }
 
 // markDefault sets the "padrão" badge on the file run uses without a tag in
 // the folder, and the warning of a default whose file is gone.
 func (s *Server) markDefault(g *group) {
 	var fd FolderDefault
-	if s.FolderDefault != nil {
+	switch {
+	case g.Project != nil:
+		// The project's default, the same in every folder (doc 06 §24.5).
+		fd.Marked, fd.File = g.Project.Default, g.Project.Default
+		if fd.File == "" {
+			fd.File = ".env.enc"
+		} else {
+			found := false
+			for _, rw := range g.Rows {
+				found = found || (!rw.Missing && rw.Base == fd.File)
+			}
+			fd.Stale = !found && len(g.Rows) > 0
+		}
+	case s.FolderDefault != nil:
 		fd = s.FolderDefault(g.Dir)
-	} else {
+	default:
 		fd.File = ".env.enc"
 	}
 	if fd.Stale {
