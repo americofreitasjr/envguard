@@ -998,9 +998,9 @@ Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a ins
 - O release passa a ter 12 arquivos (os dois `install-rc`), e as notas de pré-lançamento indicam a instalação de teste.
 - A origem do Event Log do Windows continua "EnvGuard" nas duas.
 
-## 24. Projetos com nome, pastas por máquina e registro no cofre (proposta)
+## 24. Projetos com nome, pastas por máquina e registro no cofre
 
-> Status: **proposta, aguardando as decisões do autor (§24.11)**. Issues [#15](https://github.com/americofreitasjr/envguard/issues/15) (modelo e registro no cofre) e [#16](https://github.com/americofreitasjr/envguard/issues/16) (seletor de pastas). Telas na página "#15 · Projetos com nome, pastas por máquina e arquivos por tag" do Figma. Reabre as decisões 37 (projeto é a pasta) e 39 (padrão local), e as exceções ao C7 do doc 05 (`ligacoes.json` e `padroes.json`).
+> Status: **aprovado em 18/12/2026** (decisões 44–50 no §24.11), implementação pendente. Issues [#15](https://github.com/americofreitasjr/envguard/issues/15) (modelo e registro no cofre) e [#16](https://github.com/americofreitasjr/envguard/issues/16) (seletor de pastas). Telas na página "#15 · Projetos com nome, pastas por máquina e arquivos por tag" do Figma. Reabre as decisões 37 (projeto é a pasta) e 39 (padrão local), e as exceções ao C7 do doc 05 (`ligacoes.json` e `padroes.json`).
 
 **Problema.** Hoje o projeto é a pasta deste computador (decisão 37), e o que liga um arquivo do cofre a uma pasta fica espalhado e local: o remote git (recalculado a cada varredura), o `ligacoes.json` (projetos sem remote) e o `padroes.json` (ambiente padrão), em cada instalação. Windows e WSL do mesmo computador, ou dois computadores, não sabem o que o outro ligou: cada um liga de novo, e aparecem "não encontrado aqui", "Sem pasta neste computador" e padrões diferentes em cada lado.
 
@@ -1112,12 +1112,12 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - **T109:** o seletor de pastas lista só pastas (sem arquivos, sem ocultas), navega sem script e escolhe a pasta; no WSL mostra as pastas do Windows.
 - **T110:** a aprovação mostra projeto, pasta e arquivo; renomear e juntar projetos ficam na auditoria (só nomes).
 
-### 24.11 Decisões para o autor
+### 24.11 Decisões (aprovadas em 18/12/2026)
 
-- **44. O que é um projeto.** Recomendação: **um nome escolhido pela pessoa, com pastas em várias máquinas** (muda a decisão 37).
+- **44. O que é um projeto.** Aprovado: **um nome escolhido pela pessoa, com pastas em várias máquinas** (muda a decisão 37).
 - **45. Um JSON ou vários.** **Decidido pelo autor (18/12/2026): um JSON único** (`projetos.json`), com uma seção por máquina assinada por ela. Conflito no push é raro (um usuário só): o EnvGuard descarta a gravação por dentro e a pessoa só vê um alerta de erro pedindo para fazer de novo.
-- **46. Assinatura.** Recomendação: **sim, Ed25519 por máquina**, com o `run` confiando só na assinatura da própria máquina (§24.3).
-- **47. Padrão.** Recomendação: **por projeto** (muda a decisão 39). Alternativa: por pasta, como hoje, mas no registro.
-- **48. Onde ficam os `.enc` no cofre.** Recomendação: **não mudam de lugar** (`github.com/dono/repo/…`, `local/<nome>/…`); o registro aponta para eles. Alternativa: mover para `projetos/<id>/…`, mais organizado, com uma migração maior.
-- **49. Migração.** Recomendação: **automática na primeira abertura, com tela de conferência antes de gravar**.
-- **50. Seletor de pastas.** Recomendação: **começar na pasta pessoal, sem pastas ocultas, com o campo de colar caminho recolhido**.
+- **46. Assinatura.** Aprovado: **sim, Ed25519 por máquina**, com o `run` confiando só na assinatura da própria máquina (§24.3).
+- **47. Padrão.** Aprovado: **por projeto** (muda a decisão 39). Alternativa: por pasta, como hoje, mas no registro.
+- **48. Onde ficam os `.enc` no cofre.** Aprovado: **não mudam de lugar** (`github.com/dono/repo/…`, `local/<nome>/…`); o registro aponta para eles. Alternativa: mover para `projetos/<id>/…`, mais organizado, com uma migração maior.
+- **49. Migração.** Aprovado: **automática na primeira abertura, com tela de conferência antes de gravar**.
+- **50. Seletor de pastas.** Aprovado: **começar na pasta pessoal, sem pastas ocultas, com o campo de colar caminho recolhido**.
