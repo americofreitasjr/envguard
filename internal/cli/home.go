@@ -18,7 +18,14 @@ import (
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
 // editing and exporting start their own request, approved in a new window.
-func (a *App) cmdHome(args []string) int { return a.runHome(args, "") }
+// On a computer not yet configured it opens the setup instead, like
+// `envguard` alone: the Start menu shortcut runs `home`.
+func (a *App) cmdHome(args []string) int {
+	if len(args) == 0 {
+		return a.start()
+	}
+	return a.runHome(args, "")
+}
 
 // start is `envguard` without arguments: the setup on a computer not yet
 // configured, otherwise the home (doc 06, decision 5).

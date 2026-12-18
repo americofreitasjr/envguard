@@ -183,3 +183,28 @@ func TestWebSetupRefusesExistingDevice(t *testing.T) {
 		t.Fatal("mensagem de dispositivo existente ausente")
 	}
 }
+
+// TestHomeOpensSetupWhenNotConfigured: the Start menu shortcut runs `home`;
+// on a computer not yet configured it opens the setup, like `envguard` alone.
+func TestHomeOpensSetupWhenNotConfigured(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	app, _, errb := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	b := browser{t: t, c: &http.Client{Timeout: 10 * time.Second}}
+	var page string
+	app.OpenBrowser = func(u string) error {
+		go func() {
+			page = b.get(u)
+			b.post(u, "cancel", url.Values{})
+		}()
+		return nil
+	}
+	if code := app.Main([]string{"home"}); code != 1 {
+		t.Fatalf("home sem configuração: código %d (stderr: %s)", code, errb.String())
+	}
+	if !strings.Contains(page, "Configurar este computador") {
+		t.Fatalf("home sem configuração não abriu a configuração:\n%s", page)
+	}
+}

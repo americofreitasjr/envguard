@@ -1232,7 +1232,7 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 		}
 	}
 	if !st.Configured {
-		text := "Rode envguard num terminal fora do agente de IA. A configuração abre no navegador."
+		text := "Rode " + instance.Command() + " num terminal fora do agente de IA. A configuração abre no navegador."
 		if st.Error != "" {
 			text = "Não foi possível ler a configuração: " + st.Error
 		}
