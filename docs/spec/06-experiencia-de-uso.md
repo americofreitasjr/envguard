@@ -997,3 +997,124 @@ Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a ins
 - Os instaladores `install.sh` e `install.ps1` servem as duas instalações; `install-rc.*` só escolhem a versão (a primeira da lista do GitHub que já traz o `install-rc`) e chamam o `install.*` da mesma versão com `ENVGUARD_INSTALACAO=teste`. A dica do outro lado leva a mesma versão quando ela foi fixada (antes apontava sempre para a última oficial).
 - O release passa a ter 12 arquivos (os dois `install-rc`), e as notas de pré-lançamento indicam a instalação de teste.
 - A origem do Event Log do Windows continua "EnvGuard" nas duas.
+
+## 24. Projetos com nome, pastas por máquina e registro no cofre (proposta)
+
+> Status: **proposta, aguardando as decisões do autor (§24.11)**. Issues [#15](https://github.com/americofreitasjr/envguard/issues/15) (modelo e registro no cofre) e [#16](https://github.com/americofreitasjr/envguard/issues/16) (seletor de pastas). Telas na página "#15 · Projetos com nome, pastas por máquina e arquivos por tag" do Figma. Reabre as decisões 37 (projeto é a pasta) e 39 (padrão local), e as exceções ao C7 do doc 05 (`ligacoes.json` e `padroes.json`).
+
+**Problema.** Hoje o projeto é a pasta deste computador (decisão 37), e o que liga um arquivo do cofre a uma pasta fica espalhado e local: o remote git (recalculado a cada varredura), o `ligacoes.json` (projetos sem remote) e o `padroes.json` (ambiente padrão), em cada instalação. Windows e WSL do mesmo computador, ou dois computadores, não sabem o que o outro ligou: cada um liga de novo, e aparecem "não encontrado aqui", "Sem pasta neste computador" e padrões diferentes em cada lado.
+
+**Objetivo (autor).** Uma base única no cofre, igual para todas as máquinas: não importa onde o executável roda, todos leem e gravam o mesmo registro, e cada um procura nele a sua máquina.
+
+### 24.1 Modelo
+
+```
+Projeto "Loja"                 ← nome escolhido pela pessoa
+├─ Pastas, por máquina
+│   ├─ DEV-2024 · Windows        C:\Users\ana\source\loja
+│   ├─ DEV-2024 · WSL (Ubuntu)   /home/ana/source/loja
+│   └─ Notebook · Linux          /home/ana/src/loja
+└─ Arquivos, por tag (como hoje)
+    ├─ padrão   .env.enc
+    └─ staging  .env.staging.enc
+```
+
+- **Projeto:** um identificador fixo (gerado, nunca mostrado) e um **nome** que a pessoa escolhe e pode trocar. Dois clones do mesmo repositório passam a ser **um projeto com duas pastas**.
+- **Máquina:** cada instalação (Windows, WSL, Linux, Mac), identificada pela **chave pública dela** (a mesma do `computadores.json` do cofre) e mostrada pelo nome ("DEV-2024 · WSL (Ubuntu)").
+- **Pasta:** um caminho numa máquina. Uma máquina pode ter várias pastas do mesmo projeto (dois clones), e o mesmo arquivo serve a todas.
+- **Arquivos:** os `.enc` do projeto no cofre, com a tag de hoje (doc 06 §15) e um **padrão** do projeto (§24.5).
+
+### 24.2 O registro no cofre
+
+Fica no repositório do cofre, ao lado dos arquivos, e vai junto no commit e no push de sempre:
+
+```
+<cofre>/projetos/<id>.json        nome do projeto e os arquivos dele (com tag e padrão)
+<cofre>/maquinas/<chave>.json     as pastas desta máquina: pasta → projeto
+```
+
+- **Um arquivo por máquina** para as pastas: cada máquina só escreve o seu, então Windows, WSL e outro computador mudando ao mesmo tempo não geram conflito no git.
+- **Um arquivo por projeto** para nome, arquivos e padrão: renomear um projeto num computador e outro projeto noutro também não conflita. Conflito no mesmo projeto: vale o mais recente e a home avisa.
+- **Só nomes e caminhos**, nunca valores. O cofre já é um repositório privado da pessoa; os caminhos passam a ir para ele (antes ficavam só no computador).
+- O `ligacoes.json` e o `padroes.json` deixam de existir depois da migração (§24.8). O C7 do doc 05 volta a não ter exceções locais.
+
+### 24.3 Integridade
+
+Ameaça nova: quem consegue escrever no repositório do cofre (um token do GitHub vazado, por exemplo) edita o registro e liga a pasta de um projeto a outro arquivo, por exemplo o de produção.
+
+- **Cada máquina assina o seu `maquinas/<chave>.json`** com uma chave de assinatura própria (Ed25519 da biblioteca padrão do Go, como a atualização assinada do R26; nada de criptografia própria). A chave privada fica no arquivo do dispositivo, embrulhada como a chave age.
+- **O `run` desta máquina só confia na assinatura desta máquina:** o mapeamento pasta → projeto que ele usa é o do arquivo dela, conferido com a chave dela. Arquivo desta máquina alterado ou sem assinatura: o `run` para e a home pede para conferir e regravar (com aprovação).
+- Os arquivos de **outras** máquinas servem só para mostrar ("este projeto também está no Notebook"), nunca para decidir o que o `run` daqui usa.
+- Os `projetos/<id>.json` (nome, tag, padrão) também levam a assinatura de quem gravou por último, conferida com as chaves do `computadores.json`. Conferência falha: a home avisa e a aprovação destaca o arquivo e a tag, como o R28 e o R32 já fazem.
+
+### 24.4 Qual arquivo o `run` usa
+
+1. A máquina é a desta instalação.
+2. A pasta é a mais específica do `maquinas/<esta>.json` que contém a pasta atual (num monorepo, `loja/api` vence `loja`).
+3. O projeto é o daquela pasta. O arquivo é o da tag pedida (`envguard run <tag>`), senão o padrão do projeto.
+4. **Transição:** sem pasta no registro, vale a regra de hoje (o `.env.enc` no projeto e o remote git), e a home oferece **Adicionar esta pasta ao projeto**.
+
+A página de aprovação passa a mostrar **projeto, pasta e arquivo**: "Loja · /home/ana/source/loja · staging (.env.staging.enc)".
+
+### 24.5 Padrão
+
+- **Por projeto**, gravado no `projetos/<id>.json`: o mesmo em todas as pastas e máquinas (decisão 39 muda).
+- Trocar o padrão continua sem aprovação, fica na auditoria, e a aprovação seguinte destaca a troca (§22.4).
+
+### 24.6 Telas
+
+- **Projetos:** um bloco por projeto, com o nome. Dentro, duas partes:
+  - **Pastas:** as desta máquina primeiro, com **Adicionar pasta…** (seletor do §24.7) e **Remover**; as de outras máquinas aparecem apagadas, só para informação;
+  - **Arquivos:** por tag, com o selo padrão e as ações de hoje (Editar, Trocar tag…, Usar como padrão, Excluir…).
+- **Renomear projeto** no cabeçalho do bloco. **Juntar com outro projeto…** para unir dois que a migração separou.
+- **Proteger um projeto** pergunta o nome (sugestão: o nome do repositório ou da pasta) e já registra a pasta desta máquina.
+- **Cofre** continua mostrando os arquivos e os computadores com acesso; a coluna "Pasta neste computador" vem do registro.
+- O título de cada janela já diz a máquina (issue #17).
+
+### 24.7 Seletor de pastas (#16)
+
+Substitui o caminho digitado em **Adicionar pasta…**, **Procurar a pasta** e **Proteger um projeto**:
+
+- Um modal que lista as **pastas** de uma pasta, começando pela pasta pessoal. Clicar numa pasta entra nela; o caminho no topo ("migalhas") volta a qualquer nível; **Escolher esta pasta** confirma.
+- Atalhos no topo: a pasta pessoal e, no WSL, as pastas do Windows (`/mnt/c/Users/<você>`); no Windows, as unidades (`C:`, `D:`).
+- Pastas que são repositório git aparecem com o selo **git** e o remote; a pasta que já é de um projeto aparece com o nome dele.
+- **Sem script:** cada clique é um link para a mesma página com a pasta nova (`?em=…`), servida pelo próprio programa. Só lista nomes de pastas (sem arquivos, sem pastas ocultas); nada é lido dos arquivos.
+- O campo de texto continua lá, recolhido em "Colar um caminho", para quem prefere.
+
+### 24.8 Migração
+
+Na primeira abertura da versão nova, em cada máquina, com uma tela de conferência antes de gravar:
+
+- Cada entrada do cofre (`github.com/dono/repo`, `local/<nome>`) vira **um projeto**, com o nome do repositório ou o nome local.
+- As pastas desta máquina vêm do que a home já sabe: o `ligacoes.json`, as pastas varridas cujo remote bate e as pastas da auditoria.
+- O padrão vem do `padroes.json` (se duas pastas do mesmo projeto tinham padrões diferentes, a tela pede para escolher um).
+- Projetos com o mesmo repositório em Windows e WSL caem no mesmo projeto (mesma entrada do cofre). O que não casar pode ser unido depois com **Juntar com outro projeto…**.
+- Os arquivos `.enc` **não mudam de lugar** no cofre (§24.11, decisão 48).
+- O `ligacoes.json` e o `padroes.json` são apagados só depois que o registro foi gravado e enviado.
+
+### 24.9 Segurança
+
+- **Risco novo R34:** alteração do registro no repositório do cofre para ligar uma pasta a outro arquivo. Defesa: §24.3 (assinatura por máquina, e o `run` só confia na da própria máquina) e a aprovação mostrando projeto, pasta e arquivo. **Residual:** quem aprova sem ler, como no R28 e no R32.
+- **Risco novo R35:** o seletor de pastas mostra os nomes das pastas do computador na página local. Defesa: a página é a mesma home (token na URL, CSRF, `127.0.0.1`), só lista nomes de pastas e não segue links para fora da pasta escolhida. **Residual aceito:** um programa que já controla o navegador vê os nomes das pastas, o que ele já veria no disco.
+- O R32 (troca do padrão) passa a valer também para o `projetos/<id>.json`, com a mesma defesa.
+- Nenhuma garantia (G1–G4) muda: o registro não tem valores, e a liberação continua por operação.
+- Atualizar o doc 01 (R34, R35, R32), o doc 05 (§3, §7, §9 e C7) e o doc 03.
+
+### 24.10 Testes novos (doc 03)
+
+- **T105:** o registro tem projetos, pastas por máquina e arquivos com tag; não tem valores; cada máquina só escreve o seu `maquinas/<chave>.json`; Windows e WSL gravando ao mesmo tempo não geram conflito.
+- **T106:** `run` acha o projeto pela pasta mais específica desta máquina e usa a tag pedida ou o padrão do projeto; sem pasta no registro, vale a regra de hoje.
+- **T107:** arquivo desta máquina alterado ou sem assinatura: o `run` para, e a home pede para conferir; arquivos de outras máquinas nunca decidem o `run` daqui.
+- **T108:** a migração cria um projeto por entrada do cofre, traz as pastas e o padrão, e só apaga o `ligacoes.json` e o `padroes.json` depois de gravar.
+- **T109:** o seletor de pastas lista só pastas (sem arquivos, sem ocultas), navega sem script e escolhe a pasta; no WSL mostra as pastas do Windows.
+- **T110:** a aprovação mostra projeto, pasta e arquivo; renomear e juntar projetos ficam na auditoria (só nomes).
+
+### 24.11 Decisões para o autor
+
+- **44. O que é um projeto.** Recomendação: **um nome escolhido pela pessoa, com pastas em várias máquinas** (muda a decisão 37).
+- **45. Um JSON ou vários.** Recomendação: **um por máquina (pastas) e um por projeto (nome, arquivos, padrão)**, para não haver conflito no git quando duas máquinas gravam ao mesmo tempo. Alternativa: um único `projetos.json`, mais simples de ler e com conflitos.
+- **46. Assinatura.** Recomendação: **sim, Ed25519 por máquina**, com o `run` confiando só na assinatura da própria máquina (§24.3).
+- **47. Padrão.** Recomendação: **por projeto** (muda a decisão 39). Alternativa: por pasta, como hoje, mas no registro.
+- **48. Onde ficam os `.enc` no cofre.** Recomendação: **não mudam de lugar** (`github.com/dono/repo/…`, `local/<nome>/…`); o registro aponta para eles. Alternativa: mover para `projetos/<id>/…`, mais organizado, com uma migração maior.
+- **49. Migração.** Recomendação: **automática na primeira abertura, com tela de conferência antes de gravar**.
+- **50. Seletor de pastas.** Recomendação: **começar na pasta pessoal, sem pastas ocultas, com o campo de colar caminho recolhido**.

@@ -190,6 +190,12 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T102 | Páginas da instalação de teste e da principal (doc 06 §23.3) | Na de teste, toda página HTML ganha a faixa "Versão de teste" e o título "EnvGuard RC"; downloads e redirecionamentos passam sem mudança; na principal, nada muda (`TestMark`) |
 | T103 | Atualização pela home (doc 06 §23.4) | A instalação de teste oferece RCs mesmo numa versão oficial; a principal, só versões oficiais (regra em `update.Latest`) |
 | T104 | Desinstalar → tudo na instalação de teste (doc 06 §23.4) | Remove só as pastas, o atalho "EnvGuard RC" e o link `envguard-rc:`; nada da principal (pastas e nomes de T100). **Teste manual pendente** com o autor |
+| T105 | Registro de projetos no cofre (doc 06 §24.2, proposta) | Projetos, pastas por máquina e arquivos com tag; sem valores; cada máquina só escreve o seu `maquinas/<chave>.json`; gravações simultâneas no Windows e no WSL sem conflito |
+| T106 | `run` pelo registro (doc 06 §24.4, proposta) | Pasta mais específica desta máquina → projeto → tag pedida ou padrão do projeto; sem pasta no registro, a regra de hoje |
+| T107 | Assinatura do registro (doc 06 §24.3, proposta) | Arquivo desta máquina alterado ou sem assinatura: o `run` para e a home pede conferência; registros de outras máquinas nunca decidem o `run` daqui |
+| T108 | Migração para o registro (doc 06 §24.8, proposta) | Um projeto por entrada do cofre, com as pastas e o padrão; `ligacoes.json` e `padroes.json` só apagados depois de gravar e enviar |
+| T109 | Seletor de pastas (doc 06 §24.7, proposta) | Lista só pastas (sem arquivos, sem ocultas), navega sem script e escolhe a pasta; no WSL mostra as pastas do Windows |
+| T110 | Projeto na aprovação e na auditoria (doc 06 §24.4, proposta) | A aprovação mostra projeto, pasta e arquivo; renomear e juntar projetos ficam na auditoria, só com nomes |
 
 ## 4. Spikes antes do código
 
