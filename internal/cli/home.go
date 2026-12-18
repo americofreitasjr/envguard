@@ -1,14 +1,18 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
@@ -157,17 +161,16 @@ func (a *App) runHome(args []string, startPath string) int {
 		OpenBrowser:      open,
 		Out:              stderr,
 		Summary:          shortField,
-		Export: func(files []string) {
+		Export: func(files []string) error {
 			msg, err := a.exportFiles(ctx, opExportAll, files, "envguard home")
 			if err != nil {
 				fmt.Fprintf(stderr, "exportação: %v\n", err)
-				return
+				return err
 			}
 			fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)
+			return nil
 		},
-		Edit: func(file string) {
-			_ = a.editFile(file, "envguard home")
-		},
+		Edit: func(file string) error { return a.editFromHome(file) },
 	}
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
@@ -271,4 +274,29 @@ func findRecoveryFile() string {
 		}
 	}
 	return ""
+}
+
+// editFromHome is Editar on the home: the edit prints its errors, as in the
+// terminal; the home also shows the last one, so a click never ends in silence.
+func (a *App) editFromHome(file string) error {
+	var buf bytes.Buffer
+	b := *a
+	b.Stderr = io.MultiWriter(a.stderr(), &buf)
+	if b.editFile(file, "envguard home") == 0 {
+		return nil
+	}
+	return errors.New(lastError(buf.String(), "a edição não foi concluída"))
+}
+
+// lastError is the last "erro: …" line of out, without the prefix.
+func lastError(out, fallback string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); strings.HasPrefix(l, "erro") {
+			if m := strings.TrimSpace(strings.TrimPrefix(l, "erro:")); m != "" {
+				return m
+			}
+		}
+	}
+	return fallback
 }

@@ -185,7 +185,7 @@ O resultado diz o que foi ligado a cada projeto e o que ficou em "A organizar", 
 
 A lista de **Projetos** é agrupada pela **pasta deste computador**: uma linha por pasta, com o nome, o caminho, o resumo das tags (`dev · hml · prd`) e quantos arquivos ela tem. Embaixo vêm os arquivos, ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-32), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Excluir…**). Uma pasta com até 3 arquivos vem aberta; com 4 ou mais, vem recolhida, e um clique na linha a abre.
 
-A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção: a pasta aparece com os arquivos que combinam. Dois clones do mesmo repositório aparecem separados, cada um na sua pasta. Arquivos do cofre cujo projeto não tem pasta neste computador (ligado em outro computador, ou ainda não ligado aqui) ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
+A lista vem da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável e **Com aviso** mostra só o que precisa de atenção: a pasta aparece com os arquivos que combinam. Dois clones do mesmo repositório aparecem separados, cada um na sua pasta. Arquivos do cofre cujo projeto não tem pasta neste computador (ligado em outro computador, ou ainda não ligado aqui) ficam no fim, em **Sem pasta neste computador**, com **Escolher a pasta** (projetos sem remote) ou **Procurar a pasta**, que abre a busca num modal. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados da mesma forma. "A organizar" continua separado, acima da lista.
 
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
 
@@ -266,6 +266,8 @@ erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
 **Salvar** grava o arquivo cifrado no cofre e mostra o resumo só com nomes (Alterada, Nova, Removida). O terminal mostra o mesmo resumo. **Baixar…** exporta os valores salvos deste arquivo, com aprovação separada.
 
 ![Alterações salvas](img/43-editor-salvo.png)
+
+Se a edição não puder começar (por exemplo, o arquivo saiu do cofre), o botão **Editar** mostra o motivo na própria página. Se ela parar depois da aprovação (negada ou expirada), o motivo aparece na próxima página da home.
 
 Se o cofre tiver repositório privado, o editor traz as alterações do outro computador antes de abrir. Assim, editar a mesma variável em sequência nos dois computadores não gera conflito.
 
@@ -360,7 +362,7 @@ No computador novo, **Sincronizar**. Ele passa a abrir os arquivos.
 
 ![Computador novo sincronizado](img/87-b-cofre-sincronizado.png)
 
-**UC-20 · Ligar as pastas no computador novo.** Projetos com remote git são achados por **Procurar** (informe onde ficam os seus projetos, por exemplo `~/src`): a ligação vem do remote. Projetos sem remote pedem **Escolher a pasta**. A escolha vale só neste computador, não decifra nada e não pede aprovação.
+**UC-20 · Ligar as pastas no computador novo.** Projetos com remote git são achados por **Procurar a pasta**, na linha do arquivo, que abre um modal (informe onde ficam os seus projetos, por exemplo `~/src`): a ligação vem do remote. O mesmo campo fica no fim da página Cofre. Projetos sem remote pedem **Escolher a pasta**. A escolha vale só neste computador, não decifra nada e não pede aprovação.
 
 ![Escolher a pasta](img/88-b-escolher-pasta.png)
 

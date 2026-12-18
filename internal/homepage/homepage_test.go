@@ -253,9 +253,11 @@ func TestHomeActions(t *testing.T) {
 	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
 	release := make(chan struct{})
 	got := make(chan []string, 2)
-	s.Export = func(files []string) { got <- files; <-release }
+	s.Export = func(files []string) error { got <- files; <-release; return nil }
 	edited := make(chan string, 1)
-	s.Edit = func(file string) { edited <- file }
+	s.Edit = func(file string) error { edited <- file; return nil }
+	defer func(d time.Duration) { earlyFail = d }(earlyFail)
+	earlyFail = 50 * time.Millisecond
 	u, stop := serve(t, s)
 	defer stop()
 	defer close(release)
@@ -1109,4 +1111,59 @@ func postPK(t *testing.T, u string, want int, form url.Values) string {
 		t.Fatalf("POST %s = %d, esperado %d", u, resp.StatusCode, want)
 	}
 	return string(b)
+}
+
+// Editar never ends in silence: an error before the approval answers the
+// click; one after it shows on the next page of the home.
+func TestHomeEditError(t *testing.T) {
+	s, dir, _ := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	late := make(chan struct{})
+	calls := 0
+	s.Edit = func(file string) error {
+		calls++
+		if calls == 1 {
+			return errors.New("o arquivo do cofre não foi encontrado")
+		}
+		<-late
+		return errors.New("aprovação negada")
+	}
+	defer func(d time.Duration) { earlyFail = d }(earlyFail)
+	earlyFail = 200 * time.Millisecond
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, err := http.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(b), "o arquivo do cofre não foi encontrado") {
+		t.Fatalf("erro imediato da edição não apareceu (%d)", resp.StatusCode)
+	}
+
+	resp, err = http.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(b), "nova janela") {
+		t.Fatal("edição em andamento sem o aviso da janela")
+	}
+	close(late)
+	for i := 0; i < 50; i++ {
+		page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+		if strings.Contains(page, "aprovação negada") {
+			if again, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); strings.Contains(again, "aprovação negada") {
+				t.Fatal("o erro da edição aparece mais de uma vez")
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("erro tardio da edição não apareceu na home")
 }

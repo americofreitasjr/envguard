@@ -186,8 +186,8 @@ type Server struct {
 	Summary     func(ev audit.Event) string
 	// Export and Edit run in the background and open their own approval tab;
 	// they return when the operation ends. Nil hides the action.
-	Export func(files []string)
-	Edit   func(file string)
+	Export func(files []string) error
+	Edit   func(file string) error
 	// ProtectPlan and Protect are "Proteger um projeto" (doc 06 §13.1): the plan
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
@@ -276,6 +276,7 @@ type Server struct {
 	expires time.Time
 	mu      sync.Mutex
 	busy    bool
+	lateErr string // a background action that failed after its page answered
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
 	searched  []string // folders of Procurar in this home (memory only)
@@ -583,7 +584,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.start(func() { s.Export(files) })
+		return "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.startCheck(func() error { return s.Export(files) })
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -772,7 +773,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da edição abriu numa nova janela.", s.start(func() { s.Edit(files[0]) })
+		return "A aprovação da edição abriu numa nova janela.", s.startCheck(func() error { return s.Edit(files[0]) })
 	}))
 
 	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
@@ -806,6 +807,39 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 var errNotFound = fmt.Errorf("ação indisponível")
+
+// earlyFail is how long an action that opens its own approval is awaited:
+// what fails before the approval (file, vault) answers on the same page.
+var earlyFail = 3 * time.Second
+
+// startCheck is start for an action that can fail: an error within
+// earlyFail is the answer of the page; a later one shows on the next page.
+func (s *Server) startCheck(fn func() error) error {
+	done := make(chan error, 1)
+	err := s.start(func() {
+		err := fn()
+		if err != nil {
+			s.mu.Lock()
+			s.lateErr = err.Error()
+			s.mu.Unlock()
+		}
+		done <- err
+	})
+	if err != nil {
+		return err
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			s.mu.Lock()
+			s.lateErr = ""
+			s.mu.Unlock()
+		}
+		return err
+	case <-time.After(earlyFail):
+		return nil
+	}
+}
 
 // errBusy is shown when another action is still waiting for its approval.
 var errBusy = fmt.Errorf("outra operação ainda está aberta; conclua ou negue a aprovação dela antes")
@@ -1004,6 +1038,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			{"configuracao", "Configuração", base + "/configuracao"},
 		},
 	}
+	s.mu.Lock()
+	if s.lateErr != "" {
+		d.Error, s.lateErr = "A última operação não foi concluída: "+s.lateErr, ""
+	}
+	s.mu.Unlock()
 	if s.TitleSide {
 		d.TitleSide = s.InstallSide
 	}

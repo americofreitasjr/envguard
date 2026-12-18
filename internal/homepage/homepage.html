@@ -122,6 +122,24 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .up td { vertical-align:middle; } .up td input[type=text] { height:34px; font-family:var(--mono); font-size:12px; } .up .bad { color:var(--bad); font-size:12px; } .up .muted { color:var(--muted); }
 .warnbox { padding:12px 14px; border-radius:10px; font-size:13px; border:1px solid #FEDF89; background:var(--warn-bg); color:#7A2E0E; }
 .donelist { list-style:none; padding:0 !important; margin:0; } .donelist li { padding:4px 0; font-family:var(--mono); font-size:12px; word-break:break-all; }
+.pagehead { flex-wrap:wrap; }
+@media (max-width: 1000px) {
+  main { padding:28px 24px; }
+  table { display:block; overflow-x:auto; }
+  td.path, .path { word-break:normal; overflow-wrap:anywhere; }
+}
+@media (max-width: 760px) {
+  .app { flex-direction:column; min-height:0; }
+  aside { width:auto; flex-direction:row; flex-wrap:wrap; align-items:center; padding:10px 16px; border-right:0; border-bottom:1px solid var(--line); }
+  .brand { padding:0 12px 0 0; } .where { display:none; }
+  aside a { padding:6px 10px; } aside a::before { display:none; }
+  .foot { margin:4px 0 0; padding:0; width:100%; }
+  main { padding:20px 16px; }
+  .choices { grid-template-columns:1fr; }
+  .modal:target, .modal.open { padding:12px; } .modal .box { padding:18px; }
+  .pagehead > :first-child { flex:1 1 100%; }
+  .crow { flex-wrap:wrap; } .crow > .grow { flex:1 1 100%; }
+}
 {{template "audit-css"}}
 </style>
 </head>
@@ -183,7 +201,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{range .Vars}}<span>{{.}}</span>{{end}}</div></details>{{else}}—{{end}}</td>
 <td><div class="tags">{{range .Warn}}<span class="tag {{if or (eq . ".env em texto puro") (eq . "valor sem cifra") (eq . "ignorado pelo git")}}bad{{else if eq . "não encontrado"}}neutral{{else}}warn{{end}}">{{.}}</span>{{else}}<span class="tag ok">ok</span>{{end}}</div></td>
 <td class="path" style="white-space:nowrap">{{.Last}}</td>
-<td>{{if and .PlainEnv $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Root}}#proteger">Proteger</a>{{else if and .EditCmd $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}">Editar</button>{{else if .EditCmd}}<details><summary>Editar</summary><pre>{{.EditCmd}}</pre></details>{{end}}{{if not .Dir}}{{if .Choose}} <a class="btn" href="{{$.Base}}/cofre?entrada={{.Choose}}#ligar">Escolher a pasta</a>{{else if .Entry}} <a class="btn" href="{{$.Base}}/cofre#procurar">Procurar a pasta</a>{{end}}{{end}}</td>
+<td>{{if and .PlainEnv $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Root}}#proteger">Proteger</a>{{else if and .EditCmd $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}">Editar</button>{{else if .EditCmd}}<details><summary>Editar</summary><pre>{{.EditCmd}}</pre></details>{{end}}{{if not .Dir}}{{if .Choose}} <a class="btn" href="{{$.Base}}/cofre?entrada={{.Choose}}#ligar">Escolher a pasta</a>{{else if .Entry}} <a class="btn" href="{{$.Base}}/cofre#procurar-pasta">Procurar a pasta</a>{{end}}{{end}}</td>
 </tr>{{end}}
 </tbody>
 </table>
@@ -354,7 +372,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <td class="path">{{if $r.Folder}}{{$r.Folder}}{{else}}—{{end}}</td>
 <td><span class="tag {{$r.Class}}">{{$r.State}}</span></td>
 <td><div class="tags" style="justify-content:flex-end">
-{{if $r.Link}}<a class="btn" href="{{$.Base}}/cofre?entrada={{$r.Link}}#ligar">Escolher a pasta</a>{{else if $r.Search}}<a class="btn" href="#procurar">Procurar</a>{{end}}
+{{if $r.Link}}<a class="btn" href="{{$.Base}}/cofre?entrada={{$r.Link}}#ligar">Escolher a pasta</a>{{else if $r.Search}}<a class="btn" href="#procurar-pasta">Procurar a pasta</a>{{end}}
 {{if $r.Move}}<form method="post" action="{{$.Base}}/cofre/mover" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{$r.Move}}"><button class="btn" type="submit">Mover para o cofre</button></form>{{end}}
 {{if not $r.Move}}<a class="btn ghost" href="#remover-{{$i}}">Remover…</a>{{end}}</div></td>
 </tr>{{else}}<tr><td colspan="5" class="empty">O cofre ainda não tem arquivos. Use <b>Proteger um projeto</b> em Projetos.</td></tr>{{end}}
@@ -384,6 +402,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Testar e conectar</button></div></form>
 </div></div>{{end}}
 
+<div class="modal" id="procurar-pasta" role="dialog" aria-labelledby="procurar-t"><div class="box">
+<div class="top"><div><h2 id="procurar-t">Procurar a pasta dos projetos</h2><p>Informe a pasta onde ficam os seus projetos. Cada arquivo do cofre é ligado à pasta do projeto pelo remote git dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="get" action="{{.Base}}/cofre" style="display:flex;flex-direction:column;gap:12px">
+<label><b>Pasta</b><input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" style="font-family:var(--mono);margin-top:6px"></label>
+<div class="actions"><span class="grow">Só lê o remote git de cada pasta. Nada é decifrado.</span><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Procurar</button></div>
+</form></div></div>
 {{if .Vault.Readable}}<div class="modal" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
 <div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/cofre/acesso" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
