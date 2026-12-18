@@ -2,6 +2,22 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.3 — 18/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Instalação de teste ao lado da principal.** As versões candidatas podem ser instaladas como `envguard-rc`, com chave, cofre, auditoria, porta, link dos avisos e atalho ("EnvGuard RC") próprios, sem tocar na instalação principal. Toda página dela mostra a faixa "Versão de teste". Instaladores próprios: `install-rc.ps1` e `install-rc.sh`, que instalam a versão mais nova contando as RCs (doc 06 §23).
+
+#### Correções
+* A dica "instale também do outro lado", no fim dos instaladores, aponta para o mesmo tipo de instalação e, com versão fixada, para a mesma versão; antes apontava sempre para a última versão oficial.
+* A dica do `cd` para a subpasta mostrava um caminho errado quando a pasta passava por um link (por exemplo, no macOS).
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 e as correções da rc.2. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.3
+
 ## v0.5.0-rc.2 — 18/12/2026
 
 ### O que mudou
