@@ -1037,7 +1037,7 @@ maquinas   uma seção por máquina (pela chave dela): as pastas daquela máquin
 
 - **Cada máquina só escreve a sua seção** em `maquinas`; a parte `projetos` é a mesma para todas.
 - **Gravar:** baixa o cofre, aplica a mudança, faz o commit e o push (como hoje).
-- **Conflito** (outra máquina gravou entre o baixar e o push, caso raro com um usuário só): a máquina desfaz o próprio commit, baixa o cofre de novo e a home avisa "Outro computador gravou ao mesmo tempo. Faça a mudança de novo." Nada é juntado por conta própria e nada da outra máquina se perde.
+- **Conflito** (outra máquina gravou entre o baixar e o push, caso raro com um usuário só): por dentro, o EnvGuard descarta o próprio commit e baixa o cofre de novo, sem nada para a pessoa fazer. Ela só vê um alerta de erro: "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." Nada é juntado por conta própria e nada da outra máquina se perde.
 - **Só nomes e caminhos**, nunca valores. O cofre já é um repositório privado da pessoa; os caminhos passam a ir para ele (antes ficavam só no computador).
 - O `ligacoes.json` e o `padroes.json` deixam de existir depois da migração (§24.8). O C7 do doc 05 volta a não ter exceções locais.
 
@@ -1115,7 +1115,7 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 ### 24.11 Decisões para o autor
 
 - **44. O que é um projeto.** Recomendação: **um nome escolhido pela pessoa, com pastas em várias máquinas** (muda a decisão 37).
-- **45. Um JSON ou vários.** **Decidido pelo autor (18/12/2026): um JSON único** (`projetos.json`), com uma seção por máquina assinada por ela. Conflito no push é raro (um usuário só): a máquina desfaz a própria gravação e pede para fazer de novo.
+- **45. Um JSON ou vários.** **Decidido pelo autor (18/12/2026): um JSON único** (`projetos.json`), com uma seção por máquina assinada por ela. Conflito no push é raro (um usuário só): o EnvGuard descarta a gravação por dentro e a pessoa só vê um alerta de erro pedindo para fazer de novo.
 - **46. Assinatura.** Recomendação: **sim, Ed25519 por máquina**, com o `run` confiando só na assinatura da própria máquina (§24.3).
 - **47. Padrão.** Recomendação: **por projeto** (muda a decisão 39). Alternativa: por pasta, como hoje, mas no registro.
 - **48. Onde ficam os `.enc` no cofre.** Recomendação: **não mudam de lugar** (`github.com/dono/repo/…`, `local/<nome>/…`); o registro aponta para eles. Alternativa: mover para `projetos/<id>/…`, mais organizado, com uma migração maior.
