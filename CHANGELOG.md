@@ -2,6 +2,20 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.5 — 18/12/2026
+
+### O que mudou
+
+#### Correções
+* **Procurar a pasta.** No Cofre e em Projetos, o botão abre a busca num modal; antes só rolava a página até o campo, e parecia não fazer nada.
+* **Editar e Exportar pela home.** Quando a operação não começa ou para depois da aprovação, a home mostra o motivo, em vez de não acontecer nada.
+* **Janela estreita.** A home e o editor se ajustam à largura da janela: as tabelas rolam na horizontal e, em janela pequena, o menu vai para o topo.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 e as correções da rc.2 à rc.4. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.5
+
 ## v0.5.0-rc.4 — 18/12/2026
 
 ### O que mudou
