@@ -924,7 +924,7 @@ Depois de implementar: refazer a tela 19 (Projetos) e o caso de uso de tags com 
 
 ## 23. Instalação de teste ao lado da principal (aprovado em 18/12/2026)
 
-> Status: **aprovado em 18/12/2026**, para a v0.5.0-rc.3. Pedido do autor em 18/12/2026: testar cada versão candidata (RC) no próprio computador **sem** trocar a instalação que cuida dos projetos de verdade. Vale já para os testes da v0.5.0, que ficam pausados até a rc.3.
+> Status: **aprovado e implementado em 18/12/2026** (v0.5.0-rc.3). Issue [#12](https://github.com/americofreitasjr/envguard/issues/12). Tela na página "#12 · Instalação de teste ao lado da principal" do Figma. Pedido do autor em 18/12/2026: testar cada versão candidata (RC) no próprio computador **sem** trocar a instalação que cuida dos projetos de verdade. Vale já para os testes da v0.5.0, que ficam pausados até a rc.3.
 
 **O problema.** Hoje o computador tem uma instalação só. Testar uma RC é trocar a versão da operação: um erro da RC atinge os projetos de verdade, e voltar para a versão anterior pode falhar, porque a RC pode gravar configurações novas (passkey, padrões). Um "canal de RC" escolheria só qual versão a instalação única segue, e não resolve isso.
 
