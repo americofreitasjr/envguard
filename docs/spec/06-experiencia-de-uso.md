@@ -955,7 +955,7 @@ Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a ins
 
 ### 23.3 Na tela
 
-- Uma **faixa "Versão de teste"** no topo da home, do setup e da página de aprovação, com a versão; o título da janela e o nome no aviso são "EnvGuard RC". A ideia é nunca confundir qual instalação está pedindo a aprovação.
+- Uma **faixa "Versão de teste"** no topo da home, do setup e da página de aprovação, com a versão; o título da janela e o nome no aviso são "EnvGuard RC". O título também traz o nome da instalação ("EnvGuard RC · DEV-2024 · WSL (Ubuntu) · Início"), na principal também (issue #17, 18/12/2026). A ideia é nunca confundir qual instalação está pedindo a aprovação.
 - O setup da instalação de teste avisa: **use dados de teste e um repositório de cofre separado**, nunca o da instalação principal.
 - No WSL, "Usar o mesmo cofre do Windows" liga a instalação de teste do WSL à **de teste** do Windows.
 

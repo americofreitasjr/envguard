@@ -77,3 +77,27 @@ func TestMark(t *testing.T) {
 		t.Fatalf("redirecionamento: %d", rec.Code)
 	}
 }
+
+// Issue #17: the title names the installation, in the main one too, so the
+// Windows and WSL windows of one computer are told apart.
+func TestMarkWhere(t *testing.T) {
+	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><title>EnvGuard · Início</title><body><h1>oi</h1>`))
+	})
+	get := func() string {
+		rec := httptest.NewRecorder()
+		Mark(page).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+		return rec.Body.String()
+	}
+	defer SetForTest(false)()
+	defer SetWhere("")
+	SetWhere("DEV-2024 · WSL (Ubuntu) <x>")
+	if b := get(); !strings.Contains(b, "<title>EnvGuard · DEV-2024 · WSL (Ubuntu) &lt;x&gt; · Início</title>") || strings.Contains(b, "Versão de teste") {
+		t.Fatalf("título da principal sem o nome da instalação: %s", b)
+	}
+	SetForTest(true)
+	if b := get(); !strings.Contains(b, "<title>EnvGuard RC · DEV-2024 · WSL (Ubuntu) &lt;x&gt; · Início</title>") || !strings.Contains(b, "Versão de teste") {
+		t.Fatalf("título da instalação de teste sem o nome: %s", b)
+	}
+}

@@ -418,7 +418,7 @@ curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download
 
 O instalador de teste instala a versão mais nova, contando as RCs. Até sair a primeira versão oficial com ele (a v0.5.0), troque `latest/download` por `download/<versão>`, por exemplo `download/v0.5.0-rc.3`.
 
-Depois, `envguard-rc` abre a home ou o setup da instalação de teste. Toda página dela traz a faixa **Versão de teste** no topo, e o título da janela e os avisos dizem "EnvGuard RC":
+Depois, `envguard-rc` abre a home ou o setup da instalação de teste. Toda página dela traz a faixa **Versão de teste** no topo, e o título da janela e os avisos dizem "EnvGuard RC". Nas duas instalações, o título também diz onde a página está, por exemplo "EnvGuard RC · DEV-2024 · WSL (Ubuntu) · Início", para separar as janelas do Windows e do WSL do mesmo computador:
 
 ![Setup da instalação de teste, com a faixa no topo](img/96-instalacao-teste.png)
 

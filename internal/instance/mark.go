@@ -2,6 +2,7 @@ package instance
 
 import (
 	"bytes"
+	"html"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -14,13 +15,29 @@ const Banner = `<div role="note" style="position:sticky;top:0;z-index:1000;backg
 
 var bodyTag = regexp.MustCompile(`(?i)<body[^>]*>`)
 
-// MarkHTML puts the banner after <body> and "EnvGuard RC" in the title. It
-// changes nothing in the main installation.
+// where is the name of this installation ("DEV-2024 · WSL (Ubuntu)"), set by
+// the program at start: with Windows and WSL open on the same computer, the
+// title tells the windows apart (issue #17).
+var where string
+
+// SetWhere sets the installation name shown in the title of every page.
+func SetWhere(name string) { where = name }
+
+// MarkHTML puts the installation in the title ("EnvGuard RC · DEV-2024 ·
+// WSL (Ubuntu) · Início") and, in the test installation, the banner after
+// <body>.
 func MarkHTML(page []byte) []byte {
+	if !test && where == "" {
+		return page
+	}
+	title := "<title>" + Display()
+	if where != "" {
+		title += " · " + html.EscapeString(where)
+	}
+	page = bytes.Replace(page, []byte("<title>EnvGuard"), []byte(title), 1)
 	if !test {
 		return page
 	}
-	page = bytes.Replace(page, []byte("<title>EnvGuard"), []byte("<title>EnvGuard RC"), 1)
 	if loc := bodyTag.FindIndex(page); loc != nil {
 		out := make([]byte, 0, len(page)+len(Banner))
 		out = append(out, page[:loc[1]]...)
@@ -32,9 +49,9 @@ func MarkHTML(page []byte) []byte {
 
 // Mark wraps the handler of a local page server: HTML responses get
 // MarkHTML; everything else (downloads, JSON) passes untouched. In the main
-// installation it returns h itself.
+// installation without a name it returns h itself.
 func Mark(h http.Handler) http.Handler {
-	if !test {
+	if !test && where == "" {
 		return h
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
