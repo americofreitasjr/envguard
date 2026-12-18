@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -123,7 +124,7 @@ func DefaultPath() (string, error) {
 	if runtime.GOOS == "windows" {
 		name = "device.bin"
 	}
-	return filepath.Join(dir, "envguard", name), nil
+	return filepath.Join(dir, instance.Folder("envguard"), name), nil
 }
 
 func (c *Config) applyDefaults() {

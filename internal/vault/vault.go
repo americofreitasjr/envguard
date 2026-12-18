@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"io/fs"
 	"net/url"
@@ -62,15 +63,15 @@ func DefaultDir() (string, error) {
 		if base == "" {
 			base = filepath.Join(home, "AppData", "Local")
 		}
-		return filepath.Join(base, "envguard", "cofre"), nil
+		return filepath.Join(base, instance.Folder("envguard"), "cofre"), nil
 	case "darwin":
-		return filepath.Join(home, "Library", "Application Support", "envguard", "cofre"), nil
+		return filepath.Join(home, "Library", "Application Support", instance.Folder("envguard"), "cofre"), nil
 	default:
 		data := os.Getenv("XDG_DATA_HOME")
 		if data == "" {
 			data = filepath.Join(home, ".local", "share")
 		}
-		return filepath.Join(data, "envguard", "cofre"), nil
+		return filepath.Join(data, instance.Folder("envguard"), "cofre"), nil
 	}
 }
 

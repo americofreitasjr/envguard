@@ -16,6 +16,7 @@ import (
 	"encoding/binary"
 	"encoding/xml"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"os"
 	"os/exec"
@@ -31,13 +32,14 @@ import (
 
 // AppID is the AppUserModelID written on the Start menu shortcut by
 // install.ps1 (and by "Ligar avisos do Windows" in WSL).
-const AppID = "EnvGuard"
+func AppID() string { return instance.AppID() }
 
 // Shortcut is the Start menu shortcut name (without .lnk).
-const Shortcut = "EnvGuard"
+// The test installation uses "EnvGuard RC" (doc 06 §23).
+func Shortcut() string { return instance.Display() }
 
 // Scheme is the link registered for the click on the notice (§19.3).
-const Scheme = "envguard"
+func Scheme() string { return instance.Scheme() }
 
 // Title of every approval notice.
 const Title = "Pedido de aprovação"
@@ -130,7 +132,7 @@ func LaunchURI(approvalURL string) string {
 	if approvalURL == "" {
 		return ""
 	}
-	return Scheme + ":" + approvalURL
+	return Scheme() + ":" + approvalURL
 }
 
 func xmlEscape(s string) string {
@@ -217,7 +219,7 @@ func NotifySendArgs(n Notice, icon string, actions bool) []string {
 	if l2 != "" {
 		body += "\n" + l2
 	}
-	args := []string{"--app-name=EnvGuard"}
+	args := []string{"--app-name=" + instance.Display()}
 	if icon != "" {
 		args = append(args, "--icon="+icon)
 	}
@@ -305,7 +307,7 @@ func LinuxIcon() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "icons", "hicolor", "128x128", "apps", "envguard.png")
+	return filepath.Join(home, ".local", "share", "icons", "hicolor", "128x128", "apps", instance.Command()+".png")
 }
 
 // LinuxDesktopFile is the launcher install.sh writes; it opens the home.
@@ -314,7 +316,7 @@ func LinuxDesktopFile() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "applications", "envguard.desktop")
+	return filepath.Join(home, ".local", "share", "applications", instance.Command()+".desktop")
 }
 
 // Notifier shows notices on this computer.
@@ -328,7 +330,7 @@ type Notifier struct {
 	// Run runs a program and returns its stdout (tests). Nil runs it.
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// AppID and Shortcut override the registration looked for (tests with a
-	// test identity); empty means AppID and Shortcut.
+	// test identity); empty means AppID() and Shortcut().
 	AppID, Shortcut string
 }
 
@@ -395,10 +397,10 @@ func PowerShell() string {
 func (nt *Notifier) showWindows(ctx context.Context, n Notice) error {
 	appID, shortcut := nt.AppID, nt.Shortcut
 	if appID == "" {
-		appID = AppID
+		appID = AppID()
 	}
 	if shortcut == "" {
-		shortcut = Shortcut
+		shortcut = Shortcut()
 	}
 	// PowerShell takes about 1 s; it is not tied to the request, so a quick
 	// approval does not cut the notice.

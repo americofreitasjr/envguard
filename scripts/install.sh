@@ -3,11 +3,19 @@
 #   curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh
 # Variáveis opcionais: ENVGUARD_VERSION (ex.: v0.1.2; padrão: última) e
 # ENVGUARD_INSTALL_DIR (padrão: ~/.local/bin). Não usa sudo.
+# A instalação de teste (doc 06 §23) usa install-rc.sh, que chama este
+# instalador com ENVGUARD_INSTALACAO=teste: comando envguard-rc, separado do
+# envguard.
 set -eu
 
 repo="americofreitasjr/envguard"
 version="${ENVGUARD_VERSION:-latest}"
 dir="${ENVGUARD_INSTALL_DIR:-$HOME/.local/bin}"
+if [ "${ENVGUARD_INSTALACAO:-}" = teste ]; then
+  cmd=envguard-rc; nome="EnvGuard RC"; instalador=install-rc
+else
+  cmd=envguard; nome=EnvGuard; instalador=install
+fi
 
 fail() { echo "erro: $*" >&2; exit 1; }
 
@@ -48,9 +56,9 @@ echo "Hash SHA-256 conferido."
 
 mkdir -p "$dir"
 chmod 0755 "$tmp/$bin"
-mv "$tmp/$bin" "$dir/envguard"
-echo "Instalado em $dir/envguard"
-"$dir/envguard" version
+mv "$tmp/$bin" "$dir/$cmd"
+echo "Instalado em $dir/$cmd"
+"$dir/$cmd" version
 
 case ":$PATH:" in
   *":$dir:"*) ;;
@@ -65,29 +73,29 @@ esac
 if [ "$os" = linux ] && ! grep -qi microsoft /proc/version 2>/dev/null; then
   icons="$HOME/.local/share/icons/hicolor/128x128/apps"
   apps="$HOME/.local/share/applications"
-  if mkdir -p "$icons" "$apps" && "$dir/envguard" __icone png "$icons/envguard.png" 2>/dev/null; then
-    cat > "$apps/envguard.desktop" <<EOF
+  if mkdir -p "$icons" "$apps" && "$dir/$cmd" __icone png "$icons/$cmd.png" 2>/dev/null; then
+    cat > "$apps/$cmd.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=EnvGuard
-Comment=Home do EnvGuard no navegador
-Exec="$dir/envguard" home
-Icon=envguard
+Name=$nome
+Comment=Home do $nome no navegador
+Exec="$dir/$cmd" home
+Icon=$cmd
 Terminal=false
 Categories=Utility;Security;
 EOF
-    echo "Atalho EnvGuard criado no menu de aplicativos."
+    echo "Atalho $nome criado no menu de aplicativos."
   fi
 fi
 # ---- fim da seção 19 ----
 
 echo
-if "$dir/envguard" __info-publica 2>/dev/null | grep -q '"configurado":true'; then
+if "$dir/$cmd" __info-publica 2>/dev/null | grep -q '"configurado":true'; then
   configurado=1
-  echo "Este computador já está configurado. Para abrir a home: envguard"
+  echo "Este computador já está configurado. Para abrir a home: $cmd"
 else
   configurado=""
-  echo "Próximo passo (fora do agente de IA): envguard setup"
+  echo "Próximo passo (fora do agente de IA): $cmd setup"
 fi
 
 # §20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
@@ -99,15 +107,20 @@ if [ -n "${WSL_DISTRO_NAME:-}" ]; then
     # cmd.exe reclama de pasta atual do Linux; roda a partir de /mnt/c.
     lad=$( (cd /mnt/c 2>/dev/null || :; cmd.exe /c echo %LOCALAPPDATA% 2>/dev/null) | tr -d '\r') || lad=""
     case "$lad" in
-      [A-Za-z]:\\*) winexe="$(wslpath -u "$lad" 2>/dev/null)/Programs/envguard/envguard.exe" ;;
+      [A-Za-z]:\\*) winexe="$(wslpath -u "$lad" 2>/dev/null)/Programs/$cmd/$cmd.exe" ;;
     esac
   fi
   echo
   if [ -n "$winexe" ] && [ -f "$winexe" ]; then
-    echo "Este é o WSL ($WSL_DISTRO_NAME). O EnvGuard do Windows já está instalado neste computador."
-    [ -n "${configurado:-}" ] || echo "Próximo passo, aqui no WSL: envguard (oferece usar o mesmo cofre do Windows)."
+    echo "Este é o WSL ($WSL_DISTRO_NAME). O $nome do Windows já está instalado neste computador."
+    [ -n "${configurado:-}" ] || echo "Próximo passo, aqui no WSL: $cmd (oferece usar o mesmo cofre do Windows)."
   else
     echo "Este é o WSL ($WSL_DISTRO_NAME). Para projetos do Windows, instale também no Windows (no PowerShell):"
-    echo "  irm https://github.com/$repo/releases/latest/download/install.ps1 | iex"
+    # A dica instala o mesmo tipo e a mesma versão deste lado.
+    if [ "$version" = latest ] || [ "$instalador" = install-rc ]; then
+      echo "  irm $base/$instalador.ps1 | iex"
+    else
+      echo "  \$env:ENVGUARD_VERSION='$version'; irm $base/$instalador.ps1 | iex"
+    fi
   fi
 fi

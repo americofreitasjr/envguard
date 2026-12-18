@@ -6,12 +6,20 @@
 # $env:ENVGUARD_NO_SHORTCUT=1 (nao cria o atalho da home no Menu Iniciar) e
 # $env:ENVGUARD_DESKTOP_SHORTCUT=1 (cria tambem o atalho na area de trabalho).
 # Nao exige administrador.
+# A instalacao de teste (doc 06, secao 23) usa install-rc.ps1, que chama este
+# instalador com $env:ENVGUARD_INSTALACAO='teste': comando envguard-rc, atalho
+# "EnvGuard RC" e link envguard-rc:, separados da instalacao principal.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $repo = 'americofreitasjr/envguard'
 $version = if ($env:ENVGUARD_VERSION) { $env:ENVGUARD_VERSION } else { 'latest' }
-$dir = if ($env:ENVGUARD_INSTALL_DIR) { $env:ENVGUARD_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\envguard' }
+$rc = ($env:ENVGUARD_INSTALACAO -eq 'teste')
+$cmd = if ($rc) { 'envguard-rc' } else { 'envguard' }
+$nome = if ($rc) { 'EnvGuard RC' } else { 'EnvGuard' }
+$appid = if ($rc) { 'EnvGuard.RC' } else { 'EnvGuard' }
+$instalador = if ($rc) { 'install-rc' } else { 'install' }
+$dir = if ($env:ENVGUARD_INSTALL_DIR) { $env:ENVGUARD_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$cmd" }
 
 $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
   'AMD64' { 'amd64' }
@@ -39,7 +47,7 @@ try {
   Write-Host 'Hash SHA-256 conferido.'
 
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  $target = Join-Path $dir 'envguard.exe'
+  $target = Join-Path $dir "$cmd.exe"
   Move-Item -Force (Join-Path $tmp $bin) $target
   Unblock-File $target
   Write-Host "Instalado em $target"
@@ -63,26 +71,26 @@ if (-not $env:ENVGUARD_NO_MODIFY_PATH) {
 }
 if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
 
-# Atalho "EnvGuard" para a home (envguard home). Sem icone na bandeja: a home nao
+# Atalho "EnvGuard" (ou "EnvGuard RC") para a home (envguard home). Sem icone na bandeja: a home nao
 # e um processo residente. A janela mostra o endereco da home; fechar encerra a home.
 # Se o envguard falhar, a janela espera uma tecla para a mensagem poder ser lida.
 if (-not $env:ENVGUARD_NO_SHORTCUT) {
   try {
-    $title = 'EnvGuard - feche para encerrar'
+    $title = "$nome - feche para encerrar"
     $places = @([Environment]::GetFolderPath('Programs'))
     if ($env:ENVGUARD_DESKTOP_SHORTCUT) { $places += [Environment]::GetFolderPath('Desktop') }
     $shell = New-Object -ComObject WScript.Shell
     foreach ($place in $places) {
-      $lnk = $shell.CreateShortcut((Join-Path $place 'EnvGuard.lnk'))
+      $lnk = $shell.CreateShortcut((Join-Path $place "$nome.lnk"))
       $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
       $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home || pause'
       $lnk.WorkingDirectory = $env:USERPROFILE
       $lnk.WindowStyle = 1
       # O executavel nao tem icone proprio; usa o cadeado do Windows (shell32.dll).
       $lnk.IconLocation = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',47'
-      $lnk.Description = 'Home do EnvGuard no navegador (indice de projetos, auditoria, configuracao)'
+      $lnk.Description = "Home do $nome no navegador (indice de projetos, auditoria, configuracao)"
       $lnk.Save()
-      Write-Host "Atalho criado: $(Join-Path $place 'EnvGuard.lnk')"
+      Write-Host "Atalho criado: $(Join-Path $place "$nome.lnk")"
     }
   } catch {
     Write-Host "Aviso: nao foi possivel criar o atalho: $($_.Exception.Message)"
@@ -102,7 +110,7 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
     & $target __icone ico $ico
     & $target __icone png (Join-Path $dir 'envguard.png')
     if ($LASTEXITCODE -ne 0) { throw 'esta versao nao traz o icone' }
-    $lnkPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'EnvGuard.lnk'
+    $lnkPath = Join-Path ([Environment]::GetFolderPath('Programs')) "$nome.lnk"
     if (-not (Test-Path -LiteralPath $lnkPath)) { throw 'atalho do menu Iniciar ausente' }
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($lnkPath)
     $lnk.IconLocation = $ico + ',0'
@@ -132,9 +140,9 @@ public static class EnvGuardLnk {
 }
 "@
     }
-    [EnvGuardLnk]::SetAppId($lnkPath, 'EnvGuard')
-    $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\envguard')
-    $k.SetValue('', 'URL:EnvGuard')
+    [EnvGuardLnk]::SetAppId($lnkPath, $appid)
+    $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Software\Classes\$cmd")
+    $k.SetValue('', "URL:$nome")
     $k.SetValue('URL Protocol', '')
     $k.CreateSubKey('DefaultIcon').SetValue('', $ico + ',0')
     $k.CreateSubKey('shell\open\command').SetValue('', '"' + $target + '" __abrir "%1"')
@@ -145,7 +153,7 @@ public static class EnvGuardLnk {
       Add-Type -TypeDefinition 'public static class EnvGuardAssoc { [System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b); }'
     }
     [EnvGuardAssoc]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
-    Write-Host 'Avisos de aprovacao registrados (atalho EnvGuard e link envguard:).'
+    Write-Host "Avisos de aprovacao registrados (atalho $nome e link ${cmd}:)."
   } catch {
     Write-Host "Aviso: os avisos de aprovacao nao foram registrados: $($_.Exception.Message)"
   }
@@ -157,9 +165,9 @@ Write-Host ''
 $configured = $false
 try { $configured = ((& $target __info-publica 2>$null) -join '') -match '"configurado":true' } catch { }
 if ($configured) {
-  Write-Host 'Este computador ja esta configurado. Para abrir a home: envguard'
+  Write-Host "Este computador ja esta configurado. Para abrir a home: $cmd"
 } else {
-  Write-Host 'Proximo passo (fora do agente de IA): envguard setup'
+  Write-Host "Proximo passo (fora do agente de IA): $cmd setup"
 }
 
 # Sec. 20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
@@ -172,7 +180,12 @@ try {
     if ($LASTEXITCODE -eq 0 -and ((@($distros) -join '') -replace "`0", '').Trim()) {
       Write-Host ''
       Write-Host 'Seus projetos tambem rodam no WSL? Instale la tambem (no terminal do WSL):'
-      Write-Host "  curl -fsSL https://github.com/$repo/releases/latest/download/install.sh | sh"
+      # A dica instala o mesmo tipo e a mesma versao deste lado.
+      if ($version -eq 'latest' -or $rc) {
+        Write-Host "  curl -fsSL $base/$instalador.sh | sh"
+      } else {
+        Write-Host "  curl -fsSL $base/$instalador.sh | ENVGUARD_VERSION=$version sh"
+      }
     }
   }
 } catch { }

@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"os"
 	"os/exec"
@@ -271,7 +272,7 @@ func (s system) profile() (arg, local string, err error) {
 		if err != nil {
 			return "", "", err
 		}
-		arg = win + `\EnvGuard\navegador`
+		arg = win + `\` + instance.Folder("EnvGuard") + `\navegador`
 		local, err = s.toUnix(arg)
 		if err != nil {
 			return "", "", err
@@ -282,7 +283,7 @@ func (s system) profile() (arg, local string, err error) {
 		if base == "" {
 			return "", "", errors.New("pasta LOCALAPPDATA não encontrada")
 		}
-		p := strings.TrimRight(base, `\`) + `\EnvGuard\navegador`
+		p := strings.TrimRight(base, `\`) + `\` + instance.Folder("EnvGuard") + `\navegador`
 		return p, p, nil
 	}
 	home, err := s.home()
@@ -290,14 +291,14 @@ func (s system) profile() (arg, local string, err error) {
 		return "", "", err
 	}
 	if s.goos == "darwin" {
-		p := home + "/Library/Application Support/EnvGuard/navegador"
+		p := home + "/Library/Application Support/" + instance.Folder("EnvGuard") + "/navegador"
 		return p, p, nil
 	}
 	data := s.getenv("XDG_DATA_HOME")
 	if data == "" {
 		data = home + "/.local/share"
 	}
-	p := data + "/envguard/navegador"
+	p := data + "/" + instance.Folder("envguard") + "/navegador"
 	return p, p, nil
 }
 

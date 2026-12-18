@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"html/template"
 	"io"
 	"net"
@@ -527,7 +528,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 		writeResultPage(w, http.StatusOK, "Autorizado", oidcDoneMsg)
 	})
 
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: instance.Mark(mux)}
 	go func() { _ = server.Serve(l) }()
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

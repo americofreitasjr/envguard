@@ -93,8 +93,8 @@ jobs:
               -ldflags "-s -w -X main.version=${version} $oauth" \
               -o "dist/envguard-${os}-${arch}${ext}" ./cmd/envguard
           done
-          cp scripts/install.sh scripts/install.ps1 dist/
-          (cd dist && sha256sum envguard-* install.sh install.ps1 > SHA256SUMS)
+          cp scripts/install.sh scripts/install.ps1 scripts/install-rc.sh scripts/install-rc.ps1 dist/
+          (cd dist && sha256sum envguard-* install.sh install.ps1 install-rc.sh install-rc.ps1 > SHA256SUMS)
           if [ -n "$sign" ]; then
             go run ./cmd/releasesign sign "$version" dist/SHA256SUMS > dist/SHA256SUMS.sig
           fi
@@ -139,14 +139,14 @@ jobs:
             base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
             cat >> notes.md <<EOF
 
-          **Pré-lançamento:** pode mudar antes da versão final. O instalador padrão continua na última versão estável; para instalar esta:
+          **Pré-lançamento:** pode mudar antes da versão final. Para testar sem tocar na sua instalação principal, instale a versão de teste (\`envguard-rc\`, com chave, cofre e porta próprios; use só dados de teste):
 
           \`\`\`bash
-          curl -fsSL ${base}/install.sh | ENVGUARD_VERSION=${TAG} sh
+          curl -fsSL ${base}/install-rc.sh | sh
           \`\`\`
 
           \`\`\`powershell
-          \$env:ENVGUARD_VERSION='${TAG}'; irm ${base}/install.ps1 | iex
+          irm ${base}/install-rc.ps1 | iex
           \`\`\`
           EOF
           fi

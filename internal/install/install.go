@@ -4,6 +4,7 @@
 package install
 
 import (
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,10 +42,11 @@ func (i Info) Name() string {
 
 // HomePort is the fixed port of this installation's home.
 func (i Info) HomePort() int {
+	win, wsl := instance.Ports() // the test installation has its own (doc 06 §23)
 	if i.WSL {
-		return PortWSL
+		return wsl
 	}
-	return PortWindows
+	return win
 }
 
 // Current describes this installation.
@@ -81,8 +83,12 @@ func detect(goos string, getenv func(string) string, readFile func(string) ([]by
 }
 
 // WindowsExeGlob is where the Windows installer puts envguard.exe, seen from
-// the WSL through /mnt/c (doc 06 §20.2).
-const WindowsExeGlob = "/mnt/c/Users/*/AppData/Local/Programs/envguard/envguard.exe"
+// the WSL through /mnt/c (doc 06 §20.2); for the test installation,
+// envguard-rc.exe (doc 06 §23).
+func WindowsExeGlob() string {
+	c := instance.Command()
+	return "/mnt/c/Users/*/AppData/Local/Programs/" + c + "/" + c + ".exe"
+}
 
 // OtherSide reports, cheaply, whether the other side of this computer also
 // has EnvGuard installed. Only the WSL side can tell without waking the
@@ -98,7 +104,7 @@ func (i Info) OtherSide() bool {
 // WindowsExe is the path, seen from the WSL, of the Windows envguard.exe of
 // this computer, or "" when there is none. Only names are checked.
 func WindowsExe() string {
-	matches, _ := filepath.Glob(WindowsExeGlob)
+	matches, _ := filepath.Glob(WindowsExeGlob())
 	for _, m := range matches {
 		if fi, err := os.Stat(m); err == nil && fi.Mode().IsRegular() {
 			return m

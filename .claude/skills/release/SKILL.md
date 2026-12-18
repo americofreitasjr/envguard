@@ -46,4 +46,4 @@ git tag -a vX.Y.Z -m "vX.Y.Z: resumo em uma linha"
 git push origin vX.Y.Z
 ```
 
-Acompanhe o workflow Release até `release success` e confira que o release tem os 10 arquivos e as notas. Se o job do macOS for cancelado por falta de máquina ("not acquired by Runner"), não é erro do código: rode de novo os jobs que falharam ou, com o OK do autor, recrie a tag no mesmo commit.
+Acompanhe o workflow Release até `release success` e confira que o release tem os 12 arquivos (6 binários, `SHA256SUMS`, a assinatura `SHA256SUMS.sig` e os instaladores `install` e `install-rc`, em `.sh` e `.ps1`) e as notas. Se o job do macOS for cancelado por falta de máquina ("not acquired by Runner"), não é erro do código: rode de novo os jobs que falharam ou, com o OK do autor, recrie a tag no mesmo commit.

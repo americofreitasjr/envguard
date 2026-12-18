@@ -235,7 +235,7 @@ func (a *App) testNotice() error {
 		if notify.IsWSL() {
 			return errors.New("o EnvGuard não está registrado no Windows. Use Ligar avisos do Windows ou instale o EnvGuard no Windows")
 		}
-		return errors.New("o EnvGuard não está registrado no menu Iniciar. Instale de novo com o install.ps1")
+		return errors.New("o EnvGuard não está registrado no menu Iniciar. Instale de novo com o " + installerName("ps1"))
 	case errors.Is(err, notify.ErrUnsupported):
 		return err
 	}

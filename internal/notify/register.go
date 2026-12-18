@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,9 +41,9 @@ public static class EnvGuardLnk {
 // (§19.4): the Start menu shortcut with the EnvGuard identity and icon, and
 // the envguard: link. Paths are Windows paths.
 type Registration struct {
-	AppID    string // AppUserModelID; empty = AppID
-	Shortcut string // shortcut name without .lnk; empty = Shortcut
-	Scheme   string // link scheme; empty = Scheme
+	AppID    string // AppUserModelID; empty = AppID()
+	Shortcut string // shortcut name without .lnk; empty = Shortcut()
+	Scheme   string // link scheme; empty = Scheme()
 	Icon     string // .ico; the .png with the same name is the logo in the body
 	// Target and Args of the shortcut (opens the home).
 	Target, Args string
@@ -53,13 +54,13 @@ type Registration struct {
 func (r Registration) names() (appID, shortcut, scheme string) {
 	appID, shortcut, scheme = r.AppID, r.Shortcut, r.Scheme
 	if appID == "" {
-		appID = AppID
+		appID = AppID()
 	}
 	if shortcut == "" {
-		shortcut = Shortcut
+		shortcut = Shortcut()
 	}
 	if scheme == "" {
-		scheme = Scheme
+		scheme = Scheme()
 	}
 	return
 }
@@ -105,10 +106,10 @@ $k.Close()
 // install.ps1 (Desinstalar, §19.4).
 func UnregisterScript(shortcut, scheme string) string {
 	if shortcut == "" {
-		shortcut = Shortcut
+		shortcut = Shortcut()
 	}
 	if scheme == "" {
-		scheme = Scheme
+		scheme = Scheme()
 	}
 	return `$ErrorActionPreference = 'SilentlyContinue'
 Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) ` + psQuote(shortcut+".lnk") + `) -Force
@@ -160,7 +161,7 @@ func (f WindowsFolders) StartMenuShortcut() string {
 	if f.AppData == "" {
 		return ""
 	}
-	return filepath.Join(f.AppData, "Microsoft", "Windows", "Start Menu", "Programs", Shortcut+".lnk")
+	return filepath.Join(f.AppData, "Microsoft", "Windows", "Start Menu", "Programs", Shortcut()+".lnk")
 }
 
 // InstalledExe is envguard.exe where install.ps1 puts it by default.
@@ -168,7 +169,7 @@ func (f WindowsFolders) InstalledExe() string {
 	if f.LocalAppData == "" {
 		return ""
 	}
-	return filepath.Join(f.LocalAppData, "Programs", "envguard", "envguard.exe")
+	return filepath.Join(f.LocalAppData, "Programs", instance.Command(), instance.Command()+".exe")
 }
 
 // WSLIconDir is where "Ligar avisos do Windows" writes the icons.
@@ -176,7 +177,7 @@ func (f WindowsFolders) WSLIconDir() (here, win string) {
 	if f.LocalAppData == "" {
 		return "", ""
 	}
-	return filepath.Join(f.LocalAppData, "EnvGuard"), f.WinLocalAppData + `\EnvGuard`
+	return filepath.Join(f.LocalAppData, instance.Folder("EnvGuard")), f.WinLocalAppData + `\` + instance.Folder("EnvGuard")
 }
 
 // FindWindowsFolders finds the user's Windows folders: from the environment on Windows,

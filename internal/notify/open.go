@@ -29,8 +29,8 @@ var ErrRefused = errors.New("endereço recusado")
 // works on localhost (doc 06 §21.3). Anything else is refused (T84).
 func ParseApprovalURL(arg string) (string, error) {
 	s := strings.TrimSpace(arg)
-	if len(s) > len(Scheme)+1 && strings.EqualFold(s[:len(Scheme)+1], Scheme+":") {
-		s = s[len(Scheme)+1:]
+	if len(s) > len(Scheme())+1 && strings.EqualFold(s[:len(Scheme())+1], Scheme()+":") {
+		s = s[len(Scheme())+1:]
 	}
 	s = strings.TrimSuffix(s, "/") // some launchers add it
 	m := approvalPage.FindStringSubmatch(s)

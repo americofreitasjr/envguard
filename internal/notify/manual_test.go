@@ -98,7 +98,7 @@ func TestManualWindowsToast(t *testing.T) {
 	}
 	arg := strings.TrimSpace(string(got))
 	t.Logf("o link recebeu: %s", arg)
-	if p, err := ParseApprovalURL(strings.Replace(arg, manualScheme+":", Scheme+":", 1)); err != nil || p != url {
+	if p, err := ParseApprovalURL(strings.Replace(arg, manualScheme+":", Scheme()+":", 1)); err != nil || p != url {
 		t.Errorf("o endereço chegou diferente: %q (%v)", arg, err)
 	}
 }

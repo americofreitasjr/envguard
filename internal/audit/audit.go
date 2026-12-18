@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -45,15 +46,15 @@ func DefaultPath() (string, error) {
 		if base == "" {
 			base = filepath.Join(home, "AppData", "Local")
 		}
-		return filepath.Join(base, "envguard", "audit.jsonl"), nil
+		return filepath.Join(base, instance.Folder("envguard"), "audit.jsonl"), nil
 	case "darwin":
-		return filepath.Join(home, "Library", "Logs", "envguard", "audit.jsonl"), nil
+		return filepath.Join(home, "Library", "Logs", instance.Folder("envguard"), "audit.jsonl"), nil
 	default:
 		state := os.Getenv("XDG_STATE_HOME")
 		if state == "" {
 			state = filepath.Join(home, ".local", "state")
 		}
-		return filepath.Join(state, "envguard", "audit.jsonl"), nil
+		return filepath.Join(state, instance.Folder("envguard"), "audit.jsonl"), nil
 	}
 }
 

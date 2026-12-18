@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"net/http"
 	"os"
@@ -62,8 +63,8 @@ func AssetName() string {
 }
 
 // Latest returns the newest release above current, or nil when current is the
-// newest. A test version (with a hyphen) follows test versions; a stable one,
-// only stable versions.
+// newest. A test version (with a hyphen) or the test installation follows
+// test versions; a stable one, only stable versions.
 func Latest(ctx context.Context, c *http.Client, current string) (*Release, error) {
 	body, err := get(ctx, c, API, maxText)
 	if err != nil {
@@ -82,7 +83,8 @@ func Latest(ctx context.Context, c *http.Client, current string) (*Release, erro
 		return nil, fmt.Errorf("resposta inesperada do GitHub: %w", err)
 	}
 	cur := strings.TrimPrefix(current, "v")
-	testing := strings.Contains(cur, "-")
+	// The test installation (doc 06 §23) always follows test versions too.
+	testing := strings.Contains(cur, "-") || instance.Test()
 	var best *Release
 	for _, r := range list {
 		v := strings.TrimPrefix(r.Tag, "v")

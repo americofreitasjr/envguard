@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"html/template"
 	"io"
 	"net"
@@ -592,7 +593,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		back(w, r)
 	})
 
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: instance.Mark(mux)}
 	go func() { _ = server.Serve(l) }()
 	defer func() {
 		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

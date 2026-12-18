@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -299,7 +300,7 @@ func noticeRegistration() noticeReg {
 				}
 			}
 		}
-		r.what = `HKCU\Software\Classes\` + notify.Scheme
+		r.what = `HKCU\Software\Classes\` + notify.Scheme()
 		r.items = append(append(r.items, r.files...), r.what)
 		r.remove = func() error { return notify.RunPowerShell(context.Background(), notify.UnregisterScript("", "")) }
 	case notify.IsWSL():
@@ -308,8 +309,8 @@ func noticeRegistration() noticeReg {
 			return r
 		}
 		_, winDir := f.WSLIconDir()
-		r.what = "atalho EnvGuard e link envguard: do Windows (" + winDir + ")"
-		r.items = []string{f.WinAppData + `\Microsoft\Windows\Start Menu\Programs\EnvGuard.lnk`, winDir, `HKCU\Software\Classes\` + notify.Scheme}
+		r.what = "atalho " + notify.Shortcut() + " e link " + notify.Scheme() + ": do Windows (" + winDir + ")"
+		r.items = []string{f.WinAppData + `\Microsoft\Windows\Start Menu\Programs\` + notify.Shortcut() + `.lnk`, winDir, `HKCU\Software\Classes\` + notify.Scheme()}
 		r.remove = func() error { return notify.UnregisterFromWSL(context.Background(), f) }
 	case runtime.GOOS == "linux":
 		for _, p := range []string{notify.LinuxIcon(), notify.LinuxDesktopFile()} {
@@ -334,10 +335,10 @@ func shortcuts() []string {
 	}
 	var out []string
 	if d := os.Getenv("APPDATA"); d != "" {
-		out = append(out, filepath.Join(d, "Microsoft", "Windows", "Start Menu", "Programs", "EnvGuard.lnk"))
+		out = append(out, filepath.Join(d, "Microsoft", "Windows", "Start Menu", "Programs", instance.Display()+".lnk"))
 	}
 	if h, err := os.UserHomeDir(); err == nil {
-		out = append(out, filepath.Join(h, "Desktop", "EnvGuard.lnk"))
+		out = append(out, filepath.Join(h, "Desktop", instance.Display()+".lnk"))
 	}
 	var have []string
 	for _, p := range out {

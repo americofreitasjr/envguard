@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"net"
 	"net/http"
@@ -234,7 +235,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Autorizado", Message: approvedMsg})
 	})
 
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: instance.Mark(mux)}
 	go func() { _ = server.Serve(l) }()
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

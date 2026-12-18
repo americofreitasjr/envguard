@@ -11,6 +11,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"html/template"
 	"io"
 	"net"
@@ -774,7 +775,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return "A aprovação da edição abriu numa nova janela.", s.start(func() { s.Edit(files[0]) })
 	}))
 
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(l) }()
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)

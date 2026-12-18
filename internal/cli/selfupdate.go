@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -164,7 +165,16 @@ func whichExecutable() string {
 func installCommand(tag string) string {
 	base := "https://github.com/americofreitasjr/envguard/releases/download/" + tag
 	if runtime.GOOS == "windows" {
-		return "$env:ENVGUARD_VERSION='" + tag + "'; irm " + base + "/install.ps1 | iex"
+		return "$env:ENVGUARD_VERSION='" + tag + "'; irm " + base + "/" + installerName("ps1") + " | iex"
 	}
-	return "curl -fsSL " + base + "/install.sh | ENVGUARD_VERSION=" + tag + " sh"
+	return "curl -fsSL " + base + "/" + installerName("sh") + " | ENVGUARD_VERSION=" + tag + " sh"
+}
+
+// installerName is install.<ext>, or install-rc.<ext> for the test
+// installation (doc 06 §23).
+func installerName(ext string) string {
+	if instance.Test() {
+		return "install-rc." + ext
+	}
+	return "install." + ext
 }

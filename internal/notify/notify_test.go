@@ -318,7 +318,7 @@ func TestInstallScripts(t *testing.T) {
 		}
 	}
 	s := strings.ReplaceAll(string(ps), "\r\n", "\n")
-	for _, want := range []string{LinkTypeCS, "SetAppId($lnkPath, 'EnvGuard')", `Software\Classes\envguard`, "'URL Protocol'", `__abrir "%1"`, "__icone ico"} {
+	for _, want := range []string{LinkTypeCS, "SetAppId($lnkPath, $appid)", "$appid = if ($rc) { 'EnvGuard.RC' } else { 'EnvGuard' }", "$cmd = if ($rc) { 'envguard-rc' } else { 'envguard' }", `CreateSubKey("Software\Classes\$cmd")`, "'URL Protocol'", `__abrir "%1"`, "__icone ico"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install.ps1 sem %q", want)
 		}
@@ -327,7 +327,7 @@ func TestInstallScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{".local/share/icons/hicolor/128x128/apps", "__icone png", ".local/share/applications", "envguard.desktop", "grep -qi microsoft"} {
+	for _, want := range []string{".local/share/icons/hicolor/128x128/apps", "__icone png", ".local/share/applications", `"$apps/$cmd.desktop"`, "cmd=envguard; nome=EnvGuard", "cmd=envguard-rc; nome=\"EnvGuard RC\"", "grep -qi microsoft"} {
 		if !strings.Contains(string(sh), want) {
 			t.Errorf("install.sh sem %q", want)
 		}
