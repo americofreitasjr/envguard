@@ -169,3 +169,40 @@ func TestGravandoReleasesButtonsOutsideTheForm(t *testing.T) {
 		t.Error("o Gravando… só solta os botões de dentro do formulário")
 	}
 }
+
+// Achado 59: "baixar" disables only the marked buttons, after the submission
+// (a button disabled during the event would not be sent), not for Cancelar
+// or Voltar à home (formaction), and only when the fields are what the server
+// accepts. Its text comes from the page.
+func TestBaixarBehavior(t *testing.T) {
+	src := Files()["js/40-baixar.js"]
+	for _, want := range []string{
+		`EG.comportamento("baixar"`, `hasAttribute("formaction")`, `setTimeout(`,
+		`[data-eg-baixar-fim]`, `el.disabled = true`, `[data-eg-aviso]`,
+		`getAttribute("data-eg-feito")`, `textContent`, `"texto_puro"`, `a.value === b.value`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("40-baixar.js sem %q", want)
+		}
+	}
+	if strings.Contains(src, "preventDefault()") {
+		t.Error("baixar não pode impedir o envio")
+	}
+}
+
+// "acompanhar" reloads the home only when the person is back to it, with no
+// modal open, no field in focus and no section opened by hand.
+func TestAcompanharBehavior(t *testing.T) {
+	src := Files()["js/50-acompanhar.js"]
+	for _, want := range []string{
+		`EG.comportamento("acompanhar"`, `location.reload()`, `document.hasFocus()`,
+		`".modal:target, .modal.open"`, `INPUT|SELECT|TEXTAREA`, `"toggle"`, `"focus"`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("50-acompanhar.js sem %q", want)
+		}
+	}
+	if regexp.MustCompile(`setInterval`).MatchString(src) {
+		t.Error("acompanhar não recarrega por intervalo fixo")
+	}
+}

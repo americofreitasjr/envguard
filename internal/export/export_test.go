@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 // T53: the downloaded file is never named ".env"; zip entries stay inside the zip.
@@ -284,5 +285,39 @@ func TestExportAfterDownload(t *testing.T) {
 		resp, err = c.PostForm(srv.URL+"/e/x/cancelar", url.Values{"csrf": {s.csrf}})
 		check("cancelar depois", http.StatusGone, resp, err)
 		srv.Close()
+	}
+}
+
+// Achado 59 da bateria de QA: the page turns on the "baixar" behavior of the
+// webui package, whose script is the only one and is pinned by its hash.
+// Baixar, the hidden Baixar of Enter and Cancelar are disabled after the
+// download; Voltar à home is not. The canary value never reaches the page.
+func TestExportPageBaixarBehavior(t *testing.T) {
+	for _, back := range []string{"", "http://127.0.0.1:47613/h/abc/volta"} {
+		s := &Session{Single: true, Back: back, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_baixar"}}}}}
+		w := httptest.NewRecorder()
+		s.render(w, "/e/x", "", false, http.StatusOK)
+		page := w.Body.String()
+		if strings.Contains(page, "ENVGUARD_CANARY_exp_baixar") {
+			t.Fatal("valor na página")
+		}
+		csp := w.Header().Get("Content-Security-Policy")
+		scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(page, -1)
+		if len(scripts) != 1 || strings.Count(page, "<script") != 1 || csp != webui.CSP() {
+			t.Fatalf("Back %q: %d scripts, CSP %s", back, len(scripts), csp)
+		}
+		html := page[:strings.Index(page, "<script>")] // the script names the markers too
+		if !strings.Contains(html, `data-eg="baixar"`) || !strings.Contains(page, `data-eg-feito="Baixado. O arquivo está em Downloads`) || strings.Count(html, "data-eg-aviso") != 1 {
+			t.Errorf("Back %q: sem o comportamento baixar", back)
+		}
+		if n := strings.Count(html, "data-eg-baixar-fim"); n != 3 {
+			t.Errorf("Back %q: %d botões desativados depois do download, esperado 3", back, n)
+		}
+		if back != "" && regexp.MustCompile(`formaction="/e/x/voltar"[^>]*data-eg-baixar-fim`).MatchString(page) {
+			t.Error("Voltar à home não pode ser desativado")
+		}
+		if back != "" && !strings.Contains(page, "Volte à home para ver o resultado.") {
+			t.Error("sem a volta à home na mensagem")
+		}
 	}
 }

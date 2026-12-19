@@ -82,8 +82,9 @@ var pageHTML string
 
 var pageTmpl = template.Must(template.New("export").Funcs(webui.Funcs()).Parse(pageHTML))
 
-// CSP of the export page: no script.
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+// CSP of the export page: only the script of the webui package, by its hash
+// (the "baixar" behavior, achado 59 da bateria de QA).
+var CSP = webui.CSP()
 
 type fileRow struct {
 	ZipPath, Source string
