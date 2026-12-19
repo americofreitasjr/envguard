@@ -55,8 +55,17 @@ func theVars(n int) string {
 	return fmt.Sprintf("as %d variáveis", n)
 }
 
+// errAlreadyProtected: the folder has a protected file and no .env to add.
+var errAlreadyProtected = errors.New("este projeto já está protegido. Para mudar valores, use Editar na lista")
+
 // protectPlan says what Proteger will do in dir, without changing anything.
+// Its errors are whole sentences, for the home's modal.
 func (a *App) protectPlan(dir string) (homepage.ProtectPlan, error) {
+	plan, err := a.planProtect(dir)
+	return plan, sentenceErr(err)
+}
+
+func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 	dir, err := checkFolder(dir)
 	plan := homepage.ProtectPlan{Dir: dir}
 	if err != nil {
@@ -86,7 +95,7 @@ func (a *App) protectPlan(dir string) (homepage.ProtectPlan, error) {
 		}
 		plan.Steps = append(plan.Steps, "Apagar o .env em texto puro desta pasta")
 	} else if hasEnc {
-		return plan, errors.New("este projeto já está protegido. Para mudar valores, use Editar na lista")
+		return plan, errAlreadyProtected
 	} else if tpl := child.findEnvTemplate(); tpl != "" {
 		plan.Steps = append(plan.Steps, fmt.Sprintf("Começar a partir do %s (o %s continua como está; troque os valores de exemplo no editor)", tpl, tpl))
 	} else {
@@ -124,10 +133,18 @@ func (a *App) protect(dir string) (string, error) {
 	msg := strings.TrimSpace(out.String())
 	warn := strings.TrimSpace(errb.String())
 	if code != 0 {
-		return "", errors.New(strings.TrimPrefix(warn, "erro: "))
+		return "", sentenceErr(errors.New(strings.TrimPrefix(warn, "erro: ")))
 	}
 	if warn != "" {
 		msg += " " + warn
 	}
 	return strings.ReplaceAll(strings.TrimSpace(msg), "\n", " "), nil
+}
+
+// sentenceErr makes err a whole sentence: capital letter and final period.
+func sentenceErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return errors.New(sentence(err.Error()))
 }

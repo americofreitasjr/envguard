@@ -158,8 +158,17 @@ func (a *App) cmdEdit(args []string) int {
 			fmt.Fprintf(stderr, "erro: %s\n", hint)
 			return 1
 		}
+		return a.editFile(*file, "")
 	}
-	return a.editFile(*file, "")
+	if a.loadDevice() == nil {
+		return 1
+	}
+	t, err := a.resolveNamed(*file)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	return a.editFile(editPath(t), "")
 }
 
 // editPath is the path to give editFile for t: the place in the project, so the
@@ -172,7 +181,7 @@ func editPath(t encTarget) string {
 }
 
 // editFile runs the edit flow for one file; origin, when set, is shown first in
-// the heuristic origin (e.g. "envguard home").
+// the heuristic origin (e.g. originHome).
 func (a *App) editFile(path, origin string) int { return a.editWith(path, origin, false, "") }
 
 // editWith is editFile; byDefault says the file is the folder's default,
@@ -232,6 +241,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	}
 	if origin != "" {
 		req.Origin = append([]string{origin}, req.Origin...)
+		req.Cwd = req.ProjectRoot // the home's own folder says nothing here
 	}
 	absFile, _ := filepath.Abs(*file)
 	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
@@ -279,7 +289,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 				go func() {
 					defer exports.Done()
 					defer exportBusy.Store(false)
-					msg, err := own.exportFiles(ctx, opExport, []string{absFile}, "envguard edit")
+					msg, err := own.exportFiles(ctx, opExport, []string{absFile}, originEditor)
 					if err != nil {
 						fmt.Fprintf(stderr, "exportação: %v\n", err)
 						return
@@ -688,7 +698,11 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", pl.path, err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "%s: acesso atualizado (%s)\n", pl.path, count(len(pl.newList), "chave com acesso", "chaves com acesso"))
+		label := pl.path
+		if vf, ok := a.vaultFileOf(pl.path); ok {
+			label = vf.Name + " · " + vf.Rel // never the vault's folder
+		}
+		fmt.Fprintf(stdout, "%s: acesso atualizado (%s)\n", label, count(len(pl.newList), "chave com acesso", "chaves com acesso"))
 	}
 	a.commitVault(dev, op, paths...)
 	return 0

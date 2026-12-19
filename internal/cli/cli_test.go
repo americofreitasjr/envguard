@@ -340,7 +340,7 @@ func TestCheckPlainLineInEnc(t *testing.T) {
 	_ = f.Close()
 	out.Reset()
 	mustRun(t, app, 1, "check")
-	if !strings.Contains(out.String(), "ERRO") || !strings.Contains(out.String(), "PLAIN_KEY") {
+	if !strings.Contains(out.String(), "erro:") || !strings.Contains(out.String(), "PLAIN_KEY") {
 		t.Fatalf("saída de check inesperada: %q", out.String())
 	}
 	if strings.Contains(out.String(), "abc") {
@@ -362,7 +362,7 @@ func TestCheckTrackedDotenv(t *testing.T) {
 	_ = exec.Command("git", "-C", tmp, "add", "-f", ".env").Run()
 	out.Reset()
 	mustRun(t, app, 1, "check")
-	if !strings.Contains(out.String(), "ERRO") || !strings.Contains(out.String(), ".env") {
+	if !strings.Contains(out.String(), "erro:") || !strings.Contains(out.String(), ".env") {
 		t.Fatalf("saída de check inesperada: %q", out.String())
 	}
 }

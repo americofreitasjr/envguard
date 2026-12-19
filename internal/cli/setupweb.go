@@ -134,7 +134,9 @@ func (a *App) setupWeb() int {
 		if code := a.recoverVault(res.RecoverWith, res.Rotate); code != 0 {
 			return code
 		}
-		return a.openHomeAfterSetup()
+		// The next step is on the Cofre page: take the access of the lost
+		// computer (novo 21 da terceira rodada de QA).
+		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: em Computadores com acesso, tire o acesso do computador perdido.")
 	case res.SameVault && res.AccessError == "":
 		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). A home do Windows abriu em Cofre → Dar acesso: confira o final da chave, aprove e depois, aqui, home → Cofre → Sincronizar.\n", res.VaultRemote, res.VaultFiles)
 	case res.VaultRemote != "":
@@ -151,11 +153,17 @@ func (a *App) setupWeb() int {
 // whoever started from the shortcut has no terminal to type envguard in. The
 // fixed port is free again: the setup closed it before returning.
 func (a *App) openHomeAfterSetup() int {
+	return a.openHomeAt("", "Abrindo a home (lá, Proteger um projeto).")
+}
+
+// openHomeAt is openHomeAfterSetup starting at the page start.
+func (a *App) openHomeAt(start, msg string) int {
 	if a.homeAfterSetup != nil {
+		a.homeStart = start
 		return a.homeAfterSetup()
 	}
-	fmt.Fprintln(a.stdout(), "Abrindo a home (lá, Proteger um projeto).")
-	return a.runHome(nil, "")
+	fmt.Fprintln(a.stdout(), msg)
+	return a.runHome(nil, start)
 }
 
 // recoveryPath picks a new file in Downloads (or the home folder when there is

@@ -86,7 +86,9 @@ func (a *App) markDefault(req *request.Request, t encTarget, byDefault bool) {
 	if dir == "" {
 		return
 	}
-	if fd := a.folderDefault(dir); fd.File != nil && sameFile(fd.File.Target.Path, t.Path) {
+	// In a subfolder without files of its own, the default is the one of the
+	// folder run and edit use (filesDir), as in the project folder.
+	if fd := a.folderDefault(a.filesDir()); fd.File != nil && sameFile(fd.File.Target.Path, t.Path) {
 		req.Default = true
 	}
 	if !byDefault {

@@ -37,6 +37,12 @@ func (a *App) exportReleaser(cfg keystore.Config, cont release.Continuation) rel
 
 // exportFiles asks for a release of op over files, then serves the export page.
 // It blocks until the export ends and returns a short result for the terminal.
+// Origins of the requests started on a page, first in "Pedido por".
+const (
+	originHome   = "home do EnvGuard"
+	originEditor = "editor do EnvGuard"
+)
+
 func (a *App) exportFiles(ctx context.Context, op string, files []string, origin string) (string, error) {
 	if len(files) == 0 {
 		return "", errors.New("nenhum arquivo escolhido")
@@ -105,6 +111,10 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	}
 	if origin != "" {
 		req.Origin = append([]string{origin}, req.Origin...)
+		// Started on a page: the folder of the home's process says nothing
+		// about the request; the project's folder, when known, does (novo
+		// 28 da terceira rodada de QA).
+		req.Cwd = req.ProjectRoot
 	}
 	hashes := map[string]string{}
 	if len(req.Files) > 0 {

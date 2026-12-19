@@ -228,9 +228,14 @@ func TestExportVaultFileNamesProject(t *testing.T) {
 			return nil, release.ErrDenied
 		}}
 	}
-	_, _ = app.exportFiles(context.Background(), opExport, []string{file}, "envguard edit")
+	_, _ = app.exportFiles(context.Background(), opExport, []string{file}, originEditor)
 	if got.Project != "loja-api" || got.Vault != "local/loja-api/.env.enc" || !samePath(got.ProjectRoot, tmp) {
 		t.Fatalf("pedido: projeto=%q cofre=%q pasta=%q", got.Project, got.Vault, got.ProjectRoot)
+	}
+	// Novo 28 (terceira rodada): the request says it came from the editor,
+	// and its folder is the project's, not the home's.
+	if len(got.Origin) == 0 || got.Origin[0] != "editor do EnvGuard" || !samePath(got.Cwd, tmp) {
+		t.Fatalf("origem %q, diretório %q", got.Origin, got.Cwd)
 	}
 	if zp := app.zipPath(file); zp != "loja-api/.env" {
 		t.Fatalf("zipPath = %q", zp)

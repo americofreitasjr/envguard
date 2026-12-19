@@ -125,6 +125,6 @@ func (a *App) recoverVault(identityPath string, rotate bool) int {
 	if newPath != "" {
 		fmt.Fprintf(stdout, "Nova chave de recuperação em %s; a antiga deixou de abrir o cofre. Copie a nova para fora deste computador e apague daqui.\n", newPath)
 	}
-	fmt.Fprintln(stdout, "Agora tire o acesso do computador perdido: envguard → Cofre → Tirar acesso. E troque as senhas e chaves dos projetos na origem.")
+	fmt.Fprintln(stdout, "Agora tire o acesso do computador perdido: home → Cofre → Computadores com acesso → Tirar acesso. E troque as senhas e chaves dos projetos na origem.")
 	return 0
 }
