@@ -3,6 +3,7 @@ package webui
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -204,5 +205,21 @@ func TestAcompanharBehavior(t *testing.T) {
 	}
 	if regexp.MustCompile(`setInterval`).MatchString(src) {
 		t.Error("acompanhar não recarrega por intervalo fixo")
+	}
+}
+
+// Achados 62 e novo 24: "atual" recarrega a página que volta do cache de
+// voltar do navegador. Achado novo 9: a página 404 comum, em português, sem
+// script.
+func TestAtualAndNotFound(t *testing.T) {
+	src := Files()["js/15-atual.js"]
+	if !strings.Contains(src, `EG.comportamento("atual"`) || !strings.Contains(src, `"pageshow"`) || !strings.Contains(src, "e.persisted") || !strings.Contains(src, "location.reload()") {
+		t.Error("atual sem recarregar no pageshow")
+	}
+	w := httptest.NewRecorder()
+	WriteNotFound(w, "Texto <b>escapado</b>.")
+	body := w.Body.String()
+	if w.Code != 404 || !strings.Contains(body, "Página não encontrada") || !strings.Contains(body, `lang="pt-BR"`) || strings.Contains(body, "<script") || strings.Contains(body, "<b>escapado") {
+		t.Errorf("404: %d %s", w.Code, body)
 	}
 }

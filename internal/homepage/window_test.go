@@ -390,7 +390,7 @@ func TestHomeOpenOperation(t *testing.T) {
 
 	// Waiting for the approval: the link goes back to the approval page.
 	b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
-	for _, want := range []string{"Operação aberta: editar .env.enc", "esperando a aprovação", "se encerra sozinha até cerca de", `href="` + page + `"`, "Voltar à operação aberta", "Cancelar essa operação", `name="pagina" value="/cofre"`} {
+	for _, want := range []string{"Operação aberta: editar api-pagamentos · .env.enc", "esperando a aprovação", "se encerra sozinha até cerca de", `href="` + page + `"`, "Voltar à operação aberta", "Cancelar essa operação", `name="pagina" value="/cofre"`} {
 		if !strings.Contains(b, want) {
 			t.Fatalf("aviso da operação aberta sem %q", want)
 		}
@@ -431,8 +431,10 @@ func TestHomeOpenOperation(t *testing.T) {
 		t.Fatal("a ação não recebeu o cancelamento")
 	}
 	b, _ = do(t, http.MethodGet, u+resp.Header.Get("Location")[len(hu.Path):], http.StatusOK)
-	if !strings.Contains(b, "Operação cancelada") || strings.Contains(b, "Operação aberta") || strings.Contains(b, "não foi concluída") {
-		t.Fatal("depois de cancelar: sem o aviso, ou com a operação ainda aberta")
+	// Already approved (achado novo 5): the editor showed the values, so
+	// the notice does not say that nothing was released.
+	if !strings.Contains(b, `<div class="ok-msg">Editor fechado`) || strings.Contains(b, "Operação aberta") || strings.Contains(b, "não foi concluída") {
+		t.Fatalf("depois de cancelar: sem o aviso, ou com a operação ainda aberta: %s", regexp.MustCompile(`(?s)<main>.{0,600}`).FindString(b))
 	}
 	if b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); strings.Contains(b, "não foi concluída") {
 		t.Fatal("o fim da operação cancelada apareceu depois")

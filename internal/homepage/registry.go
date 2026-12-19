@@ -3,10 +3,15 @@ package homepage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
+
+// maxProjectName is the longest project name, the maxlength of Renomear.
+const maxProjectName = 80
 
 // Projetos com nome, pastas por máquina e registro no cofre (doc 06 §24):
 // the Projetos page groups files by project of the registry; each project
@@ -123,6 +128,11 @@ func (s *Server) renameProject(host, base string) http.HandlerFunc {
 			return "", errors.New("projeto fora da lista")
 		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
+		// The field stops at 80 characters; a longer name is refused, not
+		// cut without a word (achado novo 7).
+		if utf8.RuneCountInString(name) > maxProjectName {
+			return "", fmt.Errorf("o nome pode ter até %d caracteres; este tem %d", maxProjectName, utf8.RuneCountInString(name))
+		}
 		// Ligar and Conferir choose the project by name: two with the same
 		// name could not be told apart.
 		for _, p := range s.regView().Projects {
@@ -146,8 +156,50 @@ func (s *Server) joinProject(host, base string) http.HandlerFunc {
 		if into == from {
 			return "", errors.New("escolha outro projeto")
 		}
-		return s.JoinProject(into, from)
+		pi, pf := s.regProject(into), s.regProject(from)
+		msg, err := s.JoinProject(into, from)
+		if err != nil {
+			return "", err
+		}
+		return joinDefaultNote(msg, pi, pf), nil
 	})
+}
+
+// effectiveDefault is the file envguard run uses without a tag in p.
+func effectiveDefault(p *RegProject) string {
+	if p.Default != "" {
+		return p.Default
+	}
+	return ".env.enc"
+}
+
+// joinedDefault is the default left after joining from into into: the one
+// of into, or the one of from when into had none marked (as the registry
+// does it).
+func joinedDefault(into, from *RegProject) string {
+	if into.Default == "" && from.Default != "" {
+		return from.Default
+	}
+	return effectiveDefault(into)
+}
+
+// joinDefaultNote says, after Juntar, which default stayed when the joined
+// project used another one (achado novo 3): only one is kept.
+func joinDefaultNote(msg string, into, from *RegProject) string {
+	if into == nil || from == nil {
+		return msg
+	}
+	final := joinedDefault(into, from)
+	note := ""
+	for _, p := range []*RegProject{from, into} {
+		if old := effectiveDefault(p); old != final {
+			note += " O " + old + ", que era o padrão de " + p.Name + ", deixa de ser usado sem tag."
+		}
+	}
+	if note == "" {
+		return msg
+	}
+	return strings.TrimSpace(msg) + " Só um padrão fica: " + final + "." + note
 }
 
 func (s *Server) addFolder(host, base string) http.HandlerFunc {
@@ -168,6 +220,9 @@ func (s *Server) addFolder(host, base string) http.HandlerFunc {
 		}
 		if tooWide(dir) {
 			return "", errTooWide
+		}
+		if names := s.folderContains(dir, id); len(names) > 0 {
+			return "", errContains(dir, names)
 		}
 		// A folder of another project changes hands only when the picker's
 		// confirmation, which names that project, was sent (doc 06 §24.6).

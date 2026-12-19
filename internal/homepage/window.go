@@ -182,6 +182,7 @@ type handedAction struct {
 	cancelled bool
 	// approvedAt is when the home first saw the approval decided.
 	approvedAt time.Time
+	kind       string // opKind.kind
 }
 
 // actionResult is the result of an action that ended away from the click:
@@ -201,7 +202,7 @@ type actionResult struct {
 // the loan ends and a page handed meanwhile opens in a window of its own,
 // so that the approval is never lost.
 func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, op opKind, fn func(win *Window) (string, error)) (string, error) {
-	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont}
+	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind}
 	err := s.startOp(op.what, h, func() {
 		msg, err := fn(h.win)
 		h.win.stop()
@@ -359,6 +360,9 @@ var cancelWait = 5 * time.Second
 type opKind struct {
 	what string // "editar .env", shown while it is open
 	cont bool   // a page stays open after the approval (editor, export)
+	// kind is "editar" or "exportar": what "Cancelar essa operação" says
+	// once the approval was given (achados novos 5 e 22).
+	kind string
 }
 
 // openOp is the operation that holds the home.
@@ -367,6 +371,9 @@ type openOp struct {
 	what  string
 	since time.Time
 	h     *handedAction // nil: its approval opens in a window of its own
+	// page is the approval page of an operation with a window of its own,
+	// when the action told it (OwnWindow): "Voltar à operação aberta".
+	page string
 }
 
 // opView is the notice of the operation still open, on every page.
@@ -407,9 +414,29 @@ func (s *Server) startOp(what string, h *handedAction, fn func()) error {
 // busyErrLocked is the answer to a click while another operation is open.
 func (s *Server) busyErrLocked() error {
 	if s.cur != nil && s.cur.h == nil {
-		return fmt.Errorf("Ainda há outra operação aberta, esperando a aprovação numa janela própria. Aprove ou negue lá; ela se encerra sozinha em até 2 minutos.")
+		what := ""
+		if s.cur.what != "" {
+			what = " (" + s.cur.what + ")"
+		}
+		return fmt.Errorf("Ainda há outra operação aberta%s, esperando a aprovação numa janela própria. Aprove ou negue lá; ela se encerra sozinha em até 2 minutos.", what)
 	}
 	return errBusy
+}
+
+// OwnWindow tells the home the approval page of the open operation that
+// opened in a window of its own (Mudar o intervalo, Criar outra chave de
+// recuperação, Desinstalar; achado novo 31): the notice of the open
+// operation then has "Voltar à operação aberta". Only a local page of
+// EnvGuard is kept; with no such operation open, nothing changes.
+func (s *Server) OwnWindow(url string) {
+	if !release.LocalPage(url) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur != nil && s.cur.h == nil {
+		s.cur.page = url
+	}
 }
 
 // openView is the notice of the open operation, or nil. It asks the approval
@@ -419,11 +446,13 @@ func (s *Server) openView(ctx context.Context) *opView {
 	op := s.cur
 	var h *handedAction
 	var approvedAt time.Time
+	own := ""
 	if op != nil {
 		h = op.h
 		if h != nil {
 			approvedAt = h.approvedAt
 		}
+		own = op.page
 	}
 	s.mu.Unlock()
 	if op == nil {
@@ -433,6 +462,13 @@ func (s *Server) openView(ctx context.Context) *opView {
 	until := op.since.Add(approvalLimit)
 	if h == nil {
 		v.Until = until.Format("15:04")
+		if own != "" {
+			if notify.Waiting(ctx, own) {
+				v.URL = own
+			} else {
+				v.State, v.Until = "já aprovada", ""
+			}
+		}
 		return v
 	}
 	v.CanCancel = true
@@ -490,7 +526,7 @@ func approvalID(page string) (string, bool) {
 // (the approval is no longer accepted, the editor and the export page
 // close) and its result is not shown. If the action does not end within
 // cancelWait, the home is freed anyway; its page closes by itself.
-func (s *Server) cancelOp() (string, error) {
+func (s *Server) cancelOp(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	op := s.cur
 	if op != nil && op.h != nil {
@@ -504,6 +540,17 @@ func (s *Server) cancelOp() (string, error) {
 		return "", s.busyErr()
 	}
 	h := op.h
+	// Was it approved? Then the values were already shown (editor) or
+	// downloaded (export): the notice says what ending it does, and not
+	// that nothing was released (achados novos 5 e 22).
+	s.mu.Lock()
+	approved := !h.approvedAt.IsZero()
+	s.mu.Unlock()
+	if page := h.win.lastPage(); !approved && page != "" {
+		if _, ok := approvalID(page); ok && !notify.Waiting(ctx, page) {
+			approved = true
+		}
+	}
 	h.win.end()
 	ended := true
 	select {
@@ -519,10 +566,24 @@ func (s *Server) cancelOp() (string, error) {
 		s.handed = nil
 	}
 	s.mu.Unlock()
-	if ended {
-		return "Operação cancelada. Nada foi liberado nem gravado por ela.", nil
+	if !ended {
+		return "A home foi liberada. A página da operação cancelada ainda pode aparecer aberta; ela se encerra sozinha.", nil
 	}
-	return "A home foi liberada. A página da operação cancelada ainda pode aparecer aberta; ela se encerra sozinha.", nil
+	return cancelledText(approved, h.kind), nil
+}
+
+// cancelledText is the notice after "Cancelar essa operação".
+func cancelledText(approved bool, kind string) string {
+	if !approved {
+		return "Operação cancelada. Nada foi liberado nem gravado por ela."
+	}
+	switch kind {
+	case "editar":
+		return "Editor fechado. O que não foi salvo nele não foi gravado."
+	case "exportar":
+		return "Exportação encerrada. Se o arquivo já foi baixado, ele continua na pasta de downloads."
+	}
+	return "Operação encerrada. Ela já tinha sido aprovada."
 }
 
 func (s *Server) busyErr() error {

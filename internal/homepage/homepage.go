@@ -166,6 +166,9 @@ type VaultRow struct {
 	Link   string // entry local/<name> to link to a folder
 	Move   string // project file that can be moved into the vault
 	Place  string // set by the home: the entry, when it is not local/<name>
+	// Folders: set by the home when the project has more than one folder on
+	// this computer; all of them show, not only Folder.
+	Folders []string
 }
 
 // ProtectPlan is what "Proteger um projeto" will do in a folder.
@@ -323,7 +326,9 @@ type Server struct {
 	result  *actionResult
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
-	searched  []string // folders of Procurar in this home (memory only)
+	// syncFail is the error of the last Sincronizar, until one works.
+	syncFail string
+	searched []string // folders of Procurar in this home (memory only)
 	// files sent from the browser, waiting for Proteger (upload.go)
 	uploads map[string]*pendingUpload
 }
@@ -468,6 +473,9 @@ type pageData struct {
 	// SendAlert is the last alert of the sending of the vault, while there are
 	// changes still to send.
 	SendAlert string
+	// SyncFail is the error of the last Sincronizar that failed, until one
+	// works: the repository is not "conectado" (achado 93).
+	SyncFail string
 
 	Csrf         string
 	CanExport    bool
@@ -531,7 +539,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
-		w.WriteHeader(http.StatusNotFound)
+		webui.WriteNotFound(w, notFoundText)
 	})
 	for _, p := range homePages {
 		page := p
@@ -562,6 +570,14 @@ func (s *Server) Run(ctx context.Context) error {
 		msg, conflicts, err := s.VaultSync(prefer)
 		s.mu.Lock()
 		s.conflicts = conflicts
+		// A sync that failed (not a conflict) leaves the repository "sem
+		// resposta" until one works (achado 93).
+		switch {
+		case err == nil:
+			s.syncFail = ""
+		case len(conflicts) == 0:
+			s.syncFail = sentence(err.Error())
+		}
 		s.mu.Unlock()
 		return msg, err
 	}))
@@ -672,10 +688,19 @@ func (s *Server) Run(ctx context.Context) error {
 			if folder == "" {
 				return "", fmt.Errorf("escolha uma pasta ou informe o caminho")
 			}
+			name := s.entryName(entry)
+			// The same folder again changes nothing and records nothing
+			// (achado novo 32).
+			if mine := s.entryFolders(entry); containsPath(mine, folder) {
+				return fmt.Sprintf("%s já estava ligado à pasta %s.", name, filepath.Clean(expandHome(folder))), nil
+			}
 			if err := s.VaultLink(entry, folder); err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("%s ligado à pasta %s.", s.entryName(entry), folder), nil
+			if mine := s.entryFolders(entry); len(mine) > 1 {
+				return fmt.Sprintf("%s ligado também à pasta %s. Neste computador, o projeto tem %d pastas.", name, folder, len(mine)), nil
+			}
+			return fmt.Sprintf("%s ligado à pasta %s.", name, folder), nil
 		})(w, r)
 	})
 	mux.HandleFunc(base+"/cofre/mover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
@@ -696,7 +721,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", opKind{what: "exportar", cont: true}, func(win *Window) (string, error) { return s.Export(win, files) })
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", opKind{what: "exportar", cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -742,14 +767,14 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("escolha o tipo da passkey")
 		}
 		name := r.PostFormValue("nome")
-		return "A aprovação abriu numa nova janela: primeiro o código do app ou o login, depois a passkey.", s.start(func() { s.PasskeyAdd(kind, name) })
+		return "A aprovação abriu numa nova janela: primeiro o código do app ou o login, depois a passkey.", s.startOp("cadastrar uma passkey", nil, func() { s.PasskeyAdd(kind, name) })
 	}))
 	mux.HandleFunc(base+"/config/passkey/remover", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.PasskeyRemove == nil {
 			return "", errNotFound
 		}
 		id := r.PostFormValue("id")
-		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.start(func() { s.PasskeyRemove(id) })
+		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.startOp("remover uma passkey", nil, func() { s.PasskeyRemove(id) })
 	}))
 	mux.HandleFunc(base+"/config/passkey/preferida", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.PasskeyPreferred == nil {
@@ -779,7 +804,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if s.IncludeRecovery == nil {
 			return "", errNotFound
 		}
-		return "A aprovação abriu numa nova janela. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.start(s.IncludeRecovery)
+		return "A aprovação abriu numa nova janela. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.startOp("incluir a chave de recuperação no cofre", nil, s.IncludeRecovery)
 	}))
 	mux.HandleFunc(base+"/atualizacao/verificar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateCheck == nil {
@@ -795,7 +820,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if u := s.Update(); !u.CanInstall || u.Latest == "" {
 			return "", errNotFound
 		}
-		return "Baixando e conferindo a assinatura. Depois, a aprovação abre numa nova janela; a home reabre sozinha na versão nova.", s.start(s.UpdateInstall)
+		return "Baixando e conferindo a assinatura. Depois, a aprovação abre numa nova janela; a home reabre sozinha na versão nova.", s.startOp("atualizar o EnvGuard", nil, s.UpdateInstall)
 	}))
 	mux.HandleFunc(base+"/atualizacao/ao-abrir", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateAuto == nil {
@@ -912,7 +937,7 @@ func (s *Server) Run(ctx context.Context) error {
 			key = ""
 		}
 		file := files[0]
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + filepath.Base(file), cont: true}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + s.fileLabel(file), cont: true, kind: "editar"}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
 	mux.HandleFunc(base+"/volta", s.back(host, base))
 	mux.HandleFunc(base+"/operacao/cancelar", func(w http.ResponseWriter, r *http.Request) {
@@ -921,7 +946,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if !containsString(homePages, page) {
 			page = ""
 		}
-		s.action(host, base, page, func(r *http.Request) (string, error) { return s.cancelOp() })(w, r)
+		s.action(host, base, page, func(r *http.Request) (string, error) { return s.cancelOp(r.Context()) })(w, r)
 	})
 
 	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
@@ -1032,6 +1057,9 @@ func (s *Server) waitActions(ctx context.Context, out io.Writer) {
 
 var errNotFound = fmt.Errorf("ação indisponível")
 
+// notFoundText is the 404 of the home (achado novo 9).
+const notFoundText = "Este endereço não é de uma página da home aberta. Para abrir a home, abra o EnvGuard de novo."
+
 // errBusy is shown when another action is still open; the notice at the top
 // of the page says which, until when, and offers to go back or cancel it.
 var errBusy = fmt.Errorf("Ainda há outra operação aberta. Volte a ela ou cancele-a no aviso acima.")
@@ -1045,7 +1073,7 @@ func (s *Server) start(fn func()) error {
 // error, shows once on the next page of the home (achados 87, 89 e 74 da
 // bateria de QA), as the result of an action that borrowed the window.
 func (s *Server) startResult(what string, fn func() (string, error)) error {
-	return s.start(func() {
+	return s.startOp(what, nil, func() {
 		msg, err := fn()
 		if msg == "" && err == nil {
 			return
@@ -1365,9 +1393,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	if res := s.result; res != nil {
 		s.result = nil
 		if res.err != nil {
-			d.Error = "A última operação não foi concluída: " + res.err.Error()
+			d.Error = "A última operação não foi concluída: " + sentence(res.err.Error())
 			if res.what != "" {
-				d.Error = "A última operação (" + res.what + ") não foi concluída: " + res.err.Error()
+				d.Error = "A última operação (" + res.what + ") não foi concluída: " + sentence(res.err.Error())
 			}
 		} else if res.msg != "" {
 			d.Notice = res.msg
@@ -1425,6 +1453,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if s.canOrganize(st) {
 			d.Organizing = len(s.Organize())
 		}
+		s.mu.Lock()
+		d.SyncFail = s.syncFail
+		s.mu.Unlock()
 		d.Checklist = checklist(base, st, vault, &d)
 		s.mu.Lock()
 		conflicts := len(s.conflicts)
@@ -1576,6 +1607,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			if !strings.HasPrefix(rw.Entry, "local/") && rw.Entry != rw.Name {
 				rw.Place = rw.Entry
 			}
+			// Every folder of the project on this computer, not only the
+			// first (achado novo 32).
+			if mine := s.entryFolders(rw.Entry); len(mine) > 1 {
+				rw.Folders = mine
+			}
 		}
 		if searchErr != "" && d.Error == "" {
 			d.Error = searchErr
@@ -1590,12 +1626,18 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if d.Vault.Exists && d.Vault.Behind == 0 && d.Vault.Error == "" {
 			s.conflicts = nil
 		}
-		d.Conflicts = s.conflicts
+		conflicts := s.conflicts
 		if d.Vault.Pending == 0 {
 			s.sendAlert = ""
 		}
 		d.SendAlert = s.sendAlert
+		d.SyncFail = s.syncFail
 		s.mu.Unlock()
+		// The files of a conflict by their project, "Pagamentos · .env.enc",
+		// as in the table (achado novo 34).
+		for _, c := range conflicts {
+			d.Conflicts = append(d.Conflicts, VaultConflict{File: s.vaultPlace(c.File), What: c.What})
+		}
 		d.LinkEntry = q.Get("entrada")
 		// "Usar o mesmo cofre" do outro lado deste computador (doc 06 §20.3):
 		// the modal opens with the other side's public key and name filled in.
@@ -1629,7 +1671,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	case "/auditoria":
 		d.Page, d.Title = "auditoria", "Auditoria"
-		d.Audit = (&logpage.Server{Path: s.AuditPath, Summary: s.Summary}).Data(r, base+"/auditoria")
+		// The summary names a place in the vault by its project ("ligar
+		// pasta · Loja API", not "local/loja-api"; achado novo 35).
+		summary := func(ev audit.Event) string {
+			if s.Summary == nil {
+				return ""
+			}
+			return s.vaultPlace(s.Summary(ev))
+		}
+		d.Audit = (&logpage.Server{Path: s.AuditPath, Summary: summary}).Data(r, base+"/auditoria")
 	case "/desinstalar":
 		if s.Uninstall == nil {
 			break
@@ -1724,6 +1774,9 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 		case v.Remote == "":
 			add(checkItem{Title: "Conecte um repositório privado ao cofre", Text: "Ele guarda a cópia cifrada fora deste computador e leva os segredos ao outro computador.",
 				Link: base + "/cofre#conectar", Label: "Conectar"})
+		case d.SyncFail != "":
+			add(checkItem{Bad: true, Title: "O repositório do cofre não respondeu", Text: "Na última sincronização: " + d.SyncFail,
+				Link: base + "/cofre", Label: "Ver o cofre"})
 		default:
 			add(checkItem{Done: true, Title: "Cofre com cópia no repositório privado"})
 		}
@@ -1750,12 +1803,8 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 }
 
 func (s *Server) summarize(d *pageData, list []projects.Project) {
-	roots := map[string]bool{}
 	files := map[string]bool{}
 	for _, p := range list {
-		if !p.Missing {
-			roots[p.Root] = true
-		}
 		if files[p.File] {
 			continue // a vault file shown under two clones counts once
 		}
@@ -1770,7 +1819,33 @@ func (s *Server) summarize(d *pageData, list []projects.Project) {
 			d.PlainEnv++
 		}
 	}
-	d.Projects = len(roots)
+	d.Projects = s.countProjects(list)
+}
+
+// countProjects counts the projects as the Projetos page shows them (achados
+// novos 4 e 33): each project of the registry, with its folders, once; each
+// folder outside the registry; and, among the files without a folder here,
+// each project by its name. Never the folders of a project one by one.
+func (s *Server) countProjects(list []projects.Project) int {
+	var rows []row
+	for _, p := range list {
+		if !p.Missing {
+			rows = append(rows, toRow(p))
+		}
+	}
+	n := 0
+	for _, g := range s.buildGroups(rows) {
+		if !g.NoFolder {
+			n++
+			continue
+		}
+		names := map[string]bool{}
+		for _, rw := range g.Rows {
+			names[rw.Name] = true
+		}
+		n += len(names)
+	}
+	return n
 }
 
 func toRow(p projects.Project) row {
@@ -1876,6 +1951,66 @@ func (s *Server) refill(d *pageData, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/desinstalar/remover") && r.PostFormValue("modo") == "tudo":
 		d.UninstallForm = &uninstallForm{Read: r.PostFormValue("li") == "1", Revoke: r.PostFormValue("tirar") == "1", Confirm: r.PostFormValue("confirma")}
 	}
+}
+
+// entryFolders are the folders of this computer of the project whose vault
+// entry is entry, in the registry.
+func (s *Server) entryFolders(entry string) []string {
+	var out []string
+	for _, p := range s.regView().Projects {
+		if p.Entry == "" || p.Entry != entry {
+			continue
+		}
+		for _, f := range p.Folders {
+			if f.Mine {
+				out = append(out, f.Path)
+			}
+		}
+	}
+	return out
+}
+
+// containsPath says whether list has the folder p (with ~ and cleaned).
+func containsPath(list []string, p string) bool {
+	p = expandHome(strings.TrimSpace(p))
+	for _, x := range list {
+		if samePathLoose(x, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// sentence ends a message with a period, when it has none.
+func sentence(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" || strings.HasSuffix(msg, ".") || strings.HasSuffix(msg, "!") || strings.HasSuffix(msg, "?") || strings.HasSuffix(msg, "…") {
+		return msg
+	}
+	return msg + "."
+}
+
+// fileLabel names a file by its project, "painel-web · .env.enc" (achado
+// novo 25): every project has a .env.enc. Without a project, the file name.
+func (s *Server) fileLabel(file string) string {
+	base := filepath.Base(file)
+	list, _, _ := s.index(s.status(), "")
+	for _, p := range list {
+		if p.File != file {
+			continue
+		}
+		name := p.Name
+		if id := projectOf(s.regView().Projects, toRow(p)); id != "" {
+			if rp := s.regProject(id); rp != nil && rp.Name != "" {
+				name = rp.Name
+			}
+		}
+		if name != "" {
+			return name + " · " + base
+		}
+		break
+	}
+	return base
 }
 
 // computer is the computer of the vault with the public key pub, or nil.

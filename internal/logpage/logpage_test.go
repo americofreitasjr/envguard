@@ -137,3 +137,40 @@ func TestLabelsInPortuguese(t *testing.T) {
 		}
 	}
 }
+
+// Achado novo 35: os detalhes não mostram campos e valores crus, e um evento
+// sem resumo ganha um (o que foi feito e em quantos arquivos).
+func TestDetailsInPortuguese(t *testing.T) {
+	s := &Server{Summary: func(audit.Event) string { return "" }}
+	rw := s.row(audit.Event{Type: "vault", Fields: map[string]any{"action": "sync", "prefer": "ours", "project_ids": []any{"a"}}})
+	if rw.Summary != "sincronizar" {
+		t.Errorf("resumo = %q", rw.Summary)
+	}
+	got := map[string]string{}
+	for _, f := range rw.Fields {
+		got[f.Key] = f.Value
+	}
+	if got["manteve"] != "os valores daqui" || got["projetos (identificadores)"] == "" || got["prefer"] != "" || got["project_ids"] != "" {
+		t.Errorf("campos: %v", got)
+	}
+	rw = s.row(audit.Event{Type: "requested", Fields: map[string]any{"op": "recovery-new"}})
+	if rw.Fields[0].Value != "trocar a chave de recuperação" {
+		t.Errorf("operação: %v", rw.Fields)
+	}
+	rw = s.row(audit.Event{Type: "approved", Fields: map[string]any{"method": "totp"}})
+	if rw.Fields[0].Value != "app autenticador" {
+		t.Errorf("método: %v", rw.Fields)
+	}
+	rw = s.row(audit.Event{Type: "reencrypted", Fields: map[string]any{"files": []any{"a", "b"}}})
+	if rw.Summary != "2 arquivos" {
+		t.Errorf("acesso alterado: %q", rw.Summary)
+	}
+	rw = s.row(audit.Event{Type: "config", Fields: map[string]any{"vault_remote": "/home/ana/remoto.git"}})
+	if rw.Summary != "repositório do cofre: /home/ana/remoto.git" {
+		t.Errorf("repositório: %q", rw.Summary)
+	}
+	s.Summary = func(audit.Event) string { return "context canceled" }
+	if rw = s.row(audit.Event{Type: "error", Fields: map[string]any{"error": "context canceled"}}); rw.Summary != "cancelada na home" || rw.Fields[0].Value != "cancelada na home" {
+		t.Errorf("cancelada: %q %v", rw.Summary, rw.Fields)
+	}
+}

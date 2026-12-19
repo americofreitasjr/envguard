@@ -131,6 +131,27 @@ var fieldLabels = map[string]string{
 	"approval_notice": "avisos de aprovação", "approval_notice_windows": "avisos do Windows",
 	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey preferida",
 	"passkey_name": "nome da passkey", "keys": "chaves", "status": "estado",
+	// achado novo 35
+	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",
+	"passkey_kind": "tipo da passkey",
+}
+
+// opLabels names the operations of a request ("op"), as the summary does.
+var opLabels = map[string]string{
+	"run": "rodar um comando", "edit": "editar", "export": "exportar", "export_all": "exportar", "delete": "excluir",
+	"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
+	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
+	"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
+	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
+	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "projects": "gravar as pastas de novo",
+}
+
+// keyValueLabels names, by field, values written in English (achado novo 35).
+var keyValueLabels = map[string]map[string]string{
+	"op":           opLabels,
+	"method":       {"totp": "app autenticador", "oidc": "login Google", "passkey": "passkey", "confirm": "clique, sem novo código"},
+	"prefer":       {"ours": "os valores daqui", "theirs": "os do outro computador"},
+	"passkey_kind": {"computador": "este computador", "celular": "celular", "chave": "chave física"},
 }
 
 // actionLabels names the values of the field "action" (achados 86 e 106).
@@ -142,7 +163,7 @@ var actionLabels = map[string]string{
 }
 
 // valueLabels names other values written in English.
-var valueLabels = map[string]string{"registered": "registrado"}
+var valueLabels = map[string]string{"registered": "registrado", "context canceled": "cancelada na home"}
 
 // DurationLabel says a duration for people, in minutes and hours: "30
 // minutos", "1 hora", "12 horas", "1 hora e 30 minutos" (never "30m0s").
@@ -350,6 +371,12 @@ func (s *Server) row(ev audit.Event) row {
 	if s.Summary != nil {
 		rw.Summary = s.Summary(ev)
 	}
+	if rw.Summary == "" {
+		rw.Summary = fallbackSummary(ev)
+	}
+	if l := valueLabels[rw.Summary]; l != "" {
+		rw.Summary = l
+	}
 	keys := make([]string, 0, len(ev.Fields))
 	for k := range ev.Fields {
 		keys = append(keys, k)
@@ -366,12 +393,47 @@ func (s *Server) row(ev audit.Event) row {
 		}
 		if k == "action" && actionLabels[value] != "" {
 			value = actionLabels[value]
+		} else if l := keyValueLabels[k][value]; l != "" {
+			value = l
 		} else if valueLabels[value] != "" {
 			value = valueLabels[value]
 		}
 		rw.Fields = append(rw.Fields, field{Key: label, Value: value})
 	}
 	return rw
+}
+
+// fallbackSummary is the Resumo of an event the summary leaves empty
+// (achado novo 35): what was done ("sincronizar") and on how many files.
+func fallbackSummary(ev audit.Event) string {
+	var parts []string
+	if a, ok := ev.Fields["action"].(string); ok && a != "" {
+		if l := actionLabels[a]; l != "" {
+			a = l
+		}
+		parts = append(parts, a)
+	}
+	switch n := ev.Fields["files"].(type) {
+	case []any:
+		if len(n) > 0 {
+			parts = append(parts, plural(len(n), "arquivo", "arquivos"))
+		}
+	case float64:
+		if n > 0 {
+			parts = append(parts, plural(int(n), "arquivo", "arquivos"))
+		}
+	}
+	if r, ok := ev.Fields["vault_remote"].(string); ok && r != "" && len(parts) == 0 {
+		parts = append(parts, "repositório do cofre: "+r)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }
 
 func fieldValue(v any) string {
