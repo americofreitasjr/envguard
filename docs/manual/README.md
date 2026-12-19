@@ -227,7 +227,7 @@ O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas a
 
 ![Seletor de pastas](img/170-seletor-pastas.png)
 
-**Juntar com outro…** lista os outros projetos, com a pasta e o padrão de cada um ("padrão: .env.enc" ou "padrão: nenhum"); o escolhido passa para este, com os arquivos e as pastas, sem decifrar nada. Só um padrão fica: o deste projeto, ou, se ele não tiver um marcado, o do outro. A nota do modal diz qual ("Fica o de loja-api: .env.enc.", o marcado ou, sem marcado, o `.env.enc` do projeto; ou "loja-api não tem padrão: fica o do outro projeto."). A mensagem final repete a da linha de comando: "O arquivo padrão do projeto continua .env.enc; o dev.env.enc de novo-a deixou de ser o padrão (troque em Usar como padrão)." ou "O padrão do projeto passa a ser dev.env.enc, que era o de novo-a.". Se os dois têm um arquivo com o mesmo nome, nada muda: antes, exclua um deles (**Excluir…** na linha do arquivo).
+**Juntar com outro…** lista os outros projetos, com a pasta e o padrão de cada um ("padrão: .env.enc" ou "padrão: nenhum"); o escolhido passa para este, com os arquivos e as pastas, sem decifrar nada. Só um padrão fica: o deste projeto, ou, se ele não tiver um marcado, o do outro. A nota do modal diz qual ("Fica o de loja-api: .env.enc.", o marcado ou, sem marcado, o `.env.enc` do projeto; ou "loja-api não tem padrão: fica o do outro projeto."). A mensagem final repete a da linha de comando: "O arquivo padrão do projeto continua .env.enc; o dev.env.enc de novo-a deixou de ser o padrão (troque em Usar como padrão)." ou "O padrão do projeto passa a ser dev.env.enc, que era o de novo-a.". Junto vem o aviso "novo-a foi juntado a painel-web (1 arquivo).", e o Início, a Auditoria e o `envguard log` usam a mesma frase ("novo-a juntado a painel-web"). Se os dois têm um arquivo com o mesmo nome, nada muda: antes, exclua um deles (**Excluir…** na linha do arquivo).
 
 ![Juntar com outro projeto](img/172-juntar.png)
 
@@ -267,7 +267,7 @@ A página de aprovação diz o que será liberado ("Usar os segredos de loja-api
 
 **Detalhes do pedido** mostra a operação, o arquivo no cofre, o diretório, o remote git, o estado do git (com os arquivos alterados), o computador ("Notebook da Ana · DEV-2024 / ana"), quem pediu e o identificador, que é o mesmo da auditoria.
 
-**Pedidos que começam na home.** Quando a aprovação de algo pedido na home abre numa janela própria (mudar o intervalo, excluir, recuperar), o topo mostra **PEDIDO POR** "home do EnvGuard", e **Quem pediu**, nos detalhes, diz o mesmo. Esses pedidos não têm pasta: a linha **Diretório** vem vazia. Nas listas de arquivos das aprovações (excluir, dar e tirar acesso, remover do cofre, recuperar), cada arquivo aparece pelo nome atual do projeto ("site-institucional · .env.enc") ou como "A organizar · dev-2.env.enc", nunca pelo caminho no cofre.
+**Pedidos que começam na home.** Quando a aprovação de algo pedido na home abre numa janela própria (mudar o intervalo, excluir, recuperar), o topo mostra **PEDIDO POR** "home do EnvGuard", e **Quem pediu**, nos detalhes, diz o mesmo. Esses pedidos não têm pasta e não mostram a linha **Diretório**; ela aparece em `run`, `edit` e na exportação pelo editor, com a pasta do projeto. Nas listas de arquivos das aprovações (excluir, dar e tirar acesso, remover do cofre, recuperar), cada arquivo aparece pelo nome atual do projeto ("site-institucional · .env.enc") ou como "A organizar · dev-2.env.enc", nunca pelo caminho no cofre.
 
 ![Detalhes do pedido](img/31-aprovar-detalhes.png)
 
@@ -404,7 +404,7 @@ O fim do setup mostra a chave deste computador, quantos arquivos vieram do repos
 
 ![Setup concluído, falta acesso](img/82-outro-concluido.png)
 
-Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar. Em **Computadores com acesso**, ele lista só os computadores: a chave de recuperação do cofre não aparece como um computador "Sem nome" nem tem **Tirar acesso**. Para isso, o primeiro computador precisa ter registrado a chave de recuperação no repositório, o que ele faz ao abrir a home com o repositório já conectado ou ao dar acesso; logo depois de conectar o repositório, na mesma home, ela ainda aparece como "Sem nome" (achado B9).
+Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar. Em **Computadores com acesso**, ele lista só os computadores: a chave de recuperação do cofre não aparece como um computador "Sem nome" nem tem **Tirar acesso**. O primeiro computador registra a chave de recuperação no repositório ao conectá-lo, e a nota da lista diz: "A chave de recuperação também abre todos os arquivos e não aparece nesta lista".
 
 ![Computador novo ainda sem acesso](img/86-b-cofre-antes.png)
 
@@ -530,6 +530,8 @@ Antes disso, o terminal lista cada arquivo cifrado de novo pelo projeto, por exe
 
 ![Tirar acesso](img/125-tirar-acesso-modal.png)
 
+*As telas 124 e 125 são da versão anterior: a nota da lista e o modal dizem "pede o código do app ou o login"; hoje dizem só o método deste computador ("Pede o código do app.").*
+
 ![Aprovação de tirar acesso](img/126-tirar-acesso-aprovar.png)
 
 ![Acesso tirado](img/127-tirar-acesso-feito.png)
@@ -546,7 +548,7 @@ O resultado diz "site-institucional saiu do cofre." Logo depois, o Cofre mostra 
 
 ## 15. Configuração
 
-A página **Configuração** reúne a aprovação (método, intervalo sem novo código e passkeys, UC-34), a recuperação, a chave deste computador, a versão, a janela, os avisos e a desinstalação. O que muda quem pode liberar os segredos pede o código do app ou o login; o resto muda na hora. As aprovações da Configuração abrem numa janela própria; o resultado aparece uma vez na próxima página da home (com script, a home recarrega sozinha quando você volta a ela).
+A página **Configuração** reúne a aprovação (método, intervalo sem novo código e passkeys, UC-34), a recuperação, a chave deste computador, a versão, a janela, os avisos e a desinstalação. O que muda quem pode liberar os segredos pede a aprovação do método configurado ("pede o código do app", com o app autenticador; "pede o login", com o Google; com passkey cadastrada, "… ou a passkey"); o resto muda na hora. Os textos da home usam sempre o método deste computador: "Dar e tirar acesso pedem o código do app" no Cofre, "Pede o código do app." nos modais Conectar e Tirar acesso, "As duas opções pedem o código do app" em Desinstalar. As aprovações da Configuração abrem numa janela própria; o resultado aparece uma vez na próxima página da home (com script, a home recarrega sozinha quando você volta a ela).
 
 ![Configuração](img/110-configuracao.png)
 
@@ -601,7 +603,7 @@ Em **Configuração → Avisos**:
 
   ![Sugestão de passkey no Início](img/140-passkey-sugestao.png)
 
-- **Cadastrar:** em **Configuração → Aprovação**, a linha **Passkeys** tem **Cadastrar** (ou **Cadastrar outra**). O modal pergunta o tipo (este computador, celular ou chave física) e um nome, por exemplo "Notebook do trabalho". **Cadastrar** abre uma nova janela que **pede primeiro o código do app (ou o login)**: é isso que impede um programa de cadastrar a própria passkey. Depois do código, a mesma janela mostra **Cadastrar a passkey**; **Criar a passkey** chama o Windows Hello, o QR do celular ou a chave. A janela diz "Passkey cadastrada". A primeira passkey cadastrada vira a preferida.
+- **Cadastrar:** em **Configuração → Aprovação**, a linha **Passkeys** tem **Cadastrar** (ou **Cadastrar outra**). O modal pergunta o tipo (este computador, celular ou chave física) e um nome, por exemplo "Notebook do trabalho". **Cadastrar** abre uma nova janela que **pede primeiro o método já configurado** (o modal diz "Pede o código do app antes."; com o Google, o login): é isso que impede um programa de cadastrar a própria passkey. Depois do código, a mesma janela mostra **Cadastrar a passkey**; **Criar a passkey** chama o Windows Hello, o QR do celular ou a chave. A janela diz "Passkey cadastrada". A primeira passkey cadastrada vira a preferida.
 
   ![Cadastrar uma passkey](img/142-passkey-modal.png)
 
@@ -619,7 +621,7 @@ Em **Configuração → Avisos**:
   ![Usar o código do app](img/147-aprovar-passkey-codigo.png)
 
 - **Preferida:** **Usar como preferida**, ao lado de cada passkey, troca o botão principal. Não pede aprovação (não muda quem pode aprovar) e fica na auditoria.
-- **Remover:** **Remover** pede o código do app (ou o login). Sem nenhuma passkey, a aprovação volta a ser só pelo código (ou pelo login).
+- **Remover:** **Remover** pede o código do app (com o Google, o login). Sem nenhuma passkey, a aprovação volta a ser só pelo código (ou pelo login).
 - **Sem novo código ou passkey por (UC-25):** vale igual. Depois de uma aprovação com passkey, `run` e `edit` pedem só o clique em Autorizar durante o tempo escolhido.
 - **Auditoria:** a aprovação aparece como "passkey Notebook do trabalho" (tipo e nome; nunca a assinatura nem o ID). O cadastro, a remoção e a troca da preferida aparecem como mudança de configuração.
 
@@ -636,7 +638,7 @@ A página lista os projetos que ainda usam o EnvGuard, com **Remover hook** (o h
 
 **UC-28 · Consultar a auditoria.** A página **Auditoria** mostra cada operação deste computador, da mais recente para a mais antiga: pedidos, aprovações, negações, expirações, execuções, edições, exportações, exclusões, trocas de tag, de projetos e de configuração. Ela confere a cadeia de hashes ("Auditoria íntegra: N eventos, cadeia de hashes conferida."). Busca e filtro por tipo de evento estão no topo; **Detalhes** abre os campos de cada evento (numa edição, os nomes das variáveis alteradas); as listas aparecem separadas por vírgula. Nunca há valores.
 
-O resumo nomeia o projeto pelo nome atual ("editar · loja-api · .env.enc", "protegido: pagamentos · .env.enc"). A mudança do intervalo aparece como "sem novo código por 15 minutos" ou "novo código a cada pedido", e juntar projetos, como "projetos juntados em pagamentos · 1 arquivo movido" (no `envguard log`, "novo-a juntado a pagamentos"). *A tela da lista é da versão anterior: ao refazê-la, a auditoria mostrou o achado B10.*
+O resumo nomeia o projeto pelo nome atual ("editar · loja-api · .env.enc", "protegido: pagamentos · .env.enc"). A mudança do intervalo aparece como "sem novo código por 15 minutos" ou "novo código a cada pedido", juntar projetos, como "novo-a juntado a painel-web · 1 arquivo movido" (no `envguard log`, "projetos: novo-a juntado a painel-web"), e a exportação de um arquivo pelo editor, como "exportar · loja-api · .env.enc". Os detalhes do juntar usam rótulos ("projeto juntado (nome)", "movidos de"), sem os nomes internos dos campos. Pedidos com lista de arquivos (excluir, dar e tirar acesso) não quebram mais a conferência da cadeia.
 
 ![Auditoria](img/100-auditoria.png)
 
@@ -736,7 +738,7 @@ Pontos encontrados durante o primeiro teste. Nenhum expõe valores. Todos foram 
 
 ### Telas refeitas em 19/12/2026
 
-Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigidos na quarta rodada de correções (19/12/2026) e conferidos ao refazer as telas 14, 61, 63, 84, 101, 110, 111, 126, 129 e 172; as telas 112, 146 e 147 (B5) e 100 e 102 (auditoria) ainda são da versão anterior. A descrição é a do comportamento encontrado.
+Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigidos na quarta rodada de correções (19/12/2026) e conferidos ao refazer as telas 14, 61, 63, 84, 101, 110, 111, 126, 129 e 172; as telas 112, 146 e 147 (B5) ainda são da versão anterior. B9 e B10 foram corrigidos no reteste final (19/12/2026); as telas 70, 71, 74, 85, 100, 102, 110, 113, 140 e 142 foram refeitas depois dele, já com as palavras do método configurado. As telas 124 e 125 ainda mostram a frase anterior, "pede o código do app ou o login". A descrição é a do comportamento encontrado.
 
 | # | Onde | O que acontece |
 |---|---|---|
@@ -748,5 +750,5 @@ Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigid
 | B6 · corrigido | Terminal da recuperação | Um arquivo de "A organizar" aparece com o caminho completo no cofre: "/home/ana/.local/share/envguard/cofre/a-organizar/dev-2.env.enc: acesso atualizado (4 chaves com acesso)". |
 | B7 · corrigido | Auditoria | O resumo da mudança do intervalo para zero diz "reautenticar depois de a cada pedido". |
 | B8 · corrigido | Excluir vários | O contador "Marcados:" ficou vazio com três arquivos marcados no teste sem interface. |
-| B9 · aberto | Cofre do computador novo, antes de receber acesso | Se o primeiro computador conectou o repositório e o segundo foi configurado sem que a home do primeiro fosse reaberta, o repositório ainda não registra a chave de recuperação: o computador novo a mostra como "Sem nome", com **Tirar acesso**. Some depois que o primeiro computador reabre a home ou dá acesso. |
-| B10 · aberto | Auditoria | Depois de um pedido com lista de arquivos (excluir, dar ou tirar acesso), a página mostra "Auditoria inválida: linha N: hash não confere (evento alterado)". O pedido grava os arquivos com o novo campo do nome do projeto, e a conferência da cadeia, ao ler a linha de novo, monta o evento com os campos em outra ordem. Nada foi alterado de fato. |
+| B9 · corrigido | Cofre do computador novo, antes de receber acesso | Se o primeiro computador conectou o repositório e o segundo foi configurado sem que a home do primeiro fosse reaberta, o repositório ainda não registra a chave de recuperação: o computador novo a mostra como "Sem nome", com **Tirar acesso**. Some depois que o primeiro computador reabre a home ou dá acesso. |
+| B10 · corrigido | Auditoria | Depois de um pedido com lista de arquivos (excluir, dar ou tirar acesso), a página mostra "Auditoria inválida: linha N: hash não confere (evento alterado)". O pedido grava os arquivos com o novo campo do nome do projeto, e a conferência da cadeia, ao ler a linha de novo, monta o evento com os campos em outra ordem. Nada foi alterado de fato. |
