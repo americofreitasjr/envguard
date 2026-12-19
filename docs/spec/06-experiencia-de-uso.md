@@ -1193,3 +1193,114 @@ Cada gravação pela home (Renomear, Juntar, Ligar, Usar como padrão, Adicionar
 - **Scripts:** `internal/webjs` com `js/00-nucleo.js` (registra e liga os comportamentos) e `js/10-gravando.js`. O CSS do indicador vem do mesmo pacote (`webjs.Style`). Home e setup usam só o pacote; o editor tem dois hashes no CSP, o do `editor.js` dele e o do pacote. O `TestScriptRules` proíbe `eval`, `new Function`, `innerHTML`, `document.write`, atributos `on…`, `fetch` e endereços externos; o `fetch` entra quando um comportamento precisar, com `connect-src 'self'`.
 - **Gravando…:** vale para todo formulário `method="post"` dentro do `<body data-eg="gravando">` e para os `GET` marcados. Uma resposta que não troca de página solta o botão depois de 20 s.
 
+## 26. Setup: só os campos da opção escolhida
+
+> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#13](https://github.com/americofreitasjr/envguard/issues/13). Telas na página "#13 · Setup: mostrar só os campos da opção escolhida" do Figma.
+
+### 26.1 Problema
+
+No passo 2 do setup ("Seus segredos"), os campos aparecem com qualquer opção marcada. O **Endereço do repositório do cofre** aceita texto com "Primeiro computador" marcado, e o setup o ignora; a única pista é a dica "Só para as duas últimas opções". **Onde está a chave de recuperação** e **Trocar a chave de recuperação depois** aparecem dentro de "Perdi meu computador" mesmo sem essa opção marcada. Quem configura pela primeira vez fica na dúvida se precisa preencher. Visto no teste da v0.5.0-rc.4 no Windows.
+
+### 26.2 Proposta
+
+- **Endereço do repositório:** aparece só com "Já uso o EnvGuard em outro computador" ou "Perdi meu computador", logo abaixo das opções. A dica perde o "Só para as duas últimas opções" e fica "Usa as credenciais do seu git; nenhum token é pedido nem guardado."
+- **Chave de recuperação** e **Trocar a chave**: só com "Perdi meu computador" marcado.
+- **Sem script:** CSS `:has()`, como o `.opt:has(> input:checked)` que a página já usa. Num navegador sem `:has()`, a página fica como hoje, e a dica antiga volta (o texto "Só para as duas últimas opções" aparece só quando o `:has()` não existe, por `@supports not selector(:has(*))`).
+- **Ao marcar uma opção que pede o endereço,** o campo já aparece preenchido com o que foi digitado antes (o servidor devolve o valor em caso de erro, como hoje).
+- **Servidor:** igual. Ignora o endereço em "Primeiro computador" e em "Usar o mesmo cofre", e ignora a chave de recuperação fora de "Perdi meu computador".
+
+### 26.3 Testes
+
+- **T115:** o HTML do passo 2 marca o endereço e a chave de recuperação com as classes que o CSS esconde, e o CSS tem as regras `:has()` (teste do pacote `setup`); no navegador, com "Primeiro computador" os campos não aparecem, com "Já uso" aparece só o endereço e com "Perdi" aparecem os três; o endereço digitado com "Primeiro computador" continua ignorado.
+
+### 26.4 Decisões (para aprovar)
+
+- **54. Esconder ou desabilitar.** Recomendado: **esconder** (o campo some); alternativa: deixar à vista, apagado e desabilitado.
+
+## 27. Experiência v0.6: visual único, aprovação na mesma janela e sem terminal
+
+> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#14](https://github.com/americofreitasjr/envguard/issues/14). Telas na página "#14 · Experiência de uso v0.6" do Figma. Os bugs da revisão da rc.4 (largura, erro da edição na home, Procurar em modal) já foram corrigidos na v0.5.0-rc.5; esta seção trata do resto da issue. Usa o pacote de scripts do §25.
+
+### 27.1 Problema
+
+- **Cada página tem o seu CSS:** home, setup, aprovação, cadastro de passkey, editor, exportação e auditoria repetem cores, botões, campos e tabelas, cada uma do seu jeito (sete blocos `<style>`, de 11 a 154 linhas). Uma correção de layout numa não chega às outras, e as telas parecem de programas diferentes.
+- **Janelas que se perdem:** Editar, Exportar e as ações do Cofre começam na home, mas a aprovação abre noutra janela. Depois de aprovar, a pessoa fica com duas ou três janelas do EnvGuard e não sabe qual é a home.
+- **Nomes que não respondem:** em Projetos, "▸ nomes" lista as variáveis, mas clicar num nome não faz nada. A expectativa, vista no teste, é editar aquela variável.
+- **Terminal aberto junto, no Windows:** o atalho roda `cmd.exe /c envguard home`, e a janela do terminal fica aberta enquanto a home está aberta; fechá-la por engano fecha a home.
+- **No WSL, o comando prende o terminal:** `envguard` abre a home e o terminal fica ocupado até ela fechar.
+
+### 27.2 Visual único
+
+- O pacote do §25 vira **`internal/webui`**, com dois tipos de arquivo embutidos: `css/` (estilos) e `js/` (comportamentos). `webui.Style()` junta os estilos numa ordem fixa; `webui.Script()` e o hash continuam como no §25.
+- **`css/00-base.css`:** variáveis (cores, raio, sombra, fonte, espaçamento), tipografia, `.btn` e as variantes, `.tag`, campos, `.opt`, tabelas, modais, avisos (`.err-msg`, `.warnbox`), cartão e as regras por largura (menu recolhido abaixo de 900 px, tabelas com rolagem, modal com `max-width: calc(100vw - 32px)`).
+- **`css/10-gravando.css`:** o indicador do §25.
+- Cada página mantém só o que é dela (por exemplo, a grade da home ou o leiaute do editor), depois do bloco comum.
+- Todas as páginas locais usam o pacote: home, setup, aprovação, cadastro de passkey, editor, exportação e auditoria. O `approve.js` da aprovação vira um comportamento do pacote (`aprovar`), sem mudar o que faz.
+
+### 27.3 Aprovação na mesma janela (para o que começa na home)
+
+- Ao clicar em Editar, Exportar ou numa ação do Cofre que pede aprovação, a home **leva a própria janela** à página de aprovação, em vez de abrir outra.
+- Como: a ação roda no processo da home, como hoje; a home pega o endereço da aprovação no momento em que ela seria aberta (em vez de abrir a janela) e responde com um redirecionamento para ele.
+- **A aprovação continua sendo servida pelo processo que pediu,** com o mesmo `nonce`, a mesma página e o mesmo clique por operação (G1, G2). Só muda a janela.
+- **Volta:** quem sabe o endereço de volta é o processo, nunca um parâmetro da página (sem redirecionamento aberto). Depois de Autorizar ou Negar, a página vai para o editor (Editar) ou volta para a home com o resultado ("Exportado", "Negado"). O editor, ao salvar ou cancelar, também volta para a home.
+- **Pedidos do terminal** (`envguard run`, `edit` no terminal) não mudam: abrem a própria janela, que se fecha sozinha (§19).
+
+### 27.4 Nomes das variáveis que abrem a edição
+
+- Em "▸ nomes", cada nome vira um botão: **Editar** aquele arquivo, com o editor já na variável clicada (rolada até ela e com o valor em foco depois da aprovação).
+- O nome vai no pedido como `chave`; é só um nome, nunca um valor (já aparece na página e na auditoria).
+- Sem script, funciona igual (é um botão de formulário).
+
+### 27.5 Modais melhores com script
+
+Comportamento `modal` do pacote, só quando há script: **Esc** e clique fora fecham; o primeiro campo ganha foco ao abrir; o foco volta ao botão que abriu ao fechar; `Tab` não sai do modal. Sem script, os modais continuam com `:target` e o ✕.
+
+### 27.6 Sem terminal no Windows
+
+- O release passa a ter também **`envguardw.exe`**: o mesmo código, compilado como aplicativo de janela (`-H windowsgui`, como o `pythonw.exe`). Ele não abre console.
+- O atalho do menu Iniciar e o link dos avisos (`envguard:`, §19) chamam o `envguardw.exe`. O `envguard.exe` continua sendo o comando do terminal.
+- Sem console, os erros aparecem numa caixa de mensagem do Windows (`MessageBoxW`, pelo `golang.org/x/sys/windows`), e o resto vai para um arquivo de registro ao lado da auditoria (`home.log`, sem valores, como todo o resto).
+- O `envguardw.exe` só abre a home, o setup e os avisos; qualquer outro comando responde com a caixa de mensagem "Use o envguard no terminal para este comando".
+- **Atualização e desinstalação** cuidam dos dois arquivos. O instalador baixa os dois e confere os dois no `SHA256SUMS`; a atualização assinada (R26) cobre os dois.
+
+### 27.7 A home fecha com a janela
+
+- Quando a home abre na janela de aplicativo (§18), ela acompanha o processo dessa janela (perfil próprio) e **fecha quando a janela fecha**, depois de terminar o envio do cofre em andamento (§25).
+- Se a janela de aplicativo não abriu e a home foi para o navegador padrão, nada muda: ela fica aberta pelo tempo de hoje (30 minutos, com o aviso na barra lateral).
+- **No WSL, no Linux e no macOS,** com a janela de aplicativo aberta, o `envguard` devolve o terminal: a home continua num processo separado (o mesmo programa, `home --janela`), que fecha com a janela. A mensagem no terminal diz onde a home está e como fechar ("Feche a janela do EnvGuard para encerrar").
+
+### 27.8 Riscos
+
+- **R18 (a home como canal):** a aprovação na mesma janela não dá à home poder de aprovar. A página continua sendo do processo que pediu, numa outra porta (outra origem), e o CSP impede que uma emoldure a outra. O endereço de volta é fixo no processo.
+- **Novo executável:** `envguardw.exe` entra no `SHA256SUMS` e na assinatura da atualização, como o `envguard.exe`. Um atalho trocado por outro programa já era possível antes; nada muda nisso.
+- **Processo da home sem terminal:** quem quiser fechar sem a janela usa o Gerenciador de Tarefas (Windows) ou `envguard home --fechar` (fecha a home aberta, pelo mesmo controle de instância do §20).
+
+### 27.9 Testes
+
+- **T116:** todas as páginas locais usam o CSS do pacote; nenhuma redefine as variáveis comuns; em 420, 900 e 1280 px nada sai da tela (bateria no navegador).
+- **T117:** Editar e Exportar pela home levam a mesma janela à aprovação e de volta à home; Negar volta à home com "Negado"; o endereço de volta não vem da página.
+- **T118:** clicar num nome em "▸ nomes" abre o editor naquela variável depois da aprovação; sem script, funciona como botão.
+- **T119:** com script, Esc fecha o modal, o foco vai ao primeiro campo e volta ao botão; sem script, os modais funcionam com `:target`.
+- **T120:** o release tem `envguardw.exe`, compilado como aplicativo de janela; o atalho e o link dos avisos apontam para ele; outros comandos nele mostram a caixa de mensagem.
+- **T121:** a home aberta na janela de aplicativo fecha quando a janela fecha; no WSL, o `envguard` devolve o terminal; no navegador padrão, fica o tempo de hoje.
+
+### 27.10 Decisões (para aprovar)
+
+- **55. Visual único.** Recomendado: **sim, pacote `internal/webui` com CSS e scripts**, todas as páginas locais.
+- **56. Aprovação na mesma janela.** Recomendado: **sim, para o que começa na home**; pedidos do terminal continuam na janela própria.
+- **57. Nomes que abrem a edição.** Recomendado: **sim**, com o editor na variável clicada.
+- **58. Sem terminal no Windows.** Recomendado: **`envguardw.exe`** (segundo executável, mesmo código, sem console). Alternativa: o mesmo `envguard.exe` abrindo minimizado e soltando o console (pisca na barra de tarefas). Muda a decisão "um único binário" do doc 02: continua um código só.
+- **59. A home fecha com a janela e devolve o terminal.** Recomendado: **sim**, só quando a janela de aplicativo abriu; com o navegador padrão, como hoje.
+
+## 28. Homebrew e Scoop
+
+> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#3](https://github.com/americofreitasjr/envguard/issues/3). Sem telas.
+
+- **Instalar e atualizar com um comando:** `brew install americofreitasjr/tap/envguard` (macOS e Linux) e `scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket` + `scoop install envguard` (Windows).
+- **Gerador:** `cmd/releasepkg` (Go, sem dependência nova) lê o `SHA256SUMS` do release e escreve `Formula/envguard.rb` (darwin e linux, amd64 e arm64, `test do` com `envguard version`) e `bucket/envguard.json` (windows amd64 e arm64, `hash`, `bin` como `envguard.exe`, e também `envguardw.exe` se o §27.6 for aprovado; `checkver` e `autoupdate`).
+- **Job novo no `release.yml`**, depois de publicar o release: roda o gerador e faz o push nos dois repositórios com o secret `PACKAGES_TOKEN`. Ignora pré-lançamentos (tag com hífen) e, sem o secret, termina com um aviso, sem falhar o release.
+- **Pré-requisitos do autor** (fora do código): criar os repositórios públicos `americofreitasjr/homebrew-tap` e `americofreitasjr/scoop-bucket`, e um token *fine-grained* só com **Contents: Read and write** nesses dois, cadastrado como `PACKAGES_TOKEN`.
+- **README e `docs/instalacao.md`:** Homebrew e Scoop como alternativa aos scripts, com a nota de que o pacote chega na versão estável seguinte.
+- **T122:** o gerador, com um `SHA256SUMS` de exemplo, produz a fórmula e o manifesto esperados (hash e endereço de cada plataforma, versão sem o `v`); falta de uma plataforma é erro.
+- **60. Publicar já o job.** Recomendado: **sim**; ele só publica depois que os repositórios e o token existirem.
+
