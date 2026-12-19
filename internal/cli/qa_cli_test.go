@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
+
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
@@ -299,5 +301,49 @@ func TestUninstallRemovesHomeFiles(t *testing.T) {
 	}
 	if strings.Contains(u.finished(), "terminal") {
 		t.Errorf("mensagem final: %q", u.finished())
+	}
+}
+
+// Achados 77 e 78: Dar acesso a uma chave que já tem acesso, ou à chave de
+// recuperação, é recusado sem gravar nada; Tirar acesso de uma chave sem
+// acesso, ou da de recuperação, também.
+func TestGrantRevokeRefusals(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-77gr00aa11bb22cc\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	rec, _ := age.GenerateX25519Identity()
+	other, _ := age.GenerateX25519Identity()
+	dev := app.loadDeviceQuiet()
+	dev.Config.RecoveryRecipient = rec.Recipient().String()
+	if err := keystore.Update(app.devicePath(), dev); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	app.Releaser = countingReleaser(&calls, nil)
+	h := &homeVault{a: app}
+	names := filepath.Join(app.VaultPath, "computadores.json")
+
+	if _, err := h.grant(nil, rec.Recipient().String(), "recuperação"); err == nil || !strings.Contains(err.Error(), "Criar outra chave de recuperação") {
+		t.Errorf("dar acesso à recuperação: %v", err)
+	}
+	if _, err := h.revoke(nil, rec.Recipient().String()); err == nil || !strings.Contains(err.Error(), "Criar outra chave de recuperação") {
+		t.Errorf("tirar acesso da recuperação: %v", err)
+	}
+	if _, err := h.revoke(nil, other.Recipient().String()); err == nil || !strings.Contains(err.Error(), "não tem acesso") {
+		t.Errorf("tirar acesso de chave sem acesso: %v", err)
+	}
+	// Dar acesso de verdade, depois de novo à mesma chave.
+	if err := h.checkKey(other.Recipient().String()); err != nil {
+		t.Fatal(err)
+	}
+	if code := app.cmdRecipients([]string{"add", other.Recipient().String(), "--cofre"}); code != 0 {
+		t.Fatal("dar acesso falhou")
+	}
+	before := calls
+	if _, err := h.grant(nil, other.Recipient().String(), "notebook"); err == nil || !strings.Contains(err.Error(), "já tem acesso") {
+		t.Errorf("dar acesso de novo: %v", err)
+	}
+	if calls != before || fileExists(names) {
+		t.Errorf("gravou ou pediu aprovação: %d aprovações, nomes=%v", calls-before, fileExists(names))
 	}
 }
