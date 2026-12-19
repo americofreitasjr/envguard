@@ -30,7 +30,8 @@ func wantsJSON(r *http.Request) bool { return r.Header.Get(fetchHeader) == "fetc
 // decision is the JSON answer to the script.
 type decision struct {
 	// Result: "autorizado", "negado", "continuar" (go to Next: the editor),
-	// "tentar" (wrong code: Message and AttemptsLeft) or "erro".
+	// "tentar" (wrong code: Message and AttemptsLeft), "encerrado" (already
+	// answered) or "erro".
 	Result       string `json:"resultado"`
 	Title        string `json:"titulo,omitempty"`
 	Message      string `json:"mensagem,omitempty"`
@@ -59,6 +60,17 @@ func writeDecision(w http.ResponseWriter, r *http.Request, status int, d decisio
 		return
 	}
 	writeResultPageBack(w, status, d.Title, d.Message, d.Back)
+}
+
+// answeredMsg says the request was already answered (doc 06 §19.3); the
+// result page drops "Pode fechar esta janela." when it goes back to the home.
+const answeredMsg = "Este pedido já foi respondido. Pode fechar esta janela."
+
+// writeAnswered answers a page opened or a click sent after the decision: the
+// page says so, with the way back to the home if it went to the home's window,
+// instead of showing the form again as if the request still waited.
+func writeAnswered(w http.ResponseWriter, r *http.Request, back string) {
+	writeDecision(w, r, http.StatusConflict, decision{Result: "encerrado", Title: "Pedido encerrado", Message: answeredMsg, Back: back})
 }
 
 // backTo is the home's address for the page at approvalURL (doc 06 §27.3),

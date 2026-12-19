@@ -89,6 +89,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	approvalURL := fmt.Sprintf("http://%s:%d%s", host, port, pathBase)
 	csp := buildCSP("")
 	back := func() string { return backTo(o.Back, approvalURL) }
+	deadline := time.Now().Add(time.Duration(timeoutSec) * time.Second)
 
 	mux := http.NewServeMux()
 	setHeaders := func(w http.ResponseWriter) {
@@ -113,6 +114,8 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		data.Error = errMsg
 		data.AttemptsLeft = o.maxAttempts - attempts
+		data.Back = back()
+		data.ExpiresSec = secondsLeft(deadline)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = approveTmpl.Execute(w, data)
 	}
@@ -144,6 +147,10 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if decided {
+			writeAnswered(w, r, back())
+			return
+		}
 		page(w, "")
 	})
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
@@ -161,10 +168,10 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		mu.Lock()
 		defer mu.Unlock()
 		if decided {
-			w.WriteHeader(http.StatusConflict)
+			writeAnswered(w, r, back())
 			return
 		}
-		de := &DenyError{Reason: "negado pelo usuário"}
+		de := &DenyError{Reason: ReasonUser}
 		finish(releaseOutcome{err: de})
 		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
 	})
@@ -177,7 +184,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			mu.Lock()
 			defer mu.Unlock()
 			if decided {
-				w.WriteHeader(http.StatusConflict)
+				writeAnswered(w, r, back())
 				return
 			}
 			finish(releaseOutcome{err: errUseLogin})
@@ -198,7 +205,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		mu.Lock()
 		defer mu.Unlock()
 		if decided {
-			w.WriteHeader(http.StatusConflict)
+			writeAnswered(w, r, back())
 			return
 		}
 		grant, ok := o.verify(r, nowFunc())

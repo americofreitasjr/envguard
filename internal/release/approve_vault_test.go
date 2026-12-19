@@ -18,13 +18,16 @@ func TestApprovePageVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.String()
-	for _, want := range []string{"No cofre</div><div class=\"v m\">github.com/voce/api/.env.enc</div>", "Usar os segredos de api", `class="danger"`, "alterado fora do EnvGuard", "~STRIPE_SECRET_KEY", "/src/api"} {
+	for _, want := range []string{"Projeto</div><div class=\"v\">api</div>", "Usar os segredos de api", `class="danger"`, "alterado fora do EnvGuard", "~STRIPE_SECRET_KEY", "/src/api"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("página sem %q", want)
 		}
 	}
 	if strings.Contains(page, "alterações não commitadas") {
 		t.Fatal("aviso do modelo antigo num arquivo do cofre")
+	}
+	if strings.Contains(page, "No cofre") {
+		t.Fatal("a entrada interna do cofre aparece na página")
 	}
 
 	req = &request.Request{Op: "run", File: "/src/api/.env.enc", ProjectRoot: "/src/api", Twin: "/cofre/github.com/voce/api/.env.enc"}
@@ -122,7 +125,7 @@ func TestApprovePageDelete(t *testing.T) {
 	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Excluir 2 arquivos", "/cofre/a/prd.env.enc · tag prd", "vão ser excluídos", "histórico"} {
+	for _, want := range []string{"Excluir 2 arquivos", "a · prd.env.enc · tag prd", "b · .env.enc", "vão ser excluídos", "histórico", "/cofre/a/prd.env.enc<br>"} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("página sem %q", want)
 		}
@@ -142,7 +145,7 @@ func TestApprovePageNoInternalCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		page := b.String()
-		if strings.Contains(page, "COMANDO") || strings.Contains(page, ">"+req.Argv[1]+"<") || !strings.Contains(page, "PEDIDO POR") {
+		if strings.Contains(page, "COMANDO") || strings.Contains(page, ">"+req.Argv[1]+"<") || !strings.Contains(strings.ToUpper(page), "PEDIDO POR") {
 			t.Fatalf("%s: página com o comando interno ou sem quem pediu", req.Op)
 		}
 		for _, f := range req.Files {
