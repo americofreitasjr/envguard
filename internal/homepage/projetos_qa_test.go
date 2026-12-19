@@ -1,6 +1,7 @@
 package homepage
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -201,9 +202,10 @@ func TestUploadNamesAndFolders(t *testing.T) {
 	body, ctype := multipartBody(t, csrf, true, part{"qa.env", "A=ENVGUARD_CANARY_qa_1\n"}, part{"stage.env", "A=ENVGUARD_CANARY_st_1\n"})
 	_, page, _ = postUpload(t, u, "", body, ctype)
 	id := envioRe.FindStringSubmatch(page)[1]
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"qa"}, "projeto-1": {"nova"}, "pasta-1": {"/nao/existe"}, "tag-1": {"stage"}}
+	missing := filepath.Join(t.TempDir(), "nao", "existe") // absolute on every system
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"qa"}, "projeto-1": {"nova"}, "pasta-1": {missing}, "tag-1": {"stage"}}
 	code, page := postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusBadRequest || !strings.Contains(page, "a pasta não existe: /nao/existe") || !strings.Contains(page, "confira as linhas marcadas") {
+	if code != http.StatusBadRequest || !strings.Contains(page, "a pasta não existe: "+html.EscapeString(missing)) || !strings.Contains(page, "confira as linhas marcadas") {
 		t.Fatalf("pasta inexistente = %d", code)
 	}
 	if strings.Count(page, "confira as linhas marcadas") != 1 {

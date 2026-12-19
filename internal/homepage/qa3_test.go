@@ -46,8 +46,10 @@ func TestNewProjectDirRules(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	file := filepath.Join(dir, "arquivo.txt")
 	_ = os.WriteFile(file, []byte("x"), 0o600)
+	// The root of this system: "/" or the drive of the home folder ("C:\\").
+	root := filepath.VolumeName(home) + string(filepath.Separator)
 	for _, c := range []struct{ in, want string }{
-		{"/", "a pasta pessoal, a raiz"},
+		{root, "a pasta pessoal, a raiz"},
 		{"~", "a pasta pessoal, a raiz"},
 		{home, "a pasta pessoal, a raiz"},
 		{filepath.Join(dir, "projetos", "painel"), "já é uma pasta de painel"},

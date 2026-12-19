@@ -29,6 +29,8 @@ func linkedTemp(t *testing.T) {
 		t.Skipf("sem link simbólico: %v", err)
 	}
 	t.Setenv("TMPDIR", link)
+	t.Setenv("TMP", link) // Windows: os.TempDir reads TMP and TEMP
+	t.Setenv("TEMP", link)
 	if d := t.TempDir(); !strings.HasPrefix(d, link) {
 		t.Fatalf("a pasta temporária não passa pelo link: %s", d)
 	}
