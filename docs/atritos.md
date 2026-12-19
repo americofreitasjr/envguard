@@ -1,0 +1,84 @@
+# Atritos de uso: observações para decidir
+
+Lista viva de pontos em que a pessoa faz mais esforço do que o necessário: passos, cliques, aprovações, esperas, textos ou decisões que poderiam sumir. Cada item tem uma proposta e o esforço estimado. **Nada aqui está aprovado.** O que o autor escolher vira issue e passa pelo refinamento antes de implementar.
+
+Esforço: **P** (pequeno, horas), **M** (médio, um dia), **G** (grande, precisa de spec).
+
+## Aprovação
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| App autenticador, duas operações seguidas | Cada código vale uma vez. Quem edita e logo depois exporta espera até 30 s pelo próximo código. | Na tela de aprovação, quando o código acabou de ser usado, dizer "aguarde o próximo código (N s)" em vez de recusar. Avaliar se a janela sem reautenticação (`01` §10.7) deveria vir sugerida no setup. | P |
+| Configuração | As aprovações da Configuração ainda abrem numa janela própria; Editar, Exportar e Cofre já aprovam na mesma janela (§27.3). | Levar a Configuração para a mesma janela. | M |
+| Exportar | Depois do download, a página não volta sozinha à home; é preciso clicar em "Voltar à home". | Voltar sozinha alguns segundos depois do download, sem tirar o botão. | P |
+
+## Instalação e abertura
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Windows atualizado da rc.6 pela home | O atalho continuava abrindo um terminal até reinstalar. | Feito: a home refaz o atalho ao abrir (§27.12). Conferir no Windows. | feito |
+| WSL antigo (sem `wslg.exe`) | O atalho do Windows para o WSL ainda abre um terminal. | Na Configuração → Avisos, dizer que o WSL da Microsoft Store abre sem terminal, com o comando `wsl --update`. | P |
+| WSL com navegador padrão | A home aberta pelo atalho roda escondida e só fecha em 30 min ou com `envguard home --fechar`. | Mostrar na página um botão "Encerrar a home" quando não há janela própria. | P |
+| Instalação no Windows | Instala por comando no PowerShell. | winget (sem mudar o programa) e, depois, Microsoft Store. Adiado pelo autor em 19/12/2026. | M/G |
+
+## Projetos e envio
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Conferir: tag e projeto | Pedia o caminho da pasta em vez do nome do projeto. | Feito: lista com os nomes (§24.12). | feito |
+
+## Da avaliação de jornadas (19/12/2026)
+
+Avaliação no ambiente isolado com dados fictícios. Não tocam decisões de segurança, salvo quando a coluna diz o contrário.
+
+### Prioridades (ganho/esforço)
+
+1. **Home bloqueada por operação abandonada** (P/M): quem fecha a aba do editor ou da aprovação fica até cerca de 10 min com "outra operação ainda está aberta", sem link e sem prazo; a explicação só aparece no terminal. Proposta: no erro, "Voltar à operação aberta" (o editor reabre na mesma URL) e "Cancelar essa operação"; no mínimo, até que horas dura o bloqueio.
+2. **"Adicionar arquivo…" no cartão do projeto** (P): hoje "Enviar arquivos" fica dentro de "Proteger um projeto", onde ninguém procura para um projeto que já existe; são 6 passos. Com o projeto já escolhido, seriam 3.
+3. **Fim do setup** (P): botão "Abrir a home" em vez de "feche e rode envguard" (3 passos no terminal). Para a chave de recuperação, "Abrir a pasta" e "Já guardei: apagar daqui"; o item do Início sobre a chave também não tem botão hoje.
+4. **Busca em Projetos** (P): esconder os projetos que não batem com a busca (hoje eles ficam como "0 arquivos"), filtrar ao digitar, cartões recolhidos por padrão.
+5. **Textos depois de agir** (P): nome do projeto em vez de `local/…`; exemplo com a tag real (`envguard run prd -- …`); "reinicie o comando para usar o valor novo" depois de salvar; comando copiável depois de proteger; o instalador dizendo `envguard` em vez de `envguard setup`.
+
+### Primeiro uso
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| `install.sh` | Sem `~/.local/bin` no PATH, é preciso editar o `.bashrc` e abrir outro terminal. | Oferecer acrescentar ao `.bashrc` (s/N) ou mostrar o caminho completo para o primeiro uso. | P |
+| Setup, app autenticador | A página diz "Nome da conta no app: EnvGuard", mas o QR grava `EnvGuard:ana@host`. Windows e WSL viram duas contas quase iguais no app. | Mostrar o nome real e incluir o computador ou o lado ("EnvGuard · DEV-2024 · WSL"). | P |
+| Setup, primeiro computador | O repositório "é conectado depois, pela home": mais uma pendência, um modal e um código. | Campo opcional do repositório privado no próprio setup. | M |
+| `envguard init` na primeira vez | Vira o servidor da home e prende o terminal. | Dizer que a home fica aberta ali, ou abrir a home separada como o atalho. | P/M |
+| Depois de "Proteger" | Tudo num parágrafo; a página fica no POST, e recarregar repete o envio. | Caixa curta com bloco copiável `cd … && envguard run -- <comando>`; redirecionar para Projetos. | P |
+| `envguard run` fora de projeto | Mesma mensagem para a pasta pessoal e para uma pasta com `.env` ainda não protegido. | Separar os dois casos. | P |
+
+### Dia a dia
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Depois de salvar no editor | Mostra o caminho do cofre e "Adicionadas: nenhuma…"; a busca anterior se perde. | Uma frase com o nome do projeto e "reinicie o comando"; manter o filtro. | P |
+| Conferir: tag e projeto | O projeto novo pede a pasta digitada, sem o seletor de pastas; a ajuda tem 4 linhas. | Usar o seletor de pastas; ajuda em uma linha. | P |
+| Envio, resultado | "Apague os arquivos originais" deixa a pessoa procurando o arquivo. | Oferecer apagar `~/Downloads/<nome>` quando o conteúdo é o mesmo. | M |
+| Run → editar → run | Cada volta pede um código novo. | Sugerir a janela "Sem novo código por" depois da 2ª aprovação em 5 min, com o aviso de risco. Toca o `01` §10.7: só sugere, o padrão continua 0. | P |
+
+### Segundo computador, WSL e Windows
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| WSL com o mesmo cofre do Windows | Cerca de 15 passos e 2 códigos, indo e voltando entre os lados. | O setup do WSL espera o acesso e sincroniza sozinho; depois procura as pastas pelo remote e oferece "Ligar todas". | M |
+| Conectar repositório | Obriga a sair para o GitHub e criar o repositório à mão. | Com o `gh` logado, botão "Criar repositório privado". | M |
+| Computador novo | Os projetos sem remote pedem "Escolher a pasta" um por um. | "Procurar em ~/src" uma vez, com confirmação em lista. | M |
+| Cofre × Projetos | Os projetos aparecem duas vezes, e o Cofre usa termos como "ligação manual" e "local/…". | Cofre só com o estado da sincronização e dos computadores. | P |
+
+### Exportar e recuperar
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Exportar… | Vem tudo marcado; para mandar um arquivo, desmarca-se o resto. | "Exportar…" também no arquivo e no projeto. | P |
+| Arquivo exportado | `.zip.age` com caminhos do cofre; quem recebe precisa do `age`, descompactar e enviar cada arquivo. | Um arquivo só sem zip; "Gerar senha"; o envio aceitar `.age` com a senha, decifrando em memória. Este último toca a regra de nada em texto puro no disco. | M |
+| Perdi meu computador | O setup pede o caminho do arquivo da chave; quem a guardou no gerenciador de senhas precisa criar o arquivo antes. | Aceitar colar a chave, além do caminho. | P/M |
+
+### Desinstalar
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Projetos com hook | "Remover hook" um por projeto; para deixar o EnvGuard, a pessoa exporta e copia cada `.env` à mão. | "Remover todos os hooks"; "Devolver o .env a cada pasta" toca o `01` §10.8 (a CLI nunca grava o arquivo) e pediria autenticação completa. | P/M |
+| Windows + WSL | Duas desinstalações; o outro lado continua dando acesso a um computador que não existe mais. | Oferecer "Tirar o acesso deste computador do cofre" ao desinstalar. | P |
