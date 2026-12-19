@@ -729,7 +729,7 @@ func TestHomeConfigInterval(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
-	for _, want := range []string{`id="intervalo"`, `href="#nova-recuperacao"`, "Sem novo código ou passkey por"} {
+	for _, want := range []string{`id="intervalo"`, `href="#nova-recuperacao"`, "<b>Novo código</b>", "Sem novo código por</h2>", "Para mudar, pede o código do app."} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("configuração sem %q", want)
 		}

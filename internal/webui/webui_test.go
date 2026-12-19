@@ -223,3 +223,11 @@ func TestAtualAndNotFound(t *testing.T) {
 		t.Errorf("404: %d %s", w.Code, body)
 	}
 }
+
+// B8 do manual: o comportamento "marcados" existe e não usa innerHTML.
+func TestMarcados(t *testing.T) {
+	src := Files()["js/25-marcados.js"]
+	if !strings.Contains(src, `EG.comportamento("marcados"`) || !strings.Contains(src, "excluir ") || strings.Contains(src, "innerHTML") {
+		t.Error("comportamento marcados ausente ou fora das regras")
+	}
+}

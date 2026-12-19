@@ -132,6 +132,11 @@ func (s *Server) fillDelete(d *pageData, r *http.Request, err error) {
 		}
 		d.DeleteList = append(d.DeleteList, it)
 	}
+	for _, it := range d.DeleteList {
+		if it.Checked {
+			d.DeleteChecked++
+		}
+	}
 	one := r.URL.Query().Get("excluir")
 	if post && r.PostFormValue("um") == "1" {
 		one = r.PostFormValue("f")

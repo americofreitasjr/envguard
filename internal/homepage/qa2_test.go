@@ -182,7 +182,7 @@ func TestHomeBackgroundResults(t *testing.T) {
 		}
 	}
 	post("/config/intervalo", url.Values{"segundos": {"300"}})
-	next("/configuracao", "Pronto: sem novo código ou passkey por 5 minutos.")
+	next("/configuracao", "Pronto: sem novo código por 5 minutos.")
 	post("/config/recuperacao", url.Values{})
 	next("/configuracao", "Apague a antiga de /home/ana.")
 	post("/desinstalar/remover", url.Values{"modo": {"programa"}})
@@ -305,7 +305,7 @@ func TestWindowResult(t *testing.T) {
 	if msg, err := windowResult(0, Status{WindowSec: 0}); err != nil || !strings.Contains(msg, "cada pedido volta a pedir") {
 		t.Errorf("0: %q %v", msg, err)
 	}
-	if msg, err := windowResult(3600, Status{WindowSec: 3600}); err != nil || msg != "Pronto: sem novo código ou passkey por 1 hora." {
+	if msg, err := windowResult(3600, Status{WindowSec: 3600, TOTP: true, Passkeys: []PasskeyView{{ID: "p"}}}); err != nil || msg != "Pronto: sem novo código ou passkey por 1 hora." {
 		t.Errorf("1 h: %q %v", msg, err)
 	}
 	if _, err := windowResult(3600, Status{WindowSec: 0}); err == nil || !strings.Contains(err.Error(), "continua a cada pedido") {
