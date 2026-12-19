@@ -34,6 +34,19 @@ go vet ./... && GOOS=windows go vet ./... && GOOS=darwin go vet ./...
 
 Os testes usam um provedor OIDC falso local e valores canário; nenhum acessa a rede externa.
 
+## Cobertura de testes
+
+A CI (Linux) roda `sh scripts/coverage.sh` depois dos testes: ele mede a cobertura total e a de cada pacote e falha se alguma ficar abaixo do piso definido em [`scripts/coverage-floors.txt`](scripts/coverage-floors.txt) (uma linha `pacote piso`; `total` vale para o conjunto). Rode antes de abrir o PR:
+
+```sh
+sh scripts/coverage.sh               # roda os testes e confere os pisos
+sh scripts/coverage.sh -p perfil.out # confere um perfil já gerado com go test -coverprofile
+```
+
+- Quando um PR subir a cobertura de um pacote, suba o piso dele no mesmo PR (a cobertura atual arredondada para baixo, menos 2 pontos de folga).
+- Não baixe um piso sem motivo escrito na mensagem do commit (por exemplo, código de plataforma que a CI não executa). Código novo ou corrigido vem com teste; uma correção vem com o teste de regressão que falharia sem ela.
+- Pacote novo com lógica de segurança (cifra, auditoria, aprovação) entra na lista com piso.
+
 ## Versões
 
 Toda versão tem notas no [`CHANGELOG.md`](CHANGELOG.md), no formato das notas de release do GitHub (`O que mudou`, com Novidades, Correções e o link do histórico completo). Escreva a seção `## vX.Y.Z` antes de criar a tag: o workflow de Release a copia para a página do release e não publica sem ela. Confira com `sh scripts/release-notes.sh vX.Y.Z`.

@@ -32,5 +32,8 @@ jobs:
       - name: go test -race
         if: runner.os == 'Linux'
         run: go test -race -count=1 ./...
+      - name: piso de cobertura
+        if: runner.os == 'Linux'
+        run: sh scripts/coverage.sh
       - name: build
         run: go build -o bin/ ./cmd/envguard
