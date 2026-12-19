@@ -306,6 +306,21 @@ func (a *App) joinProjects(into, from string) (string, error) {
 	repo := a.vaultRepo(dev)
 	moved := 0
 	var movedFiles, movedFrom []string
+	// One project keeps one default (doc 06 §24.5): the one of into, marked or
+	// its .env.enc; the absorbed project's default only when into has none.
+	effective := func(p *registry.Project) string {
+		if p.Default != "" {
+			return p.Default
+		}
+		if _, err := os.Stat(filepath.Join(repo.Dir, filepath.FromSlash(p.Entry), ".env.enc")); err == nil {
+			return ".env.enc"
+		}
+		return ""
+	}
+	kept, lost := effective(pi), effective(pf)
+	if kept == "" {
+		kept = lost
+	}
 	if pf.Entry != pi.Entry {
 		src := filepath.Join(repo.Dir, filepath.FromSlash(pf.Entry))
 		dst := filepath.Join(repo.Dir, filepath.FromSlash(pi.Entry))
@@ -357,8 +372,8 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		if pi == nil || pf == nil {
 			return nil, errors.New("projeto fora da lista")
 		}
-		if pi.Default == "" {
-			pi.Default = pf.Default
+		if pi.Default == "" && kept != ".env.enc" {
+			pi.Default = kept
 		}
 		pf.Into, pf.Entry = into, pi.Entry
 		for f, id := range mine.Folders {
@@ -376,7 +391,18 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		fields["files"], fields["moved_from"] = movedFiles, movedFrom
 	}
 	_ = audit.Open(a.auditPath()).Append("projects", "", fields)
-	return fmt.Sprintf("%s foi juntado a %s (%d %s).", pf.Name, pi.Name, moved, plural(moved, "arquivo", "arquivos")), nil
+	msg := fmt.Sprintf("%s foi juntado a %s (%d %s).", pf.Name, pi.Name, moved, plural(moved, "arquivo", "arquivos"))
+	return msg + joinDefaultNote(pf.Name, kept, lost), nil
+}
+
+// joinDefaultNote says, after a join, which file stays the default of the
+// project (one project has one default, doc 06 §24.5) when the absorbed
+// project had another one (novo 3 da terceira rodada de QA).
+func joinDefaultNote(from, kept, lost string) string {
+	if kept == "" || lost == "" || kept == lost {
+		return ""
+	}
+	return fmt.Sprintf(" O arquivo padrão do projeto continua %s; o %s de %s deixou de ser o padrão (troque em Usar como padrão).", kept, lost, from)
 }
 
 func (a *App) addProjectFolder(id, dir string) (string, error) {

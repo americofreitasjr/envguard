@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/registry"
 )
 
 // Terceira rodada da bateria de QA (grupo cli).
@@ -168,5 +169,37 @@ func TestProtectErrorsAreSentences(t *testing.T) {
 	mustRun(t, app, 1, "init")
 	if s := out.String(); !strings.Contains(s, "já está protegido") {
 		t.Fatalf("init: %q", s)
+	}
+}
+
+// Novo 3: joining keeps the default of the project that stays and says that
+// the absorbed project's default stopped being one.
+func TestJoinSaysWhichDefaultStays(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-qa3-03aa\n")
+	mustRun(t, app, 0, "init", "--yes")
+	into := app.regFind(tmp).ID
+	other := t.TempDir()
+	gitT(t, other, "init", "-q")
+	_ = os.WriteFile(filepath.Join(other, "dev.env"), []byte("B=EGCAN-qa3-03bb\n"), 0o600)
+	chdirTemp(t, other)
+	app.Getwd = func() (string, error) { return other, nil }
+	mustRun(t, app, 0, "init", "--yes", "--nome", "painel", "dev.env")
+	from := app.regFind(other).ID
+	dev := mustDevice(t, app)
+	if err := app.regUpdate(dev, "teste", func(reg *registry.Registry, _ *registry.Machine) ([]string, error) {
+		reg.Projects[from].Default = "dev.env.enc"
+		return []string{from}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := app.joinProjects(into, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(msg, "O arquivo padrão do projeto continua .env.enc; o dev.env.enc de painel deixou de ser o padrão") {
+		t.Fatalf("mensagem: %q", msg)
+	}
+	if lk := app.regFind(tmp); lk.Project == nil || lk.Project.Default != "" {
+		t.Fatalf("o padrão do projeto mudou: %+v", lk.Project)
 	}
 }
