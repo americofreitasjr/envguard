@@ -59,6 +59,9 @@ type windowWatch struct {
 	// again when the page goes to the default browser. inWindow says which.
 	// Nil: nothing.
 	expire func(t time.Time, inWindow bool)
+	// assumed: the page already says it is in the window (the home apart
+	// from the terminal); if the window never shows, expire puts it back.
+	assumed bool
 
 	poll, startWait, limit time.Duration
 }
@@ -103,7 +106,7 @@ func (w windowWatch) run(stop <-chan struct{}) watchEnd {
 		}
 		elapsed := w.now().Sub(start)
 		if w.fellBack() || (!seen && elapsed >= w.startWait) {
-			if !fell && seen {
+			if !fell && (seen || w.assumed) {
 				expire(start.Add(w.limit), false) // it had grown when the window showed
 			}
 			fell = true
@@ -182,9 +185,9 @@ func spawnDetached(exe string, args []string) error {
 // startDetachedHome is `envguard` (or `envguard home`) on WSL, Linux and macOS
 // with the application window: the home runs as `home --janela`, apart from
 // the terminal, and closes with the window.
-func (a *App) startDetachedHome(scan []string) int {
+func (a *App) startDetachedHome(scan []string, startPath string) int {
 	inst := install.Current()
-	if port := a.homePort(); port > 0 && homepage.OpenExisting(port, "", inst.ID) {
+	if port := a.homePort(); port > 0 && homepage.OpenExisting(port, startPath, inst.ID) {
 		fmt.Fprintln(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo na janela do EnvGuard.")
 		return 0
 	}
@@ -194,6 +197,9 @@ func (a *App) startDetachedHome(scan []string) int {
 		return 1
 	}
 	args := []string{"home", "--janela"}
+	if startPath != "" {
+		args = append(args, "--inicio", startPath)
+	}
 	for _, d := range scan {
 		if abs, err := filepath.Abs(d); err == nil {
 			d = abs
@@ -216,7 +222,7 @@ func (a *App) startDetachedHome(scan []string) int {
 func (a *App) closeOpenHome() int {
 	port := instance.ControlPort(a.homePort())
 	if instance.AskClose(port, install.Current().ID, a.controlFile(port)) {
-		fmt.Fprintln(a.stderr(), "EnvGuard: a home vai fechar assim que terminar de enviar o cofre.")
+		fmt.Fprintln(a.stderr(), "EnvGuard: a home vai fechar. Se estiver enviando o cofre, fecha assim que terminar.")
 		return 0
 	}
 	fmt.Fprintln(a.stderr(), "EnvGuard: não há home aberta nesta instalação.")

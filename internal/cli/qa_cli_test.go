@@ -3,9 +3,13 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 )
@@ -131,5 +135,51 @@ func TestRunFromSubfolder(t *testing.T) {
 	mustRun(t, app, 0, "run", "--", "node")
 	if !envContains(*env, "SECRET", canary) {
 		t.Fatal("a subpasta não usou o arquivo do projeto")
+	}
+}
+
+// Achado 0: a home separada do terminal começa dizendo que está na janela;
+// se a janela não aparece, o acompanhamento volta ao tempo de hoje.
+func TestAssumedWindowFallsBack(t *testing.T) {
+	start := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
+	f := &fakeWatch{t: start, window: []bool{false}}
+	w := f.watch()
+	w.assumed = true
+	var got []bool
+	var when []time.Time
+	w.expire = func(t time.Time, in bool) { got = append(got, in); when = append(when, t) }
+	if w.run(nil) != watchTimeout || len(got) != 1 || got[0] || !when[0].Equal(start.Add(defaultHomeTimeout)) {
+		t.Fatalf("janela que não abriu: %v %v", got, when)
+	}
+}
+
+// Achados 12 e 115: envguard init com a janela também devolve o terminal,
+// abrindo a home separada direto em "Proteger um projeto".
+func TestInitDetachedOpensProtect(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Windows, o envguardw.exe abre a home sem terminal")
+	}
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	app.Getwd = func() (string, error) { return tmp, nil }
+	app.HomePort = freeHomePort(t)
+	oldFind, oldSpawn := findAppWindow, spawnHome
+	t.Cleanup(func() { findAppWindow, spawnHome = oldFind, oldSpawn })
+	findAppWindow = func() (appwindow.Browser, bool) {
+		return appwindow.Browser{Name: "Chrome", Path: "/usr/bin/google-chrome"}, true
+	}
+	var gotArgs []string
+	spawnHome = func(exe string, args []string) error { gotArgs = args; return nil }
+	out.Reset()
+	if code := app.Main([]string{"init"}); code != 0 {
+		t.Fatalf("código %d: %s", code, out.String())
+	}
+	want := "home --janela --inicio " + homepage.ProtectStart(tmp)
+	if strings.Join(gotArgs, " ") != want {
+		t.Fatalf("argumentos: %q, want %q", gotArgs, want)
+	}
+	if s := out.String(); strings.Contains(s, "navegador") || strings.Contains(s, "30m0s") || strings.Contains(s, "outro terminal") {
+		t.Fatalf("mensagem: %q", s)
 	}
 }
