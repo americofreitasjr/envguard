@@ -200,14 +200,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T112 | Conflito no envio em segundo plano (doc 06 §25.2) | O conflito no registro descarta a mudança e o alerta aparece na tela seguinte |
 | T113 | Scripts só pelo hash (doc 06 §25.3) | O CSP da home tem só o hash do pacote; nada de script inline; os `.js` não usam o proibido |
 | T114 | Indicador "Gravando…" (doc 06 §25.4) | Sem script, os formulários funcionam; com script, o indicador aparece e some ao voltar |
-| T115 | Setup só com os campos da opção escolhida (doc 06 §26, proposta) | Endereço só com "Já uso" ou "Perdi"; chave de recuperação só com "Perdi"; sem `:has()`, como hoje; o servidor ignora o endereço fora dessas opções |
-| T116 | Visual único (doc 06 §27.2, proposta) | Todas as páginas locais usam o CSS do pacote; nada sai da tela em 420, 900 e 1280 px |
-| T117 | Aprovação na mesma janela (doc 06 §27.3, proposta) | Editar e Exportar pela home vão à aprovação e voltam na mesma janela; a volta não vem da página |
-| T118 | Nomes que abrem a edição (doc 06 §27.4, proposta) | Clicar num nome abre o editor naquela variável depois da aprovação |
-| T119 | Modais com script (doc 06 §27.5, proposta) | Esc fecha, foco no primeiro campo e de volta ao botão; sem script, `:target` |
-| T120 | Sem terminal no Windows (doc 06 §27.6, proposta) | `envguardw.exe` sem console; atalho e link dos avisos apontam para ele |
-| T121 | A home fecha com a janela (doc 06 §27.7, proposta) | Fecha quando a janela de aplicativo fecha; no WSL devolve o terminal; no navegador padrão, como hoje |
-| T122 | Homebrew e Scoop (doc 06 §28, proposta) | O gerador produz a fórmula e o manifesto a partir do `SHA256SUMS`; plataforma faltando é erro |
+| T115 | Setup só com os campos da opção escolhida (doc 06 §26) | Endereço só com "Já uso" ou "Perdi"; chave de recuperação só com "Perdi"; sem `:has()`, como hoje; o servidor ignora o endereço fora dessas opções |
+| T116 | Visual único (doc 06 §27.2) | Todas as páginas locais usam o CSS do pacote; nada sai da tela em 420, 900 e 1280 px |
+| T117 | Aprovação na mesma janela (doc 06 §27.3) | Editar e Exportar pela home vão à aprovação e voltam na mesma janela; a volta não vem da página |
+| T118 | Nomes que abrem a edição (doc 06 §27.4) | Clicar num nome abre o editor naquela variável depois da aprovação |
+| T119 | Modais com script (doc 06 §27.5) | Esc fecha, foco no primeiro campo e de volta ao botão; sem script, `:target` |
+| T120 | Sem terminal no Windows (doc 06 §27.6) | `envguardw.exe` sem console; atalho e link dos avisos apontam para ele |
+| T121 | A home fecha com a janela (doc 06 §27.7) | Fecha quando a janela de aplicativo fecha; no WSL devolve o terminal; no navegador padrão, como hoje |
+| T122 | Homebrew e Scoop (doc 06 §28) | O gerador produz a fórmula e o manifesto a partir do `SHA256SUMS`; plataforma faltando é erro |
 
 ## 4. Spikes antes do código
 

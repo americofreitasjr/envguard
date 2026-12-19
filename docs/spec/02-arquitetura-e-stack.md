@@ -6,6 +6,8 @@
 
 **Um único binário de CLI**, sem app desktop, sem daemon, sem servidor e sem banco de dados. Roda em Windows, WSL2/Linux e macOS. Cada execução é autocontida: nasce, pede liberação, executa e morre.
 
+> **Exceção no Windows (doc 06 §27.6, aprovada em 19/12/2026):** o release traz também o `envguardw.exe`, compilado do mesmo código como aplicativo de janela (sem console), só para o atalho e o link dos avisos. Continua um código só, sem daemon e sem servidor.
+
 ```
 ┌──────────────────────────── envguard (um processo por operação) ────────────────────────────┐
 │                                                                                            │

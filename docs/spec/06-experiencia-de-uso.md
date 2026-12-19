@@ -1195,7 +1195,7 @@ Cada gravação pela home (Renomear, Juntar, Ligar, Usar como padrão, Adicionar
 
 ## 26. Setup: só os campos da opção escolhida
 
-> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#13](https://github.com/americofreitasjr/envguard/issues/13). Telas na página "#13 · Setup: mostrar só os campos da opção escolhida" do Figma.
+> Status: **aprovada em 19/12/2026** (decisão 54: esconder). Issue [#13](https://github.com/americofreitasjr/envguard/issues/13). Telas na página "#13 · Setup: mostrar só os campos da opção escolhida" do Figma.
 
 ### 26.1 Problema
 
@@ -1219,7 +1219,7 @@ No passo 2 do setup ("Seus segredos"), os campos aparecem com qualquer opção m
 
 ## 27. Experiência v0.6: visual único, aprovação na mesma janela e sem terminal
 
-> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#14](https://github.com/americofreitasjr/envguard/issues/14). Telas na página "#14 · Experiência de uso v0.6" do Figma. Os bugs da revisão da rc.4 (largura, erro da edição na home, Procurar em modal) já foram corrigidos na v0.5.0-rc.5; esta seção trata do resto da issue. Usa o pacote de scripts do §25.
+> Status: **aprovada em 19/12/2026** (decisões 55 a 59 com as recomendações; 58: `envguardw.exe`). Issue [#14](https://github.com/americofreitasjr/envguard/issues/14). Telas na página "#14 · Experiência de uso v0.6" do Figma. Os bugs da revisão da rc.4 (largura, erro da edição na home, Procurar em modal) já foram corrigidos na v0.5.0-rc.5; esta seção trata do resto da issue. Usa o pacote de scripts do §25.
 
 ### 27.1 Problema
 
@@ -1294,7 +1294,7 @@ Comportamento `modal` do pacote, só quando há script: **Esc** e clique fora fe
 
 ## 28. Homebrew e Scoop
 
-> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#3](https://github.com/americofreitasjr/envguard/issues/3). Sem telas.
+> Status: **aprovada em 19/12/2026** (decisão 60: sim). Issue [#3](https://github.com/americofreitasjr/envguard/issues/3). Sem telas.
 
 - **Instalar e atualizar com um comando:** `brew install americofreitasjr/tap/envguard` (macOS e Linux) e `scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket` + `scoop install envguard` (Windows).
 - **Gerador:** `cmd/releasepkg` (Go, sem dependência nova) lê o `SHA256SUMS` do release e escreve `Formula/envguard.rb` (darwin e linux, amd64 e arm64, `test do` com `envguard version`) e `bucket/envguard.json` (windows amd64 e arm64, `hash`, `bin` como `envguard.exe`, e também `envguardw.exe` se o §27.6 for aprovado; `checkver` e `autoupdate`).
