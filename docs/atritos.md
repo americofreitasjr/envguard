@@ -93,3 +93,23 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Excluir | Ainda aprova numa janela nova, e a home não mostra o resultado; ao negar aparece "Nada foi liberado", que não faz sentido para uma exclusão. | Aprovar na mesma janela (§27.3), como Editar e Exportar. | M |
 | Repositório do cofre | Depois de conectado, não há como trocar o endereço pela home. O endereço aceita o repositório de trabalho de um projeto. | "Trocar repositório" na Configuração, recusando o repositório de um projeto. | M |
 | Chave de recuperação nova | A chave antiga continua em `~/` e ainda abre o histórico do repositório. | Depois de criar outra, oferecer apagar a antiga e explicar o histórico. | P |
+
+## Do reteste (19/12/2026)
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Editor → Baixar… | O editor já foi aprovado, mas baixar o mesmo arquivo pede um segundo código, numa janela nova. É o que a spec diz hoje (§27.13). | Baixar o arquivo aberto no editor sem nova aprovação, já que os valores estão na tela. Toca o `01` §10.8, que pede autenticação completa em toda exportação. | P (decisão) |
+| Depois do download | Até clicar em "Voltar à home", a exportação segura a home por até 10 min. | Liberar a home assim que o download termina. | P |
+| Editor expirando | No aviso de 2 minutos, não há como estender o prazo, e o que foi digitado se perde. | Botão "Mais 10 minutos" no aviso. Toca o prazo da operação: a aprovação continua uma só. | P/M |
+| Aprovação pela home | "Negar" e "← Voltar para a home (sem aprovar)" parecem a mesma coisa. | Um só caminho ("Negar e voltar"), ou explicar a diferença. | P |
+| Desinstalar → tudo | Duas aprovações seguidas: desinstalar e tirar o acesso. | Um pedido só, mostrando as duas ações. | M |
+| Verificar atualização | A resposta é "Recarregue a página em alguns segundos". | A página mostra o resultado sozinha. | P |
+| Cofre logo depois de gravar | Por um instante aparecem "1 alteração ainda não enviada" e "Tentar de novo", porque o envio é em segundo plano. | Mostrar "Enviando…" enquanto o envio estiver em andamento. | P |
+| Procurar no Cofre | As pastas procuradas ficam até a home fechar, e não há como esquecê-las. | "Esquecer" em cada pasta procurada. | P |
+| Terminal | Um comando desconhecido imprime a ajuda inteira, e o erro some no topo. | Só o erro e "envguard help". | P |
+| `init` num projeto já protegido | Abre a home e o modal só para mostrar um erro. | Avisar direto no terminal. | P |
+| `run`/`init` com o setup aberto | Dizem "ainda não foi configurado" e não reabrem a configuração. | Reabrir a página do setup que está aberta. | P |
+| Perdi meu computador | Três janelas em sequência: setup, aprovação e home. | Aprovar na mesma janela do setup. | M |
+| Setup, passo 2 → 1 | Quem volta e continua digita de novo o código do app, que já foi verificado. | Lembrar a verificação enquanto o setup estiver aberto. | P |
+| Último uso "· editor" | Aparece mesmo quando a pessoa só abriu o editor e cancelou. | Distinguir "editado" de "aberto". | P |
+| Projetos com muitos itens | Todos os cartões vêm abertos, e a página fica muito longa. | Recolher por padrão (já está entre as prioridades). | P |
