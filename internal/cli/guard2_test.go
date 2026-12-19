@@ -135,3 +135,20 @@ func TestCancelledOperationInPortuguese(t *testing.T) {
 		t.Errorf("outro erro: %q", got)
 	}
 }
+
+// Conectar o repositório is named as such in the summary of the audit (the
+// Último of the home and the log), not only "configuração".
+func TestConnectVaultSummary(t *testing.T) {
+	for _, ev := range []audit.Event{
+		{Type: "requested", Fields: map[string]any{"op": "config", "argv": []any{"vault", "remote", "git@github.com:ana/cofre.git"}}},
+		{Type: "config", Fields: map[string]any{"vault_remote": "git@github.com:ana/cofre.git", "previous_vault_remote": ""}},
+	} {
+		if got := shortField(ev); got != "conectar o repositório do cofre" {
+			t.Errorf("%s: %q", ev.Type, got)
+		}
+	}
+	reauth := audit.Event{Type: "requested", Fields: map[string]any{"op": "config", "argv": []any{"config", "reauth", "15 minutos"}}}
+	if got := shortField(reauth); got != "mudar a configuração" {
+		t.Errorf("reauth: %q", got)
+	}
+}
