@@ -23,7 +23,6 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
-	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/webui"
@@ -89,9 +88,13 @@ type approveData struct {
 	// (doc 06 §13.2-1: the person compares it with the other computer).
 	Subject         string
 	KeyHead, KeyEnd string
-	// Side is the installation that asks ("WSL (Ubuntu)"), shown before the
+	// Side is the computer that asks, by the name the home shows
+	// ("Notebook da Ana", else "DEV-2024 · WSL (Ubuntu)"), shown before the
 	// folder (doc 06 §20.4). Display only: not part of the request hash.
 	Side string
+	// RunFolder is where a run's command runs, when it is a subfolder of
+	// the project: the "Pasta" line shows it, and the project's folder next.
+	RunFolder string
 	// WindowNotice says the page opened in the default browser (doc 06 §18.1).
 	WindowNotice string
 	// OpName names the operation in Portuguese, for the title and the details.
@@ -122,7 +125,7 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		File:            req.File,
 		Argv:            append([]string(nil), req.Argv...),
 		Cwd:             req.Cwd,
-		HostUser:        req.Host + " / " + req.User,
+		HostUser:        hostUser(req),
 		Origin:          append([]string(nil), req.Origin...),
 		GitHead:         req.GitHead,
 		GitDirty:        req.GitDirty,
@@ -139,7 +142,8 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		RequestHash:     req.Hash(),
 		Files:           append([]request.FileRef(nil), req.Files...),
 		Subject:         subject(req),
-		Side:            install.Current().Side,
+		Side:            Machine(),
+		RunFolder:       runFolder(req),
 		OpName:          opName(req.Op),
 	}
 	if d.Project == "" && req.Vault != "" {
@@ -401,7 +405,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
-		w.WriteHeader(http.StatusNotFound)
+		writeNotFound(w)
 	})
 
 	mux.HandleFunc(pathBase, func(w http.ResponseWriter, r *http.Request) {

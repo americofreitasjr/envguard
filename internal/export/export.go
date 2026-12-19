@@ -13,9 +13,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"errors"
-	"html"
 	"html/template"
-	"io"
 	"net/http"
 	"path"
 	"strconv"
@@ -293,18 +291,24 @@ func (s *Session) renderDone(w http.ResponseWriter, base, name, at string, statu
 	_ = doneTmpl.Execute(w, struct{ Name, At, Back, Base, Csrf string }{name, at, s.Back, base, s.csrf})
 }
 
-// writeEnd is the page after the export: "Pode fechar esta janela" or, in
-// the home's window, back to the home by itself (meta refresh, not a form
+var endTmpl = template.Must(template.New("end").Funcs(webui.Funcs()).Parse(`<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{{if .Back}}<meta http-equiv="refresh" content="1;url={{.Back}}">{{end}}<title>EnvGuard · Exportação</title>` + appwindow.HeadTags + `
+<style>
+{{egStyle}}
+.card { max-width:520px; margin:72px auto; padding:32px; text-align:center; box-shadow:var(--shadow-lg); }
+h1 { font-size:18px; margin-bottom:6px; } p { color:var(--muted); margin:0; } .back { margin-top:14px; } .back a { color:var(--primary); }
+@media (max-width:560px) { .card { margin:16px; padding:24px 16px; } }
+</style></head><body><div class="card"><h1>{{.Text}}</h1>
+{{if .Back}}<p class="back">Voltando à home… <a href="{{.Back}}">Voltar à home</a></p>{{else}}<p>Pode fechar esta janela.</p>{{end}}
+</div></body></html>`))
+
+// writeEnd is the page after the export, in the look of the other pages
+// (doc 06 §27.2; achado 29 da QA): "Pode fechar esta janela" or, in the
+// home's window, back to the home by itself (meta refresh, not a form
 // submission, so the form-action of the CSP does not apply) with the link.
 func (s *Session) writeEnd(w http.ResponseWriter, text string) {
-	head, tail := "", " Pode fechar esta janela."
-	if s.Back != "" {
-		b := html.EscapeString(s.Back)
-		head = `<meta http-equiv="refresh" content="1;url=` + b + `">`
-		tail = `<p>Voltando à home… <a href="` + b + `">Voltar à home</a></p>`
-	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8">`+head+`<title>EnvGuard</title>`+appwindow.HeadTags+`<body style="font:14px system-ui;padding:48px;text-align:center">`+html.EscapeString(text)+tail+`</body></html>`)
+	_ = endTmpl.Execute(w, struct{ Text, Back string }{text, s.Back})
 }
 
 func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {

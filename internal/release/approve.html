@@ -11,7 +11,7 @@
 .head { display:flex; gap:14px; align-items:center; }
 .dark { padding:14px 16px; border-radius:var(--radius); background:var(--dark); color:#F2F4F7; }
 .dark .k { font-size:11px; font-weight:600; letter-spacing:.06em; color:var(--soft); margin-bottom:4px; }
-.dark .v { font:15px/1.5 var(--mono); word-break:break-all; } .dark .v span + span::before { content:" "; }
+.dark .v { font:15px/1.5 var(--mono); word-break:break-all; }
 .dark .o { font-size:12px; color:var(--soft); margin-top:4px; }
 .end { display:flex; align-items:baseline; gap:10px; margin-top:8px; color:var(--border); font-size:13px; } .end b { font:24px var(--mono); color:#fff; letter-spacing:.08em; }
 .facts { display:flex; gap:24px; flex-wrap:wrap; } .facts div { min-width:0; } .facts .k { font-size:12px; font-weight:500; color:var(--muted); } .facts .v { font-size:13px; word-break:break-all; } .facts .m { font-family:var(--mono); }
@@ -49,9 +49,9 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{else if and .Argv (eq .Op "run")}}<div class="dark"><div class="k">COMANDO</div><div class="v">{{cmdline .Argv}}</div>{{if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
 {{else if .ChangeValue}}<div class="dark"><div class="k">{{.ChangeKey}}</div><div class="v">{{visible .ChangeValue}}</div>{{if .Back}}<div class="o">pedido pela home, nesta janela</div>{{else if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
 {{else if .Back}}<div class="dark"><div class="k">PEDIDO</div><div class="v">{{.RequestLine}}</div><div class="o">pedido pela home, nesta janela</div></div>
-{{else if .Origin}}<div class="dark"><div class="k">PEDIDO POR</div><div class="v">{{range .Origin}}<span>{{visible .}}</span>{{end}}</div></div>{{end}}
+{{else if .Origin}}<div class="dark"><div class="k">PEDIDO POR</div><div class="v">{{range $i, $o := .Origin}}{{if $i}} {{end}}<span>{{visible $o}}</span>{{end}}</div></div>{{end}}
 {{if .Files}}<div class="facts"><div><div class="k">{{if eq (len .Files) 1}}Arquivo{{else}}Arquivos ({{len .Files}}){{end}}</div><div class="v m"><ul class="list">{{range .Files}}<li>{{fileLabel .Path}}{{if .Tag}} · tag {{visible .Tag}}{{end}}</li>{{end}}</ul></div></div></div>
-{{else if or .Vault .ProjectRoot}}<div class="facts">{{if .Project}}<div><div class="k">Projeto</div><div class="v">{{visible .Project}}</div></div>{{end}}{{if .FileName}}<div><div class="k">Arquivo e tag</div><div class="v m">{{visible .FileName}} · {{if .Tag}}tag {{visible .Tag}}{{else}}sem tag{{end}}{{if .Default}} · padrão{{end}}</div></div>{{end}}{{if .ProjectRoot}}<div><div class="k">Pasta</div><div class="v m">{{if .Side}}{{.Side}} · {{end}}{{.ProjectRoot}}</div></div>{{end}}</div>{{end}}
+{{else if or .Vault .ProjectRoot}}<div class="facts">{{if .Project}}<div><div class="k">Projeto</div><div class="v">{{visible .Project}}</div></div>{{end}}{{if .FileName}}<div><div class="k">Arquivo e tag</div><div class="v m">{{visible .FileName}} · {{if .Tag}}tag {{visible .Tag}}{{else}}sem tag{{end}}{{if .Default}} · padrão{{end}}</div></div>{{end}}{{if .RunFolder}}<div><div class="k">Pasta</div><div class="v m">{{if .Side}}{{.Side}} · {{end}}{{visible .RunFolder}}</div></div><div><div class="k">Pasta do projeto</div><div class="v m">{{visible .ProjectRoot}}</div></div>{{else if .ProjectRoot}}<div><div class="k">Pasta</div><div class="v m">{{if .Side}}{{.Side}} · {{end}}{{.ProjectRoot}}</div></div>{{end}}</div>{{end}}
 {{if and .DefaultWas .FileName}}<div class="warnbox"><b>O padrão desta pasta mudou desde o último uso: era {{visible .DefaultWas}}, agora {{visible .FileName}}.</b> Se não foi você que trocou, clique em Negar.</div>{{end}}
 {{if .Vault}}{{if .EncUncommitted}}<div class="danger">O arquivo do cofre foi alterado fora do EnvGuard{{if .ChangedVars}}. Variáveis alteradas: {{range .ChangedVars}}<code>{{visible .}}</code> {{end}}{{end}}. Se não foi você, clique em Negar.</div>{{end}}{{else}}
 {{if .EncUncommitted}}<div class="warnbox">O .env.enc tem alterações não commitadas.</div>{{end}}

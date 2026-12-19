@@ -27,6 +27,7 @@
   var pendingSubmit = null; // {form, submitter} waiting for "Descartar"
   var confirmed = false;    // the next submit was confirmed; let it go
   var expired = false;
+  var leaving = false;      // a submit that leaves the page is on its way
   var total = 0;
 
   function q(row, sel) { return row.querySelector(sel); }
@@ -54,11 +55,12 @@
   var LABEL = { changed: "alterada", renamed: "renomeada", "new": "nova", removed: "será removida" };
 
   // The counts are the difference between the names and values before and
-  // after, as the summary after saving (editor.go, apply): a renamed
-  // variable is one new plus one removed.
+  // after, as the summary after saving (editor.go, apply). A variable whose
+  // line only got another name, new to the file, counts once, as renamed,
+  // like the label of its line (achado 18 da QA).
   function refresh() {
     var before = {}, after = {}, vars = 0;
-    var names = {}, problem = "";
+    var names = {}, problem = "", renames = {};
     var all = rows.querySelectorAll(".row");
     for (var i = 0; i < all.length; i++) {
       var row = all[i], s = state(row), k = keyInput(row);
@@ -71,6 +73,7 @@
       vars++;
       var name = k.value.trim();
       after[name] = valInput(row).value;
+      if (s === "renamed") renames[k.defaultValue] = name;
       if (name === "") {
         k.classList.add("invalid");
         problem = problem || "Toda variável precisa de um nome";
@@ -83,18 +86,23 @@
       }
       names[name] = true;
     }
-    var counts = { changed: 0, "new": 0, removed: 0 }, n;
+    var has = function (o, n) { return Object.prototype.hasOwnProperty.call(o, n); };
+    var counts = { changed: 0, renamed: 0, "new": 0, removed: 0 }, n, moved = {};
     for (n in before) {
-      if (!Object.prototype.hasOwnProperty.call(after, n)) counts.removed++;
+      if (has(renames, n) && !has(after, n) && renames[n] !== "" && !has(before, renames[n]) && !moved[renames[n]]) {
+        counts.renamed++;
+        moved[renames[n]] = true;
+      } else if (!has(after, n)) counts.removed++;
       else if (after[n] !== before[n]) counts.changed++;
     }
     for (n in after) {
-      if (n !== "" && !Object.prototype.hasOwnProperty.call(before, n)) counts["new"]++;
+      if (n !== "" && !has(before, n) && !moved[n]) counts["new"]++;
     }
     if (countEl) countEl.textContent = vars + (vars === 1 ? " variável" : " variáveis");
-    total = counts.changed + counts["new"] + counts.removed;
+    total = counts.changed + counts.renamed + counts["new"] + counts.removed;
     var parts = [];
     if (counts.changed) parts.push(counts.changed + (counts.changed > 1 ? " alteradas" : " alterada"));
+    if (counts.renamed) parts.push(counts.renamed + (counts.renamed > 1 ? " renomeadas" : " renomeada"));
     if (counts["new"]) parts.push(counts["new"] + (counts["new"] > 1 ? " novas" : " nova"));
     if (counts.removed) parts.push(counts.removed + (counts.removed > 1 ? " removidas" : " removida"));
     statusEl.classList.toggle("dirty", total > 0 && !problem);
@@ -190,7 +198,7 @@
   document.getElementById("add").addEventListener("click", addRow);
   function guardSubmit(ev, title, text, ok) {
     if (expired) { ev.preventDefault(); showExpired(); return; }
-    if (confirmed) { confirmed = false; return; }
+    if (confirmed) { confirmed = false; leaving = true; return; }
     if (total === 0) return;
     ev.preventDefault();
     askDiscard(ev.target, ev.submitter, title, text, ok);
@@ -203,6 +211,7 @@
     if (!ev.submitter || ev.submitter.classList.contains("padrao")) { ev.preventDefault(); return; }
     if (ev.submitter === save) {
       if (save.disabled) ev.preventDefault();
+      else leaving = true;
       return;
     }
     if (ev.submitter === cancelBtn) {
@@ -214,10 +223,19 @@
   if (exportForm) {
     exportForm.addEventListener("submit", function (ev) {
       guardSubmit(ev, "Baixar sem salvar?",
-        "O arquivo baixado tem os valores salvos. Pedir o download recarrega o editor, e as alterações que você fez ainda não foram salvas vão se perder.",
+        "O arquivo baixado tem os valores salvos. Pedir o download recarrega o editor, e as alterações que você ainda não salvou vão se perder.",
         "Descartar e baixar");
     });
   }
+
+  // Reload, Back or closing the window with changes not saved: the browser
+  // asks first, like Cancelar (achado 23 da QA). Salvar, and Cancelar or
+  // Baixar already confirmed, leave without asking.
+  window.addEventListener("beforeunload", function (ev) {
+    if (leaving || expired || total === 0) return;
+    ev.preventDefault();
+    ev.returnValue = "";
+  });
 
   // The editor closes by itself after a while (Session.Timeout): warn two
   // minutes before; after that, say nothing was saved and lead back.

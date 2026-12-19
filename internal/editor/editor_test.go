@@ -248,3 +248,55 @@ func TestEditorExpiredSave(t *testing.T) {
 		t.Errorf("página depois de expirar: %s", b)
 	}
 }
+
+// Achado 18 da QA: a variable that only got another name is "renomeada" on
+// the result page, like the label of its line and the footer; the terminal
+// and the audit still get it as added and removed.
+func TestRenameIsOneChange(t *testing.T) {
+	s, _ := encSession(t, "A=ENVGUARD_CANARY_rn_a\nB=ENVGUARD_CANARY_rn_b\n")
+	form := url.Values{
+		"o0": {"A"}, "k0": {"TOKEN"}, "v0": {"ENVGUARD_CANARY_rn_a"},
+		"o1": {"B"}, "k1": {"B"}, "v1": {"ENVGUARD_CANARY_rn_b"},
+	}
+	_, ch, err := s.apply(postForm(form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.Renamed) != 1 || ch.Renamed[0] != (Rename{From: "A", To: "TOKEN"}) {
+		t.Fatalf("renomeadas: %+v", ch.Renamed)
+	}
+	if strings.Join(ch.Added, ",") != "TOKEN" || strings.Join(ch.Removed, ",") != "A" || len(ch.AddedOnly())+len(ch.RemovedOnly()) != 0 {
+		t.Fatalf("resumo: %+v", ch)
+	}
+	var b strings.Builder
+	if err := resultTmpl.Execute(&b, resultPage{Kind: "ok", Title: "Alterações salvas", Changes: ch}); err != nil {
+		t.Fatal(err)
+	}
+	page := b.String()
+	if !strings.Contains(page, "Renomeada") || !strings.Contains(page, "A → TOKEN") || strings.Contains(page, ">Nova<") || strings.Contains(page, ">Removida<") {
+		t.Fatalf("página do resultado: %s", page)
+	}
+	// Swapping two names is two changed values, not renames.
+	form.Set("k0", "B")
+	form.Set("k1", "A")
+	if _, ch, _ := s.apply(postForm(form)); len(ch.Renamed) != 0 || len(ch.Changed) != 2 {
+		t.Fatalf("troca de nomes: %+v", ch)
+	}
+}
+
+// Achados 18, 23, 26 e 27 da QA, no script e no estilo do editor: the footer
+// counts a renamed variable once; leaving with changes not saved asks first;
+// the "Baixar sem salvar?" text; no empty badge on a new empty line.
+func TestEditorScriptQA3(t *testing.T) {
+	for _, want := range []string{`" renomeada"`, `addEventListener("beforeunload"`, "as alterações que você ainda não salvou vão se perder"} {
+		if !strings.Contains(pageJS, want) {
+			t.Errorf("editor.js sem %q", want)
+		}
+	}
+	if strings.Contains(pageJS, "que você fez ainda não foram salvas vão se perder") {
+		t.Error("frase antiga do Baixar sem salvar")
+	}
+	if !strings.Contains(pageHTML, ".row .badge:empty { visibility:hidden; }") {
+		t.Error("selo vazio visível na linha nova")
+	}
+}
