@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"filippo.io/age"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/registry"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 // Terceira rodada da bateria de QA (grupo cli).
@@ -201,5 +203,82 @@ func TestJoinSaysWhichDefaultStays(t *testing.T) {
 	}
 	if lk := app.regFind(tmp); lk.Project == nil || lk.Project.Default != "" {
 		t.Fatalf("o padrão do projeto mudou: %+v", lk.Project)
+	}
+}
+
+// Novo 30: Desinstalar → tudo with "Tirar também o acesso" sends the removal
+// to the repository before deleting the vault here. Achado 88: the hooks of
+// projects that left the vault are listed and removed too.
+func TestUninstallRevokeReachesRepository(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-qa3-30aa\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	other, _ := age.GenerateX25519Identity()
+	mustRun(t, app, 0, "recipients", "add", other.Recipient().String(), "--cofre")
+	self := mustDevice(t, app).Recipient()
+	app.setComputerName(app.vaultRepo(mustDevice(t, app)), self, "Notebook da Ana")
+
+	// A project that only the audit remembers, with EnvGuard's hook.
+	gone := t.TempDir()
+	gitT(t, gone, "init", "-q")
+	app.installHookIfMissing(gone)
+	_ = audit.Open(app.AuditPath).Append("init", "", map[string]any{"project": gone})
+
+	bin := filepath.Join(t.TempDir(), "envguard")
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	app.send = newVaultSender(app)
+	app.send.delay = 2 * time.Second
+	u := newHomeUninstall(app)
+	u.exe = func() (string, error) { return bin, nil }
+	v := u.view([]string{tmp})
+	listed := false
+	for _, c := range v.Projects {
+		listed = listed || (c.Dir == gone && c.Hook)
+	}
+	if !listed {
+		t.Fatalf("projeto fora do cofre não listado: %+v", v.Projects)
+	}
+	u.run(true, true)
+	if fileExists(app.vaultDir()) {
+		t.Fatalf("o cofre ficou: %s", u.finished())
+	}
+	enc := gitT(t, bare, "show", vault.Branch+":github.com/voce/loja/.env.enc")
+	if strings.Contains(enc, self) || !strings.Contains(enc, other.Recipient().String()) {
+		t.Fatal("a retirada do acesso não chegou ao repositório")
+	}
+	if names := gitT(t, bare, "show", vault.Branch+":"+computersFile); strings.Contains(names, self) {
+		t.Fatalf("computadores.json ainda lista este computador: %s", names)
+	}
+	if fileExists(hookPathFor(gone)) {
+		t.Fatal("o hook do projeto fora do cofre ficou")
+	}
+}
+
+// Novo 30: without the repository, nothing is removed.
+func TestUninstallRevokeNeedsRepository(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-qa3-30bb\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	other, _ := age.GenerateX25519Identity()
+	mustRun(t, app, 0, "recipients", "add", other.Recipient().String(), "--cofre")
+	if err := os.RemoveAll(bare); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "envguard")
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	u := newHomeUninstall(app)
+	u.exe = func() (string, error) { return bin, nil }
+	u.run(true, true)
+	if !fileExists(app.vaultDir()) || !fileExists(bin) || u.finished() != "" {
+		t.Fatal("removeu sem enviar a retirada do acesso")
+	}
+	if !strings.Contains(outOf(app).String(), "não chegou ao repositório do cofre") {
+		t.Fatalf("sem aviso: %s", outOf(app).String())
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/notify"
+	"github.com/americofreitasjr/envguard/internal/vault"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
@@ -36,6 +37,7 @@ type homeUninstall struct {
 	done    string
 	stopped chan struct{}
 	once    sync.Once
+	roots   []string // the home's index the last time the page was shown
 }
 
 func newHomeUninstall(a *App) *homeUninstall {
@@ -82,6 +84,9 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 	if dev != nil {
 		v.HasRemote = dev.Config.VaultRemote != ""
 	}
+	u.mu.Lock()
+	u.roots = append([]string(nil), roots...)
+	u.mu.Unlock()
 	v.Projects = u.cleanups(roots)
 	return v
 }
@@ -101,10 +106,18 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 	for _, r := range roots {
 		add(r)
 	}
+	// Every folder the audit names, so that projects that left the vault (or
+	// were never in the index) are listed too (achado 88 da bateria de QA).
 	if events, err := audit.ReadAll(u.a.auditPath()); err == nil {
 		for _, ev := range events {
-			if s, ok := ev.Fields["project_root"].(string); ok {
-				add(s)
+			for _, k := range []string{"project_root", "project", "cwd", "folder", "previous_folder"} {
+				if s, ok := ev.Fields[k].(string); ok && s != "" {
+					if r := gitRoot(s); r != "" {
+						add(r)
+					} else {
+						add(s)
+					}
+				}
 			}
 		}
 	}
@@ -124,11 +137,26 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 			c.Scripts = true
 		}
 		if c.Hook || c.Scripts {
+			if c.Hook && !c.Scripts && hookSeen(out, c.Dir) {
+				continue
+			}
 			out = append(out, c)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Dir < out[j].Dir })
 	return out
+}
+
+// hookSeen tells whether a folder of out already has the same hook as dir (a
+// subfolder of a repository listed before).
+func hookSeen(out []homepage.Cleanup, dir string) bool {
+	h := hookPathFor(dir)
+	for _, c := range out {
+		if c.Hook && hookPathFor(c.Dir) == h {
+			return true
+		}
+	}
+	return false
 }
 
 func hookPathFor(dir string) string {
@@ -182,9 +210,22 @@ func (u *homeUninstall) run(all, revoke bool) {
 		fmt.Fprintln(stderr, "EnvGuard: a desinstalação não foi aprovada; nada foi removido.")
 		return
 	}
-	if all && revoke && dev.Config.VaultRemote != "" && countWith((&homeVault{a: a}).vaultFiles(), dev.Recipient()) > 0 {
-		if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
-			fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
+	if all && revoke && dev.Config.VaultRemote != "" {
+		if countWith((&homeVault{a: a}).vaultFiles(), dev.Recipient()) > 0 {
+			if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
+				fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
+				return
+			}
+		}
+		repo := a.vaultRepo(dev)
+		if _, ok := loadComputerNames(repo.Dir)[dev.Recipient()]; ok {
+			a.setComputerName(repo, dev.Recipient(), "")
+		}
+		// The removal must reach the repository before the vault here is
+		// deleted: otherwise the copy there still opens with this computer's
+		// key (novo 30 da terceira rodada de QA).
+		if err := u.sendVault(repo); err != nil {
+			fmt.Fprintf(stderr, "EnvGuard: a retirada do acesso deste computador não chegou ao repositório do cofre (%v); nada foi removido. Confira a conexão e desinstale de novo.\n", err)
 			return
 		}
 	}
@@ -201,6 +242,24 @@ func (u *homeUninstall) run(all, revoke bool) {
 			return
 		}
 		removed = append(removed, p)
+	}
+	if all {
+		// The pre-commit hooks of EnvGuard in the projects (another hook is
+		// kept); package.json scripts stay, listed on the page. Before
+		// the audit goes: it names the projects.
+		u.mu.Lock()
+		roots := u.roots
+		u.mu.Unlock()
+		for _, c := range u.cleanups(roots) {
+			if !c.Hook {
+				continue
+			}
+			if err := u.removeHook(c.Dir); err != nil {
+				failed = append(failed, hookPathFor(c.Dir))
+			} else {
+				removed = append(removed, hookPathFor(c.Dir))
+			}
+		}
 	}
 	if all {
 		if vdir := a.vaultDir(); vdir != "" && fileExists(vdir) {
@@ -287,6 +346,31 @@ func (u *homeUninstall) run(all, revoke bool) {
 		time.Sleep(time.Minute)
 		u.once.Do(func() { close(u.stopped) })
 	}()
+}
+
+// sendVault sends the vault to its repository now and confirms that nothing
+// is left to send. The home's background sending finishes first.
+func (u *homeUninstall) sendVault(repo *vault.Repo) error {
+	a := u.a
+	if a.send != nil {
+		a.send.wait(2 * vault.GitTimeout)
+		a.send.git.Lock()
+		defer a.send.git.Unlock()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*vault.GitTimeout)
+	defer cancel()
+	res, err := repo.Sync(ctx)
+	a.regInvalidate()
+	if err != nil {
+		return plainGitError(err)
+	}
+	if res.RegistryDropped {
+		return ErrRegistryConflict
+	}
+	if st := repo.Status(); st.Pending > 0 {
+		return errors.New("ainda há alterações não enviadas")
+	}
+	return nil
 }
 
 // removeHomeFiles removes home.log (and home.log.old) and the key of the
