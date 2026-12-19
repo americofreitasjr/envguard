@@ -163,7 +163,7 @@ var actionLabels = map[string]string{
 }
 
 // valueLabels names other values written in English.
-var valueLabels = map[string]string{"registered": "registrado"}
+var valueLabels = map[string]string{"registered": "registrado", "context canceled": "cancelada na home"}
 
 // DurationLabel says a duration for people, in minutes and hours: "30
 // minutos", "1 hora", "12 horas", "1 hora e 30 minutos" (never "30m0s").
@@ -374,6 +374,9 @@ func (s *Server) row(ev audit.Event) row {
 	if rw.Summary == "" {
 		rw.Summary = fallbackSummary(ev)
 	}
+	if l := valueLabels[rw.Summary]; l != "" {
+		rw.Summary = l
+	}
 	keys := make([]string, 0, len(ev.Fields))
 	for k := range ev.Fields {
 		keys = append(keys, k)
@@ -419,6 +422,9 @@ func fallbackSummary(ev audit.Event) string {
 		if n > 0 {
 			parts = append(parts, plural(int(n), "arquivo", "arquivos"))
 		}
+	}
+	if r, ok := ev.Fields["vault_remote"].(string); ok && r != "" && len(parts) == 0 {
+		parts = append(parts, "repositório do cofre: "+r)
 	}
 	return strings.Join(parts, " · ")
 }

@@ -133,6 +133,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 @media (max-width: 900px) { .grp > table, .org table { display:table; } }
 @media (max-width: 760px) {
   .grp > table, .grp > table tbody, .org table, .org table tbody { display:block; }
+  .org table { border:0; background:transparent; }
   .grp > table thead, .org thead { display:none; }
   .grp > table tr { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:10px 16px; border-bottom:1px solid var(--line); }
   .grp > table tr:last-child { border-bottom:0; }

@@ -165,4 +165,12 @@ func TestDetailsInPortuguese(t *testing.T) {
 	if rw.Summary != "2 arquivos" {
 		t.Errorf("acesso alterado: %q", rw.Summary)
 	}
+	rw = s.row(audit.Event{Type: "config", Fields: map[string]any{"vault_remote": "/home/ana/remoto.git"}})
+	if rw.Summary != "repositório do cofre: /home/ana/remoto.git" {
+		t.Errorf("repositório: %q", rw.Summary)
+	}
+	s.Summary = func(audit.Event) string { return "context canceled" }
+	if rw = s.row(audit.Event{Type: "error", Fields: map[string]any{"error": "context canceled"}}); rw.Summary != "cancelada na home" || rw.Fields[0].Value != "cancelada na home" {
+		t.Errorf("cancelada: %q %v", rw.Summary, rw.Fields)
+	}
 }
