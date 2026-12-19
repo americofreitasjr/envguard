@@ -27,6 +27,7 @@ import (
 	"encoding/base64"
 	"html/template"
 	"io/fs"
+	"net/http"
 	"sort"
 	"strings"
 )
@@ -100,4 +101,20 @@ func list(pattern string) map[string]string {
 		out[n] = string(data)
 	}
 	return out
+}
+
+// notFoundTmpl is the "Página não encontrada" of the local pages (achados 21
+// e novo 9): in Portuguese, with the common look and no script, so that it
+// works under any of their CSPs.
+var notFoundTmpl = template.Must(template.New("404").Funcs(Funcs()).Parse(`<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard · Página não encontrada</title>
+<style>{{egStyle}}</style></head>
+<body><main class="solo card"><h1>Página não encontrada</h1><p class="hint">{{.}}</p></main></body></html>`))
+
+// WriteNotFound answers 404 with the "Página não encontrada" page and text.
+// The caller sets the security headers (CSP, no-store) before.
+func WriteNotFound(w http.ResponseWriter, text string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_ = notFoundTmpl.Execute(w, text)
 }

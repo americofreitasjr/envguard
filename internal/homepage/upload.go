@@ -66,6 +66,7 @@ type uploadView struct {
 	Valid    int
 	Folders  []string
 	Projects []RegProject // registry projects, chosen by name (doc 06 §24)
+	Registry bool         // the default is the project's, not the folder's
 	Done     []string
 	OK, Left int
 }
@@ -355,10 +356,12 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		// A folder that does not exist is refused here, on its line, and not
 		// after Guardar, when the file would fall into A organizar.
 		if f.Dir != "" {
-			if _, err := pickerDir(f.Dir); err != nil {
+			d, err := s.newProjectDir(f.Dir)
+			if err != nil {
 				f.DirErr, bad = err.Error(), true
 				continue
 			}
+			f.Dir = d
 		}
 		tag, err := envfile.NormalizeTag(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
@@ -385,11 +388,20 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			f.DirErr, bad = "para ser o padrão, escolha o projeto", true
 			continue
 		}
-		if other, ok := marked[filepath.Clean(dir)]; ok {
-			f.DirErr, bad = "só um padrão por pasta (já marcado: "+other+")", true
+		// The default is the project's (doc 06 §24.5; achado 103): one per
+		// project; without the registry, one per folder.
+		key, unit := filepath.Clean(dir), "pasta"
+		if s.Registry != nil {
+			unit = "projeto"
+			if f.Project != "" {
+				key = "id:" + f.Project
+			}
+		}
+		if other, ok := marked[key]; ok {
+			f.DirErr, bad = "só um padrão por "+unit+" (já marcado: "+other+")", true
 			continue
 		}
-		marked[filepath.Clean(dir)] = f.Name
+		marked[key] = f.Name
 	}
 	if bad {
 		s.put(p)
@@ -492,7 +504,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 	s.mu.Unlock()
 	v.Folders = s.folders()
 	if s.Registry != nil {
-		v.Projects = s.Registry().Projects
+		v.Projects, v.Registry = s.Registry().Projects, true
 	}
 	return v
 }

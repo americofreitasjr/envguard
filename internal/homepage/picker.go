@@ -36,6 +36,9 @@ type pickerView struct {
 	// Wide: Dir is the root, the home folder or above it; it cannot be a
 	// project folder (everything below would fall into the project).
 	Wide bool
+	// Contains: other projects with a folder below Dir; it cannot be this
+	// project's folder either.
+	Contains string
 	// Owner and OwnerID: Dir is already a folder of another project here;
 	// choosing it takes it from that project, after a confirmation.
 	Owner, OwnerID string
@@ -55,8 +58,13 @@ func pickerDir(p string) (string, error) {
 		return "", errors.New("escreva o caminho completo da pasta, por exemplo ~/projetos/site")
 	}
 	p = filepath.Clean(p)
-	if info, err := os.Stat(p); err != nil || !info.IsDir() {
+	info, err := os.Stat(p)
+	if err != nil {
 		return "", errors.New("a pasta não existe: " + p)
+	}
+	if !info.IsDir() {
+		// A file pasted as the folder (achado novo 8): say what it is.
+		return "", errors.New(p + " não é uma pasta")
 	}
 	return p, nil
 }
@@ -144,6 +152,79 @@ func (s *Server) folderOwner(dir, except string) (id, name string) {
 	return "", ""
 }
 
+// inside says whether dir is below parent (not parent itself).
+func inside(dir, parent string) bool {
+	dir, parent = filepath.Clean(dir), filepath.Clean(parent)
+	if samePathLoose(dir, parent) {
+		return false
+	}
+	rel, err := filepath.Rel(parent, dir)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// folderContains lists the projects, other than except, with a folder of
+// this machine below dir: as a project folder, dir would take theirs too
+// for every folder between them (achado novo 2).
+func (s *Server) folderContains(dir, except string) []string {
+	var out []string
+	for _, p := range s.regView().Projects {
+		if p.ID == except {
+			continue
+		}
+		for _, f := range p.Folders {
+			if f.Mine && inside(f.Path, dir) {
+				out = append(out, p.Name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// folderAbove is the project (id, name and folder) with a folder of this
+// machine that contains dir; "" if none. With several, the closest one,
+// as envguard run finds it.
+func (s *Server) folderAbove(dir string) (id, name, folder string) {
+	for _, p := range s.regView().Projects {
+		for _, f := range p.Folders {
+			if f.Mine && inside(dir, f.Path) && len(f.Path) > len(folder) {
+				id, name, folder = p.ID, p.Name, f.Path
+			}
+		}
+	}
+	return id, name, folder
+}
+
+// errContains is the answer to a folder with folders of other projects inside.
+func errContains(dir string, names []string) error {
+	return errors.New(dir + " tem dentro pastas de " + strings.Join(names, ", ") + ". Escolha a pasta do projeto, e não a pasta onde ficam os projetos")
+}
+
+// newProjectDir checks the folder of "Projeto novo, numa pasta…" (Ligar and
+// Conferir; achados 23 e novos 0 e 1): the same rules as Adicionar pasta.
+// It exists and is not the root, the home folder or above them; it is not a
+// folder of a project already (then the file goes to that project, chosen
+// in the list), nor inside one, nor above one.
+func (s *Server) newProjectDir(typed string) (string, error) {
+	dir, err := pickerDir(typed)
+	if err != nil {
+		return "", err
+	}
+	if tooWide(dir) {
+		return "", errTooWide
+	}
+	if _, name := s.folderOwner(dir, ""); name != "" {
+		return "", errors.New(dir + " já é uma pasta de " + name + ". Para guardar o arquivo nele, escolha " + name + " na lista")
+	}
+	if _, name, folder := s.folderAbove(dir); name != "" {
+		return "", errors.New(dir + " fica dentro de " + folder + ", que é de " + name + ". Escolha " + name + " na lista, ou outra pasta")
+	}
+	if names := s.folderContains(dir, ""); len(names) > 0 {
+		return "", errContains(dir, names)
+	}
+	return dir, nil
+}
+
 // pickerShortcuts: the home folder; in the WSL, the folders of the Windows;
 // on Windows, the drives.
 func pickerShortcuts() []crumb {
@@ -220,6 +301,7 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 	if pv.For == "projeto" {
 		pv.Wide = tooWide(d)
 		pv.OwnerID, pv.Owner = s.folderOwner(d, pv.Project)
+		pv.Contains = strings.Join(s.folderContains(d, pv.Project), ", ")
 	}
 	pv.Crumbs = crumbsOf(d)
 	if parent := filepath.Dir(d); parent != d {

@@ -74,6 +74,13 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 			}
 			dir = ""
 		}
+		if project == "" && dir != "" {
+			d, err := s.newProjectDir(dir)
+			if err != nil {
+				return "", err
+			}
+			dir = d
+		}
 		tag := r.PostFormValue("tag")
 		name, merge := "", false
 		switch r.PostFormValue("conflito") {

@@ -118,7 +118,7 @@ func TestHomeIndex(t *testing.T) {
 			t.Errorf("%s: script fora do pacote ou recurso externo", p)
 		}
 		// T114 and T119: Gravando… and the modal behavior on every page.
-		if !strings.Contains(body, `<body data-eg="gravando modal">`) {
+		if !strings.Contains(body, `<body data-eg="gravando modal atual">`) {
 			t.Errorf("%s: sem o Gravando… ou sem o comportamento dos modais", p)
 		}
 		do(t, http.MethodPost, u+p, http.StatusMethodNotAllowed)
@@ -1237,7 +1237,7 @@ func TestModalsWorkWithoutScript(t *testing.T) {
 	seen := 0
 	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao"} {
 		body, _ := do(t, http.MethodGet, u+p, http.StatusOK)
-		if !strings.Contains(body, `<body data-eg="gravando modal">`) || !strings.Contains(body, ".modal:target") {
+		if !strings.Contains(body, `<body data-eg="gravando modal atual">`) || !strings.Contains(body, ".modal:target") {
 			t.Errorf("%s: sem o comportamento dos modais ou sem :target", p)
 		}
 		for _, m := range modal.FindAllStringSubmatch(body, -1) {
