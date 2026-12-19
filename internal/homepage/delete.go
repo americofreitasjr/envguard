@@ -110,7 +110,12 @@ func (s *Server) fillDelete(d *pageData, r *http.Request, err error) {
 				continue
 			}
 			listed[filepath.Clean(rw.File)] = true
-			it := s.deleteItemFor(rw.File, rw.Name, rw.Base, rw.Tag)
+			// The project by its name (doc 06 §24), not the folder's.
+			project := rw.Name
+			if g.Project != nil {
+				project = g.Name
+			}
+			it := s.deleteItemFor(rw.File, project, rw.Base, rw.Tag)
 			it.Checked = checked[filepath.Clean(rw.File)]
 			if head {
 				it.Head, it.HeadPath, head = g.Name, g.Dir, false

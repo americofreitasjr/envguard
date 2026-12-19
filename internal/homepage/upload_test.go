@@ -207,7 +207,7 @@ func TestUploadToOrganize(t *testing.T) {
 	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {api}, "pasta-1": {other}, "pasta-2": {""},
 		"tag-0": {""}, "tag-1": {"meu dev"}, "tag-2": {"prd"}}
 	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusBadRequest || !strings.Contains(page, "confira as tags") || !strings.Contains(page, "sem espaço") {
+	if code != http.StatusBadRequest || !strings.Contains(page, "confira as linhas marcadas") || !strings.Contains(page, "sem espaço") {
 		t.Fatalf("tag inválida = %d", code)
 	}
 	form.Set("tag-1", "Dev")

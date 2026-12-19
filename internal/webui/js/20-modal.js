@@ -11,7 +11,10 @@ EG.comportamento("modal", function (raiz) {
   function aberto() { return raiz.querySelector(".modal:target, .modal.open"); }
   function focaveis(m) {
     return Array.prototype.filter.call(m.querySelectorAll(FOCAVEIS), function (el) {
-      return el.offsetParent !== null && !el.closest("[hidden]");
+      // checkVisibility: o conteúdo de um <details> fechado tem caixa, mas
+      // não recebe foco.
+      return el.offsetParent !== null && !el.closest("[hidden]") &&
+        (!el.checkVisibility || el.checkVisibility());
     });
   }
   function caixa(m) {
@@ -25,6 +28,7 @@ EG.comportamento("modal", function (raiz) {
       return /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
     })[0] || caixa(m);
     alvo.focus();
+    if (document.activeElement !== alvo) { caixa(m).focus(); }
   }
   function devolverFoco() {
     var volta = abridor;
@@ -96,7 +100,16 @@ EG.comportamento("modal", function (raiz) {
       primeiro.focus();
     }
   });
+  // Modal aberto pelo servidor, com a página recarregada (?renomear=…#renomear):
+  // o navegador ignora o foco automático quando o endereço tem #… e, ao ir até o
+  // alvo do #, tira o foco que o script pôs. Depois do carregamento, o
+  // primeiro campo recebe o foco de novo, se ainda estiver fora do modal.
+  function garantirFoco() {
+    if (atual && !atual.contains(document.activeElement)) { focarPrimeiro(atual); }
+  }
+  function depoisDeCarregar() { setTimeout(garantirFoco, 0); }
   window.addEventListener("hashchange", sincronizar);
-  window.addEventListener("pageshow", sincronizar);
+  window.addEventListener("pageshow", function () { sincronizar(); depoisDeCarregar(); });
+  if (document.readyState === "complete") { depoisDeCarregar(); } else { window.addEventListener("load", depoisDeCarregar); }
   sincronizar();
 });

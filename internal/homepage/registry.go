@@ -1,8 +1,10 @@
 package homepage
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -67,8 +69,52 @@ func (s *Server) regProject(id string) *RegProject {
 	return nil
 }
 
-func (s *Server) renameProject(host, base string) http.HandlerFunc {
+// reopenKey marks, in the request, the modal a failed action reopens: the
+// error shows inside it, with what was typed, instead of closing it.
+type reopenKey struct{}
+
+// regAction is action for the modals of a project (Renomear, Juntar,
+// Adicionar pasta): an error reopens the modal (see fillRegistryModals).
+func (s *Server) regAction(host, base, modal string, fn func(r *http.Request) (string, error)) http.HandlerFunc {
 	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+		msg, err := fn(r)
+		if err != nil && err != errNotFound {
+			*r = *r.WithContext(context.WithValue(r.Context(), reopenKey{}, modal))
+		}
+		return msg, err
+	})
+}
+
+// fillRegistryModals reopens the modal of a failed project action.
+func (s *Server) fillRegistryModals(d *pageData, r *http.Request) {
+	modal, _ := r.Context().Value(reopenKey{}).(string)
+	if modal == "" || r.Method != http.MethodPost {
+		return
+	}
+	id := r.PostFormValue("projeto")
+	switch modal {
+	case "renomear":
+		if p := s.regProject(id); p != nil {
+			typed := *p
+			typed.Name = r.PostFormValue("nome")
+			d.Rename = &typed
+		}
+	case "juntar":
+		if p := s.regProject(id); p != nil {
+			d.Join, d.JoinOthers = p, nil
+			for _, o := range s.regView().Projects {
+				if o.ID != p.ID {
+					d.JoinOthers = append(d.JoinOthers, o)
+				}
+			}
+		}
+	case "pasta":
+		d.Picker = s.buildPicker(url.Values{"escolher": {"projeto"}, "projeto": {id}, "em": {r.PostFormValue("pasta")}})
+	}
+}
+
+func (s *Server) renameProject(host, base string) http.HandlerFunc {
+	return s.regAction(host, base, "renomear", func(r *http.Request) (string, error) {
 		if s.RenameProject == nil || !s.status().Configured {
 			return "", errNotFound
 		}
@@ -76,12 +122,20 @@ func (s *Server) renameProject(host, base string) http.HandlerFunc {
 		if s.regProject(id) == nil {
 			return "", errors.New("projeto fora da lista")
 		}
-		return s.RenameProject(id, strings.TrimSpace(r.PostFormValue("nome")))
+		name := strings.TrimSpace(r.PostFormValue("nome"))
+		// Ligar and Conferir choose the project by name: two with the same
+		// name could not be told apart.
+		for _, p := range s.regView().Projects {
+			if p.ID != id && strings.EqualFold(strings.TrimSpace(p.Name), name) {
+				return "", errors.New("já existe um projeto chamado " + p.Name + "; escolha outro nome")
+			}
+		}
+		return s.RenameProject(id, name)
 	})
 }
 
 func (s *Server) joinProject(host, base string) http.HandlerFunc {
-	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+	return s.regAction(host, base, "juntar", func(r *http.Request) (string, error) {
 		if s.JoinProject == nil || !s.status().Configured {
 			return "", errNotFound
 		}
@@ -97,7 +151,7 @@ func (s *Server) joinProject(host, base string) http.HandlerFunc {
 }
 
 func (s *Server) addFolder(host, base string) http.HandlerFunc {
-	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+	return s.regAction(host, base, "pasta", func(r *http.Request) (string, error) {
 		if s.AddFolder == nil || !s.status().Configured {
 			return "", errNotFound
 		}
@@ -108,6 +162,17 @@ func (s *Server) addFolder(host, base string) http.HandlerFunc {
 		dir, err := pickerDir(r.PostFormValue("pasta"))
 		if err != nil {
 			return "", err
+		}
+		if err := pickerSafe(dir); err != nil {
+			return "", err
+		}
+		if tooWide(dir) {
+			return "", errTooWide
+		}
+		// A folder of another project changes hands only when the picker's
+		// confirmation, which names that project, was sent (doc 06 §24.6).
+		if owner, name := s.folderOwner(dir, id); owner != "" && r.PostFormValue("tirar") != owner {
+			return "", errors.New(dir + " já é uma pasta de " + name + ". Para trocá-la de projeto, confirme abaixo.")
 		}
 		return s.AddFolder(id, dir)
 	})
