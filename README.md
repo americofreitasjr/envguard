@@ -43,6 +43,8 @@ Windows (PowerShell, sem administrador):
 irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex
 ```
 
+Prefere um gerenciador de pacotes? A partir da próxima versão estável: `brew install americofreitasjr/tap/envguard` (macOS e Linux) ou `scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket` e `scoop install envguard` (Windows). Detalhes em [instalação](docs/instalacao.md#homebrew-e-scoop).
+
 **2. Configure este computador** (uma vez, num terminal fora do agente de IA)
 
 ```bash

@@ -6,6 +6,7 @@ package projects
 
 import (
 	"context"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
 	"io/fs"
 	"os"
@@ -424,7 +425,9 @@ func readLimited(path string) ([]byte, error) {
 func git(dir string, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	winmode.HideConsole(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
@@ -434,5 +437,7 @@ func git(dir string, args ...string) string {
 func gitOK(dir string, args ...string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Run() == nil
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	winmode.HideConsole(cmd)
+	return cmd.Run() == nil
 }

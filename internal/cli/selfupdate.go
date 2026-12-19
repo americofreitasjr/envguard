@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,7 +15,9 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/update"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
 // homeUpdate is the state of "Verificar atualização" while the home is open.
@@ -107,13 +110,6 @@ func (u *homeUpdate) install() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	fmt.Fprintf(stderr, "EnvGuard: baixando a versão %s…\n", rel.Version)
-	bin, err := update.Download(ctx, u.client, rel, Version)
-	if err != nil {
-		fmt.Fprintf(stderr, "EnvGuard: atualização cancelada: %v\n", err)
-		u.fail(err)
-		return
-	}
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
@@ -122,19 +118,72 @@ func (u *homeUpdate) install() {
 		fmt.Fprintf(stderr, "EnvGuard: não foi possível achar o executável: %v\n", err)
 		return
 	}
+	names, paths := updateTargets(runtime.GOOS, exe, winmode.On(), rel)
+	fmt.Fprintf(stderr, "EnvGuard: baixando a versão %s…\n", rel.Version)
+	files, err := update.DownloadFiles(ctx, u.client, rel, Version, names)
+	if err != nil {
+		fmt.Fprintf(stderr, "EnvGuard: atualização cancelada: %v\n", err)
+		u.fail(err)
+		return
+	}
 	code := u.a.authorizeNoFile("update", "updated", []string{"update", rel.Tag}, func() (map[string]any, error) {
-		old, err := update.Install(exe, bin)
+		targets := make([]update.Target, len(names))
+		for i, n := range names {
+			targets[i] = update.Target{Path: paths[i], Data: files[n]}
+		}
+		olds, err := update.InstallAll(targets)
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(stderr, "EnvGuard: atualizado para %s (%s: %s). A versão anterior ficou em %s.\n", rel.Version, whichExecutable(), exe, old)
+		fmt.Fprintf(stderr, "EnvGuard: atualizado para %s (%s: %s). A versão anterior ficou em %s.\n", rel.Version, whichExecutable(), strings.Join(paths, ", "), strings.Join(olds, ", "))
 		return map[string]any{"from": Version, "to": rel.Version, "executable": exe}, nil
 	})
 	if code == 0 {
+		if runtime.GOOS == "windows" {
+			refreshWindowsRegistration(paths[0], stderr)
+		}
 		u.mu.Lock()
 		u.installed = exe
 		u.mu.Unlock()
 		u.once.Do(func() { close(u.done) })
+	}
+}
+
+// updateTargets are the release files to download and where each goes. On
+// Windows, envguard.exe and envguardw.exe are updated together (doc 06
+// §27.6), whichever of the two runs the home; envguardw.exe is added to an
+// installation made before it existed, so that the shortcut can call it.
+// Elsewhere, and for an executable with a name of its own, only exe.
+func updateTargets(goos, exe string, window bool, rel *update.Release) (names, paths []string) {
+	cliName, winName := update.AssetNameFor(goos, runtime.GOARCH), update.WindowAssetNameFor(goos, runtime.GOARCH)
+	cli, win, ok := instance.Executables(exe)
+	if goos != "windows" || !ok || winName == "" {
+		if window && winName != "" {
+			return []string{winName}, []string{exe}
+		}
+		return []string{cliName}, []string{exe}
+	}
+	names, paths = []string{cliName}, []string{cli}
+	if rel.Assets[winName] != "" {
+		names, paths = append(names, winName), append(paths, win)
+	}
+	return names, paths
+}
+
+// refreshWindowsRegistration points the Start menu shortcut and the
+// envguard: link to envguardw.exe after an update that brought it (doc 06
+// §27.6). Only when install.ps1 registered them; a failure only warns.
+func refreshWindowsRegistration(cli string, stderr io.Writer) {
+	f, err := notify.FindWindowsFolders()
+	if err != nil || !fileExists(f.StartMenuShortcut()) {
+		return
+	}
+	reg := notify.WindowsRegistration(cli)
+	if !fileExists(reg.Icon) {
+		return
+	}
+	if err := notify.RunPowerShell(context.Background(), reg.Script()); err != nil {
+		fmt.Fprintf(stderr, "EnvGuard: o atalho não foi atualizado: %v\n", err)
 	}
 }
 

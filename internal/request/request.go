@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
 	"os"
 	"os/exec"
@@ -149,6 +150,7 @@ func FileHash(path string) (string, error) {
 
 func gitBytes(dir string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	winmode.HideConsole(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard

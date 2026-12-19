@@ -54,12 +54,28 @@ type Release struct {
 func CanInstall() bool { return PublicKey != "" }
 
 // AssetName is the binary for this system in a release.
-func AssetName() string {
+func AssetName() string { return AssetNameFor(runtime.GOOS, runtime.GOARCH) }
+
+// AssetNameFor is the binary for goos/goarch in a release.
+func AssetNameFor(goos, goarch string) string {
 	ext := ""
-	if runtime.GOOS == "windows" {
+	if goos == "windows" {
 		ext = ".exe"
 	}
-	return fmt.Sprintf("envguard-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+	return fmt.Sprintf("envguard-%s-%s%s", goos, goarch, ext)
+}
+
+// WindowAssetName is the window executable of this system in a release,
+// envguardw.exe built with -H windowsgui (doc 06 §27.6); "" outside Windows.
+func WindowAssetName() string { return WindowAssetNameFor(runtime.GOOS, runtime.GOARCH) }
+
+// WindowAssetNameFor is the window executable for goos/goarch ("" outside
+// Windows).
+func WindowAssetNameFor(goos, goarch string) string {
+	if goos != "windows" {
+		return ""
+	}
+	return fmt.Sprintf("envguardw-%s-%s.exe", goos, goarch)
 }
 
 // Latest returns the newest release above current, or nil when current is the
@@ -107,14 +123,27 @@ func Latest(ctx context.Context, c *http.Client, current string) (*Release, erro
 // signature of SHA256SUMS verifies with PublicKey for rel's version, the
 // binary's hash matches, and the version is newer than current.
 func Download(ctx context.Context, c *http.Client, rel *Release, current string) ([]byte, error) {
+	files, err := DownloadFiles(ctx, c, rel, current, []string{AssetName()})
+	if err != nil {
+		return nil, err
+	}
+	return files[AssetName()], nil
+}
+
+// DownloadFiles fetches the files names of rel (on Windows, envguard.exe and
+// envguardw.exe, doc 06 §27.6), each checked like Download against the one
+// signed SHA256SUMS. Any failure returns no file at all.
+func DownloadFiles(ctx context.Context, c *http.Client, rel *Release, current string, names []string) (map[string][]byte, error) {
 	if !CanInstall() {
 		return nil, errors.New("esta versão não tem a chave de verificação; atualize pelo instalador")
 	}
 	if Compare(rel.Version, strings.TrimPrefix(current, "v")) <= 0 {
 		return nil, fmt.Errorf("a versão %s não é mais nova que a instalada (%s)", rel.Version, current)
 	}
-	name := AssetName()
-	for _, n := range []string{name, sumsName, sigName} {
+	if len(names) == 0 {
+		return nil, errors.New("nenhum arquivo pedido")
+	}
+	for _, n := range append([]string{sumsName, sigName}, names...) {
 		if rel.Assets[n] == "" {
 			return nil, fmt.Errorf("a versão %s não tem o arquivo %s", rel.Version, n)
 		}
@@ -130,19 +159,23 @@ func Download(ctx context.Context, c *http.Client, rel *Release, current string)
 	if err := Verify(rel.Version, sums, sig); err != nil {
 		return nil, err
 	}
-	want, err := sumFor(sums, name)
-	if err != nil {
-		return nil, err
+	out := map[string][]byte{}
+	for _, name := range names {
+		want, err := sumFor(sums, name)
+		if err != nil {
+			return nil, err
+		}
+		bin, err := get(ctx, c, rel.Assets[name], maxBin)
+		if err != nil {
+			return nil, err
+		}
+		got := sha256.Sum256(bin)
+		if hex.EncodeToString(got[:]) != want {
+			return nil, fmt.Errorf("o hash de %s não confere com o SHA256SUMS assinado", name)
+		}
+		out[name] = bin
 	}
-	bin, err := get(ctx, c, rel.Assets[name], maxBin)
-	if err != nil {
-		return nil, err
-	}
-	got := sha256.Sum256(bin)
-	if hex.EncodeToString(got[:]) != want {
-		return nil, fmt.Errorf("o hash de %s não confere com o SHA256SUMS assinado", name)
-	}
-	return bin, nil
+	return out, nil
 }
 
 // SignedMessage is what the release key signs.
@@ -204,7 +237,8 @@ func get(ctx context.Context, c *http.Client, url string, limit int64) ([]byte, 
 
 // Install replaces exe with bin. The previous binary is kept next to it as
 // envguard.old (envguard.old.exe on Windows, where the running executable can
-// be renamed but not overwritten).
+// be renamed but not overwritten). When exe does not exist yet (envguardw.exe
+// in an installation made before it), bin is just written there and old is "".
 func Install(exe string, bin []byte) (old string, err error) {
 	dir := filepath.Dir(exe)
 	ext := filepath.Ext(exe)
@@ -224,6 +258,12 @@ func Install(exe string, bin []byte) (old string, err error) {
 	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
 		return "", err
 	}
+	if _, err := os.Stat(exe); os.IsNotExist(err) {
+		if err := os.Rename(tmp.Name(), exe); err != nil {
+			return "", fmt.Errorf("instalar a versão nova: %w", err)
+		}
+		return "", nil
+	}
 	_ = os.Remove(old)
 	if err := os.Rename(exe, old); err != nil {
 		return "", fmt.Errorf("guardar a versão atual como %s: %w", old, err)
@@ -233,6 +273,39 @@ func Install(exe string, bin []byte) (old string, err error) {
 		return "", fmt.Errorf("instalar a versão nova: %w", err)
 	}
 	return old, nil
+}
+
+// Target is one executable to replace and its new content.
+type Target struct {
+	Path string
+	Data []byte
+}
+
+// InstallAll replaces every target like Install (on Windows, envguard.exe and
+// envguardw.exe, doc 06 §27.6). If one fails, the ones already replaced go
+// back to the previous version, so the two never end up in different
+// versions. It returns the previous versions kept.
+func InstallAll(targets []Target) (olds []string, err error) {
+	type done struct{ path, old string }
+	var did []done
+	for _, t := range targets {
+		old, err := Install(t.Path, t.Data)
+		if err != nil {
+			for i := len(did) - 1; i >= 0; i-- {
+				d := did[i]
+				_ = os.Remove(d.path)
+				if d.old != "" {
+					_ = os.Rename(d.old, d.path)
+				}
+			}
+			return nil, err
+		}
+		did = append(did, done{t.Path, old})
+		if old != "" {
+			olds = append(olds, old)
+		}
+	}
+	return olds, nil
 }
 
 // Compare orders versions "X.Y.Z[-pre]": -1, 0 or 1. A version without

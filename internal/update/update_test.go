@@ -175,3 +175,79 @@ func TestInstallKeepsOld(t *testing.T) {
 		t.Fatal("o .old deveria ser a versão anterior")
 	}
 }
+
+// T120: on Windows the update downloads, checks and swaps both executables,
+// envguard.exe and envguardw.exe, against the same signed SHA256SUMS.
+func TestT120DownloadAndInstallBoth(t *testing.T) {
+	key := withKey(t)
+	cliName, winName := "envguard-windows-amd64.exe", "envguardw-windows-amd64.exe"
+	if got := WindowAssetNameFor("windows", "amd64"); got != winName {
+		t.Fatalf("windowAssetName = %q", got)
+	}
+	if WindowAssetNameFor("linux", "amd64") != "" || WindowAssetNameFor("darwin", "arm64") != "" {
+		t.Fatal("executável de janela fora do Windows")
+	}
+	files := map[string][]byte{cliName: []byte("terminal-v2"), winName: []byte("janela-v2")}
+	var sums strings.Builder
+	for _, n := range []string{cliName, winName} {
+		h := sha256.Sum256(files[n])
+		sums.WriteString(hex.EncodeToString(h[:]) + "  " + n + "\n")
+	}
+	tampered := map[string][]byte{cliName: files[cliName], winName: []byte("trocado")}
+	serve := func(content map[string][]byte) *Release {
+		mux := http.NewServeMux()
+		sig := base64.StdEncoding.EncodeToString(ed25519.Sign(key, SignedMessage("v0.6.0", []byte(sums.String()))))
+		mux.HandleFunc("/"+sumsName, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(sums.String())) })
+		mux.HandleFunc("/"+sigName, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(sig)) })
+		for n, b := range content {
+			mux.HandleFunc("/"+n, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(b) })
+		}
+		srv := httptest.NewServer(mux)
+		t.Cleanup(srv.Close)
+		rel := &Release{Version: "0.6.0", Tag: "v0.6.0", Assets: map[string]string{}}
+		for _, n := range []string{cliName, winName, sumsName, sigName} {
+			rel.Assets[n] = srv.URL + "/" + n
+		}
+		return rel
+	}
+	ctx := context.Background()
+	got, err := DownloadFiles(ctx, http.DefaultClient, serve(files), "0.5.0", []string{cliName, winName})
+	if err != nil || string(got[cliName]) != "terminal-v2" || string(got[winName]) != "janela-v2" {
+		t.Fatalf("download dos dois: %v %q", err, got)
+	}
+	if got, err := DownloadFiles(ctx, http.DefaultClient, serve(tampered), "0.5.0", []string{cliName, winName}); err == nil || got != nil || !strings.Contains(err.Error(), winName) {
+		t.Fatalf("envguardw.exe trocado aceito: %v", err)
+	}
+
+	dir := t.TempDir()
+	cliExe, winExe := filepath.Join(dir, "envguard.exe"), filepath.Join(dir, "envguardw.exe")
+	_ = os.WriteFile(cliExe, []byte("terminal-v1"), 0o755)
+	_ = os.WriteFile(winExe, []byte("janela-v1"), 0o755)
+	olds, err := InstallAll([]Target{{cliExe, got[cliName]}, {winExe, got[winName]}})
+	if err != nil || len(olds) != 2 {
+		t.Fatalf("InstallAll: %v %q", err, olds)
+	}
+	for p, want := range map[string]string{cliExe: "terminal-v2", winExe: "janela-v2", olds[0]: "terminal-v1", olds[1]: "janela-v1"} {
+		if b, _ := os.ReadFile(p); string(b) != want {
+			t.Errorf("%s = %q, quero %q", p, b, want)
+		}
+	}
+	if filepath.Base(olds[1]) != "envguardw.old.exe" {
+		t.Errorf("anterior da janela = %s", olds[1])
+	}
+
+	// A failure in the second swaps the first back: never two versions.
+	_ = os.WriteFile(cliExe, []byte("terminal-v2"), 0o755)
+	if _, err := InstallAll([]Target{{cliExe, []byte("terminal-v3")}, {filepath.Join(dir, "falta", "envguardw.exe"), []byte("janela-v3")}}); err == nil {
+		t.Fatal("falha não relatada")
+	}
+	if b, _ := os.ReadFile(cliExe); string(b) != "terminal-v2" {
+		t.Fatalf("envguard.exe não voltou: %q", b)
+	}
+
+	// An installation made before envguardw.exe gets it on the update.
+	fresh := filepath.Join(t.TempDir(), "envguardw.exe")
+	if old, err := Install(fresh, []byte("janela-v2")); err != nil || old != "" {
+		t.Fatalf("Install sem o anterior: %q %v", old, err)
+	}
+}

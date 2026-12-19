@@ -17,6 +17,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
 	"os"
 	"os/exec"
@@ -339,6 +340,7 @@ func (nt *Notifier) run(ctx context.Context, name string, args ...string) ([]byt
 		return nt.Run(ctx, name, args...)
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
+	winmode.HideConsole(cmd)
 	cmd.Stdin = nil
 	cmd.Stderr = io.Discard
 	return cmd.Output()

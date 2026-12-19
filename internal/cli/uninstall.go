@@ -20,6 +20,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/vault"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
 // hookScript is the pre-commit hook. Without envguard on the PATH (after
@@ -61,9 +62,11 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 	a := u.a
 	v := homepage.UninstallView{Which: whichExecutable()}
 	if exe, err := u.exe(); err == nil {
-		v.Program = append(v.Program, exe)
-		if old := oldExecutable(exe); fileExists(old) {
-			v.Program = append(v.Program, old)
+		for _, p := range programFiles(exe) {
+			v.Program = append(v.Program, p)
+			if old := oldExecutable(p); fileExists(old) {
+				v.Program = append(v.Program, old)
+			}
 		}
 	}
 	v.Program = append(v.Program, shortcuts()...)
@@ -240,17 +243,22 @@ func (u *homeUninstall) run(all, revoke bool) {
 	}
 	exe, err := u.exe()
 	if err == nil {
-		if old := oldExecutable(exe); fileExists(old) {
-			rm(old, false)
-		}
-		if err := os.Remove(exe); err == nil || os.IsNotExist(err) {
-			removed = append(removed, exe)
-		} else if runtime.GOOS == "windows" {
-			// The running executable cannot be deleted: delete it after the home closes.
-			_ = exec.Command("cmd", "/c", "timeout /t 5 /nobreak >nul & del /f /q \""+exe+"\"").Start()
-			removed = append(removed, exe)
-		} else {
-			failed = append(failed, exe)
+		// Both executables on Windows: envguard.exe and envguardw.exe (doc 06 §27.6).
+		for _, p := range programFiles(exe) {
+			if old := oldExecutable(p); fileExists(old) {
+				rm(old, false)
+			}
+			if err := os.Remove(p); err == nil || os.IsNotExist(err) {
+				removed = append(removed, p)
+			} else if runtime.GOOS == "windows" {
+				// The running executable cannot be deleted: delete it after the home closes.
+				del := exec.Command("cmd", "/c", "timeout /t 5 /nobreak >nul & del /f /q \""+p+"\"")
+				winmode.HideConsole(del)
+				_ = del.Start()
+				removed = append(removed, p)
+			} else {
+				failed = append(failed, p)
+			}
 		}
 	}
 	for _, p := range removed {
@@ -321,6 +329,23 @@ func noticeRegistration() noticeReg {
 		r.items = r.files
 	}
 	return r
+}
+
+// programFiles are the executables of this installation: exe and, on
+// Windows, the other of envguard.exe and envguardw.exe when it is there
+// (doc 06 §27.6). The terminal one comes first.
+func programFiles(exe string) []string {
+	cli, win, ok := instance.Executables(exe)
+	if !ok || strings.ToLower(filepath.Ext(exe)) != ".exe" {
+		return []string{exe}
+	}
+	out := []string{}
+	for _, p := range []string{cli, win} {
+		if p == exe || fileExists(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func oldExecutable(exe string) string {

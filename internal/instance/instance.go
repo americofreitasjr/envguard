@@ -13,6 +13,10 @@ import (
 // TestName is the command (and folder) name of the test installation.
 const TestName = "envguard-rc"
 
+// WindowTestName is the window executable of the test installation on
+// Windows (doc 06 §27.6): envguardw-rc.exe, next to envguard-rc.exe.
+const WindowTestName = "envguardw-rc"
+
 var test = detect()
 
 func detect() bool {
@@ -29,7 +33,7 @@ func isTestExe(exe string) bool {
 		base = base[i+1:]
 	}
 	base = strings.TrimSuffix(base, ".exe")
-	return base == TestName
+	return base == TestName || base == WindowTestName
 }
 
 // Test reports whether this is the test installation.
@@ -53,6 +57,35 @@ func Folder(main string) string {
 
 // Command is the command name: envguard or envguard-rc.
 func Command() string { return Folder("envguard") }
+
+// WindowCommand is the window executable on Windows, without ".exe"
+// (doc 06 §27.6): envguardw or envguardw-rc.
+func WindowCommand() string {
+	if test {
+		return WindowTestName
+	}
+	return "envguardw"
+}
+
+// Executables returns, for exe (either of the two), the terminal executable
+// and the window executable next to it on Windows (doc 06 §27.6):
+// envguard.exe and envguardw.exe, or envguard-rc.exe and envguardw-rc.exe.
+// The window one may not exist; ok is false when exe has another name (a
+// build of its own), and then cli is exe. It accepts Windows paths read from
+// elsewhere (WSL) too.
+func Executables(exe string) (cli, window string, ok bool) {
+	i := strings.LastIndexAny(exe, `/\`)
+	dir, base := exe[:i+1], exe[i+1:]
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+	ext := base[len(name):]
+	switch strings.ToLower(name) {
+	case "envguard", "envguardw":
+		return dir + "envguard" + ext, dir + "envguardw" + ext, true
+	case TestName, WindowTestName:
+		return dir + TestName + ext, dir + WindowTestName + ext, true
+	}
+	return exe, "", false
+}
 
 // Display is the name shown to people: shortcut, notices, window title.
 func Display() string {

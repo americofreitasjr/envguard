@@ -92,9 +92,16 @@ jobs:
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
               -ldflags "-s -w -X main.version=${version} $oauth" \
               -o "dist/envguard-${os}-${arch}${ext}" ./cmd/envguard
+            if [ "$os" = windows ]; then
+              # envguardw.exe (doc 06 §27.6): o mesmo código, sem terminal, para o
+              # atalho do menu Iniciar e o link dos avisos.
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+                -ldflags "-s -w -H windowsgui -X main.windowMode=1 -X main.version=${version} $oauth" \
+                -o "dist/envguardw-${os}-${arch}${ext}" ./cmd/envguard
+            fi
           done
           cp scripts/install.sh scripts/install.ps1 scripts/install-rc.sh scripts/install-rc.ps1 dist/
-          (cd dist && sha256sum envguard-* install.sh install.ps1 install-rc.sh install-rc.ps1 > SHA256SUMS)
+          (cd dist && sha256sum envguard-* envguardw-* install.sh install.ps1 install-rc.sh install-rc.ps1 > SHA256SUMS)
           if [ -n "$sign" ]; then
             go run ./cmd/releasesign sign "$version" dist/SHA256SUMS > dist/SHA256SUMS.sig
           fi
@@ -104,7 +111,9 @@ jobs:
       - name: Atestado de origem
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/envguard-*
+          subject-path: |
+            dist/envguard-*
+            dist/envguardw-*
 
       - name: Publicar release
         env:
@@ -152,3 +161,59 @@ jobs:
           fi
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "EnvGuard ${TAG}" --notes-file notes.md --verify-tag $pre
+
+  # Homebrew e Scoop (doc 06 §28): depois de publicar uma versão estável, gera a
+  # fórmula e o manifesto a partir do SHA256SUMS do release e envia para
+  # americofreitasjr/homebrew-tap e americofreitasjr/scoop-bucket. Pré-lançamentos
+  # (tag com hífen) ficam de fora. Sem o secret PACKAGES_TOKEN (token fine-grained
+  # só com Contents: Read and write nos dois repositórios), termina com um aviso.
+  pacotes:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Homebrew e Scoop
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PACKAGES_TOKEN" ]; then
+            echo "::warning::secret PACKAGES_TOKEN ausente: Homebrew e Scoop não foram atualizados"
+            exit 0
+          fi
+          owner="${GITHUB_REPOSITORY_OWNER}"
+          work="$(mktemp -d)"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$work"
+          for repo in homebrew-tap scoop-bucket; do
+            git clone --depth 1 "https://x-access-token:${PACKAGES_TOKEN}@github.com/${owner}/${repo}.git" "$work/$repo"
+          done
+          go run ./cmd/releasepkg -sums "$work/SHA256SUMS" -version "$TAG" \
+            -base "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
+            -formula "$work/homebrew-tap/Formula/envguard.rb" \
+            -scoop "$work/scoop-bucket/bucket/envguard.json"
+          for repo in homebrew-tap scoop-bucket; do
+            (
+              cd "$work/$repo"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -A
+              if git diff --cached --quiet; then
+                echo "$repo: nada mudou"
+              else
+                git commit -q -m "envguard ${TAG#v}"
+                git push -q origin HEAD
+                echo "$repo: envguard ${TAG#v} publicado"
+              fi
+            )
+          done

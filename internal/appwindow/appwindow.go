@@ -107,6 +107,12 @@ func InUse() bool {
 	return s.inUse(local)
 }
 
+// Detach starts cmd apart from the terminal, as the browser of the window:
+// its own session on macOS and Linux (closing the terminal or Ctrl+C does
+// not reach it), a detached process on Windows. The home uses it to give
+// the terminal back (doc 06 §27.7).
+func Detach(cmd *exec.Cmd) { detach(cmd) }
+
 // Clear deletes the profile folder: it leaves the Google account in that
 // window and forgets its size. It refuses while a window is open.
 func Clear() error { return host().clear() }
