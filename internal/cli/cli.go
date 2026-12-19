@@ -1584,7 +1584,7 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "passkey preferida: " + fmt.Sprint(ev.Fields["passkey_name"])
 		}
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
-			return windowSentence(int(v))
+			return windowSentence(int(v), "")
 		}
 		if v, ok := ev.Fields["app_window"].(bool); ok {
 			if v {

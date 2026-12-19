@@ -209,8 +209,8 @@ func TestAuditSummaryWords(t *testing.T) {
 		{ev("requested", map[string]any{"op": "edit", "vault": "local/loja-api/.env.enc"}), "editar · loja-api · .env.enc"},
 		{ev("requested", map[string]any{"op": "edit", "vault": "github.com/voce/api/dev.env.enc", "project_name": "API"}), "editar · API · dev.env.enc"},
 		{ev("requested", map[string]any{"op": "delete", "vault": "a-organizar/x.env.enc"}), "excluir · A organizar · x.env.enc"},
-		{ev("config", map[string]any{"reauth_window_sec": float64(0)}), "novo código ou login a cada pedido"},
-		{ev("config", map[string]any{"reauth_window_sec": float64(300)}), "sem novo código ou login por 5 minutos"},
+		{ev("config", map[string]any{"reauth_window_sec": float64(0)}), "nova autenticação a cada pedido"},
+		{ev("config", map[string]any{"reauth_window_sec": float64(300)}), "sem nova autenticação por 5 minutos"},
 		{ev("projects", map[string]any{"action": "join", "project_name": "pagamentos", "from_name": "novo-a"}), "novo-a juntado a pagamentos"},
 		{ev("projects", map[string]any{"action": "join"}), "projetos juntados"},
 		{ev("init", map[string]any{"vault": "local/pagamentos/.env.enc"}), "pagamentos · .env.enc"},
@@ -268,7 +268,8 @@ func TestWindowSentenceInTerminal(t *testing.T) {
 	if code := app.setReauthWindow(300); code != 0 {
 		t.Fatalf("código %d: %s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "Pronto: sem novo código ou login por 5 minutos.") {
+	if !strings.Contains(out.String(), "Pronto: sem novo login por 5 minutos.") ||
+		!strings.Contains(out.String(), "depois de aprovar com o login, run e edit") || strings.Contains(out.String(), "código") {
 		t.Fatalf("saída: %s", out.String())
 	}
 	if dev, _ := keystore.Load(app.DevicePath); dev.Config.ReauthWindowSec != 300 {

@@ -59,3 +59,47 @@ func TestEditRefusesWhenFileChangedBeforeApproval(t *testing.T) {
 		t.Fatal("auditoria não contém evento denied")
 	}
 }
+
+// The window sentence names the methods of this computer; an old event of the
+// log, without the method of the time, says "nova autenticação".
+func TestWindowSentenceWords(t *testing.T) {
+	for _, c := range []struct {
+		sec         int
+		words, want string
+	}{
+		{0, "código", "novo código a cada pedido"},
+		{300, "login ou passkey", "sem novo login ou passkey por 5 minutos"},
+		{0, "", "nova autenticação a cada pedido"},
+		{3600, "", "sem nova autenticação por 1 hora"},
+	} {
+		if got := windowSentence(c.sec, c.words); got != c.want {
+			t.Errorf("windowSentence(%d, %q) = %q, queria %q", c.sec, c.words, got, c.want)
+		}
+	}
+}
+
+// The help says what this computer asks to approve, never "login ou código"
+// fixed; before the setup, "a autenticação completa".
+func TestHelpNamesConfiguredMethod(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	help := func(cmd string) string {
+		out.Reset()
+		mustRun(t, app, 0, "help", cmd)
+		return out.String()
+	}
+	if h := help("vault"); !strings.Contains(h, "(pede a autenticação completa)") {
+		t.Fatalf("antes do setup: %s", h)
+	}
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "test-client", "--client-secret", "secret", "--email", "dev@example.com")
+	vault, config := help("vault"), help("config")
+	if !strings.Contains(vault, "(pede o login)") || !strings.Contains(config, "depois de aprovar com o login, run e edit") {
+		t.Fatalf("ajuda com login:\n%s\n%s", vault, config)
+	}
+	for _, h := range []string{vault, config} {
+		if strings.Contains(h, "login ou código") || strings.Contains(h, "{metodo}") {
+			t.Fatalf("ajuda com texto fixo: %s", h)
+		}
+	}
+}
