@@ -144,6 +144,29 @@ var actionLabels = map[string]string{
 // valueLabels names other values written in English.
 var valueLabels = map[string]string{"registered": "registrado"}
 
+// DurationLabel says a duration for people, in minutes and hours: "30
+// minutos", "1 hora", "12 horas", "1 hora e 30 minutos" (never "30m0s").
+func DurationLabel(d time.Duration) string {
+	d = d.Round(time.Minute)
+	if d < time.Minute {
+		return "menos de 1 minuto"
+	}
+	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
+	unit := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return strconv.Itoa(n) + " " + many
+	}
+	switch {
+	case h == 0:
+		return unit(m, "minuto", "minutos")
+	case m == 0:
+		return unit(h, "hora", "horas")
+	}
+	return unit(h, "hora", "horas") + " e " + unit(m, "minuto", "minutos")
+}
+
 // TypeLabel names an audit event type for people.
 func TypeLabel(t string) string {
 	if l := typeLabels[t]; l != "" {
@@ -203,7 +226,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}()
 
 	fmt.Fprintf(out, "EnvGuard: auditoria no navegador: %s\n", url)
-	fmt.Fprintf(out, "A página fica disponível por %s; Ctrl+C encerra antes.\n", timeout.Round(time.Minute))
+	fmt.Fprintf(out, "A página fica disponível por %s; Ctrl+C encerra antes.\n", DurationLabel(timeout))
 	if s.OpenBrowser != nil {
 		if err := s.OpenBrowser(url); err != nil {
 			fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)

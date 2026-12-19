@@ -165,6 +165,7 @@ type VaultRow struct {
 	Search bool   // folder not found here: offer to look for it
 	Link   string // entry local/<name> to link to a folder
 	Move   string // project file that can be moved into the vault
+	Place  string // set by the home: the entry, when it is not local/<name>
 }
 
 // ProtectPlan is what "Proteger um projeto" will do in a folder.
@@ -299,6 +300,7 @@ type Server struct {
 	NoticesRegister func() error
 
 	csrf    string
+	started time.Time // when Run began: "Ela fica aberta por até …"
 	expires time.Time
 	extend  chan struct{} // SetExpires moved expires
 	window  bool          // shown in the application window it follows
@@ -473,6 +475,8 @@ type pageData struct {
 	CanUninstall bool
 	Notice       string
 	Error        string
+	OpenFor      string // "30 minutos", "12 horas": how long the home stays open
+	Organizing   int    // files in "A organizar", counted on Início (achado 48)
 }
 
 // Run serves the page until ctx ends or the timeout passes.
@@ -494,7 +498,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
 			single = nil
 			if openExisting(s.SinglePort, s.StartPath, s.Install) {
-				fmt.Fprintln(out, "EnvGuard: a home já está aberta em outro terminal; abri de novo no navegador.")
+				fmt.Fprintln(out, "EnvGuard: a home já estava aberta; abri de novo nela.")
 				return nil
 			}
 		}
@@ -515,8 +519,9 @@ func (s *Server) Run(ctx context.Context) error {
 	url := "http://" + host + base
 	s.backURL = url + "/volta"
 	s.mu.Lock()
+	s.started = time.Now()
 	if s.expires.IsZero() { // SetExpires may come first
-		s.expires = time.Now().Add(timeout)
+		s.expires = s.started.Add(timeout)
 	}
 	if s.extend == nil {
 		s.extend = make(chan struct{}, 1)
@@ -626,7 +631,11 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("entrada inválida")
 		}
 		name := s.entryName(entry)
-		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) { return s.VaultRemove(win, entry) })
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) {
+			msg, err := s.VaultRemove(win, entry)
+			// The name is read before: the project may leave the registry.
+			return strings.ReplaceAll(msg, entry, name), err
+		})
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {
@@ -719,7 +728,10 @@ func (s *Server) Run(ctx context.Context) error {
 		if !ok {
 			return "", fmt.Errorf("escolha um intervalo da lista")
 		}
-		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.start(func() { s.SetWindow(sec) })
+		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.startResult("mudar o intervalo", func() (string, error) {
+			s.SetWindow(sec)
+			return windowResult(sec, s.status())
+		})
 	}))
 	mux.HandleFunc(base+"/config/passkey/cadastrar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.PasskeyAdd == nil {
@@ -755,10 +767,12 @@ func (s *Server) Run(ctx context.Context) error {
 		if s.NewRecovery == nil {
 			return "", errNotFound
 		}
-		return "Criando a chave nova. Se o cofre tem arquivos, a aprovação abre numa nova janela; depois, a chave fica em Downloads.", s.start(func() {
-			if _, err := s.NewRecovery(); err != nil {
+		return "Criando a chave nova. Se o cofre tem arquivos, a aprovação abre numa nova janela; depois, o resultado aparece aqui.", s.startResult("criar a chave de recuperação", func() (string, error) {
+			msg, err := s.NewRecovery()
+			if err != nil {
 				fmt.Fprintf(s.out(), "EnvGuard: %v\n", err)
 			}
+			return msg, err
 		})
 	}))
 	mux.HandleFunc(base+"/config/incluir-recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
@@ -872,7 +886,13 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("para remover tudo, marque que leu a lista e digite remover")
 		}
 		revoke := all && r.PostFormValue("tirar") == "1"
-		return "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", s.start(func() { s.UninstallRun(all, revoke) })
+		return "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", s.startResult("desinstalar", func() (string, error) {
+			s.UninstallRun(all, revoke)
+			if s.Uninstalled != nil && s.Uninstalled() != "" {
+				return "", nil // every page shows the end
+			}
+			return "", errUninstallNotDone
+		})
 	}))
 	mux.HandleFunc(base+"/editar", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.Edit == nil {
@@ -914,8 +934,7 @@ func (s *Server) Run(ctx context.Context) error {
 		s.dropAll()   // files sent from the browser leave memory with the home
 	}()
 
-	fmt.Fprintf(out, "EnvGuard: home no navegador: %s\n", url)
-	fmt.Fprintf(out, "A página fica disponível por %s; Ctrl+C encerra antes.\n", timeout.Round(time.Minute))
+	fmt.Fprintln(out, startLines(url, s.inWindow(), time.Until(s.expiresAt()), isTerminal(out)))
 	if single != nil {
 		sctx, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -1020,6 +1039,46 @@ var errBusy = fmt.Errorf("Ainda há outra operação aberta. Volte a ela ou canc
 // start runs fn in the background, one action at a time.
 func (s *Server) start(fn func()) error {
 	return s.startOp("", nil, fn)
+}
+
+// startResult is start for an action with a result: its message, or its
+// error, shows once on the next page of the home (achados 87, 89 e 74 da
+// bateria de QA), as the result of an action that borrowed the window.
+func (s *Server) startResult(what string, fn func() (string, error)) error {
+	return s.start(func() {
+		msg, err := fn()
+		if msg == "" && err == nil {
+			return
+		}
+		s.mu.Lock()
+		s.result = &actionResult{msg: msg, err: err, what: what}
+		s.mu.Unlock()
+	})
+}
+
+// errUninstallNotDone: Desinstalar ended without removing anything (the
+// approval was denied or expired, or the access could not be taken out).
+var errUninstallNotDone = fmt.Errorf("nada foi removido e o EnvGuard continua instalado. Se a aprovação foi negada ou expirou, peça de novo")
+
+// windowResult says whether "Sem novo código ou passkey por" changed to sec,
+// read back from the configuration (SetWindow answers nothing).
+func windowResult(sec int, st Status) (string, error) {
+	label := ""
+	for _, c := range WindowChoices {
+		if c.Sec == st.WindowSec {
+			label = c.Label
+		}
+	}
+	if st.WindowSec != sec {
+		if label == "" {
+			return "", fmt.Errorf("o intervalo não mudou")
+		}
+		return "", fmt.Errorf("o intervalo não mudou; continua %s", strings.ToLower(label))
+	}
+	if sec == 0 {
+		return "Pronto: cada pedido volta a pedir o código, o login ou a passkey.", nil
+	}
+	return "Pronto: sem novo código ou passkey por " + label + ".", nil
 }
 
 // flash is a notice waiting for the GET that follows a POST.
@@ -1318,6 +1377,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	if s.TitleSide {
 		d.TitleSide = s.InstallSide
 	}
+	s.mu.Lock()
+	if !s.started.IsZero() && s.expires.After(s.started) {
+		d.OpenFor = logpage.DurationLabel(s.expires.Sub(s.started))
+	}
+	s.mu.Unlock()
 	left := int(time.Until(s.expiresAt()).Seconds())
 	d.EndIn = max(left, 0)
 	d.WarnIn = max(left-120, 0)
@@ -1332,7 +1396,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Page, d.Title = "inicio", "Início"
 		d.CanPasskey = st.Configured && st.PasskeyHint && s.PasskeyAdd != nil
 		list, notes, _ := s.index(st, "")
-		d.Notes = notes
+		d.Notes = scanNotes(notes)
 		s.summarize(&d, list)
 		if count, err := audit.Verify(s.AuditPath); err != nil {
 			if os.IsNotExist(err) {
@@ -1349,7 +1413,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			d.LastEvent = ev.Time.Local().Format("02/01 15:04") + " · " + logpage.TypeLabel(ev.Type)
 			if s.Summary != nil {
 				if sum := s.Summary(ev); sum != "" {
-					d.LastEvent += " · " + sum
+					d.LastEvent += " · " + s.vaultPlace(sum)
 				}
 			}
 		}
@@ -1357,6 +1421,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if s.Vault != nil && st.Configured {
 			v := s.Vault(append([]string(nil), s.Scan...))
 			vault = &v
+		}
+		if s.canOrganize(st) {
+			d.Organizing = len(s.Organize())
 		}
 		d.Checklist = checklist(base, st, vault, &d)
 		s.mu.Lock()
@@ -1377,8 +1444,20 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Query = strings.TrimSpace(q.Get("q"))
 		d.Filter = q.Get("filtro")
 		d.Folder = strings.TrimSpace(q.Get("pasta"))
-		list, notes, scanned := s.index(st, d.Folder)
-		d.Notes, d.Scanned, d.Total = notes, scanned, len(list)
+		// Procurar (achado 27): ~ is the home folder, and a folder that
+		// does not exist is said in words, not with the error of the system.
+		extra := ""
+		if d.Folder != "" {
+			if dir, err := searchFolder(d.Folder); err != nil {
+				if d.Error == "" {
+					d.Error = "Procurei em " + d.Folder + ": " + err.Error() + "."
+				}
+			} else {
+				extra = dir
+			}
+		}
+		list, notes, scanned := s.index(st, extra)
+		d.Notes, d.Scanned, d.Total = scanNotes(notes), scanned, len(list)
 		s.summarize(&d, list)
 		d.ShowMissing = q.Get("ausentes") == "1"
 		for _, p := range list {
@@ -1485,6 +1564,18 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		if s.Vault != nil {
 			d.Vault = s.Vault(scan)
+		}
+		// The project by its name (achados 44 e 105): the place in the vault
+		// shows below it only when it says something ("github.com/…"), never
+		// "local/…".
+		for i := range d.Vault.Rows {
+			rw := &d.Vault.Rows[i]
+			if rw.Name == "" {
+				rw.Name = s.entryName(rw.Entry)
+			}
+			if !strings.HasPrefix(rw.Entry, "local/") && rw.Entry != rw.Name {
+				rw.Place = rw.Entry
+			}
 		}
 		if searchErr != "" && d.Error == "" {
 			d.Error = searchErr
@@ -1637,13 +1728,18 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 			add(checkItem{Done: true, Title: "Cofre com cópia no repositório privado"})
 		}
 		if v.NoAccess > 0 {
-			add(checkItem{Bad: true, Title: fmt.Sprintf("Este computador ainda não lê %d arquivo(s) do cofre", v.NoAccess),
+			add(checkItem{Bad: true, Title: fmt.Sprintf("Este computador ainda não lê %s do cofre", plural(v.NoAccess, "arquivo", "arquivos")),
 				Text: "Dê acesso a ele a partir do computador que já lê o cofre.", Link: base + "/cofre", Label: "Como resolver"})
 		}
 	}
 	if d.PlainEnv > 0 {
 		add(checkItem{Bad: true, Title: fmt.Sprintf("%d .env em texto puro", d.PlainEnv), Text: "Um agente de IA consegue ler esses arquivos.",
 			Link: base + "/projetos?filtro=aviso", Label: "Proteger"})
+	}
+	if d.Organizing > 0 {
+		add(checkItem{Title: plural(d.Organizing, "arquivo", "arquivos") + " em A organizar",
+			Text: "Enviados sem projeto: já estão cifrados no cofre, mas o envguard run só usa um arquivo ligado a um projeto.",
+			Link: base + "/projetos#org-t", Label: "Organizar"})
 	}
 	if d.VerifyOK {
 		add(checkItem{Done: true, Title: "Auditoria íntegra", Text: d.VerifyMsg + "."})
@@ -1809,6 +1905,31 @@ func (s *Server) entryName(entry string) string {
 		return entry[i+1:]
 	}
 	return entry
+}
+
+// vaultPlace names a place in the vault by its project (achado 44):
+// "local/pagamentos/.env.enc" is "pagamentos · .env.enc", and an entry of the
+// registry is its project's name. Other text passes as it is.
+func (s *Server) vaultPlace(text string) string {
+	for _, p := range s.regView().Projects {
+		if p.Entry == "" || p.Name == "" {
+			continue
+		}
+		if text == p.Entry {
+			return p.Name
+		}
+		if rest, ok := strings.CutPrefix(text, p.Entry+"/"); ok {
+			return p.Name + " · " + rest
+		}
+	}
+	rest, ok := strings.CutPrefix(text, "local/")
+	if !ok || rest == "" || strings.Contains(text, " ") {
+		return text
+	}
+	if name, file, ok := strings.Cut(rest, "/"); ok && name != "" && file != "" {
+		return name + " · " + file
+	}
+	return strings.TrimSuffix(rest, "/")
 }
 
 // maxSearched is how many Procurar folders the Cofre keeps searching.
