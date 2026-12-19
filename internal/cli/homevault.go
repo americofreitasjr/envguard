@@ -298,10 +298,46 @@ func (a *App) knownRoots(scan []string) map[string]string {
 	// again on each visit (achado 75 da bateria de QA).
 	deadline := time.Now().Add(findRootsBudget)
 	for _, dir := range scan {
-		for _, r := range findGitRootsUntil(dir, 4, deadline) {
+		for _, r := range scanCache.roots(dir, deadline) {
 			add(r)
 		}
 	}
+	return roots
+}
+
+// scanCache keeps what the search of a folder found for scanTTL: the folders
+// searched stay on the Cofre page, which is drawn again on each visit, and
+// walking them every time made it slow (achado 75 da bateria de QA). Only
+// folder paths are kept, in memory.
+var scanCache = &rootsCache{found: map[string]cachedRoots{}}
+
+var scanTTL = 5 * time.Minute
+
+type cachedRoots struct {
+	roots []string
+	at    time.Time
+}
+
+type rootsCache struct {
+	mu    sync.Mutex
+	found map[string]cachedRoots
+}
+
+func (c *rootsCache) roots(dir string, deadline time.Time) []string {
+	key := filepath.Clean(dir)
+	c.mu.Lock()
+	hit, ok := c.found[key]
+	c.mu.Unlock()
+	if ok && time.Since(hit.at) < scanTTL {
+		return hit.roots
+	}
+	roots := findGitRootsUntil(dir, 4, deadline)
+	c.mu.Lock()
+	if len(c.found) > 100 {
+		c.found = map[string]cachedRoots{}
+	}
+	c.found[key] = cachedRoots{roots: roots, at: time.Now()}
+	c.mu.Unlock()
 	return roots
 }
 

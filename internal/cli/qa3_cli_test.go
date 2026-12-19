@@ -282,3 +282,24 @@ func TestUninstallRevokeNeedsRepository(t *testing.T) {
 		t.Fatalf("sem aviso: %s", outOf(app).String())
 	}
 }
+
+// Achado 75: a folder searched is walked once and kept for a while, not on
+// each visit to the Cofre page.
+func TestScanCacheKeepsSearch(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "a", ".git"), 0o700)
+	app, _, _ := newTestApp(t, t.TempDir())
+	if roots := app.knownRoots([]string{dir}); len(roots) != 1 {
+		t.Fatalf("primeira busca: %v", roots)
+	}
+	_ = os.MkdirAll(filepath.Join(dir, "b", ".git"), 0o700)
+	if roots := app.knownRoots([]string{dir}); len(roots) != 1 {
+		t.Fatalf("a pasta foi varrida de novo: %v", roots)
+	}
+	old := scanTTL
+	scanTTL = 0
+	defer func() { scanTTL = old }()
+	if roots := app.knownRoots([]string{dir}); len(roots) != 2 {
+		t.Fatalf("depois do prazo: %v", roots)
+	}
+}
