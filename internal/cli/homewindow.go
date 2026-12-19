@@ -47,7 +47,8 @@ const (
 // browser profile of the window (appwindow.InUse): the home closes when no
 // EnvGuard window is left. If the page went to the default browser
 // (appwindow.FellBack) or the window never shows, nothing changes: the home
-// closes after the time of today.
+// closes after the time of today. Once the window showed, only its closing
+// ends the home.
 type windowWatch struct {
 	inUse    func() bool
 	fellBack func() bool
@@ -105,9 +106,13 @@ func (w windowWatch) run(stop <-chan struct{}) watchEnd {
 			return watchStopped
 		}
 		elapsed := w.now().Sub(start)
-		if w.fellBack() || (!seen && elapsed >= w.startWait) {
-			if !fell && (seen || w.assumed) {
-				expire(start.Add(w.limit), false) // it had grown when the window showed
+		// Once the window showed, the home stays with it until it closes:
+		// FellBack only tells about the last page opened (an approval, say,
+		// after "Usar o navegador padrão"), not about this one (achado 90
+		// da bateria de QA).
+		if !seen && (w.fellBack() || elapsed >= w.startWait) {
+			if !fell && w.assumed {
+				expire(start.Add(w.limit), false)
 			}
 			fell = true
 			if elapsed >= w.limit {

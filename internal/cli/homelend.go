@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"strings"
@@ -61,6 +62,17 @@ func (l *homeLend) handed() string {
 		return ""
 	}
 	return l.win.Handed()
+}
+
+// baseCtx is the context of a request: it ends when the person cancels, on
+// the home, the operation that lent its window ("Cancelar essa operação"),
+// so the approval, the editor or the export page close with it. Requests
+// from the terminal never end that way.
+func (a *App) baseCtx() context.Context {
+	if a.lend == nil {
+		return context.Background()
+	}
+	return a.lend.win.Context()
 }
 
 // backFor is release.*.Back: the home's address for the approval page at

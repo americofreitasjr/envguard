@@ -264,6 +264,11 @@ func plural(n int, one, many string) string {
 	return many
 }
 
+// count writes "1 arquivo" or "2 arquivos" (nada de "arquivo(s)").
+func count(n int, one, many string) string {
+	return fmt.Sprintf("%d %s", n, plural(n, one, many))
+}
+
 func (a *App) renameProject(id, name string) (string, error) {
 	name = registry.CleanName(name)
 	if name == "" {

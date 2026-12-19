@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -237,7 +236,7 @@ func (a *App) authorizeRequest(req *request.Request, event string, fn func() (ma
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return auditFailed(stderr, err)
 	}
-	grant, err := a.releaser(dev.Config).Release(context.Background(), req)
+	grant, err := a.releaser(dev.Config).Release(a.baseCtx(), req)
 	if err != nil {
 		return a.releaseFailed(log, req.ID, err)
 	}

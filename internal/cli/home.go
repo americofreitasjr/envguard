@@ -428,6 +428,11 @@ func (a *App) exportFromHome(ctx context.Context, w *homepage.Window, files []st
 	l := &homeLend{win: w}
 	b := *a
 	b.lend = l
+	// Cancelar essa operação, on the home, ends the export too.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stopCancel := context.AfterFunc(w.Context(), cancel)
+	defer stopCancel()
 	msg, err := b.exportFiles(ctx, opExportAll, files, "envguard home")
 	if r := l.deniedText(); r != "" {
 		fmt.Fprintln(stderr, "EnvGuard: exportação negada.")

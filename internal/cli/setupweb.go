@@ -42,6 +42,9 @@ func (a *App) setupWeb() int {
 		Account:       inst.Host,
 		Hostname:      inst.Name(),
 		SameVault:     a.sameVault(),
+		SinglePort:    a.homePort(),
+		Install:       inst.ID,
+		HomeNext:      true,
 		CheckRecovery: checkRecoveryFile,
 		Save: func(cfg keystore.Config) (string, error) {
 			d, err := keystore.New(cfg)
@@ -68,7 +71,7 @@ func (a *App) setupWeb() int {
 				return err
 			}
 			if empty {
-				return errors.New("o remote está vazio; num primeiro computador, escolha começar um cofre novo e conecte o remote depois")
+				return setup.ErrVaultEmpty
 			}
 			return nil
 		},
@@ -103,8 +106,15 @@ func (a *App) setupWeb() int {
 	defer stop()
 	res, err := srv.Run(ctx)
 	if err != nil {
-		if setup.IsCanceled(err) {
+		switch {
+		case setup.IsCanceled(err):
 			fmt.Fprintln(stderr, "Configuração cancelada; nada foi salvo.")
+			return 1
+		case errors.Is(err, setup.ErrAlreadyOpen):
+			// The setup already said it opened the other window again.
+			return 0
+		case errors.Is(err, setup.ErrConfiguredElsewhere):
+			fmt.Fprintln(stderr, "Este computador foi configurado em outra janela; nada foi salvo nesta.")
 			return 1
 		}
 		fmt.Fprintf(stderr, "erro: %v\n", err)
@@ -121,7 +131,10 @@ func (a *App) setupWeb() int {
 	case res.VaultError != "":
 		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)
 	case res.RecoverWith != "":
-		return a.recoverVault(res.RecoverWith, res.Rotate)
+		if code := a.recoverVault(res.RecoverWith, res.Rotate); code != 0 {
+			return code
+		}
+		return a.openHomeAfterSetup()
 	case res.SameVault && res.AccessError == "":
 		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). A home do Windows abriu em Cofre → Dar acesso: confira o final da chave, aprove e depois, aqui, home → Cofre → Sincronizar.\n", res.VaultRemote, res.VaultFiles)
 	case res.VaultRemote != "":
@@ -130,8 +143,19 @@ func (a *App) setupWeb() int {
 	if res.RecoveryPath != "" {
 		fmt.Fprintf(stdout, "Chave de recuperação em %s: copie para fora deste computador e apague daqui.\n", res.RecoveryPath)
 	}
-	fmt.Fprintln(stdout, "Próximo passo: envguard (abre a home; lá, Proteger um projeto).")
-	return 0
+	return a.openHomeAfterSetup()
+}
+
+// openHomeAfterSetup opens the home in this same process when the setup ends
+// well (achado 15 da bateria de QA): the setup page says so (HomeNext), and
+// whoever started from the shortcut has no terminal to type envguard in. The
+// fixed port is free again: the setup closed it before returning.
+func (a *App) openHomeAfterSetup() int {
+	if a.homeAfterSetup != nil {
+		return a.homeAfterSetup()
+	}
+	fmt.Fprintln(a.stdout(), "Abrindo a home (lá, Proteger um projeto).")
+	return a.runHome(nil, "")
 }
 
 // recoveryPath picks a new file in Downloads (or the home folder when there is

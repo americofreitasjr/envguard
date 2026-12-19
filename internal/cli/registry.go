@@ -248,7 +248,7 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 		if errors.As(err, &ce) {
 			return fmt.Errorf("o registro foi gravado aqui, mas o cofre tem um conflito a resolver (Cofre → Sincronizar): %v", err)
 		}
-		fmt.Fprintf(a.stderr(), "aviso: registro gravado no cofre, mas não enviado ao remote (%v); vai no próximo envio\n", err)
+		fmt.Fprintf(a.stderr(), "aviso: registro gravado no cofre, mas não enviado ao repositório privado (%v); vai no próximo envio\n", err)
 	}
 	return nil
 }

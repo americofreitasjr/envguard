@@ -154,7 +154,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 				}); err != nil {
 					return errors.New("auditoria indisponível")
 				}
-				result = fmt.Sprintf("%s (%s, %d arquivo(s))", filename, formatLabel(format), len(abs))
+				result = fmt.Sprintf("%s (%s, %s)", filename, formatLabel(format), count(len(abs), "arquivo", "arquivos"))
 				return nil
 			},
 		}

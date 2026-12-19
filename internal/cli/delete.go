@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -71,7 +70,7 @@ func (a *App) deleteNow(files []string) error {
 		return fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
 	}
 	// Full authentication, never the window without reauthentication (decision 16).
-	grant, err := a.releaser(dev.Config).Release(context.Background(), req)
+	grant, err := a.releaser(dev.Config).Release(a.baseCtx(), req)
 	if err != nil {
 		a.releaseFailed(log, req.ID, err)
 		return errors.New("o pedido não foi aprovado")
@@ -119,9 +118,9 @@ func (a *App) deleteNow(files []string) error {
 		if err := repo.Commit(msg, rels); err != nil {
 			fmt.Fprintf(a.stderr(), "aviso: os arquivos saíram, mas o commit no cofre falhou: %v\n", err)
 		} else if err := repo.PushQuiet(); err != nil {
-			fmt.Fprintf(a.stderr(), "aviso: exclusão gravada no cofre, mas não enviada ao remote (%v); vai no próximo envio\n", err)
+			fmt.Fprintf(a.stderr(), "aviso: exclusão gravada no cofre, mas não enviada ao repositório privado (%v); vai no próximo envio\n", err)
 		}
 	}
-	fmt.Fprintf(a.stderr(), "EnvGuard: %d de %d arquivo(s) excluído(s).\n", gone, len(req.Files))
+	fmt.Fprintf(a.stderr(), "EnvGuard: %d de %s %s.\n", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
 	return nil
 }

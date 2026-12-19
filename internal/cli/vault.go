@@ -199,13 +199,23 @@ func (a *App) newRequest(op string, t encTarget, argv []string) (*request.Reques
 	if err != nil {
 		return nil, err
 	}
+	dir := t.ProjectDir
 	if t.InVault {
-		req.SetProject(t.ProjectDir, t.ProjectFile, t.VaultRel)
+		pf := t.ProjectFile
+		vf, ok := a.vaultFileOf(t.Path)
+		if dir == "" && ok && vf.Folder != "" {
+			// A vault file opened from the home: the folder linked on this
+			// computer, for the approval's Pasta (achado 130 da bateria de QA).
+			dir, pf = vf.Folder, filepath.Join(vf.Folder, filepath.FromSlash(vf.Rel))
+		}
+		req.SetProject(dir, pf, t.VaultRel)
+		if ok {
+			req.Project = vf.Name
+		}
 	}
 	if t.Twin != "" {
 		req.Twin = t.Twin
 	}
-	dir := t.ProjectDir
 	if dir == "" {
 		dir = a.cwd()
 	}
@@ -213,6 +223,26 @@ func (a *App) newRequest(op string, t encTarget, argv []string) (*request.Reques
 		req.Project = lk.Project.Name
 	}
 	return req, nil
+}
+
+// fileLabel names a file for the person: "<projeto> · <arquivo>" for a vault
+// file, never the vault's folder (achado 66 da bateria de QA); the path
+// otherwise.
+func (a *App) fileLabel(t encTarget, project string) string {
+	if !t.InVault {
+		return t.Path
+	}
+	name := filepath.Base(t.Path)
+	if vf, ok := a.vaultFileOf(t.Path); ok {
+		name = vf.Rel
+		if project == "" {
+			project = vf.Name
+		}
+	}
+	if project == "" {
+		return name
+	}
+	return project + " · " + name
 }
 
 // commitVault commits the vault files an operation wrote, then pushes. A push
@@ -245,7 +275,7 @@ func (a *App) commitVault(dev *keystore.Device, op string, files ...string) {
 		return
 	}
 	if err := repo.PushQuiet(); err != nil {
-		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao remote (%v); vai no próximo envio ou em Sincronizar, na home (Cofre)\n", err)
+		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao repositório privado (%v); vai no próximo envio ou em Sincronizar, na home (Cofre)\n", err)
 	}
 }
 
@@ -328,12 +358,12 @@ func (a *App) vaultStatus() int {
 		fmt.Fprintf(out, "Repositório:    %s\n", st.Remote)
 		switch {
 		case st.Pending > 0:
-			fmt.Fprintf(out, "Envio:          %d alteração(ões) não enviada(s) (home → Cofre → Sincronizar)\n", st.Pending)
+			fmt.Fprintf(out, "Envio:          %s (home → Cofre → Sincronizar)\n", plural(st.Pending, "1 alteração não enviada", fmt.Sprintf("%d alterações não enviadas", st.Pending)))
 		default:
 			fmt.Fprintln(out, "Envio:          em dia")
 		}
 		if st.Behind > 0 {
-			fmt.Fprintf(out, "                %d alteração(ões) no repositório ainda não trazida(s)\n", st.Behind)
+			fmt.Fprintf(out, "                %s\n", plural(st.Behind, "1 alteração no repositório ainda não trazida", fmt.Sprintf("%d alterações no repositório ainda não trazidas", st.Behind)))
 		}
 	}
 	if st.LastCommit != "" {
@@ -385,7 +415,7 @@ func (a *App) vaultSync(args []string) int {
 	if err != nil {
 		var ce *vault.ConflictError
 		if errors.As(err, &ce) {
-			fmt.Fprintln(stderr, "A sincronização parou: a mesma variável mudou aqui e no remote. Nada foi alterado.")
+			fmt.Fprintln(stderr, "A sincronização parou: a mesma variável mudou aqui e no repositório privado. Nada foi alterado.")
 			for _, c := range ce.Conflicts {
 				what := strings.Join(c.Vars, ", ")
 				if what == "" {
@@ -395,7 +425,7 @@ func (a *App) vaultSync(args []string) int {
 			}
 			fmt.Fprintln(stderr, "Escolha o lado, só para essas variáveis (nada é decifrado):")
 			fmt.Fprintln(stderr, "  envguard vault sync --manter aqui      fica com os valores deste computador")
-			fmt.Fprintln(stderr, "  envguard vault sync --manter remote    fica com os valores do remote")
+			fmt.Fprintln(stderr, "  envguard vault sync --manter remote    fica com os valores do repositório privado")
 			_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "sync", "result": "conflito", "files": len(ce.Conflicts)})
 			return 1
 		}
@@ -406,12 +436,12 @@ func (a *App) vaultSync(args []string) int {
 	case res.UpToDate:
 		fmt.Fprintln(out, "Cofre em dia com o repositório privado.")
 	case res.Merged:
-		fmt.Fprintln(out, "Alterações daqui e do remote juntadas.")
+		fmt.Fprintln(out, "Alterações daqui e do repositório privado juntadas.")
 	case res.Pulled:
-		fmt.Fprintln(out, "Alterações do remote trazidas.")
+		fmt.Fprintln(out, "Alterações do repositório privado trazidas.")
 	}
 	if res.Pushed {
-		fmt.Fprintln(out, "Alterações enviadas ao remote.")
+		fmt.Fprintln(out, "Alterações enviadas ao repositório privado.")
 	}
 	fields := map[string]any{"action": "sync", "pulled": res.Pulled, "merged": res.Merged, "pushed": res.Pushed}
 	if prefer != "" {
@@ -435,10 +465,10 @@ func (a *App) vaultRemote(url string) int {
 	}
 	same := dev.Config.VaultRemote == url
 	if same && a.vaultRepo(dev).Exists() {
-		fmt.Fprintln(out, "Nada a mudar: o cofre já usa esse remote.")
+		fmt.Fprintln(out, "Nada a mudar: o cofre já usa esse repositório.")
 		return 0
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
 	defer stop()
 	empty, err := vault.LsRemote(ctx, url)
 	if err != nil {
@@ -456,7 +486,7 @@ func (a *App) vaultRemote(url string) int {
 			return code
 		}
 		fmt.Fprintf(out, "Remote do cofre: %s\n", url)
-		fmt.Fprintln(out, "Mesmo privado, o remote mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
+		fmt.Fprintln(out, "Mesmo privado, o repositório mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
 	}
 	repo := a.vaultRepo(dev)
 	if !repo.Exists() {
@@ -468,7 +498,7 @@ func (a *App) vaultRemote(url string) int {
 				return 1
 			}
 			files := repo.Files()
-			fmt.Fprintf(out, "Cofre trazido do remote para %s (%d arquivos).\n", repo.Dir, len(files))
+			fmt.Fprintf(out, "Cofre trazido do repositório privado para %s (%s).\n", repo.Dir, count(len(files), "arquivo", "arquivos"))
 			a.printAccessHint(dev, files)
 			return 0
 		}
@@ -479,7 +509,7 @@ func (a *App) vaultRemote(url string) int {
 		fmt.Fprintf(out, "Cofre criado em %s.\n", repo.Dir)
 	}
 	if !empty {
-		fmt.Fprintln(out, "O remote já tem um cofre; sincronizando.")
+		fmt.Fprintln(out, "O repositório já tem um cofre; sincronizando.")
 	}
 	if _, err := repo.Sync(ctx); err != nil {
 		fmt.Fprintf(stderr, "aviso: %v\n", err)
@@ -502,7 +532,7 @@ func (a *App) authorizeConfig(dev *keystore.Device, argv []string, change func()
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return auditFailed(stderr, err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
 	defer stop()
 	grant, err := a.releaser(dev.Config).Release(ctx, req)
 	if err != nil {
@@ -544,13 +574,13 @@ func (a *App) vaultClone(url string) int {
 	files := (&vault.Repo{Dir: repo.Dir}).Files()
 	fmt.Fprintf(out, "Cofre clonado em %s (%d arquivos).\n", repo.Dir, len(files))
 	if dev.Config.VaultRemote != url {
-		fmt.Fprintln(out, "Gravando o remote neste computador (pede aprovação).")
+		fmt.Fprintln(out, "Gravando o endereço do repositório neste computador (pede aprovação).")
 		if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
 			before := dev.Config.VaultRemote
 			dev.Config.VaultRemote = url
 			return map[string]any{"vault_remote": url, "previous_vault_remote": before}
 		}); code != 0 {
-			fmt.Fprintln(stderr, "O cofre foi clonado, mas o remote não foi gravado; depois: envguard vault remote "+url)
+			fmt.Fprintln(stderr, "O cofre foi trazido, mas o endereço do repositório não foi gravado; depois: envguard vault remote "+url)
 			return code
 		}
 	}
@@ -603,7 +633,7 @@ func (a *App) vaultMove(args []string) int {
 	}
 	vt, ok := a.vaultTarget(src)
 	if !ok {
-		fmt.Fprintln(stderr, "erro: este projeto não tem remote git; escolha a pasta dele na home: Cofre → Escolher a pasta")
+		fmt.Fprintln(stderr, "erro: este projeto não está num repositório git com endereço (GitHub, GitLab…); escolha a pasta dele na home: Cofre → Escolher a pasta")
 		return 1
 	}
 	if existing, err := os.ReadFile(vt.Path); err == nil && string(existing) != string(data) {
@@ -665,7 +695,7 @@ func (a *App) vaultLink(args []string) int {
 	}
 	entry := args[0]
 	if !strings.HasPrefix(entry, "local/") || !vault.ValidEntry(entry) {
-		fmt.Fprintln(stderr, "erro: só entradas local/<nome> precisam de ligação; as outras vêm do remote git do projeto")
+		fmt.Fprintln(stderr, "erro: só entradas local/<nome> precisam de ligação; as outras vêm do endereço do repositório git do projeto")
 		return 2
 	}
 	folder := a.cwd()

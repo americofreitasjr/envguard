@@ -19,7 +19,6 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/notify"
-	"github.com/americofreitasjr/envguard/internal/vault"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
@@ -183,7 +182,7 @@ func (u *homeUninstall) run(all, revoke bool) {
 		fmt.Fprintln(stderr, "EnvGuard: a desinstalação não foi aprovada; nada foi removido.")
 		return
 	}
-	if all && revoke && dev.Config.VaultRemote != "" && len((&vault.Repo{Dir: a.vaultDir()}).Files()) > 0 {
+	if all && revoke && dev.Config.VaultRemote != "" && countWith((&homeVault{a: a}).vaultFiles(), dev.Recipient()) > 0 {
 		if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
 			fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
 			return

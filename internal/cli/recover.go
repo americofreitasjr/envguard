@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 
 	"filippo.io/age"
@@ -17,13 +19,28 @@ import (
 // one replaces it in the same approval.
 
 // checkRecoveryFile validates a recovery key file without keeping it.
+// Its messages go to the terminal as they are (the setup page has its own),
+// without the error of the system or of age (achado 5 da bateria de QA).
 func checkRecoveryFile(path string) error {
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("não achei a chave de recuperação em %s; confira o caminho (por exemplo, se o pendrive está conectado)", path)
+	case err != nil:
+		return fmt.Errorf("não foi possível abrir %s; confira se este usuário pode ler o arquivo", path)
+	case info.IsDir():
+		return fmt.Errorf("%s é uma pasta; informe o arquivo da chave de recuperação (por exemplo, recuperacao-envguard.txt)", path)
+	}
 	id, err := loadIdentityFile(path)
 	if err != nil {
-		return fmt.Errorf("não foi possível ler a chave de recuperação em %s: %v", path, err)
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			return fmt.Errorf("não foi possível abrir %s; confira se este usuário pode ler o arquivo", path)
+		}
+		return fmt.Errorf("%s não é uma chave de recuperação do EnvGuard", path)
 	}
 	if _, ok := id.(*age.X25519Identity); !ok {
-		return errors.New("esse arquivo não é uma chave de recuperação do EnvGuard")
+		return fmt.Errorf("%s não é uma chave de recuperação do EnvGuard", path)
 	}
 	return nil
 }

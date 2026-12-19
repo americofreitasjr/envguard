@@ -49,14 +49,15 @@ func newTestApp(t *testing.T, tmp string) (*App, *bytes.Buffer, *bytes.Buffer) {
 	// Stdout and Stderr share one buffer: assertions look at everything the user sees.
 	var out, errb bytes.Buffer
 	app := &App{
-		Stdin:      strings.NewReader("s\n"),
-		Stdout:     &out,
-		Stderr:     &out,
-		DevicePath: filepath.Join(tmp, "device"),
-		AuditPath:  filepath.Join(tmp, "audit.jsonl"),
-		Getwd:      os.Getwd,
-		VaultPath:  filepath.Join(t.TempDir(), "cofre"),
-		HomePort:   -1,
+		Stdin:          strings.NewReader("s\n"),
+		Stdout:         &out,
+		Stderr:         &out,
+		DevicePath:     filepath.Join(tmp, "device"),
+		AuditPath:      filepath.Join(tmp, "audit.jsonl"),
+		Getwd:          os.Getwd,
+		VaultPath:      filepath.Join(t.TempDir(), "cofre"),
+		HomePort:       -1,
+		homeAfterSetup: func() int { return 0 },
 	}
 	return app, &out, &errb
 }
