@@ -23,6 +23,29 @@ O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala e
 - **Outra pasta:** `ENVGUARD_INSTALL_DIR`.
 - **Versão específica:** `ENVGUARD_VERSION=v0.1.1` antes do comando.
 
+## Homebrew e Scoop
+
+Uma alternativa aos scripts, para quem já usa um gerenciador de pacotes. Os pacotes chegam a partir da próxima versão estável (as versões de teste não entram).
+
+macOS e Linux, com [Homebrew](https://brew.sh):
+
+```bash
+brew install americofreitasjr/tap/envguard
+```
+
+Windows, com [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket
+scoop install envguard
+```
+
+O pacote traz o mesmo binário do release, com o hash do `SHA256SUMS`. No Windows, ele instala o `envguard.exe` (terminal) e o `envguardw.exe` (abre a home sem janela de terminal).
+
+- **Atualizar:** `brew upgrade envguard` ou `scoop update envguard`. Use o gerenciador, não o **Atualizar** da home, para ele continuar sabendo qual versão está instalada.
+- **Atalho e avisos no Windows:** o Scoop não cria o atalho **EnvGuard** no Menu Iniciar nem registra o link `envguard:` dos avisos; para isso, use o `install.ps1`.
+- **Desinstalar:** `brew uninstall envguard` ou `scoop uninstall envguard` removem o programa; a chave, o cofre e a auditoria ficam, como no **Remover só o programa** da home.
+
 ## Versões de teste
 
 Tags com hífen (por exemplo `v0.3.0-rc.1`) saem como **pré-lançamento**; o instalador padrão continua na última estável. Para testar uma, use o instalador da própria tag:
