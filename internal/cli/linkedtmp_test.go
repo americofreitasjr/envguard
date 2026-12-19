@@ -99,3 +99,35 @@ func TestUninstallListsLinkedFolderOnce(t *testing.T) {
 		t.Fatalf("cada pasta deve aparecer uma vez: %+v", v.Projects)
 	}
 }
+
+// Revisão da correção do macOS: uma pasta de fora (O) com um link para dentro
+// do projeto (O/l -> P/a/b). Subir pelo caminho literal a partir de O/l/c não
+// pode parar em O e usar os arquivos de outra pasta como se fossem deste
+// projeto.
+func TestFilesDirNeverLeavesProjectThroughLink(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja-api.git", "SECRET=EGCAN-lnkout1122\n")
+	mustRun(t, app, 0, "init", "--yes")
+	if err := os.MkdirAll(filepath.Join(tmp, "a", "b", "c"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	vt, ok := app.vaultTarget(filepath.Join(tmp, ".env.enc"))
+	if !ok {
+		t.Fatal("arquivo do projeto fora do cofre")
+	}
+	data, err := os.ReadFile(vt.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "outro.env.enc"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(tmp, "a", "b"), filepath.Join(other, "l")); err != nil {
+		t.Skipf("sem link simbólico: %v", err)
+	}
+	cwd := filepath.Join(other, "l", "c")
+	app.Getwd = func() (string, error) { return cwd, nil }
+	if got := app.filesDir(); canonDir(got) == canonDir(other) {
+		t.Fatalf("filesDir saiu do projeto pelo link: %s", got)
+	}
+}

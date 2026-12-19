@@ -185,6 +185,12 @@ func (a *App) filesDir() string {
 	d := filepath.Clean(cwd)
 	for range strings.Split(rel, string(filepath.Separator)) {
 		d = filepath.Dir(d)
+		// Going up the literal path may leave the project when cwd came
+		// through a link into it: stop at the first folder outside, or the
+		// files of another folder would be taken as this project's.
+		if _, in := relInside(root, d); !in {
+			break
+		}
 		if len(a.projectFiles(d)) > 0 {
 			return d
 		}
