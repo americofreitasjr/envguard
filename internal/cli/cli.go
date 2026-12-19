@@ -99,6 +99,7 @@ type App struct {
 	// homeAfterSetup replaces opening the home at the end of the setup
 	// (tests); nil opens it.
 	homeAfterSetup func() int
+	homeStart      string // the page the home opened at after the setup (tests)
 }
 
 // readPlain reads the plaintext .env named name: from memory when it came from

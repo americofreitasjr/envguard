@@ -697,7 +697,11 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", pl.path, err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "%s: acesso atualizado (%s)\n", pl.path, count(len(pl.newList), "chave com acesso", "chaves com acesso"))
+		label := pl.path
+		if vf, ok := a.vaultFileOf(pl.path); ok {
+			label = vf.Name + " · " + vf.Rel // never the vault's folder
+		}
+		fmt.Fprintf(stdout, "%s: acesso atualizado (%s)\n", label, count(len(pl.newList), "chave com acesso", "chaves com acesso"))
 	}
 	a.commitVault(dev, op, paths...)
 	return 0

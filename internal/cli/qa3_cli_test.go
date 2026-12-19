@@ -303,3 +303,22 @@ func TestScanCacheKeepsSearch(t *testing.T) {
 		t.Fatalf("depois do prazo: %v", roots)
 	}
 }
+
+// Novo 21: the lines of a change of access name the project and the file,
+// never the vault's folder; after Perdi meu computador the home opens on the
+// Cofre page, where the lost computer's access is taken.
+func TestAccessLinesAndHomeAfterRecover(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-qa3-21bb\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	other, _ := age.GenerateX25519Identity()
+	out := outOf(app)
+	out.Reset()
+	mustRun(t, app, 0, "recipients", "add", other.Recipient().String(), "--cofre")
+	if s := out.String(); strings.Contains(s, app.VaultPath) || !strings.Contains(s, "loja · .env.enc: acesso atualizado (2 chaves com acesso)") {
+		t.Fatalf("saída: %q", s)
+	}
+	if code := app.openHomeAt("/cofre", ""); code != 0 || app.homeStart != "/cofre" {
+		t.Fatalf("home depois da recuperação: %d %q", code, app.homeStart)
+	}
+}
