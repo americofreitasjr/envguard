@@ -1,6 +1,7 @@
 package homepage
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"sync"
@@ -120,6 +121,16 @@ func (w *Window) stop() (string, bool) {
 	return w.take()
 }
 
+// reclaim takes back a page handed to the home's window that never reached
+// it (the click was abandoned): the loan ends and the page is no longer
+// "in the home's window", so it closes itself and has no way back.
+func (w *Window) reclaim(url string) {
+	w.mu.Lock()
+	w.lent = false
+	delete(w.handed, url)
+	w.mu.Unlock()
+}
+
 // handed is the action that holds the home's window.
 type handedAction struct {
 	win  *Window
@@ -140,7 +151,11 @@ type actionResult struct {
 // action at a time, and answers the click: the page that goes to the
 // approval, the result of an action that ended before it (an error before the
 // approval, for instance), or, past approvalWait, the notice of a new window.
-func (s *Server) lend(w http.ResponseWriter, base, page, later string, fn func(win *Window) (string, error)) (string, error) {
+//
+// ctx is the click's: when the browser abandons it (another page, reload),
+// the loan ends and a page handed meanwhile opens in a window of its own,
+// so that the approval is never lost.
+func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, fn func(win *Window) (string, error)) (string, error) {
 	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{})}
 	err := s.start(func() {
 		msg, err := fn(h.win)
@@ -159,16 +174,45 @@ func (s *Server) lend(w http.ResponseWriter, base, page, later string, fn func(w
 	s.mu.Unlock()
 	select {
 	case u := <-h.win.urls:
-		writeGo(w, u)
+		s.writeGo(ctx, w, h.win, u)
 		return "", errAnswered
 	case <-h.done:
 		return s.claimResult(h)
+	case <-ctx.Done():
+		s.abandon(h.win)
+		return "", errAnswered
 	case <-time.After(approvalWait):
 		if u, ok := h.win.stop(); ok {
-			writeGo(w, u)
+			s.writeGo(ctx, w, h.win, u)
 			return "", errAnswered
 		}
 		return later, nil
+	}
+}
+
+// abandon ends the loan of win after its click was abandoned; a page already
+// handed opens in a window of its own.
+func (s *Server) abandon(win *Window) {
+	if u, ok := win.stop(); ok {
+		s.openOwn(win, u)
+	}
+}
+
+// openOwn opens the handed page url in a window of its own, as before §27.3.
+func (s *Server) openOwn(win *Window, url string) {
+	win.reclaim(url)
+	if s.OpenBrowser != nil {
+		_ = s.OpenBrowser(url)
+	}
+}
+
+// writeGo answers the click with the page that goes to url; when the
+// browser had already left, the page opens in a window of its own.
+func (s *Server) writeGo(ctx context.Context, w http.ResponseWriter, win *Window, url string) {
+	writeGo(w, url)
+	if ctx.Err() != nil {
+		s.openOwn(win, url)
+		s.abandon(win) // and one handed meanwhile, if any
 	}
 }
 
@@ -207,12 +251,15 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 			page = h.page
 			select {
 			case u := <-h.win.urls:
-				writeGo(w, u)
+				s.writeGo(r.Context(), w, h.win, u)
 				return
 			case <-h.done:
+			case <-r.Context().Done():
+				s.abandon(h.win)
+				return
 			case <-time.After(backWait):
 				if u, ok := h.win.stop(); ok {
-					writeGo(w, u)
+					s.writeGo(r.Context(), w, h.win, u)
 					return
 				}
 				s.mu.Lock()

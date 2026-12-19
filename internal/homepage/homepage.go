@@ -521,7 +521,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultTest(u); err != nil {
 			return "", err
 		}
-		return s.lend(w, base, "/cofre", "O endereço responde. A aprovação para gravar o remote abriu numa nova janela (pede login ou código, como toda mudança de configuração).", func(win *Window) (string, error) { return s.VaultConnect(win, u) })
+		return s.lend(r.Context(), w, base, "/cofre", "O endereço responde. A aprovação para gravar o remote abriu numa nova janela (pede login ou código, como toda mudança de configuração).", func(win *Window) (string, error) { return s.VaultConnect(win, u) })
 	}))
 	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
@@ -535,7 +535,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
-		return s.lend(w, base, "/cofre", "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", func(win *Window) (string, error) { return s.VaultGrant(win, pub, name) })
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", func(win *Window) (string, error) { return s.VaultGrant(win, pub, name) })
 	}))
 	mux.HandleFunc(base+"/cofre/tirar", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRevoke == nil {
@@ -548,7 +548,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if st := s.status(); st.DeviceRecipient == pub {
 			return "", fmt.Errorf("este computador não pode tirar o próprio acesso por aqui; use Desinstalar em Configuração")
 		}
-		return s.lend(w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
 	}))
 	mux.HandleFunc(base+"/cofre/remover", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRemove == nil {
@@ -558,7 +558,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if entry == "" || strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") {
 			return "", fmt.Errorf("entrada inválida")
 		}
-		return s.lend(w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+entry+" saem do cofre (o histórico do repositório continua com as versões cifradas).", func(win *Window) (string, error) { return s.VaultRemove(win, entry) })
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+entry+" saem do cofre (o histórico do repositório continua com as versões cifradas).", func(win *Window) (string, error) { return s.VaultRemove(win, entry) })
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {
@@ -617,7 +617,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return s.lend(w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", func(win *Window) (string, error) { return s.Export(win, files) })
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", func(win *Window) (string, error) { return s.Export(win, files) })
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -822,7 +822,7 @@ func (s *Server) Run(ctx context.Context) error {
 			key = ""
 		}
 		file := files[0]
-		return s.lend(w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", func(win *Window) (string, error) { return s.Edit(win, file, key) })
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
 	mux.HandleFunc(base+"/volta", s.back(host, base))
 

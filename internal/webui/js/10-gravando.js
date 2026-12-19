@@ -6,7 +6,10 @@
 // "Gravando…" em POST, "Carregando…" nos outros). Sem script, nada muda.
 EG.comportamento("gravando", function (raiz) {
   "use strict";
-  var LIMITE = 20000; // resposta que não troca de página não prende o botão
+  // Resposta que não troca de página não prende o botão. Maior que a espera
+  // da home pela página de aprovação (30 s, doc 06 §27.3), para que o
+  // formulário não seja enviado de novo enquanto ela ainda pode chegar.
+  var LIMITE = 35000;
   function vale(form) {
     return form.method.toLowerCase() === "post" ||
       (form.getAttribute("data-eg") || "").split(/\s+/).indexOf("gravando") >= 0;

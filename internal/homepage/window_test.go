@@ -1,13 +1,18 @@
 package homepage
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 // T117 (doc 06 §27.3, home): an action that hands its approval page gets, as
@@ -127,5 +132,87 @@ func TestHomeWindowTimeout(t *testing.T) {
 	}
 	if <-late {
 		t.Fatal("a página atrasada foi para a janela da home")
+	}
+}
+
+// A click abandoned by the browser (another page of the menu, reload) ends
+// the loan: the approval that comes later opens in a window of its own, a
+// page already handed but never shown opens on its own too, and the home
+// takes other actions once this one ends.
+func TestHomeWindowAbandonedClick(t *testing.T) {
+	s, dir, _ := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	const page = "http://127.0.0.1:41001/a/abandonada"
+	release := make(chan struct{})
+	took := make(chan bool, 1)
+	s.Edit = func(w *Window, file, key string) (string, error) {
+		<-release
+		took <- w.Open(page)
+		return "", nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	opened := make(chan string, 2)
+	s.OpenBrowser = func(u string) error { opened <- u; return nil }
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u+"/editar", strings.NewReader(url.Values{"csrf": {csrf}, "editar": {enc}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatal("o clique não foi abandonado")
+	}
+	time.Sleep(100 * time.Millisecond) // the home sees the abandoned click
+	close(release)
+	if <-took {
+		t.Fatal("a aprovação foi para a janela de um clique abandonado")
+	}
+	// The action is over: another click is not "outra operação".
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		busy := s.busy
+		s.mu.Unlock()
+		if !busy {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a home ficou ocupada")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// A page handed but never shown: it opens on its own, without way back.
+	w := newWindow("http://127.0.0.1:1/h/x/volta")
+	if !w.Open(page) {
+		t.Fatal("Open")
+	}
+	s.abandon(w)
+	select {
+	case got := <-opened:
+		if got != page {
+			t.Fatalf("abriu %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a página entregue não abriu na própria janela")
+	}
+	if w.Back(page) != "" || w.Handed() != "" || w.Open(page) {
+		t.Fatal("a janela continuou emprestada depois do clique abandonado")
+	}
+}
+
+// The Gravando… of the home does not release the form before the home stops
+// waiting for the approval page (doc 06 §27.3).
+func TestGravandoOutlastsApprovalWait(t *testing.T) {
+	m := regexp.MustCompile(`var LIMITE = (\d+);`).FindStringSubmatch(string(webui.Script()))
+	if m == nil {
+		t.Fatal("LIMITE do Gravando… não encontrado")
+	}
+	ms, _ := strconv.Atoi(m[1])
+	if time.Duration(ms)*time.Millisecond <= approvalWait {
+		t.Fatalf("Gravando… solta em %d ms, antes da espera da aprovação (%v)", ms, approvalWait)
 	}
 }
