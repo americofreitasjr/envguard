@@ -613,8 +613,14 @@ func TestVaultGrantFromHome(t *testing.T) {
 	if files := (&vault.Repo{Dir: app.VaultPath}).Files(); len(files) != 0 {
 		t.Fatalf("arquivos continuam no cofre: %v", files)
 	}
-	if msg := gitT(t, app.VaultPath, "log", "-1", "--format=%s"); msg != "remove github.com/voce/api" {
-		t.Fatalf("commit = %q", msg)
+	// One commit for the files, one for the registry (achado 99 da bateria
+	// de QA): the project leaves the list of projects too.
+	if msg := gitT(t, app.VaultPath, "log", "-2", "--format=%s"); !strings.Contains(msg, "remove github.com/voce/api") {
+		t.Fatalf("commits = %q", msg)
+	}
+	app.regInvalidate()
+	if reg, _, err := app.loadRegistry(); err != nil || reg.ByEntry("github.com/voce/api") != "" {
+		t.Fatalf("projeto continua no registro (%v)", err)
 	}
 	assertNoCanaryInAudit(t, app, canary)
 }

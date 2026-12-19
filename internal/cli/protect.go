@@ -46,6 +46,15 @@ func checkFolder(dir string) (string, error) {
 	return dir, nil
 }
 
+// theVars is "a variável" or "as N variáveis" (achados 13, 45 e 140 da
+// bateria de QA).
+func theVars(n int) string {
+	if n == 1 {
+		return "a variável"
+	}
+	return fmt.Sprintf("as %d variáveis", n)
+}
+
 // protectPlan says what Proteger will do in dir, without changing anything.
 func (a *App) protectPlan(dir string) (homepage.ProtectPlan, error) {
 	dir, err := checkFolder(dir)
@@ -68,9 +77,12 @@ func (a *App) protectPlan(dir string) (homepage.ProtectPlan, error) {
 			if where == "" {
 				where = existing.Path
 			}
-			plan.Steps = append(plan.Steps, fmt.Sprintf("Juntar as %d variáveis do .env ao arquivo protegido (%s)", n, where))
+			if vf, ok := a.vaultFileOf(existing.Path); ok {
+				where = vf.Name + " · " + vf.Rel // never the vault's folder
+			}
+			plan.Steps = append(plan.Steps, fmt.Sprintf("Juntar %s do .env ao arquivo protegido (%s)", theVars(n), where))
 		} else {
-			plan.Steps = append(plan.Steps, fmt.Sprintf("Cifrar as %d variáveis do .env e guardar no cofre", n))
+			plan.Steps = append(plan.Steps, fmt.Sprintf("Cifrar %s do .env e guardar no cofre", theVars(n)))
 		}
 		plan.Steps = append(plan.Steps, "Apagar o .env em texto puro desta pasta")
 	} else if hasEnc {

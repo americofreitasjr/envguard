@@ -171,17 +171,37 @@ func Build(opt Options) ([]Project, []string) {
 			if o, ok := ev.Fields["op"].(string); ok && o != "" {
 				op = o
 			}
+			when := ev.Time
+			switch {
+			case ev.Type == "requested" && (op == "export" || op == "export_all"):
+				// Only the download marks a file as exported, never a
+				// request denied or cancelled (achado 65 da bateria de QA).
+				when = time.Time{}
+			case ev.Type == "exported":
+				op = "export"
+			case ev.Type == "projects":
+				// Files moved by Juntar: known under the new path, without
+				// counting as a use; the old paths leave the index (achado 24).
+				when = time.Time{}
+				if list, ok := ev.Fields["moved_from"].([]any); ok {
+					for _, item := range list {
+						if s, ok := item.(string); ok {
+							delete(paths, filepath.Clean(s))
+						}
+					}
+				}
+			}
 			if f, ok := ev.Fields["file"].(string); ok {
-				add(f, op, ev.Time, false)
+				add(f, op, when, false)
 			}
 			if list, ok := ev.Fields["files"].([]any); ok {
 				for _, item := range list {
 					switch v := item.(type) {
 					case string:
-						add(v, op, ev.Time, false)
+						add(v, op, when, false)
 					case map[string]any:
 						if s, ok := v["path"].(string); ok {
-							add(s, op, ev.Time, false)
+							add(s, op, when, false)
 						}
 					}
 				}

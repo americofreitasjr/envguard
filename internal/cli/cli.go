@@ -96,6 +96,9 @@ type App struct {
 	// lend is the home's window lent to an action started on the home (doc
 	// 06 §27.3): its approval page goes there; nil elsewhere.
 	lend *homeLend
+	// homeAfterSetup replaces opening the home at the end of the setup
+	// (tests); nil opens it.
+	homeAfterSetup func() int
 }
 
 // readPlain reads the plaintext .env named name: from memory when it came from
@@ -469,7 +472,7 @@ func (a *App) cmdInit(args []string) int {
 	fs := a.flagSet("init")
 	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
 	noVault := fs.Bool("no-cofre", false, "grava o .env.enc no projeto (modelo antigo), não no cofre")
-	nome := fs.String("nome", "", "nome da entrada no cofre para projeto sem remote git (padrão: nome da pasta)")
+	nome := fs.String("nome", "", "nome do projeto no cofre, para projeto fora de um repositório git com endereço (padrão: nome da pasta)")
 	tagFlag := fs.String("tag", "", "tag do arquivo (dev, prd...); padrão: sugerida pelo nome")
 	var recipients stringList
 	fs.Var(&recipients, "recipient", "recipient age adicional (pode repetir)")
@@ -676,14 +679,14 @@ func (a *App) cmdInit(args []string) int {
 	}
 	if vt.InVault {
 		a.commitVault(dev, "init", vt.Path)
-		fmt.Fprintf(stdout, "Feito: %s no cofre, com %d variáveis. Nada do EnvGuard vai para o repositório do projeto.\n", vt.VaultRel, len(names))
+		fmt.Fprintf(stdout, "Feito: %s no cofre, com %s. Nada do EnvGuard vai para o repositório do projeto.\n", a.fileLabel(vt, ""), count(len(names), "variável", "variáveis"))
 		if a.vaultRepo(dev).Remote == "" {
 			fmt.Fprintln(stdout, "Atenção: o cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre.")
 		}
 		fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
 		return 0
 	}
-	fmt.Fprintf(stdout, "Feito: %s, com %d variáveis.\n", target, len(names))
+	fmt.Fprintf(stdout, "Feito: %s, com %s.\n", target, count(len(names), "variável", "variáveis"))
 	fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
 	return 0
 }
@@ -1493,10 +1496,10 @@ func shortField(ev audit.Event) string {
 		return joinAny(ev.Fields["argv"])
 	case "edited", "exported", "deleted", "init", "tag", "organize", "vault", "encrypt":
 		if n, ok := ev.Fields["files"].([]any); ok {
-			return fmt.Sprintf("%d arquivo(s)", len(n))
+			return count(len(n), "arquivo", "arquivos")
 		}
 		if n, ok := ev.Fields["files"].(float64); ok {
-			return fmt.Sprintf("%d arquivo(s)", int(n))
+			return count(int(n), "arquivo", "arquivos")
 		}
 		for _, k := range []string{"vault", "file", "entry", "where"} {
 			if s, ok := ev.Fields[k].(string); ok && s != "" {
@@ -1631,7 +1634,7 @@ func opSummary(op string, f map[string]any) string {
 		return s + " · " + filepath.Base(v)
 	}
 	if n, ok := f["files"].([]any); ok && len(n) > 0 {
-		return fmt.Sprintf("%s · %d arquivo(s)", s, len(n))
+		return s + " · " + count(len(n), "arquivo", "arquivos")
 	}
 	return s
 }

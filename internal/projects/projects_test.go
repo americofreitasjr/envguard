@@ -222,3 +222,42 @@ func TestVaultFileUnderTwoClones(t *testing.T) {
 		t.Fatalf("pastas do arquivo = %v", dirs)
 	}
 }
+
+// Achados 24 e 65 da bateria de QA: only the download marks a file as
+// exported, and the files moved by Juntar are listed under the new path.
+func TestBuildExportAndJoin(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a", ".env.enc")
+	b := filepath.Join(dir, "b", ".env.enc")
+	moved := filepath.Join(dir, "b", "dev.env.enc")
+	old := filepath.Join(dir, "c", "dev.env.enc")
+	writeEnc(t, a, id, "X=1\n")
+	writeEnc(t, b, id, "X=1\n")
+	writeEnc(t, moved, id, "X=1\n")
+
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	log := audit.Open(auditPath)
+	_ = log.Append("requested", "r0", map[string]any{"op": "run", "file": a})
+	_ = log.Append("requested", "r1", map[string]any{"op": "export_all", "files": []any{map[string]any{"path": a}, map[string]any{"path": b}}})
+	_ = log.Append("denied", "r1", map[string]any{"reason": "negado pelo usuário"})
+	_ = log.Append("requested", "r2", map[string]any{"op": "export_all", "files": []any{map[string]any{"path": b}}})
+	_ = log.Append("exported", "r2", map[string]any{"format": "senha", "files": []any{b}})
+	_ = log.Append("init", "", map[string]any{"file": old})
+	_ = log.Append("projects", "", map[string]any{"action": "join", "files": []any{moved}, "moved_from": []any{old}})
+
+	list, _ := Build(Options{AuditPath: auditPath, DeviceRecipient: id.Recipient().String()})
+	m := byFile(list)
+	if m[a].LastOp != "run" {
+		t.Errorf("exportação negada marcou %s: %q", a, m[a].LastOp)
+	}
+	if m[b].LastOp != "export" {
+		t.Errorf("exportado: %q", m[b].LastOp)
+	}
+	if _, ok := m[moved]; !ok {
+		t.Error("arquivo juntado ausente no novo caminho")
+	}
+	if _, ok := m[old]; ok {
+		t.Error("caminho antigo do arquivo juntado continua no índice")
+	}
+}

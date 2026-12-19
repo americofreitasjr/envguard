@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -137,7 +136,7 @@ func (a *App) addPasskey(kind, name string) error {
 			return nil
 		},
 	})
-	grant, err := a.baseReleaser(dev.Config, cont, true).Release(context.Background(), req)
+	grant, err := a.baseReleaser(dev.Config, cont, true).Release(a.baseCtx(), req)
 	if grant != nil {
 		if aerr := log.Append("approved", req.ID, grant.AuditFields()); aerr != nil {
 			return aerr
@@ -172,7 +171,7 @@ func (a *App) removePasskey(id string) error {
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return err
 	}
-	grant, err := a.baseReleaser(dev.Config, nil, false).Release(context.Background(), req)
+	grant, err := a.baseReleaser(dev.Config, nil, false).Release(a.baseCtx(), req)
 	if err != nil {
 		a.releaseFailed(log, req.ID, err)
 		return err

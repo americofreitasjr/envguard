@@ -234,7 +234,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 		req.Origin = append([]string{origin}, req.Origin...)
 	}
 	absFile, _ := filepath.Abs(*file)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
 	defer stop()
 	var exports sync.WaitGroup
 	var exportBusy atomic.Bool
@@ -289,6 +289,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 				return nil
 			},
 			FileLabel: filepath.Base(*file),
+			Project:   editProject(req.Project, target),
 			Key:       key,
 			Back:      a.lend.handed(),
 			File:      enc,
@@ -335,9 +336,21 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	if target.InVault {
 		a.commitVault(dev, "edit", *file)
 	}
-	fmt.Fprintf(stdout, "Salvo %s. Adicionadas: %s. Alteradas: %s. Removidas: %s.\n", *file,
+	fmt.Fprintf(stdout, "Salvo %s. Adicionadas: %s. Alteradas: %s. Removidas: %s.\n", a.fileLabel(target, req.Project),
 		listOrNone(changes.Added), listOrNone(changes.Changed), listOrNone(changes.Removed))
 	return 0
+}
+
+// editProject is the project shown in the editor's header (achado 67 da
+// bateria de QA): the registry's name, else the project's folder.
+func editProject(name string, t encTarget) string {
+	if name != "" {
+		return name
+	}
+	if t.ProjectDir != "" {
+		return filepath.Base(t.ProjectDir)
+	}
+	return ""
 }
 
 func listOrNone(s []string) string {
@@ -442,6 +455,10 @@ func loadIdentityFile(path string) (age.Identity, error) {
 	return ids[0], nil
 }
 
+// thisComputerMark, after the key in the Argv of recipients-remove, says the
+// key is this computer's (the uninstall's "Tirar o acesso deste computador").
+const thisComputerMark = "este-computador"
+
 type recipientPlan struct {
 	path    string
 	data    []byte
@@ -517,6 +534,23 @@ func (a *App) recipientsChange(action string, args []string) int {
 	if dev == nil {
 		return 1
 	}
+	if *wholeVault {
+		// Achados 77 e 78 da bateria de QA: the recovery key is not a
+		// computer, and a key that already has (or never had) access
+		// changes nothing; no approval is asked.
+		if dev.Config.RecoveryRecipient == pub {
+			fmt.Fprintf(stderr, "erro: %v\n", errRecoveryKey)
+			return 1
+		}
+		switch n := countWith(files, pub); {
+		case action == "add" && n == len(files):
+			fmt.Fprintln(stdout, "Essa chave já tem acesso ao cofre; nada foi feito.")
+			return 0
+		case action == "remove" && n == 0:
+			fmt.Fprintln(stderr, "erro: essa chave não tem acesso ao cofre; nada foi feito")
+			return 1
+		}
+	}
 	if *identity != "" {
 		var err error
 		if id, err = loadIdentityFile(*identity); err != nil {
@@ -524,7 +558,13 @@ func (a *App) recipientsChange(action string, args []string) int {
 			return 1
 		}
 	}
-	return a.reencrypt(dev, id, "recipients-"+action, []string{"recipients", action, pub}, files,
+	argv := []string{"recipients", action, pub}
+	if action == "remove" && pub == dev.Recipient() {
+		// The approval says it is this computer's own key (achado 79 da
+		// bateria de QA): Argv[2] stays the key, as the page reads it.
+		argv = append(argv, thisComputerMark)
+	}
+	return a.reencrypt(dev, id, "recipients-"+action, argv, files,
 		map[string]any{"action": action, "recipient": pub},
 		func(cur []string) []string {
 			has := false
@@ -605,7 +645,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return auditFailed(stderr, err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
 	defer stop()
 	grant, err := a.releaser(dev.Config).Release(ctx, req)
 	if err != nil {
@@ -648,7 +688,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", pl.path, err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "%s: cifrado de novo (%d chaves com acesso)\n", pl.path, len(pl.newList))
+		fmt.Fprintf(stdout, "%s: acesso atualizado (%s)\n", pl.path, count(len(pl.newList), "chave com acesso", "chaves com acesso"))
 	}
 	a.commitVault(dev, op, paths...)
 	return 0

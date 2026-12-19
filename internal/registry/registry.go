@@ -317,6 +317,39 @@ func (r *Registry) IDs() []string {
 	return ids
 }
 
+// Remove takes project id out of the registry, with the projects joined into
+// it, and returns the ids removed ("Remover do cofre", achado 99 da bateria
+// de QA). The folders of other machines that pointed there resolve to
+// nothing and are ignored; m, this machine's section, loses them now.
+func (r *Registry) Remove(id string, m *Machine) []string {
+	if r.Projects[id] == nil {
+		return nil
+	}
+	gone := map[string]bool{id: true}
+	for changed := true; changed; {
+		changed = false
+		for pid, p := range r.Projects {
+			if !gone[pid] && gone[p.Into] {
+				gone[pid], changed = true, true
+			}
+		}
+	}
+	var out []string
+	for pid := range gone {
+		delete(r.Projects, pid)
+		out = append(out, pid)
+	}
+	sort.Strings(out)
+	if m != nil {
+		for f, pid := range m.Folders {
+			if gone[pid] {
+				delete(m.Folders, f)
+			}
+		}
+	}
+	return out
+}
+
 // AddFolder puts folder of this machine in project id, replacing any project
 // it had.
 func (m *Machine) AddFolder(folder, id string) {

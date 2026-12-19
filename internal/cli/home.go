@@ -205,6 +205,13 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		}
 		close(closeHome)
 	}()
+	// One name for this computer on the side bar, in the titles and in
+	// PASTAS: the one given in the setup, else the system's (achado 47 da
+	// bateria de QA).
+	name := a.machineName()
+	if a.OpenBrowser == nil && a.HomePort >= 0 { // not in tests: the title is global
+		instance.SetWhere(name)
+	}
 	srv := &homepage.Server{
 		Notice:         a.send.takeAlert,
 		Vault:          hv.view,
@@ -254,7 +261,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		StartPath:        startPath,
 		SinglePort:       a.homePort(),
 		Install:          inst.ID,
-		InstallName:      inst.Name(),
+		InstallName:      name,
 		InstallSide:      inst.Side,
 		TitleSide:        a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
 		NewRecovery:      a.newRecoveryKey,
@@ -428,6 +435,11 @@ func (a *App) exportFromHome(ctx context.Context, w *homepage.Window, files []st
 	l := &homeLend{win: w}
 	b := *a
 	b.lend = l
+	// Cancelar essa operação, on the home, ends the export too.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stopCancel := context.AfterFunc(w.Context(), cancel)
+	defer stopCancel()
 	msg, err := b.exportFiles(ctx, opExportAll, files, "envguard home")
 	if r := l.deniedText(); r != "" {
 		fmt.Fprintln(stderr, "EnvGuard: exportação negada.")

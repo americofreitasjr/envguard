@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -104,7 +103,7 @@ func (a *App) setReauthWindow(sec int) int {
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return auditFailed(stderr, err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
 	defer stop()
 	grant, err := a.releaser(dev.Config).Release(ctx, req)
 	if err != nil {

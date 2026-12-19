@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -248,7 +249,7 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 		if errors.As(err, &ce) {
 			return fmt.Errorf("o registro foi gravado aqui, mas o cofre tem um conflito a resolver (Cofre → Sincronizar): %v", err)
 		}
-		fmt.Fprintf(a.stderr(), "aviso: registro gravado no cofre, mas não enviado ao remote (%v); vai no próximo envio\n", err)
+		fmt.Fprintf(a.stderr(), "aviso: registro gravado no cofre, mas não enviado ao repositório privado (%v); vai no próximo envio\n", err)
 	}
 	return nil
 }
@@ -280,7 +281,7 @@ func (a *App) registerFolder(dev *keystore.Device, entry, folder, name string) (
 			pid = registry.NewID()
 			n := registry.CleanName(name)
 			if n == "" {
-				n = registry.NameFromEntry(entry)
+				n = newProjectName(entry, folder)
 			}
 			reg.Projects[pid] = &registry.Project{Name: n, Entry: entry}
 			changed = append(changed, pid)
@@ -293,6 +294,19 @@ func (a *App) registerFolder(dev *keystore.Device, entry, folder, name string) (
 	}
 	_ = audit.Open(a.auditPath()).Append("projects", "", map[string]any{"action": "add_folder", "entry": entry, "folder": folder, "project_id": pid})
 	return pid, nil
+}
+
+// newProjectName names a project that enters the registry without a name: a
+// project without remote takes its folder's name as it is, with spaces and
+// accents ("Pasta com espaço e ação"), not the vault entry made of it
+// (achado 30 da bateria de QA); the others, their repository's name.
+func newProjectName(entry, folder string) string {
+	if strings.HasPrefix(entry, "local/") && folder != "" {
+		if n := registry.CleanName(filepath.Base(folder)); n != "" {
+			return n
+		}
+	}
+	return registry.NameFromEntry(entry)
 }
 
 // localEntryTaken reports the folder of this machine that already uses entry

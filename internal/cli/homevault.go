@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
@@ -293,21 +294,42 @@ func (a *App) knownRoots(scan []string) map[string]string {
 			}
 		}
 	}
+	// One time budget for every folder searched: the vault page is drawn
+	// again on each visit (achado 75 da bateria de QA).
+	deadline := time.Now().Add(findRootsBudget)
 	for _, dir := range scan {
-		for _, r := range findGitRoots(dir, 4) {
+		for _, r := range findGitRootsUntil(dir, 4, deadline) {
 			add(r)
 		}
 	}
 	return roots
 }
 
+// Limits of the search for project folders (achado 75 da bateria de QA): a
+// big folder never holds the page.
+var (
+	findRootsBudget  = 3 * time.Second
+	findRootsMaxDirs = 20000
+)
+
 // findGitRoots walks dir up to depth levels for folders holding a .git.
+// The walk stops at findRootsMaxDirs folders or at deadline, keeping what it
+// found.
 func findGitRoots(dir string, depth int) []string {
+	return findGitRootsUntil(dir, depth, time.Now().Add(findRootsBudget))
+}
+
+func findGitRootsUntil(dir string, depth int, deadline time.Time) []string {
 	var out []string
 	base := strings.Count(filepath.Clean(dir), string(filepath.Separator))
+	seen := 0
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return nil
+		}
+		seen++
+		if seen > findRootsMaxDirs || (seen%64 == 0 && time.Now().After(deadline)) {
+			return filepath.SkipAll
 		}
 		switch d.Name() {
 		case "node_modules", "vendor", ".venv", "venv", "dist", "build", ".cache":

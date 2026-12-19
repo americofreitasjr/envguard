@@ -117,14 +117,26 @@ func TestT121WindowWatchExpires(t *testing.T) {
 		t.Fatalf("janela que não abriu: %v", *got)
 	}
 
-	// Seen, then the page goes to the default browser: back to the time
-	// of today, which is when the watch closes the home.
-	f = &fakeWatch{t: start, window: []bool{true}}
+	// Seen, then another page opens in the default browser (achado 90 da
+	// bateria de QA: "Usar o navegador padrão"): the home stays with its
+	// window, in it and with 12 h, until the window closes.
+	f = &fakeWatch{t: start, window: []bool{true, true, true, true, true, false, false}}
 	w, got = watch(f)
 	looks := 0
-	w.fellBack = func() bool { looks++; return looks > 3 }
-	if w.run(nil) != watchTimeout || len(*got) != 2 || !(*got)[1].Equal(start.Add(defaultHomeTimeout)) || !f.t.Equal(start.Add(defaultHomeTimeout)) {
-		t.Fatalf("caiu no navegador padrão: %v (fim %v)", *got, f.t.Sub(start))
+	var inWindow []bool
+	w.expire = func(t time.Time, in bool) { *got = append(*got, t); inWindow = append(inWindow, in) }
+	w.fellBack = func() bool { looks++; return looks > 2 }
+	if w.run(nil) != watchClosed || len(*got) != 1 || !inWindow[0] {
+		t.Fatalf("navegador padrão depois da janela: %v %v", *got, inWindow)
+	}
+
+	// The page assumed the window, which never showed: back to the time
+	// of today.
+	f = &fakeWatch{t: start, window: []bool{false}}
+	w, got = watch(f)
+	w.assumed = true
+	if w.run(nil) != watchTimeout || len(*got) != 1 || !(*got)[0].Equal(start.Add(defaultHomeTimeout)) {
+		t.Fatalf("janela presumida que não abriu: %v", *got)
 	}
 }
 
