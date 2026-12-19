@@ -1,0 +1,44 @@
+// Gravando…: ao enviar um formulário, o botão clicado mostra o indicador e o
+// formulário não aceita outro envio até a resposta (doc 06 §25.4). Ligado
+// num formulário ou num elemento que os contém (por exemplo, o <body>): vale
+// para todo formulário method="post" e para os outros marcados com
+// data-eg="gravando". O texto vem de data-eg-texto no botão (padrão:
+// "Gravando…" em POST, "Carregando…" nos outros). Sem script, nada muda.
+EG.comportamento("gravando", function (raiz) {
+  "use strict";
+  var LIMITE = 20000; // resposta que não troca de página não prende o botão
+  function vale(form) {
+    return form.method.toLowerCase() === "post" ||
+      (form.getAttribute("data-eg") || "").split(/\s+/).indexOf("gravando") >= 0;
+  }
+  function soltar(form) {
+    form.classList.remove("eg-sending");
+    form.querySelectorAll(".eg-busy").forEach(function (b) {
+      b.classList.remove("eg-busy");
+      b.removeAttribute("aria-busy");
+      if (b.dataset.egOriginal !== undefined) { b.textContent = b.dataset.egOriginal; }
+    });
+  }
+  raiz.addEventListener("submit", function (ev) {
+    var form = ev.target;
+    if (ev.egVisto || !(form instanceof HTMLFormElement) || !vale(form)) { return; }
+    ev.egVisto = true; // ligado no formulário e num pai: trata o envio uma vez
+    if (form.classList.contains("eg-sending")) { ev.preventDefault(); return; }
+    if (ev.defaultPrevented) { return; }
+    form.classList.add("eg-sending");
+    setTimeout(function () { soltar(form); }, LIMITE);
+    var b = ev.submitter;
+    if (!b || b.form !== form) { b = form.querySelector("button[type=submit],button:not([type])"); }
+    if (!b) { return; }
+    b.dataset.egOriginal = b.textContent;
+    b.textContent = b.getAttribute("data-eg-texto") || (form.method.toLowerCase() === "post" ? "Gravando…" : "Carregando…");
+    b.classList.add("eg-busy");
+    b.setAttribute("aria-busy", "true");
+  });
+  // Voltar pelo navegador mostra a página como estava, não ocupada.
+  window.addEventListener("pageshow", function () {
+    raiz.querySelectorAll("form.eg-sending, form .eg-busy").forEach(function (el) {
+      soltar(el instanceof HTMLFormElement ? el : el.form);
+    });
+  });
+});

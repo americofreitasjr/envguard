@@ -20,7 +20,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
-	"github.com/americofreitasjr/envguard/internal/logpage"
+	"github.com/americofreitasjr/envguard/internal/webjs"
 )
 
 const canary = "ENVGUARD_CANARY_home_7d1f"
@@ -108,11 +108,16 @@ func TestHomeIndex(t *testing.T) {
 		if strings.Contains(body, canary) || strings.Contains(body, "envguard:v1:") {
 			t.Fatalf("%s mostra valor ou cifra", p)
 		}
-		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != logpage.CSP || h.Get("Referrer-Policy") != "no-referrer" {
+		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != webjs.CSP() || h.Get("Referrer-Policy") != "no-referrer" {
 			t.Errorf("%s: cabeçalhos = %v", p, h)
 		}
-		if strings.Contains(body, "<script") || strings.Contains(body, "http://") || strings.Contains(body, "https://") {
-			t.Errorf("%s: script ou recurso externo", p)
+		// T113: the only script is the webjs bundle, allowed by its hash.
+		if strings.Count(body, "<script") != 1 || !strings.Contains(body, "<script>"+string(webjs.Script())+"</script>") ||
+			strings.Contains(body, " onclick=") || strings.Contains(body, " onsubmit=") || strings.Contains(body, "http://") || strings.Contains(body, "https://") {
+			t.Errorf("%s: script fora do pacote ou recurso externo", p)
+		}
+		if !strings.Contains(body, `<body data-eg="gravando">`) {
+			t.Errorf("%s: sem o Gravando…", p)
 		}
 		do(t, http.MethodPost, u+p, http.StatusMethodNotAllowed)
 	}

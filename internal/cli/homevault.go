@@ -41,7 +41,10 @@ func (h *homeVault) startSync() {
 		return
 	}
 	go func() {
+		unlock := h.a.lockVault()
 		_, err := repo.Sync(context.Background())
+		unlock()
+		h.a.regInvalidate()
 		if err == nil {
 			h.a.publishRecovery(dev)
 		}
@@ -376,7 +379,10 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 		return "", nil, errors.New("este computador ainda não foi configurado: rode envguard num terminal fora do agente de IA")
 	}
 	repo := h.a.vaultRepo(dev)
+	unlock := h.a.lockVault()
 	res, err := repo.SyncPrefer(context.Background(), prefer)
+	unlock()
+	h.a.regInvalidate()
 	var ce *vault.ConflictError
 	if errors.As(err, &ce) {
 		var out []homepage.VaultConflict

@@ -6,6 +6,7 @@
 <title>EnvGuard · {{.Title}}{{if .TitleSide}} · {{.TitleSide}}{{end}}</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
+{{egStyle}}
 :root { --text:#101828; --muted:#667085; --soft:#98A2B3; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --primary:#0F766E; --primary-bg:#ECFDF5;
   --warn:#B54708; --warn-bg:#FFFAEB; --bad:#D92D20; --bad-bg:#FEF3F2; --ok:#067647; --ok-bg:#ECFDF3;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
@@ -159,7 +160,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{template "audit-css"}}
 </style>
 </head>
-<body>
+<body data-eg="gravando">
 <div class="app">
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
@@ -623,6 +624,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 <div class="toast" style="animation-delay:{{.WarnIn}}s" role="status">A home encerra em 2 minutos. Termine o que estiver fazendo; para continuar depois, rode envguard.</div>
 <div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>A home foi encerrada</h2><p>Ela fica aberta por 30 minutos, para não deixar uma página local no ar.</p><pre>envguard</pre><p>Rode no terminal para abrir de novo.</p></div></div>
+<script>{{egScript}}</script>
 </body>
 </html>
 

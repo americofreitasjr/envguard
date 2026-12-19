@@ -1136,7 +1136,7 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 
 ## 25. Salvar sem esperar o repositório e scripts da home
 
-> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#18](https://github.com/americofreitasjr/envguard/issues/18). Telas na página "#18 · Salvar sem esperar e indicador de carregamento" do Figma. Revê o "Como, sem script" do §6.
+> Status: **aprovado e implementado em 18/12/2026** (decisões 51–53; notas no §25.8). Issue [#18](https://github.com/americofreitasjr/envguard/issues/18). Telas na página "#18 · Salvar sem esperar e indicador de carregamento" do Figma. Revê o "Como, sem script" do §6.
 
 ### 25.1 Problema
 
@@ -1181,9 +1181,15 @@ Cada gravação pela home (Renomear, Juntar, Ligar, Usar como padrão, Adicionar
 - **T113:** o CSP da home tem só o hash do pacote; o HTML não tem script inline; os arquivos `.js` não usam o que é proibido.
 - **T114:** sem script, todos os formulários da home funcionam; com script, o indicador aparece no envio e some ao voltar.
 
-### 25.7 Decisões (para aprovar)
+### 25.7 Decisões (aprovadas em 18/12/2026)
 
-- **51. Envio em segundo plano na home.** Recomendado: **sim**, com o alerta de conflito na tela seguinte. Alternativa: continuar esperando o repositório, só com o indicador.
-- **52. Scripts na home.** Recomendado: **sim, só pelo pacote único com hash**, sempre como melhoria de algo que funciona sem script. Alternativa: continuar sem script.
-- **53. Onde o pacote vale.** Recomendado: **home, setup e editor**; a aprovação fica com o `approve.js` por enquanto.
+- **51. Envio em segundo plano na home.** Aprovado: **sim**, com o alerta de conflito na tela seguinte. Alternativa: continuar esperando o repositório, só com o indicador.
+- **52. Scripts na home.** Aprovado: **sim, só pelo pacote único com hash**, sempre como melhoria de algo que funciona sem script. Alternativa: continuar sem script.
+- **53. Onde o pacote vale.** Aprovado: **home, setup e editor**; a aprovação fica com o `approve.js` por enquanto.
+
+### 25.8 Notas da implementação
+
+- **Envio:** `internal/cli/sender.go`. Na home, o `regUpdate` não traz o repositório antes de gravar e o `commitVault` não envia: os dois pedem um envio (`kick`), que espera 300 ms para juntar gravações seguidas e roda `Sync` (traz, junta e envia). Uma trava única serializa o `git` da página e do envio (gravar e fazer o commit de um lado, sincronizar do outro), inclusive na sincronização ao abrir e no **Sincronizar**. O alerta vai para `homepage.Server.Notice`, lido uma vez na próxima página.
+- **Scripts:** `internal/webjs` com `js/00-nucleo.js` (registra e liga os comportamentos) e `js/10-gravando.js`. O CSS do indicador vem do mesmo pacote (`webjs.Style`). Home e setup usam só o pacote; o editor tem dois hashes no CSP, o do `editor.js` dele e o do pacote. O `TestScriptRules` proíbe `eval`, `new Function`, `innerHTML`, `document.write`, atributos `on…`, `fetch` e endereços externos; o `fetch` entra quando um comportamento precisar, com `connect-src 'self'`.
+- **Gravando…:** vale para todo formulário `method="post"` dentro do `<body data-eg="gravando">` e para os `GET` marcados. Uma resposta que não troca de página solta o botão depois de 20 s.
 

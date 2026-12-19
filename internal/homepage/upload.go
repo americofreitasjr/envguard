@@ -16,7 +16,6 @@ import (
 	"unicode"
 
 	"github.com/americofreitasjr/envguard/internal/envfile"
-	"github.com/americofreitasjr/envguard/internal/logpage"
 )
 
 // Enviar arquivos (doc 06 §14, §15.2, R27). The files are read from the
@@ -203,7 +202,7 @@ var errUploadGone = errors.New("esta tela expirou depois de 10 minutos ou já fo
 // receive reads the files of the "Enviar arquivos" form.
 func (s *Server) receive(host, base string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		logpage.SetHeaders(w)
+		setHeaders(w)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return

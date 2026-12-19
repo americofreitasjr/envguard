@@ -187,12 +187,16 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 	if !repo.Exists() {
 		return errors.New("o cofre ainda não existe neste computador")
 	}
-	if repo.Remote != "" {
+	// In the home, the page works on the last state brought and the sending
+	// goes in the background (doc 06 §25.2); elsewhere, bring it first.
+	if repo.Remote != "" && a.send == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*vault.GitTimeout)
 		_, _ = repo.Sync(ctx)
 		cancel()
 		a.regInvalidate()
 	}
+	unlock := a.lockVault()
+	defer unlock()
 	reg, _, err := a.loadRegistry()
 	if err != nil {
 		return err
@@ -226,6 +230,10 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 		return fmt.Errorf("o registro foi gravado, mas o commit no cofre falhou: %v", err)
 	}
 	if repo.Remote == "" {
+		return nil
+	}
+	if a.send != nil {
+		a.send.kick()
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*vault.GitTimeout)

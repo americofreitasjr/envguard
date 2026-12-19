@@ -18,6 +18,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
@@ -78,6 +79,12 @@ func (a *App) runHome(args []string, startPath string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	open := a.openPage
+	a.send = newVaultSender(a)
+	defer func() {
+		// Closing the home waits for the sending in progress (doc 06 §25.2).
+		a.send.wait(2 * vault.GitTimeout)
+		a.send = nil
+	}()
 	hv := &homeVault{a: a}
 	hv.startSync()
 	hu := newHomeUpdate(a)
@@ -94,6 +101,7 @@ func (a *App) runHome(args []string, startPath string) int {
 	}()
 	inst := install.Current()
 	srv := &homepage.Server{
+		Notice:         a.send.takeAlert,
 		Vault:          hv.view,
 		VaultSync:      hv.sync,
 		VaultTest:      hv.test,

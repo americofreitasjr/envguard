@@ -441,7 +441,6 @@ func (a *App) resignRegistry() {
 		if err := repo.Commit("projetos: gravar de novo as pastas deste computador", []string{registry.File}); err != nil {
 			return nil, err
 		}
-		_ = repo.PushQuiet()
 		return map[string]any{"action": "resign", "folders": len(cur.Folders)}, nil
 	})
 }

@@ -233,8 +233,15 @@ func (a *App) commitVault(dev *keystore.Device, op string, files ...string) {
 	if len(rels) > 1 {
 		msg = fmt.Sprintf("%s %d arquivos", op, len(rels))
 	}
-	if err := repo.Commit(msg, rels); err != nil {
+	unlock := a.lockVault()
+	err := repo.Commit(msg, rels)
+	unlock()
+	if err != nil {
 		fmt.Fprintf(a.stderr(), "aviso: o arquivo foi gravado, mas o commit no cofre falhou: %v\n", err)
+		return
+	}
+	if a.send != nil {
+		a.send.kick()
 		return
 	}
 	if err := repo.PushQuiet(); err != nil {

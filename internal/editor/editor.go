@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/webjs"
 	"html/template"
 	"net/http"
 	"sort"
@@ -66,13 +67,13 @@ var pageHTML string
 //go:embed editor.js
 var pageJS string
 
-var pageTmpl = template.Must(template.New("editor").Parse(pageHTML))
+var pageTmpl = template.Must(template.New("editor").Funcs(template.FuncMap{"egScript": webjs.Script, "egStyle": webjs.Style}).Parse(pageHTML))
 
 // scriptCSP allows only the embedded editor script, by hash (no inline handlers, no external code).
 var scriptCSP = func() string {
 	sum := sha256.Sum256([]byte(pageJS))
 	return "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-" +
-		base64.StdEncoding.EncodeToString(sum[:]) + "'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		base64.StdEncoding.EncodeToString(sum[:]) + "' " + webjs.Source() + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
 // ScriptCSP returns the Content-Security-Policy of the editor page (for tests).

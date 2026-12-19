@@ -6,6 +6,7 @@
 <title>EnvGuard · Configurar este computador</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
+{{egStyle}}
 :root { --ink:#101828; --muted:#475467; --line:#E4E7EC; --bg:#F2F4F7; --teal:#0F766E; --teal-bg:#ECFDF5; --teal-line:#99D8CF;
   --warn:#93370D; --warn-bg:#FFFAEB; --warn-line:#FEDF89; --err:#B42318; --err-bg:#FEF3F2; --ok:#067647; --ok-bg:#ECFDF3;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
@@ -51,7 +52,7 @@ dl { display:grid; grid-template-columns:120px 1fr; gap:8px 12px; margin:0; padd
 dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all; } dd.mono { font:13px var(--mono); }
 </style>
 </head>
-<body>
+<body data-eg="gravando">
 <main class="card">
 {{if .WindowNotice}}<p class="note warn">{{.WindowNotice}}</p>{{end}}
 {{if eq .State "simple"}}
@@ -164,5 +165,6 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{end}}
 {{end}}
 </main>
+<script>{{egScript}}</script>
 </body>
 </html>

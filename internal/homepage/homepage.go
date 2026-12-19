@@ -27,13 +27,16 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/webjs"
 )
 
 //go:embed homepage.html
 var pageHTML string
 
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
-	"join": strings.Join,
+	"join":     strings.Join,
+	"egScript": webjs.Script,
+	"egStyle":  webjs.Style,
 }).Parse(pageHTML + logpage.Fragments))
 
 // Status is the device state shown on the page. It never carries secrets.
@@ -199,8 +202,11 @@ type Server struct {
 	UploadStore  func(name string, data []byte) (rel, tag string, err error)
 	Organize     func() []OrganizeFile
 	OrganizeLink func(rel, project, dir, name, tag string, merge bool) (string, error)
-	OrganizeTag  func(rel, tag string) (string, error)
-	SetTag       func(file, tag string) (string, error)
+	// Notice is an alert left by the background sending of the vault (doc 06
+	// §25.2), shown once on the next page.
+	Notice      func() string
+	OrganizeTag func(rel, tag string) (string, error)
+	SetTag      func(file, tag string) (string, error)
 	// FolderDefault and SetDefault: the default file of a folder (doc 06 §22).
 	FolderDefault func(dir string) FolderDefault
 	SetDefault    func(dir, file string) (string, error)
@@ -458,13 +464,13 @@ func (s *Server) Run(ctx context.Context) error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		logpage.SetHeaders(w)
+		setHeaders(w)
 		w.WriteHeader(http.StatusNotFound)
 	})
 	for _, p := range []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar"} {
 		page := p
 		mux.HandleFunc(base+page, func(w http.ResponseWriter, r *http.Request) {
-			logpage.SetHeaders(w)
+			setHeaders(w)
 			if r.Method != http.MethodGet {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
@@ -551,7 +557,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}))
 	mux.HandleFunc(base+"/cofre/ligar", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			logpage.SetHeaders(w)
+			setHeaders(w)
 			if r.Host != host {
 				w.WriteHeader(http.StatusForbidden)
 				return
@@ -889,7 +895,7 @@ func (s *Server) start(fn func()) error {
 // index again, with a notice or an error.
 func (s *Server) action(host, base, page string, fn func(r *http.Request) (string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		logpage.SetHeaders(w)
+		setHeaders(w)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
@@ -1059,6 +1065,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			{"auditoria", "Auditoria", base + "/auditoria"},
 			{"configuracao", "Configuração", base + "/configuracao"},
 		},
+	}
+	if s.Notice != nil {
+		if n := s.Notice(); n != "" {
+			d.Error = n
+		}
 	}
 	s.mu.Lock()
 	if s.lateErr != "" {
@@ -1450,4 +1461,11 @@ func containsString(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// setHeaders sets the headers of the local pages, with the CSP that allows
+// only the script of internal/webjs (doc 06 §25.3).
+func setHeaders(w http.ResponseWriter) {
+	logpage.SetHeaders(w)
+	w.Header().Set("Content-Security-Policy", webjs.CSP())
 }

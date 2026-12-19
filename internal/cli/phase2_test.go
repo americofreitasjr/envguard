@@ -273,13 +273,20 @@ func TestEditSaveChangesAddDelete(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		csp := resp.Header.Get("Content-Security-Policy")
-		m := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindStringSubmatch(string(body))
-		if m == nil {
-			t.Fatal("editor page has no script")
+		// Every script of the page is pinned by its hash: the editor's own and
+		// the webjs bundle (doc 06 §25.3); nothing else.
+		scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(string(body), -1)
+		if len(scripts) != 2 || strings.Count(string(body), "<script") != 2 {
+			t.Fatalf("editor page has %d scripts", len(scripts))
 		}
-		sum := sha256.Sum256([]byte(m[1]))
-		if !strings.Contains(csp, "script-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") || strings.Count(string(body), "<script") != 1 {
-			t.Errorf("CSP does not pin the editor script: %s", csp)
+		for _, m := range scripts {
+			sum := sha256.Sum256([]byte(m[1]))
+			if !strings.Contains(csp, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") {
+				t.Errorf("CSP does not pin a script of the editor: %s", csp)
+			}
+		}
+		if strings.Count(csp, "'sha256-") != 2 || strings.Contains(csp, "unsafe-inline';") && strings.Contains(csp, "script-src 'unsafe") {
+			t.Errorf("CSP: %s", csp)
 		}
 		if code, body := post(t, client, base+"/save", url.Values{"csrf": {"bad"}}); code != http.StatusForbidden {
 			t.Errorf("bad csrf = %d %s", code, body)

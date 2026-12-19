@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/webjs"
 	"html/template"
 	"io"
 	"net"
@@ -35,7 +36,7 @@ import (
 //go:embed setup.html
 var pageHTML string
 
-var pageTmpl = template.Must(template.New("setup").Parse(pageHTML))
+var pageTmpl = template.Must(template.New("setup").Funcs(template.FuncMap{"egScript": webjs.Script, "egStyle": webjs.Style}).Parse(pageHTML))
 
 const GoogleIssuer = "https://accounts.google.com"
 
@@ -269,7 +270,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			formAction += " " + (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 		}
 	}
-	csp := "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
+	csp := "default-src 'none'; script-src " + webjs.Source() + "; style-src 'unsafe-inline'; img-src data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
 
 	sess := &session{state: stChoose, secret: secret}
 	doneCh := make(chan error, 1)

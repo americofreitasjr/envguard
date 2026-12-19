@@ -349,6 +349,10 @@ Depois, cada mudança vira um commit e é enviada. O commit registra só a opera
 
 **UC-18 · Sincronizar.** A home sincroniza ao abrir. **Sincronizar** traz e envia na hora. Mudanças em variáveis diferentes se juntam sozinhas.
 
+**Salvar pela home.** Ao salvar (Renomear, Ligar, Trocar tag, Usar como padrão, Adicionar pasta…), o botão mostra **Gravando…** e os outros botões esperam a resposta, para não salvar duas vezes. A home grava no cofre deste computador e responde na hora; o envio ao repositório vem logo depois, sem você esperar, e o Cofre mostra "pendente" até ele terminar. Ao fechar, a home espera o envio em andamento. Se outro computador tiver mudado o registro de projetos ao mesmo tempo, a mudança daqui é descartada e a tela seguinte avisa: "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." Os comandos no terminal (`run`, `edit`, `init`) continuam enviando no fim.
+
+![Gravando…](img/173-gravando.png)
+
 ## 11. Outro computador
 
 Se o "outro computador" é o WSL do mesmo Windows (ou o Windows do mesmo WSL), siga [Windows com WSL](#windows-com-wsl), no fim desta seção: o setup do WSL faz quase tudo sozinho.

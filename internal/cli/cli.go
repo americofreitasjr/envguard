@@ -85,6 +85,9 @@ type App struct {
 
 	// reg caches the project registry of the vault (doc 06 §24).
 	reg *regCache
+	// send sends the vault in the background while the home is open (doc 06
+	// §25.2); nil in the other commands.
+	send *vaultSender
 }
 
 // readPlain reads the plaintext .env named name: from memory when it came from

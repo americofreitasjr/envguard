@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/registry"
@@ -277,5 +278,87 @@ func TestOrganizeLinkByProject(t *testing.T) {
 	}
 	if _, err := app.organizeLink(rel, "ffffffffffffffff", "", "", "", false); err == nil {
 		t.Fatal("projeto inexistente aceito")
+	}
+}
+
+// T111: in the home, saving answers without waiting for the remote; the
+// sending comes after, and writes in a row become one sending.
+func TestHomeSendsInBackground(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24bg00aa11bb22cc\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	id := app.regFind(tmp).ID
+	remoteHead := func() string { return gitT(t, bare, "rev-parse", vault.Branch) }
+	before := remoteHead()
+
+	app.send = newVaultSender(app)
+	app.send.delay = 200 * time.Millisecond
+	start := time.Now()
+	if _, err := app.renameProject(id, "Loja nova"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.renameProject(id, "Loja de novo"); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > app.send.delay {
+		t.Fatalf("salvar esperou o repositório: %v", took)
+	}
+	if remoteHead() != before {
+		t.Fatal("enviou antes de responder")
+	}
+	if !app.send.wait(30 * time.Second) {
+		t.Fatal("o envio não terminou")
+	}
+	if remoteHead() == before {
+		t.Fatal("o envio em segundo plano não aconteceu")
+	}
+	if n := len(strings.Split(gitT(t, bare, "log", "--format=%s", before+".."+vault.Branch), "\n")); n != 2 {
+		t.Fatalf("%d commits enviados, quer os 2 de uma vez", n)
+	}
+	if msg := app.send.takeAlert(); msg != "" {
+		t.Fatalf("alerta sem conflito: %s", msg)
+	}
+}
+
+// T112: a registry conflict found by the background sending discards this
+// side's change and leaves the alert for the next page.
+func TestHomeSendConflictAlert(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24ba00aa11bb22cc\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	id := app.regFind(tmp).ID
+
+	tmpB := t.TempDir()
+	appB, _, _ := newTestApp(t, tmpB)
+	approveAll(appB)
+	chdirTemp(t, tmpB)
+	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	mustRun(t, appB, 0, "vault", "clone", bare)
+	if _, err := appB.renameProject(id, "Nome de B"); err != nil { // B sends first
+		t.Fatal(err)
+	}
+
+	chdirTemp(t, tmp)
+	app.send = newVaultSender(app)
+	app.send.delay = 10 * time.Millisecond
+	if _, err := app.renameProject(id, "Nome de A"); err != nil {
+		t.Fatal(err)
+	}
+	app.send.wait(30 * time.Second)
+	if msg := app.send.takeAlert(); !strings.Contains(msg, "faça de novo") {
+		t.Fatalf("alerta: %q", msg)
+	}
+	if app.send.takeAlert() != "" {
+		t.Fatal("o alerta aparece uma vez só")
+	}
+	reg, _, _ := app.loadRegistry()
+	if reg.Projects[id].Name != "Nome de B" {
+		t.Fatalf("ficou %q, quer a versão do remote", reg.Projects[id].Name)
 	}
 }

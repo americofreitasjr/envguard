@@ -121,8 +121,8 @@ func TestFolderPicker(t *testing.T) {
 	if !strings.Contains(low, strings.ToLower(pu.Path)+"/projetos?escolher=projeto&amp;projeto=0123456789abcdef&amp;em="+esc(filepath.Join(root, "loja"))) {
 		t.Error("link para entrar na pasta ausente")
 	}
-	if strings.Contains(page, "<script") {
-		t.Error("o seletor não usa script")
+	if strings.Count(page, "<script") != 1 {
+		t.Error("o seletor não usa script próprio")
 	}
 	if !strings.Contains(page, `name="pasta" value="`+root+`"`) {
 		t.Error("Escolher esta pasta ausente")
@@ -174,5 +174,30 @@ func TestOrganizeLinkByName(t *testing.T) {
 	form.Set("projeto", "ffffffffffffffff")
 	if code, _ := postValues(t, u+"/organizar/ligar", form); code != http.StatusBadRequest {
 		t.Errorf("projeto desconhecido = %d", code)
+	}
+}
+
+// T112 (page): the alert left by the background sending shows on the next
+// page, once.
+func TestNoticeOnNextPage(t *testing.T) {
+	s, _, _ := setup(t)
+	var mu sync.Mutex
+	msg := "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo."
+	s.Notice = func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		m := msg
+		msg = ""
+		return m
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(page, "Elas foram descartadas; faça de novo.") {
+		t.Fatal("alerta ausente")
+	}
+	page, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if strings.Contains(page, "faça de novo") {
+		t.Fatal("o alerta aparece uma vez só")
 	}
 }
