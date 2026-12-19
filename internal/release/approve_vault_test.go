@@ -109,7 +109,7 @@ func TestApprovePageDefault(t *testing.T) {
 	req.DefaultWas, req.Default = "", false
 	b.Reset()
 	_ = approveTmpl.Execute(&b, pageData(req, "x", "y"))
-	if strings.Contains(b.String(), "padrão") {
+	if page, _, _ := strings.Cut(b.String(), "<script>"); strings.Contains(page, "padrão") {
 		t.Fatal("selo ou alerta sem padrão")
 	}
 }

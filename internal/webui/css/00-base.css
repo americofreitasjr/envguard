@@ -1,0 +1,111 @@
+/* Visual único das páginas locais (doc 06 §27.2). A home é a referência.
+   Cada página escreve depois deste bloco só as regras dela, sem redefinir
+   as variáveis abaixo. */
+:root {
+  --text:#101828; --muted:#667085; --soft:#98A2B3; --ink2:#344054; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --surface:#fff; --surface2:#F9FAFB;
+  --primary:#0F766E; --primary-bg:#ECFDF5; --primary-line:#99F6E4;
+  --warn:#B54708; --warn-bg:#FFFAEB; --warn-line:#FEDF89; --warn-ink:#7A2E0E;
+  --bad:#D92D20; --bad-ink:#B42318; --bad-bg:#FEF3F2; --bad-line:#FECDCA;
+  --ok:#067647; --ok-bg:#ECFDF3; --ok-line:#ABEFC6;
+  --dark:#101828; --dark-text:#ECFDF5;
+  --radius-sm:8px; --radius:10px; --radius-lg:12px; --radius-xl:14px;
+  --shadow:0 1px 3px rgba(16,24,40,.05);
+  --shadow-lg:0 8px 24px -4px rgba(16,24,40,.08), 0 2px 6px -2px rgba(16,24,40,.04);
+  --shadow-modal:0 12px 32px rgba(16,24,40,.18);
+  --font:system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+  --mono:ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.5 var(--font); color:var(--text); background:var(--bg); }
+h1 { font-size:20px; font-weight:600; margin:0; }
+h2 { font-size:16px; font-weight:600; margin:0; }
+.sub { color:var(--muted); font-size:13px; }
+code, .mono { font-family:var(--mono); }
+form { margin:0; }
+.grow { flex:1; }
+
+/* Botões */
+.btn { font:inherit; font-size:14px; font-weight:600; height:38px; padding:0 16px; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--surface); color:var(--text);
+  text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; white-space:nowrap; }
+.btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+.btn.danger { background:var(--bad); border-color:var(--bad); color:#fff; }
+.btn.ghost { border-color:transparent; background:transparent; color:var(--primary); }
+.btn:disabled { opacity:.45; cursor:default; }
+.btn:focus-visible, .linkbtn:focus-visible, a:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.linkbtn { background:none; border:0; padding:0; font:inherit; color:var(--muted); text-decoration:underline; text-underline-offset:2px; cursor:pointer; white-space:nowrap; }
+.linkbtn:hover { color:var(--primary); }
+
+/* Etiquetas */
+.tag { display:inline-block; padding:0 8px; border-radius:999px; font-size:12px; font-weight:500; border:1px solid; white-space:nowrap; }
+.tag.ok { color:var(--ok); background:var(--ok-bg); } .tag.warn { color:var(--warn); background:var(--warn-bg); }
+.tag.bad { color:var(--bad); background:var(--bad-bg); } .tag.neutral { color:var(--muted); background:var(--bg); }
+
+/* Campos */
+input[type=text], input[type=password], input[type=search], input[type=number], input[type=url], input:not([type]), select {
+  font:inherit; font-size:13px; height:38px; padding:0 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); }
+input[type=text]:focus, input[type=password]:focus, input[type=search]:focus, input[type=number]:focus, input[type=url]:focus, input:not([type]):focus, select:focus {
+  outline:none; border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-bg); }
+input[type=checkbox], input[type=radio] { accent-color:var(--primary); }
+.field { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:500; }
+.field input, .field select { font-weight:400; }
+.hint { color:var(--muted); font-size:13px; font-weight:400; }
+
+/* Opções (rádio ou caixa dentro de um rótulo) */
+.opt { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); cursor:pointer; }
+.opt > input[type=radio], .opt > input[type=checkbox] { margin-top:3px; width:16px; height:16px; flex:none; }
+.opt:has(> input[type=radio]:checked) { border-color:var(--primary); background:var(--primary-bg); box-shadow:inset 0 0 0 1px var(--primary); }
+
+/* Tabelas */
+table { width:100%; border-collapse:collapse; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); overflow:hidden; }
+th, td { text-align:left; padding:12px 16px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { background:var(--surface2); color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.06em; }
+
+/* Cartão e página de um cartão só (setup, aprovação) */
+.card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow); }
+.solo { max-width:600px; margin:48px auto; padding:28px 32px; display:flex; flex-direction:column; gap:18px; box-shadow:var(--shadow-lg); }
+.logo { width:40px; height:40px; border-radius:var(--radius); background:var(--primary-bg); display:grid; place-items:center; flex:none; }
+
+/* Avisos */
+.alert, .ok-msg, .err-msg, .warnbox { padding:10px 14px; border-radius:var(--radius); font-size:13px; border:1px solid; }
+.alert { margin-bottom:16px; border-color:var(--warn-line); background:var(--warn-bg); color:var(--warn); }
+.ok-msg { margin-bottom:16px; border-color:var(--primary-line); background:var(--primary-bg); color:var(--primary); }
+.err-msg { margin-bottom:16px; border-color:var(--bad-line); background:var(--bad-bg); color:var(--bad); }
+.warnbox { padding:12px 14px; border-color:var(--warn-line); background:var(--warn-bg); color:var(--warn-ink); }
+.warnbox code, .err-msg code { font:500 12px var(--mono); }
+
+/* Modais: abrem por :target (sem script) ou com a classe open */
+.modal { display:none; position:fixed; inset:0; background:rgba(16,24,40,.45); z-index:10; overflow:auto; }
+.modal:target, .modal.open { display:grid; place-items:center; padding:24px; }
+.modal .box { background:var(--surface); border-radius:var(--radius-xl); width:min(600px, 100%); max-width:calc(100vw - 32px); padding:24px 28px; display:flex; flex-direction:column; gap:16px; box-shadow:var(--shadow-modal); }
+.modal .box.wide { width:min(980px, 100%); }
+.modal .top { display:flex; gap:12px; align-items:flex-start; } .modal .top div { flex:1; } .modal .top p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+.modal .x { color:var(--muted); text-decoration:none; font-size:18px; line-height:1; }
+.modal .actions { display:flex; gap:12px; justify-content:flex-end; align-items:center; flex-wrap:wrap; } .modal .actions .grow { color:var(--muted); font-size:12px; }
+.modal input[type=text], .modal input[type=password] { height:40px; width:100%; }
+dialog { border:0; border-radius:var(--radius-xl); max-width:calc(100vw - 32px); box-shadow:var(--shadow-modal); }
+dialog::backdrop { background:rgba(16,24,40,.45); }
+
+/* Moldura com menu lateral (home) */
+.app { display:flex; min-height:100vh; }
+.app > aside { width:240px; flex:none; background:var(--surface); border-right:1px solid var(--line); padding:24px 16px; display:flex; flex-direction:column; gap:4px; }
+.app > aside .brand { display:flex; align-items:center; gap:10px; padding:0 8px 20px; font-size:16px; font-weight:600; }
+.app > aside .brand .logo { width:32px; height:32px; border-radius:var(--radius-sm); }
+.app > aside a { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:var(--radius-sm); color:var(--ink2); font-weight:500; text-decoration:none; }
+.app > aside a::before { content:""; width:6px; height:6px; border-radius:999px; background:var(--border); }
+.app > aside a.on { background:var(--primary-bg); color:var(--primary); font-weight:600; } .app > aside a.on::before { background:var(--primary); }
+.app > aside a:hover:not(.on) { background:var(--surface2); }
+.app > aside .foot { margin-top:auto; padding:0 12px; font-size:12px; color:var(--soft); }
+.app > main { flex:1; padding:40px 48px; min-width:0; }
+
+/* Por largura */
+@media (max-width: 900px) {
+  .app { flex-direction:column; min-height:0; }
+  .app > aside { width:auto; flex-direction:row; flex-wrap:wrap; align-items:center; padding:10px 16px; border-right:0; border-bottom:1px solid var(--line); }
+  .app > aside .brand { padding:0 12px 0 0; }
+  .app > aside a { padding:6px 10px; } .app > aside a::before { display:none; }
+  .app > aside .foot { margin:4px 0 0; padding:0; width:100%; }
+  .app > main { padding:24px 20px; }
+  table { display:block; overflow-x:auto; }
+  .solo { margin:16px; padding:20px; }
+  .modal:target, .modal.open { padding:12px; } .modal .box { padding:18px; }
+}

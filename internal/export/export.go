@@ -28,6 +28,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 // Formats recorded in the audit.
@@ -71,7 +72,7 @@ type Session struct {
 //go:embed export.html
 var pageHTML string
 
-var pageTmpl = template.Must(template.New("export").Parse(pageHTML))
+var pageTmpl = template.Must(template.New("export").Funcs(webui.Funcs()).Parse(pageHTML))
 
 // CSP of the export page: no script.
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"

@@ -274,7 +274,7 @@ func TestEditSaveChangesAddDelete(t *testing.T) {
 		resp.Body.Close()
 		csp := resp.Header.Get("Content-Security-Policy")
 		// Every script of the page is pinned by its hash: the editor's own and
-		// the webjs bundle (doc 06 §25.3); nothing else.
+		// the webui bundle (doc 06 §25.3); nothing else.
 		scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(string(body), -1)
 		if len(scripts) != 2 || strings.Count(string(body), "<script") != 2 {
 			t.Fatalf("editor page has %d scripts", len(scripts))

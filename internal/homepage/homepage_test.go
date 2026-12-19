@@ -20,7 +20,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
-	"github.com/americofreitasjr/envguard/internal/webjs"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 const canary = "ENVGUARD_CANARY_home_7d1f"
@@ -108,11 +108,11 @@ func TestHomeIndex(t *testing.T) {
 		if strings.Contains(body, canary) || strings.Contains(body, "envguard:v1:") {
 			t.Fatalf("%s mostra valor ou cifra", p)
 		}
-		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != webjs.CSP() || h.Get("Referrer-Policy") != "no-referrer" {
+		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != webui.CSP() || h.Get("Referrer-Policy") != "no-referrer" {
 			t.Errorf("%s: cabeçalhos = %v", p, h)
 		}
-		// T113: the only script is the webjs bundle, allowed by its hash.
-		if strings.Count(body, "<script") != 1 || !strings.Contains(body, "<script>"+string(webjs.Script())+"</script>") ||
+		// T113: the only script is the webui bundle, allowed by its hash.
+		if strings.Count(body, "<script") != 1 || !strings.Contains(body, "<script>"+string(webui.Script())+"</script>") ||
 			strings.Contains(body, " onclick=") || strings.Contains(body, " onsubmit=") || strings.Contains(body, "http://") || strings.Contains(body, "https://") {
 			t.Errorf("%s: script fora do pacote ou recurso externo", p)
 		}

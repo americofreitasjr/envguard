@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 //go:embed logpage.html
@@ -32,7 +33,7 @@ var pageHTML string
 //go:embed audit.html
 var Fragments string
 
-var pageTmpl = template.Must(template.Must(template.New("log").Parse(pageHTML)).Parse(Fragments))
+var pageTmpl = template.Must(template.Must(template.New("log").Funcs(webui.Funcs()).Parse(pageHTML)).Parse(Fragments))
 
 // DefaultLimit is how many events the page shows when no limit is chosen.
 const DefaultLimit = 200

@@ -1,0 +1,126 @@
+package webui
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// T113: one script, allowed by its hash; each file registers a behavior and
+// none uses what doc 06 §25.3 forbids. fetch only in the behaviors listed in
+// FetchFiles ("aprovar", whose page has connect-src 'self').
+func TestScriptRules(t *testing.T) {
+	sum := sha256.Sum256([]byte(string(Script())))
+	if Source() != "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
+		t.Fatal("o hash não é o do script")
+	}
+	if !strings.Contains(CSP(), "script-src "+Source()+";") || strings.Contains(CSP(), "unsafe-inline';") && strings.Contains(CSP(), "script-src 'unsafe") {
+		t.Fatalf("CSP: %s", CSP())
+	}
+	if strings.Contains(CSP(), "connect-src") {
+		t.Fatal("o CSP comum não libera fetch")
+	}
+	forbidden := regexp.MustCompile(`\beval\s*\(|new\s+Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\(\s*["']on|\.on[a-z]+\s*=|https?://|import\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon`)
+	fetch := regexp.MustCompile(`fetch\s*\(`)
+	files := Files()
+	if len(files) < 3 {
+		t.Fatal("faltam arquivos")
+	}
+	for name, src := range files {
+		if m := forbidden.FindString(src); m != "" {
+			t.Errorf("%s usa %q", name, m)
+		}
+		if fetch.MatchString(src) && !FetchFiles[name] {
+			t.Errorf("%s usa fetch", name)
+		}
+		if !strings.HasSuffix(name, "00-nucleo.js") && !strings.Contains(src, `EG.comportamento("`) {
+			t.Errorf("%s não registra um comportamento", name)
+		}
+	}
+	for name := range FetchFiles {
+		if _, ok := files[name]; !ok {
+			t.Errorf("FetchFiles lista %s, que não existe", name)
+		}
+	}
+	if !strings.HasPrefix(string(Script()), "// Núcleo") {
+		t.Error("o núcleo precisa vir primeiro")
+	}
+}
+
+// pages are the seven local pages (doc 06 §27.2), from this package.
+var pages = []string{
+	"../homepage/homepage.html",
+	"../setup/setup.html",
+	"../release/approve.html",
+	"../release/passkey_register.html",
+	"../editor/editor.html",
+	"../export/export.html",
+	"../logpage/logpage.html",
+}
+
+// T116 (doc 06 §27.2): every local page starts its <style> with the common
+// style of the package and keeps only its own rules: none redefines :root or
+// a common variable. The audit fragment, shared by the home and the log
+// page, follows the same rule.
+func TestPagesUseCommonStyle(t *testing.T) {
+	base := Styles()["css/00-base.css"]
+	if !strings.Contains(base, ":root {") || !strings.HasPrefix(string(Style()), "/* Visual único") {
+		t.Fatal("o estilo comum precisa vir primeiro, com as variáveis")
+	}
+	if !strings.Contains(string(Style()), ".eg-busy") {
+		t.Fatal("o estilo do indicador Gravando… precisa estar no pacote")
+	}
+	for _, want := range []string{"@media (max-width: 900px)", "table { display:block; overflow-x:auto; }", "max-width:calc(100vw - 32px)", ".btn.primary", ".tag.ok", ".opt", ".warnbox", ".err-msg", ".modal:target"} {
+		if !strings.Contains(base, want) {
+			t.Errorf("o estilo comum não tem %q", want)
+		}
+	}
+	vars := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(--[a-z0-9-]+)\s*:`).FindAllStringSubmatch(base, -1) {
+		vars[m[1]] = true
+	}
+	if len(vars) < 20 {
+		t.Fatalf("variáveis comuns: %d", len(vars))
+	}
+	def := regexp.MustCompile(`(--[a-z0-9-]+)\s*:`)
+	check := func(name, css string) {
+		if strings.Contains(css, ":root") {
+			t.Errorf("%s redefine :root", name)
+		}
+		for _, m := range def.FindAllStringSubmatch(css, -1) {
+			t.Errorf("%s define a variável %s (as variáveis ficam só no pacote)", name, m[1])
+		}
+		for _, m := range regexp.MustCompile(`var\((--[a-z0-9-]+)\)`).FindAllStringSubmatch(css, -1) {
+			if !vars[m[1]] {
+				t.Errorf("%s usa a variável %s, que não existe no estilo comum", name, m[1])
+			}
+		}
+	}
+	styleRE := regexp.MustCompile(`(?s)<style>(.*?)</style>`)
+	for _, p := range pages {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(data)
+		styles := styleRE.FindAllStringSubmatch(html, -1)
+		if len(styles) != 1 || !strings.HasPrefix(styles[0][1], "\n{{egStyle}}\n") {
+			t.Errorf("%s: o <style> precisa começar com o estilo do pacote ({{egStyle}})", filepath.Base(p))
+			continue
+		}
+		check(filepath.Base(p), styles[0][1])
+		if regexp.MustCompile(`style="[^"]*--[a-z0-9-]+\s*:`).MatchString(html) {
+			t.Errorf("%s define variável em style=", filepath.Base(p))
+		}
+	}
+	frag, err := os.ReadFile("../logpage/audit.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, _, _ := strings.Cut(string(frag), `{{define "audit-body"}}`)
+	check("audit.html", css)
+}

@@ -27,7 +27,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/projects"
-	"github.com/americofreitasjr/envguard/internal/webjs"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 //go:embed homepage.html
@@ -35,8 +35,8 @@ var pageHTML string
 
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	"join":     strings.Join,
-	"egScript": webjs.Script,
-	"egStyle":  webjs.Style,
+	"egScript": webui.Script,
+	"egStyle":  webui.Style,
 }).Parse(pageHTML + logpage.Fragments))
 
 // Status is the device state shown on the page. It never carries secrets.
@@ -1464,8 +1464,8 @@ func containsString(list []string, s string) bool {
 }
 
 // setHeaders sets the headers of the local pages, with the CSP that allows
-// only the script of internal/webjs (doc 06 §25.3).
+// only the script of internal/webui (doc 06 §25.3).
 func setHeaders(w http.ResponseWriter) {
 	logpage.SetHeaders(w)
-	w.Header().Set("Content-Security-Policy", webjs.CSP())
+	w.Header().Set("Content-Security-Policy", webui.CSP())
 }
