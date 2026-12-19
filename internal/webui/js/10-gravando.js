@@ -14,9 +14,12 @@ EG.comportamento("gravando", function (raiz) {
     return form.method.toLowerCase() === "post" ||
       (form.getAttribute("data-eg") || "").split(/\s+/).indexOf("gravando") >= 0;
   }
+  // Os botões do formulário, inclusive os de fora ligados por form="…"
+  // (os nomes em "▸ nomes", doc 06 §27.4).
   function soltar(form) {
     form.classList.remove("eg-sending");
-    form.querySelectorAll(".eg-busy").forEach(function (b) {
+    document.querySelectorAll(".eg-busy").forEach(function (b) {
+      if (b.form !== form) { return; }
       b.classList.remove("eg-busy");
       b.removeAttribute("aria-busy");
       if (b.dataset.egOriginal !== undefined) { b.textContent = b.dataset.egOriginal; }
@@ -40,8 +43,9 @@ EG.comportamento("gravando", function (raiz) {
   });
   // Voltar pelo navegador mostra a página como estava, não ocupada.
   window.addEventListener("pageshow", function () {
-    raiz.querySelectorAll("form.eg-sending, form .eg-busy").forEach(function (el) {
-      soltar(el instanceof HTMLFormElement ? el : el.form);
+    document.querySelectorAll("form.eg-sending, .eg-busy").forEach(function (el) {
+      var form = el instanceof HTMLFormElement ? el : el.form;
+      if (form) { soltar(form); }
     });
   });
 });

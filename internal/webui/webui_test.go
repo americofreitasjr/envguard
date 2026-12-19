@@ -151,3 +151,21 @@ func TestModalBehavior(t *testing.T) {
 		t.Error("o núcleo precisa aceitar uma lista de comportamentos")
 	}
 }
+
+// Gravando… (doc 06 §25.4) with buttons outside the form, tied by
+// form="…" (the names in "▸ nomes", §27.4): releasing the form and coming
+// back from the browser cache release those buttons too.
+func TestGravandoReleasesButtonsOutsideTheForm(t *testing.T) {
+	src := Files()["js/10-gravando.js"]
+	for _, want := range []string{
+		`document.querySelectorAll(".eg-busy")`, `b.form !== form`,
+		`document.querySelectorAll("form.eg-sending, .eg-busy")`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("10-gravando.js sem %q", want)
+		}
+	}
+	if strings.Contains(src, `form.querySelectorAll(".eg-busy")`) || strings.Contains(src, `"form.eg-sending, form .eg-busy"`) {
+		t.Error("o Gravando… só solta os botões de dentro do formulário")
+	}
+}
