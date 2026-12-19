@@ -107,7 +107,7 @@ func TestParseWindow(t *testing.T) {
 			t.Errorf("parseWindow(%q) deveria falhar", in)
 		}
 	}
-	if formatWindow(0) != "0 (autenticação a cada solicitação)" || formatWindow(900) != "15 minutos" || formatWindow(3600) != "1 hora" {
+	if formatWindow(0) != "a cada pedido" || formatWindow(900) != "15 minutos" || formatWindow(3600) != "1 hora" {
 		t.Error("formatWindow inesperado")
 	}
 }

@@ -82,7 +82,7 @@ func (a *App) confirmReleaser(cfg keystore.Config, cont release.Continuation) re
 // formatWindow describes the window for people: "a cada solicitação" for 0.
 func formatWindow(sec int) string {
 	if sec <= 0 {
-		return "0 (autenticação a cada solicitação)"
+		return "a cada pedido"
 	}
 	d := time.Duration(sec) * time.Second
 	switch {

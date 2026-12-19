@@ -30,6 +30,7 @@ func (a *App) baseReleaser(cfg keystore.Config, cont release.Continuation, local
 	if a.BaseReleaser != nil {
 		return a.BaseReleaser(cfg, cont)
 	}
+	release.SetMachine(a.machineName())
 	if cfg.Method == keystore.MethodTOTP {
 		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now, Localhost: localhost}
 	}
