@@ -266,7 +266,10 @@ type Server struct {
 	InstallSide string
 	TitleSide   bool
 	// Stop closes the home (after an update, so that the new version reopens it).
-	Stop            <-chan struct{}
+	Stop <-chan struct{}
+	// Started is called once the page is served by this process (not when
+	// another home of the installation was already open and only reopened).
+	Started         func()
 	NewRecovery     func() (string, error)
 	IncludeRecovery func()
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
@@ -839,6 +842,9 @@ func (s *Server) Run(ctx context.Context) error {
 		sctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		go s.serveSingle(sctx, single, url)
+	}
+	if s.Started != nil {
+		s.Started()
 	}
 	if s.OpenBrowser != nil {
 		if err := s.OpenBrowser(url + s.StartPath); err != nil {

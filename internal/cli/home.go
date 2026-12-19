@@ -138,11 +138,19 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 		}()
 	}
 	closeAsked := make(chan struct{})
-	if port := instance.ControlPort(a.homePort()); port > 0 {
+	cctx, cancelControl := context.WithCancel(ctx)
+	defer cancelControl()
+	// The control port of --fechar opens only in the home that serves (not
+	// in a second `envguard` that only reopened it); a failure is logged.
+	startControl := func() {
+		port := instance.ControlPort(a.homePort())
+		if port <= 0 {
+			return
+		}
 		var once sync.Once
-		cctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		_ = instance.ServeClose(cctx, port, inst.ID, func() { once.Do(func() { close(closeAsked) }) })
+		if err := instance.ServeClose(cctx, port, inst.ID, a.controlFile(port), func() { once.Do(func() { close(closeAsked) }) }); err != nil {
+			fmt.Fprintf(stderr, "EnvGuard: aviso: fechar pelo terminal (home --fechar) não vai funcionar nesta home: %v\n", err)
+		}
 	}
 	closeHome := make(chan struct{})
 	go func() {
@@ -201,6 +209,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 		RemoveHook:       un.removeHook,
 		Uninstalled:      un.finished,
 		Stop:             closeHome,
+		Started:          startControl,
 		Timeout:          homeTimeout(tracked),
 		StartPath:        startPath,
 		SinglePort:       a.homePort(),
@@ -257,6 +266,12 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 	default:
 	}
 	return 0
+}
+
+// controlFile is the key of the control port of --fechar, next to the audit
+// (doc 06 §27.8): only this account reads it.
+func (a *App) controlFile(port int) string {
+	return instance.ControlFile(filepath.Dir(a.auditPath()), port)
 }
 
 func (a *App) homePort() int {

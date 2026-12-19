@@ -200,7 +200,8 @@ func (a *App) startDetachedHome(scan []string) int {
 // this installation to close; the home waits for the vault sending in
 // progress, as when its window closes.
 func (a *App) closeOpenHome() int {
-	if instance.AskClose(instance.ControlPort(a.homePort()), install.Current().ID) {
+	port := instance.ControlPort(a.homePort())
+	if instance.AskClose(port, install.Current().ID, a.controlFile(port)) {
 		fmt.Fprintln(a.stderr(), "EnvGuard: a home vai fechar assim que terminar de enviar o cofre.")
 		return 0
 	}
