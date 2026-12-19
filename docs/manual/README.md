@@ -38,19 +38,20 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - **App autenticador.** Todas as aprovações usaram o código de 6 dígitos. O login Google aparece desativado nas imagens porque o binário de teste não é o oficial; no binário publicado ele vem habilitado e é a opção recomendada.
 - **Caminhos de exemplo.** Nas imagens, a pasta pessoal aparece como `/home/ana`. O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
 - **Janela própria.** Com o doc 06 §18 (depois da v0.4.2), o EnvGuard abre as páginas numa janela própria, sem barra de endereço e sem abas. **As telas deste manual ainda são as do navegador com abas** e serão refeitas; o conteúdo das páginas é o mesmo.
+- **Visual único (doc 06 §27, v0.5.0).** Todas as páginas (setup, home, aprovação, editor, exportação e auditoria) passaram a ter o mesmo visual. As telas do setup passo 2, dos nomes, da aprovação e do editor, da exportação, da auditoria e do "Negado" já são as novas; **as outras ainda são as de antes** e serão refeitas (o conteúdo é o mesmo, mudam cores e botões).
 - **"Pedido por".** Nas aprovações, "pedido por … Relay(…)" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
 
 ## Conceitos
 
 | Termo | O que é |
 |---|---|
-| **Home** | A página do EnvGuard, aberta numa janela própria (veja **Janela**), em `127.0.0.1`. Abre com `envguard` e fecha com o terminal ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
+| **Home** | A página do EnvGuard, aberta numa janela própria (veja **Janela**), em `127.0.0.1`. Abre com `envguard`. Na janela própria, fecha quando você fecha a janela; no navegador comum, fecha com o terminal ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
 | **Projeto** | A pasta deste computador onde o VS Code ou o terminal está aberto e o `npm run` roda. É ela que decide qual arquivo o `envguard run` usa. Dois clones do mesmo repositório em pastas diferentes são dois projetos. |
 | **Arquivo protegido** | O `.env` cifrado (`.env.enc`, `dev.env.enc`…). Os nomes das variáveis ficam legíveis; os valores, não. |
 | **Tag** | O ambiente do arquivo (`dev`, `hml`, `prd`…). Escolhe o arquivo em `envguard run <tag>`. |
 | **Padrão** | O arquivo que `envguard run -- <comando>` e `envguard edit` usam numa pasta quando vêm sem tag. Marcado em Projetos; sem marca, é o `.env.enc`. Vale só neste computador. |
 | **Cofre** | A pasta do usuário onde ficam os arquivos protegidos. É um repositório git, com cópia num repositório privado. |
-| **Aprovação** | A página "Foi você que pediu isto?", aberta numa nova janela a cada uso dos segredos, com código do app ou login. |
+| **Aprovação** | A página "Foi você que pediu isto?", a cada uso dos segredos, com código do app ou login. O que começa na home aprova na própria janela da home; o que começa no terminal abre uma janela própria. |
 | **Janela** | A janela própria do EnvGuard: o Edge (ou o Chrome) em modo aplicativo, sem barra de endereço, sem abas e sem as extensões do navegador do dia a dia, com uma pasta só dela. No Windows e no WSL é sempre o Edge do Windows, e a pasta é a mesma para os dois: o login Google feito numa vale para a outra. Sem Edge nem Chrome, as páginas abrem no navegador padrão, com um aviso. |
 | **Chave do computador** | A identidade de cada computador (`age1…`). É pública e serve para dar acesso. |
 | **Chave de recuperação** | Um arquivo que abre o cofre se você perder os computadores. Deve ficar fora do computador. |
@@ -120,6 +121,8 @@ Com o app autenticador, escaneie o QR no app do celular, ou clique em **Digitar 
 - **Já uso o EnvGuard em outro computador:** traz o cofre do repositório privado (veja a [seção 11](#11-outro-computador)).
 - **Perdi meu computador:** traz o cofre e o abre com a chave de recuperação (veja a [seção 13](#13-perdi-meu-computador)).
 
+Cada opção mostra só os campos que usa: **Endereço do repositório do cofre** aparece com "Já uso…" e "Perdi meu computador"; **Onde está a chave de recuperação** e **Trocar a chave de recuperação depois**, só com "Perdi meu computador". Com "Primeiro computador", não há nada a preencher.
+
 ![Passo 2: seus segredos](img/05-setup-passo2.png)
 
 **Passo 3: chave de recuperação e nome.** A chave de recuperação é criada na pasta pessoal (ou em Downloads). Copie para um pendrive ou gerenciador de senhas e apague daqui. O nome do computador aparece na lista de computadores com acesso.
@@ -136,7 +139,11 @@ No fim, a página resume o método, o nome, onde está a chave de recuperação 
 
 ![Início com um pendente](img/10-home-inicio.png)
 
-O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**. O rodapé mostra quando a home encerra. A home avisa dois minutos antes; rodar `envguard` de novo traz a janela de volta.
+O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**.
+
+**Abrir e fechar a home.** Na janela própria do EnvGuard, a home fecha quando você fecha a janela (antes, ela espera terminar o que estiver gravando), e o rodapé do menu diz "Fechar esta janela encerra a home". No WSL, no Linux e no macOS, `envguard` abre a janela e devolve o terminal na hora. No Windows, o atalho EnvGuard do menu Iniciar abre a home sem nenhuma janela de terminal junto. Para fechar sem a janela, use `envguard home --fechar`. Se a janela própria não abrir e a home for para o navegador comum, ela continua como antes: o rodapé mostra quando a home encerra, ela avisa dois minutos antes, e rodar `envguard` de novo traz a página de volta.
+
+**Modais.** Os modais (Proteger, Exportar, Excluir, Ligar…) fecham com **Esc**, com um clique fora deles ou no ✕. Ao abrir, o primeiro campo já está em foco.
 
 ## 3. Proteger um projeto
 
@@ -220,7 +227,7 @@ A lista vem do registro, da auditoria e das pastas que você varrer (campo **Pro
 
 ![Padrão da pasta mudou](img/160-padrao-mudou.png)
 
-**UC-09 · Ver os nomes das variáveis.** **▸ nomes** abre os nomes das variáveis do arquivo, nunca os valores.
+**UC-09 · Ver os nomes das variáveis.** **▸ nomes** abre os nomes das variáveis do arquivo, nunca os valores. Clicar num nome pede a edição daquele arquivo: depois da aprovação, o editor abre já nessa variável, com a linha marcada e o valor em foco.
 
 ![Nomes das variáveis](img/22-projetos-nomes.png)
 
@@ -276,7 +283,7 @@ erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
 
 ## 7. Editar os valores
 
-**UC-14 · Editor visual.** `envguard edit` (ou `envguard edit <tag>`, ou o botão **Editar** em Projetos; sem tag, abre o mesmo arquivo que o `run` usaria: o padrão da pasta ou o `.env.enc`) pede aprovação e abre o editor no navegador. Os valores aparecem mascarados; o ícone de olho mostra um valor. É possível alterar valores, renomear e remover variáveis e **Adicionar variável**. O rodapé conta as alterações antes de salvar.
+**UC-14 · Editor visual.** `envguard edit` (ou `envguard edit <tag>`, ou o botão **Editar** em Projetos; sem tag, abre o mesmo arquivo que o `run` usaria: o padrão da pasta ou o `.env.enc`) pede aprovação e abre o editor no navegador. Pela home, a aprovação abre **na própria janela da home**; depois de aprovar, a mesma janela vai ao editor e, ao salvar ou cancelar, volta para Projetos. **Negar** volta para a home com "Negado.". Pelo terminal, a aprovação abre numa janela própria, como antes. Os valores aparecem mascarados; o ícone de olho mostra um valor. É possível alterar valores, renomear e remover variáveis e **Adicionar variável**. O rodapé conta as alterações antes de salvar.
 
 ![Aprovação para editar](img/40-aprovar-edit.png)
 
@@ -288,6 +295,8 @@ erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
 
 ![Alterações salvas](img/43-editor-salvo.png)
 
+![Negado, de volta à home](img/174-negado-home.png)
+
 Se a edição não puder começar (por exemplo, o arquivo saiu do cofre), o botão **Editar** mostra o motivo na própria página. Se ela parar depois da aprovação (negada ou expirada), o motivo aparece na próxima página da home.
 
 Se o cofre tiver repositório privado, o editor traz as alterações do outro computador antes de abrir. Assim, editar a mesma variável em sequência nos dois computadores não gera conflito.
@@ -298,7 +307,7 @@ Se o cofre tiver repositório privado, o editor traz as alterações do outro co
 
 ![Exportar](img/50-exportar-modal.png)
 
-A aprovação lista cada arquivo com a tag.
+A aprovação abre na própria janela da home e lista cada arquivo com a tag. Depois do download, **Voltar à home** leva de volta a Projetos (a página do download não volta sozinha).
 
 ![Aprovação da exportação](img/52-exportar-aprovar.png)
 
@@ -337,7 +346,7 @@ A página **Cofre** mostra o repositório, a última alteração, o estado do en
 
 ![Cofre sem repositório](img/70-cofre.png)
 
-**UC-17 · Conectar o repositório privado.** Crie um repositório vazio e privado (GitHub, GitLab ou servidor próprio) e cole o endereço em **Conectar repositório**. O EnvGuard usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Primeiro ele testa o endereço, depois pede aprovação para gravar.
+**UC-17 · Conectar o repositório privado.** Crie um repositório vazio e privado (GitHub, GitLab ou servidor próprio) e cole o endereço em **Conectar repositório**. O EnvGuard usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Primeiro ele testa o endereço, depois pede aprovação para gravar. Como em Editar e Exportar, as aprovações do Cofre (conectar, dar e tirar acesso, remover do cofre) abrem na própria janela da home e voltam a ela com o resultado. As da Configuração ainda abrem numa janela própria.
 
 ![Conectar o repositório](img/71-cofre-conectar.png)
 
