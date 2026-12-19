@@ -96,6 +96,14 @@ func (l *Log) Append(typ, requestID string, fields map[string]any) error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return err
 	}
+	// Reading the last hash and writing the new line form one step: without
+	// the lock, two processes write two events with the same prev and the
+	// chain breaks for good.
+	release, err := lockFile(l.path)
+	if err != nil {
+		return err
+	}
+	defer release()
 	prev, err := lastHash(l.path)
 	if err != nil {
 		return err

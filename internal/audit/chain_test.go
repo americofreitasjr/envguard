@@ -371,7 +371,6 @@ func TestAppendAnySequenceVerifies(t *testing.T) {
 // Two processes writing the log at the same time (the home in the background
 // and envguard run in a terminal): the chain must stay valid.
 func TestAppendConcurrentKeepsChain(t *testing.T) {
-	t.Skip("bug: Append lê o último hash e escreve sem trava; dois processos ao mesmo tempo gravam dois eventos com o mesmo prev e o Verify acusa encadeamento quebrado")
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	var wg sync.WaitGroup
 	for g := 0; g < 4; g++ {
