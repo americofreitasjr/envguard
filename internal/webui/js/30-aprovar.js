@@ -13,12 +13,36 @@ EG.comportamento("aprovar", function (card) {
     return fetch(action, { method: "POST", body: new URLSearchParams(fields), headers: { "X-EnvGuard": "fetch" }, credentials: "same-origin" })
       .then(function (r) { return r.json(); });
   }
+  // volta: o endereço da home, quando a página veio na janela dela (doc 06
+  // §27.3); posto pelo processo que serve a página, nunca pela página.
+  var volta = card.getAttribute("data-volta") || "";
+  var sent = false;
+  // end mostra o resultado e o motivo ("Pode fechar esta janela." fica para
+  // quando a janela não consegue se fechar). Na janela da home, oferece a
+  // volta em vez de fechar.
   function end(title, text) {
+    sent = true;
     while (card.firstChild) { card.removeChild(card.firstChild); }
-    var h = document.createElement("h1"), p = document.createElement("p");
-    h.textContent = title; p.className = "sub"; p.textContent = "Esta janela fecha em instantes.";
-    card.appendChild(h); card.appendChild(p);
-    setTimeout(function () { window.close(); p.textContent = text || "Pode fechar esta janela."; }, 2000);
+    var h = document.createElement("h1");
+    h.textContent = title;
+    card.appendChild(h);
+    var why = (text || "").replace("Pode fechar esta janela.", "").trim();
+    if (why && why !== title + ".") {
+      var w = document.createElement("p");
+      w.className = "sub"; w.textContent = why;
+      card.appendChild(w);
+    }
+    var p = document.createElement("p");
+    p.className = "sub";
+    card.appendChild(p);
+    if (volta) {
+      var a = document.createElement("a");
+      a.href = volta; a.textContent = "Voltar à home";
+      p.appendChild(a);
+      return;
+    }
+    p.textContent = "Esta janela fecha em instantes.";
+    setTimeout(function () { window.close(); p.textContent = "Pode fechar esta janela."; }, 2000);
   }
   function lock(on) {
     document.querySelectorAll("button").forEach(function (b) { b.disabled = on; });
@@ -30,15 +54,25 @@ EG.comportamento("aprovar", function (card) {
       e.textContent = d.mensagem; e.hidden = false;
       if (n) { n.textContent = d.tentativas + (d.tentativas === 1 ? " tentativa restante" : " tentativas restantes"); }
       if (c) { c.value = ""; c.focus(); }
+      sent = false;
       lock(false);
       return;
     }
-    if (d.volta) { location.replace(d.volta); return; }
+    if (d.volta) { sent = true; location.replace(d.volta); return; }
     end(d.titulo || "Pedido encerrado", d.mensagem);
   }
   function send(action, fields) {
+    sent = true;
     lock(true);
-    return decide(action, fields).then(answer, function () { end("Pedido encerrado", "Este pedido já foi respondido ou terminou. Veja o terminal."); });
+    return decide(action, fields).then(answer, function () { end("Pedido encerrado", "Este pedido já foi respondido ou expirou."); });
+  }
+  // O pedido espera um tempo limitado; quando acaba, o servidor já saiu e a
+  // página diz isso, em vez de manter um formulário que não responde mais.
+  var expira = parseInt(card.getAttribute("data-expira") || "0", 10);
+  if (expira > 0) {
+    setTimeout(function () {
+      if (!sent) { end("Pedido expirado", "O tempo para responder acabou. Nada foi liberado."); }
+    }, expira * 1000);
   }
   // Passkey (doc 06 §21): o botão traz as opções publicKey feitas pelo
   // EnvGuard; a resposta vai pelo mesmo send.

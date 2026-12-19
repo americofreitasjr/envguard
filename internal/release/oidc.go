@@ -33,7 +33,9 @@ import (
 var approveHTML string
 
 var approveTmpl = template.Must(template.New("approve").Funcs(webui.Funcs()).Funcs(template.FuncMap{
-	"visible": visible,
+	"visible":   visible,
+	"cmdline":   cmdline,
+	"fileLabel": fileLabel,
 }).Parse(approveHTML))
 
 type approveData struct {
@@ -92,6 +94,21 @@ type approveData struct {
 	Side string
 	// WindowNotice says the page opened in the default browser (doc 06 §18.1).
 	WindowNotice string
+	// OpName names the operation in Portuguese, for the title and the details.
+	OpName string
+	// ChangeKey and ChangeValue show what a configuration change sets (the
+	// repository's address, the time without a new code), taken from the
+	// request itself, so that the person sees what is being approved.
+	ChangeKey, ChangeValue string
+	// Back is the home's address when the page went to the home's window (doc
+	// 06 §27.3): "Voltar para a home (sem aprovar)". Set by the process that
+	// serves the page, never by the page.
+	Back string
+	// RequestLine is the "PEDIDO" line when the request came from the home.
+	RequestLine string
+	// ExpiresSec is how long the request still waits; the page says it
+	// expired when the time is up (it cannot learn it from a closed server).
+	ExpiresSec int
 }
 
 func pageData(req *request.Request, pathID, csrf string) approveData {
@@ -123,7 +140,12 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		Files:           append([]request.FileRef(nil), req.Files...),
 		Subject:         subject(req),
 		Side:            install.Current().Side,
+		OpName:          opName(req.Op),
 	}
+	if d.Project == "" && req.Vault != "" {
+		d.Project = projectName(req)
+	}
+	d.ChangeKey, d.ChangeValue = configChange(req)
 	if req.File != "" && len(req.Files) == 0 {
 		d.FileName = filepath.Base(req.File)
 	}
@@ -131,11 +153,13 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		k := req.Argv[2]
 		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
 	}
+	d.RequestLine = requestLine(&d)
 	return d
 }
 
-// subject is the line under "Foi você que pediu isto?".
-func subject(req *request.Request) string {
+// projectName is the project's name: the registry's, or the folder that holds
+// the file in the vault or the project's folder.
+func projectName(req *request.Request) string {
 	name := ""
 	switch {
 	case req.Vault != "":
@@ -152,6 +176,12 @@ func subject(req *request.Request) string {
 	if req.Project != "" {
 		name = req.Project
 	}
+	return name
+}
+
+// subject is the line under "Foi você que pediu isto?".
+func subject(req *request.Request) string {
+	name := projectName(req)
 	if req.Tag != "" && (req.Op == "run" || req.Op == "edit" || req.Op == "export") {
 		name += " · " + req.Tag
 	}
@@ -163,13 +193,22 @@ func subject(req *request.Request) string {
 	case "export":
 		return "Exportar os segredos de " + name
 	case "export_all":
-		return fmt.Sprintf("Exportar os segredos de %d arquivo(s)", len(req.Files))
+		if len(req.Files) == 1 {
+			return "Exportar os segredos de 1 arquivo"
+		}
+		return fmt.Sprintf("Exportar os segredos de %d arquivos", len(req.Files))
 	case "delete":
 		if len(req.Files) == 1 {
 			return "Excluir 1 arquivo"
 		}
 		return fmt.Sprintf("Excluir %d arquivos", len(req.Files))
 	case "config":
+		switch configKind(req) {
+		case "remote":
+			return "Conectar o cofre a um repositório"
+		case "reauth":
+			return "Mudar o tempo sem novo código ou login"
+		}
 		return "Mudar a configuração deste computador"
 	case "projects":
 		return "Gravar de novo as pastas deste computador no registro de projetos"
@@ -192,8 +231,13 @@ func subject(req *request.Request) string {
 			return "Atualizar o EnvGuard para " + req.Argv[1]
 		}
 		return "Atualizar o EnvGuard"
+	case "uninstall":
+		if len(req.Argv) > 1 && req.Argv[1] == "tudo" {
+			return "Desinstalar o EnvGuard deste computador (remover tudo)"
+		}
+		return "Desinstalar o EnvGuard deste computador (só o programa)"
 	}
-	return "Mudar quem tem acesso"
+	return "Aprovar: " + opName(req.Op)
 }
 
 // waitOutcome waits for the page's decision, then for the continuation, if any.
@@ -340,6 +384,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 	}
 
 	back := func() string { return backTo(o.Back, approvalURL) }
+	deadline := time.Now().Add(time.Duration(timeoutSec) * time.Second)
 	deny := func(w http.ResponseWriter, reason string) {
 		de := &DenyError{Reason: reason}
 		sendOutcome(releaseOutcome{err: de})
@@ -362,7 +407,13 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		if decisionMade.Load() {
+			writeAnswered(w, r, back())
+			return
+		}
 		data := pageData(req, pathID, csrf)
+		data.Back = back()
+		data.ExpiresSec = secondsLeft(deadline)
 		_ = approveTmpl.Execute(w, data)
 	})
 
@@ -381,7 +432,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			return
 		}
 		if !decisionMade.CompareAndSwap(false, true) {
-			w.WriteHeader(http.StatusConflict)
+			writeAnswered(w, r, back())
 			return
 		}
 		opts := []oauth2.AuthCodeOption{
@@ -411,10 +462,10 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			return
 		}
 		if !decisionMade.CompareAndSwap(false, true) {
-			w.WriteHeader(http.StatusConflict)
+			writeAnswered(w, r, back())
 			return
 		}
-		de := &DenyError{Reason: "negado pelo usuário"}
+		de := &DenyError{Reason: ReasonUser}
 		sendOutcome(releaseOutcome{err: de})
 		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
 	})

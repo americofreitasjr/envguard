@@ -63,15 +63,20 @@ type DenyError struct {
 	Reason string
 }
 
+// ReasonUser is the reason of a request denied by the click on Negar. The CLI
+// can compare with it to print only "erro: pedido negado." (no reason to add).
+const ReasonUser = "negado pelo usuário"
+
 func (e *DenyError) Error() string {
 	return "pedido negado: " + e.Reason
 }
 
 // denyText is the reason for the result page, without repeating its title
-// ("Pedido negado"): "Negado pelo usuário."
+// ("Pedido negado"): the click on Negar needs no reason; the others say why
+// ("Código do app autenticador incorreto (3 tentativas).").
 func denyText(e *DenyError) string {
 	r := strings.TrimSpace(e.Reason)
-	if r == "" {
+	if r == "" || r == ReasonUser {
 		return "Nada foi liberado."
 	}
 	rs := []rune(r)
