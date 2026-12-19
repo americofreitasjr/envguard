@@ -3,15 +3,18 @@
 # Valores iniciais: a cobertura medida em 19/12/2026, arredondada para baixo,
 # menos 2 pontos. Suba o piso quando a cobertura subir; não baixe sem motivo
 # registrado no commit.
-total               71
-internal/audit      52
-internal/cli        67
+total               75
+internal/audit      84
+internal/cli        68
 internal/envfile    74
+internal/export     90
+internal/install    95
+internal/editor     94
 internal/homepage   85
-internal/keystore   57
+internal/keystore   82
 internal/passkey    83
 internal/registry   85
 internal/release    81
-internal/request    9
+internal/request    90
 internal/totp       92
 internal/vault      75
