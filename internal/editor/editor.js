@@ -14,8 +14,20 @@
   var save = document.getElementById("save");
   var dialog = document.getElementById("confirm");
   var dialogTitle = document.getElementById("confirm-title");
+  var cancelBtn = document.getElementById("cancel");
+  var exportForm = document.getElementById("exportar");
+  var countEl = document.getElementById("count");
+  var discard = document.getElementById("descartar");
+  var discardTitle = document.getElementById("descartar-title");
+  var discardText = document.getElementById("descartar-texto");
+  var discardOk = document.getElementById("descartar-ok");
+  var expira = document.getElementById("expira");
   var nextNew = 0;
   var pendingRemove = null;
+  var pendingSubmit = null; // {form, submitter} waiting for "Descartar"
+  var confirmed = false;    // the next submit was confirmed; let it go
+  var expired = false;
+  var total = 0;
 
   function q(row, sel) { return row.querySelector(sel); }
   function keyInput(row) { return q(row, ".key input"); }
@@ -34,25 +46,31 @@
       return (k.value.trim() === "" && v.value === "") ? "empty" : "new";
     }
     if (q(row, ".del").value === "1") return "removed";
-    if (k.value !== k.defaultValue || v.value !== v.defaultValue) return "changed";
+    if (k.value.trim() !== k.defaultValue) return "renamed";
+    if (v.value !== v.defaultValue) return "changed";
     return "same";
   }
 
-  var LABEL = { changed: "alterada", "new": "nova", removed: "será removida" };
+  var LABEL = { changed: "alterada", renamed: "renomeada", "new": "nova", removed: "será removida" };
 
+  // The counts are the difference between the names and values before and
+  // after, as the summary after saving (editor.go, apply): a renamed
+  // variable is one new plus one removed.
   function refresh() {
-    var counts = { changed: 0, "new": 0, removed: 0 };
+    var before = {}, after = {}, vars = 0;
     var names = {}, problem = "";
     var all = rows.querySelectorAll(".row");
     for (var i = 0; i < all.length; i++) {
       var row = all[i], s = state(row), k = keyInput(row);
-      row.classList.toggle("changed", s === "changed");
+      if (row.dataset.kind === "existing") before[k.defaultValue] = valInput(row).defaultValue;
+      row.classList.toggle("changed", s === "changed" || s === "renamed");
       row.classList.toggle("removed", s === "removed");
       q(row, ".badge").textContent = LABEL[s] || "";
-      if (counts[s] !== undefined) counts[s]++;
       k.classList.remove("invalid");
       if (s === "removed" || s === "empty") continue;
+      vars++;
       var name = k.value.trim();
+      after[name] = valInput(row).value;
       if (name === "") {
         k.classList.add("invalid");
         problem = problem || "Toda variável precisa de um nome";
@@ -65,7 +83,16 @@
       }
       names[name] = true;
     }
-    var total = counts.changed + counts["new"] + counts.removed;
+    var counts = { changed: 0, "new": 0, removed: 0 }, n;
+    for (n in before) {
+      if (!Object.prototype.hasOwnProperty.call(after, n)) counts.removed++;
+      else if (after[n] !== before[n]) counts.changed++;
+    }
+    for (n in after) {
+      if (n !== "" && !Object.prototype.hasOwnProperty.call(before, n)) counts["new"]++;
+    }
+    if (countEl) countEl.textContent = vars + (vars === 1 ? " variável" : " variáveis");
+    total = counts.changed + counts["new"] + counts.removed;
     var parts = [];
     if (counts.changed) parts.push(counts.changed + (counts.changed > 1 ? " alteradas" : " alterada"));
     if (counts["new"]) parts.push(counts["new"] + (counts["new"] > 1 ? " novas" : " nova"));
@@ -75,7 +102,7 @@
     if (problem) statusEl.textContent = problem;
     else if (total === 0) statusEl.textContent = "Nenhuma alteração";
     else statusEl.textContent = total + (total > 1 ? " alterações · " : " alteração · ") + parts.join(" · ");
-    save.disabled = total === 0 || !!problem;
+    save.disabled = total === 0 || !!problem || expired;
     save.textContent = total > 0 ? "Salvar " + total + (total > 1 ? " alterações" : " alteração") : "Salvar";
   }
 
@@ -119,6 +146,36 @@
     }
   });
 
+  // Ask before leaving with changes not saved (Cancelar, Baixar…).
+  function askDiscard(form, submitter, title, text, ok) {
+    pendingSubmit = { form: form, submitter: submitter };
+    discardTitle.textContent = title;
+    discardText.textContent = text;
+    discardOk.textContent = ok;
+    discard.returnValue = "";
+    discard.showModal();
+  }
+
+  discard.addEventListener("close", function () {
+    var p = pendingSubmit;
+    pendingSubmit = null;
+    if (discard.returnValue !== "ok" || !p) return;
+    confirmed = true;
+    if (p.form.requestSubmit) p.form.requestSubmit(p.submitter);
+    else p.submitter.click();
+  });
+
+  // Click outside the box closes the modal, like Esc (doc 06 §27.5).
+  function closeOnOutsideClick(d) {
+    d.addEventListener("click", function (ev) {
+      if (ev.target !== d) return;
+      var r = d.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) d.close("cancel");
+    });
+  }
+  closeOnOutsideClick(dialog);
+  closeOnOutsideClick(discard);
+
   dialog.addEventListener("close", function () {
     if (dialog.returnValue === "ok" && pendingRemove) {
       q(pendingRemove, ".del").value = "1";
@@ -131,9 +188,73 @@
 
   rows.addEventListener("input", refresh);
   document.getElementById("add").addEventListener("click", addRow);
+  function guardSubmit(ev, title, text, ok) {
+    if (expired) { ev.preventDefault(); showExpired(); return; }
+    if (confirmed) { confirmed = false; return; }
+    if (total === 0) return;
+    ev.preventDefault();
+    askDiscard(ev.target, ev.submitter, title, text, ok);
+  }
+
   form.addEventListener("submit", function (ev) {
-    if (ev.submitter && ev.submitter.id === "save" && save.disabled) ev.preventDefault();
+    if (expired) { ev.preventDefault(); showExpired(); return; }
+    // Enter in a field: the form's first button (hidden, disabled) keeps it
+    // from submitting; only Salvar and Cancelar send the form.
+    if (!ev.submitter || ev.submitter.classList.contains("padrao")) { ev.preventDefault(); return; }
+    if (ev.submitter === save) {
+      if (save.disabled) ev.preventDefault();
+      return;
+    }
+    if (ev.submitter === cancelBtn) {
+      guardSubmit(ev, "Descartar as alterações?",
+        "As alterações que você fez ainda não foram salvas e vão se perder.", "Descartar");
+    }
   });
+
+  if (exportForm) {
+    exportForm.addEventListener("submit", function (ev) {
+      guardSubmit(ev, "Baixar sem salvar?",
+        "O arquivo baixado tem os valores salvos. Pedir o download recarrega o editor, e as alterações que você fez ainda não foram salvas vão se perder.",
+        "Descartar e baixar");
+    });
+  }
+
+  // The editor closes by itself after a while (Session.Timeout): warn two
+  // minutes before; after that, say nothing was saved and lead back.
+  function clock(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+  }
+
+  function showExpired() {
+    expired = true;
+    save.disabled = true;
+    expira.className = "err-msg";
+    expira.textContent = "A edição fechou por tempo e nada foi salvo.";
+    var volta = expira.getAttribute("data-volta");
+    if (volta) {
+      var a = document.createElement("a");
+      a.href = volta;
+      a.textContent = "Voltar à home";
+      expira.appendChild(a);
+    } else {
+      expira.appendChild(document.createTextNode(" Pode fechar esta janela e abrir o editor de novo."));
+    }
+    expira.hidden = false;
+    expira.scrollIntoView({ block: "nearest" });
+  }
+
+  var left = parseInt(expira.getAttribute("data-segundos"), 10);
+  if (left > 0) {
+    var end = new Date(Date.now() + left * 1000);
+    var WARN = 120;
+    setTimeout(function () {
+      if (expired) return;
+      expira.textContent = "A edição fecha às " + clock(end) + ". Salve antes disso, ou as alterações se perdem.";
+      expira.hidden = false;
+    }, Math.max(left - WARN, 0) * 1000);
+    setTimeout(showExpired, left * 1000);
+  }
 
   var existing = rows.querySelectorAll(".row");
   for (var i = 0; i < existing.length; i++) setIcons(existing[i]);

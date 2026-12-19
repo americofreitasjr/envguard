@@ -46,10 +46,13 @@ func (c Changes) Empty() bool { return len(c.Added)+len(c.Changed)+len(c.Removed
 
 type Session struct {
 	FileLabel string
-	File      *envfile.File     // parsed approved content
-	Values    map[string]string // decrypted values, by name
-	Recips    []age.Recipient
-	Timeout   time.Duration // 0 => 10 minutes
+	// Project is the project's name, shown with FileLabel so the person
+	// knows which file is open (every project has a .env.enc). Optional.
+	Project string
+	File    *envfile.File     // parsed approved content
+	Values  map[string]string // decrypted values, by name
+	Recips  []age.Recipient
+	Timeout time.Duration // 0 => 10 minutes
 	// Key, when set, is the variable the page opens at (doc 06 §27.4): its
 	// row is scrolled into view and its value gets the focus. It is a name
 	// chosen by the process (from the home's "▸ nomes"), never a value and
@@ -65,9 +68,10 @@ type Session struct {
 	// §10.8). It must return at once: the approval opens in a new window.
 	Export func() error
 
-	csrf string
-	once sync.Once
-	done chan error
+	csrf     string
+	deadline time.Time // when the editor closes by itself (Timeout)
+	once     sync.Once
+	done     chan error
 }
 
 //go:embed editor.html
@@ -97,6 +101,12 @@ type row struct {
 
 type pageData struct {
 	FileLabel string
+	Project   string
+	Back      string
+	Count     int
+	// Left is how many seconds the editor stays open (the page warns before
+	// it closes and, after that, says nothing was saved).
+	Left      int
 	Rows      []row
 	Csrf      string
 	Base      string
@@ -130,18 +140,34 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
 	}
-	timer := time.AfterFunc(timeout, func() { s.finish(ErrExpired) })
+	s.deadline = time.Now().Add(timeout)
+	var mu sync.Mutex
+	closed, expired := false, false
+	timer := time.AfterFunc(timeout, func() {
+		// Closed first, so a save that arrives while the server is still up
+		// is not written after the edit was reported as expired.
+		mu.Lock()
+		if !closed {
+			closed, expired = true, true
+		}
+		mu.Unlock()
+		s.finish(ErrExpired)
+	})
 	go func() {
 		<-ctx.Done()
 		s.finish(ctx.Err())
 	}()
 
-	var mu sync.Mutex
-	closed := false
 	guard := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			defer mu.Unlock()
+			if expired {
+				p := expiredPage
+				p.back(s.Back)
+				writeResult(w, p)
+				return
+			}
 			if closed {
 				http.Error(w, "edição encerrada", http.StatusGone)
 				return
@@ -233,7 +259,10 @@ func (s *Session) render(w http.ResponseWriter, base, errMsg string, status int)
 }
 
 func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, status int) {
-	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS)}
+	data := pageData{FileLabel: s.FileLabel, Project: s.Project, Back: s.Back, Count: len(s.File.Vars()), Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS)}
+	if !s.deadline.IsZero() {
+		data.Left = max(int(time.Until(s.deadline).Seconds()), 0)
+	}
 	for i, l := range s.File.Vars() {
 		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key], Target: s.Key != "" && l.Key == s.Key && errMsg == "" && info == ""})
 	}
@@ -243,71 +272,108 @@ func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, s
 	_ = pageTmpl.Execute(w, data)
 }
 
-// apply builds the new file from the form. Unchanged values keep their ciphertext.
+// apply builds the new file from the form. Each variable keeps its line (and
+// its ciphertext, when the value did not change, even if renamed); new ones
+// go at the end. The changes are the difference between the names and
+// values before and after (doc 06 §27.4): a renamed variable is a new one
+// plus a removed one, and a name that comes back with another value is
+// changed, never added and removed at once.
 func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
-	f := &envfile.File{Recipients: s.File.Recipients, Lines: append([]envfile.Line(nil), s.File.Lines...)}
 	var ch Changes
-	present := map[string]bool{}
 	vars := s.File.Vars()
+	type edit struct {
+		del      bool
+		key, val string
+	}
+	edits := make([]edit, len(vars))
 	for i, l := range vars {
 		idx := strconv.Itoa(i)
 		if r.PostFormValue("o"+idx) != l.Key {
 			return nil, ch, errors.New("formulário inconsistente; recarregue a página")
 		}
 		if r.PostFormValue("d"+idx) != "" {
-			f.Delete(l.Key)
-			ch.Removed = append(ch.Removed, l.Key)
+			edits[i].del = true
 			continue
 		}
 		key := strings.TrimSpace(r.PostFormValue("k" + idx))
-		val := r.PostFormValue("v" + idx)
-		if key != l.Key {
-			if key == "" {
-				return nil, ch, fmt.Errorf("o nome da variável %s não pode ficar vazio (marque remover)", l.Key)
-			}
-			f.Delete(l.Key)
-			if err := f.Set(key, val, s.Recips); err != nil {
-				return nil, ch, err
-			}
-			ch.Removed = append(ch.Removed, l.Key)
-			ch.Added = append(ch.Added, key)
-			present[key] = true
+		if key == "" {
+			return nil, ch, fmt.Errorf("o nome da variável %s não pode ficar vazio (marque remover)", l.Key)
+		}
+		edits[i] = edit{key: key, val: r.PostFormValue("v" + idx)}
+	}
+	f := &envfile.File{Recipients: s.File.Recipients}
+	final := map[string]string{}
+	add := func(key string) error {
+		if _, dup := final[key]; dup {
+			return fmt.Errorf("a variável %s aparece mais de uma vez", key)
+		}
+		if !envfile.ValidKey(key) {
+			return fmt.Errorf("nome de variável inválido: %q", key)
+		}
+		return nil
+	}
+	i := 0
+	for _, l := range s.File.Lines {
+		if !l.IsVar {
+			f.Lines = append(f.Lines, l)
 			continue
 		}
-		present[key] = true
-		if val != s.Values[l.Key] {
-			if err := f.Set(key, val, s.Recips); err != nil {
-				return nil, ch, err
-			}
-			ch.Changed = append(ch.Changed, key)
+		e, old := edits[i], s.Values[l.Key]
+		i++
+		if e.del {
+			continue
 		}
+		if err := add(e.key); err != nil {
+			return nil, ch, err
+		}
+		l.Key = e.key
+		if e.val != old {
+			enc, err := envfile.EncryptValue(e.val, s.Recips)
+			if err != nil {
+				return nil, ch, fmt.Errorf("%s: %w", e.key, err)
+			}
+			l.Value, l.Encrypted = enc, true
+		}
+		f.Lines = append(f.Lines, l)
+		final[e.key] = e.val
 	}
 	for j := 0; j < MaxNewRows; j++ {
 		idx := strconv.Itoa(j)
 		key := strings.TrimSpace(r.PostFormValue("nk" + idx))
+		val := r.PostFormValue("nv" + idx)
 		if key == "" {
-			if r.PostFormValue("nv"+idx) != "" {
+			if val != "" {
 				return nil, ch, errors.New("uma variável nova está sem nome")
 			}
 			continue
 		}
-		if present[key] {
+		if _, dup := final[key]; dup {
 			return nil, ch, fmt.Errorf("a variável %s já existe", key)
 		}
-		if err := f.Set(key, r.PostFormValue("nv"+idx), s.Recips); err != nil {
+		if err := add(key); err != nil {
 			return nil, ch, err
 		}
-		present[key] = true
-		ch.Added = append(ch.Added, key)
+		enc, err := envfile.EncryptValue(val, s.Recips)
+		if err != nil {
+			return nil, ch, fmt.Errorf("%s: %w", key, err)
+		}
+		f.Lines = append(f.Lines, envfile.Line{IsVar: true, Key: key, Value: enc, Encrypted: true})
+		final[key] = val
 	}
-	// A renamed key may collide with another existing key.
-	seen := map[string]int{}
-	for _, l := range f.Vars() {
-		seen[l.Key]++
+	orig := map[string]bool{}
+	for _, l := range vars {
+		orig[l.Key] = true
+		v, ok := final[l.Key]
+		switch {
+		case !ok:
+			ch.Removed = append(ch.Removed, l.Key)
+		case v != s.Values[l.Key]:
+			ch.Changed = append(ch.Changed, l.Key)
+		}
 	}
-	for k, n := range seen {
-		if n > 1 {
-			return nil, ch, fmt.Errorf("a variável %s aparece mais de uma vez", k)
+	for k := range final {
+		if !orig[k] {
+			ch.Added = append(ch.Added, k)
 		}
 	}
 	sort.Strings(ch.Added)
@@ -341,6 +407,8 @@ func (p *resultPage) back(home string) {
 		p.Message = "Nenhuma alteração."
 	case p.Kind == "info":
 		p.Message = "Nada foi alterado."
+	case p.Title == expiredPage.Title:
+		p.Message = "Nada foi salvo. Abra o editor de novo pela home."
 	}
 }
 
@@ -363,6 +431,11 @@ h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
 {{range .Changes.Added}}<span class="dot" style="background:#067647"></span><span class="k">Nova</span><span class="v">{{.}}</span>{{end}}
 {{range .Changes.Removed}}<span class="dot" style="background:#D92D20"></span><span class="k">Removida</span><span class="v">{{.}}</span>{{end}}
 </div>{{end}}</div></body></html>`))
+
+// expiredPage answers a save (or anything else) that arrives after the editor
+// closed by time, while the server is still up.
+var expiredPage = resultPage{Kind: "error", Title: "A edição fechou por tempo",
+	Message: "Nada foi salvo. Pode fechar esta janela e abrir o editor de novo."}
 
 func writeResult(w http.ResponseWriter, p resultPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
