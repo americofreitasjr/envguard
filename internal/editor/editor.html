@@ -26,7 +26,7 @@ input.invalid { border-color:var(--bad); box-shadow:0 0 0 3px var(--bad-bg); }
 .icon.on { background:var(--primary-bg); color:var(--primary); }
 .icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .badge { justify-self:end; font-size:12px; font-weight:500; padding:1px 8px; border-radius:999px; border:1px solid; background:#fff; visibility:hidden; white-space:nowrap; }
-.row.changed .badge, .row.new .badge, .row.removed .badge { visibility:visible; } .badge:empty { visibility:hidden; }
+.row.changed .badge, .row.new .badge, .row.removed .badge { visibility:visible; } .row .badge:empty { visibility:hidden; }
 .row.changed .badge { color:var(--warn); } .row.new .badge { color:var(--ok); } .row.removed .badge { color:var(--bad); }
 .row.removed .key input { color:var(--bad); text-decoration:line-through; } .row.removed .val input { color:var(--soft); }
 .row.removed .val .icon, .row:not(.removed) .undo, .row.removed .trash { display:none; }

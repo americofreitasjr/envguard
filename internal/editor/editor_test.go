@@ -296,7 +296,7 @@ func TestEditorScriptQA3(t *testing.T) {
 	if strings.Contains(pageJS, "que você fez ainda não foram salvas vão se perder") {
 		t.Error("frase antiga do Baixar sem salvar")
 	}
-	if !strings.Contains(pageHTML, ".badge:empty { visibility:hidden; }") {
+	if !strings.Contains(pageHTML, ".row .badge:empty { visibility:hidden; }") {
 		t.Error("selo vazio visível na linha nova")
 	}
 }
