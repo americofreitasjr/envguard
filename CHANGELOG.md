@@ -2,6 +2,32 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.8 — 19/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Sem terminal pelo WSL.** O atalho e o link de aprovação do WSL abrem a home e a aprovação sem uma janela de terminal junto. Um atalho antigo que ainda abria o terminal é refeito sozinho na próxima vez que a home abre (doc 06 §27).
+* **Envio com projeto pelo nome.** Em Enviar → Conferir, cada arquivo escolhe o projeto pelo nome, ou "Projeto novo, numa pasta…" (doc 06 §24).
+* **Resultado das operações na home.** Mudar o intervalo, criar outra chave de recuperação e desinstalar mostram o resultado na home, e o aviso da operação aberta diz qual é e de qual projeto.
+* **Fim do setup na home.** Terminar o setup, ou recuperar o cofre com "Perdi meu computador", abre a home sozinho.
+
+#### Correções
+* A auditoria não quebra mais quando a home e o terminal gravam ao mesmo tempo, nem depois de exportar, excluir ou dar e tirar acesso.
+* Depois do prazo, a exportação não entrega mais os valores.
+* Um computador com acesso não consegue mais sumir de "Computadores com acesso" nem escapar do "Tirar acesso".
+* O cofre fica rápido depois de procurar uma pasta grande.
+* Nomes de projeto no lugar de caminhos internos do cofre nas aprovações, mensagens, auditoria e exportação; o nome do computador dado no setup em todas as páginas.
+* "Projeto novo" e "Adicionar pasta" recusam a raiz, a pasta pessoal e pastas que já têm projetos dentro.
+* Os textos falam do método configurado ("o código do app" ou "o login"), sem "ou login" fixo; plurais certos; páginas de "não encontrada" em português; telas estreitas sem rolagem lateral.
+* Voltar do navegador não mostra mais uma home antiga.
+* Mais de cem ajustes de texto e de comportamento encontrados na bateria de testes desta versão.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1, da rc.6 e da rc.7. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.8
+
 ## v0.5.0-rc.7 — 19/12/2026
 
 ### O que mudou
