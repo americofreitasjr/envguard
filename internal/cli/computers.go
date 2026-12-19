@@ -14,6 +14,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -158,9 +159,20 @@ func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
 // copy in the remote's history stays; the files are only gone from now on.
 // The approval comes in the home's window (doc 06 §27.3).
 func (h *homeVault) removeEntry(w *homepage.Window, entry string) (string, error) {
-	return h.a.withHomeWindow(w, entry+" saiu do cofre.", "o projeto não foi removido do cofre", func(b *App) int {
+	return h.a.withHomeWindow(w, h.a.entryName(entry)+" saiu do cofre.", "o projeto não foi removido do cofre", func(b *App) int {
 		return h.removeFrom(b, entry)
 	})
+}
+
+// entryName is the name of the project kept in entry: the registry's, else
+// the last part of the entry (never local/…).
+func (a *App) entryName(entry string) string {
+	if reg, _, err := a.loadRegistry(); err == nil {
+		if id := reg.ByEntry(entry); id != "" {
+			return reg.Projects[id].Name
+		}
+	}
+	return path.Base(entry)
 }
 
 func (h *homeVault) removeFrom(a *App, entry string) int {
@@ -200,7 +212,22 @@ func (h *homeVault) removeFrom(a *App, entry string) int {
 			return nil, err
 		}
 		_ = repo.PushQuiet()
-		return map[string]any{"action": "remove", "entry": entry, "files": len(files)}, nil
+		// The project leaves the registry too: Projetos, Ligar, Juntar and the
+		// folder picker stop showing it (achado 99 da bateria de QA).
+		var removed []string
+		if err := a.regUpdate(dev, "projetos: remover "+entry, func(reg *registry.Registry, mine *registry.Machine) ([]string, error) {
+			if id := reg.ByEntry(entry); id != "" {
+				removed = reg.Remove(id, mine)
+			}
+			return nil, nil
+		}); err != nil {
+			fmt.Fprintf(stderr, "aviso: os arquivos saíram do cofre, mas o projeto continua na lista de projetos (%v)\n", err)
+		}
+		fields := map[string]any{"action": "remove", "entry": entry, "files": len(files)}
+		if len(removed) > 0 {
+			fields["project_ids"] = removed
+		}
+		return fields, nil
 	})
 	if code != 0 {
 		fmt.Fprintln(stderr, "EnvGuard: o projeto não foi removido do cofre.")

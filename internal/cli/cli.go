@@ -679,14 +679,14 @@ func (a *App) cmdInit(args []string) int {
 	}
 	if vt.InVault {
 		a.commitVault(dev, "init", vt.Path)
-		fmt.Fprintf(stdout, "Feito: %s no cofre, com %d variáveis. Nada do EnvGuard vai para o repositório do projeto.\n", vt.VaultRel, len(names))
+		fmt.Fprintf(stdout, "Feito: %s no cofre, com %s. Nada do EnvGuard vai para o repositório do projeto.\n", a.fileLabel(vt, ""), count(len(names), "variável", "variáveis"))
 		if a.vaultRepo(dev).Remote == "" {
 			fmt.Fprintln(stdout, "Atenção: o cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre.")
 		}
 		fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
 		return 0
 	}
-	fmt.Fprintf(stdout, "Feito: %s, com %d variáveis.\n", target, len(names))
+	fmt.Fprintf(stdout, "Feito: %s, com %s.\n", target, count(len(names), "variável", "variáveis"))
 	fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
 	return 0
 }

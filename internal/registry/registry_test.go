@@ -147,3 +147,23 @@ func TestResolveAndClean(t *testing.T) {
 		t.Fatalf("entradas inválidas ficaram: %+v %v", r2, err)
 	}
 }
+
+// Achado 99 da bateria de QA: Remover do cofre takes the project out of the
+// registry, with the projects joined into it and this machine's folders.
+func TestRemoveProject(t *testing.T) {
+	r := New()
+	r.Projects["aaaaaaaaaaaaaaaa"] = &Project{Name: "relatorios", Entry: "local/relatorios"}
+	r.Projects["bbbbbbbbbbbbbbbb"] = &Project{Name: "antigo", Entry: "local/relatorios", Into: "aaaaaaaaaaaaaaaa"}
+	r.Projects["cccccccccccccccc"] = &Project{Name: "site", Entry: "local/site"}
+	m := &Machine{Folders: map[string]string{"/p/rel": "aaaaaaaaaaaaaaaa", "/p/old": "bbbbbbbbbbbbbbbb", "/p/site": "cccccccccccccccc"}}
+	got := r.Remove("aaaaaaaaaaaaaaaa", m)
+	if len(got) != 2 || r.Projects["aaaaaaaaaaaaaaaa"] != nil || r.Projects["bbbbbbbbbbbbbbbb"] != nil || r.Projects["cccccccccccccccc"] == nil {
+		t.Fatalf("removidos %v, sobrou %v", got, r.Projects)
+	}
+	if len(m.Folders) != 1 || m.Folders["/p/site"] == "" {
+		t.Fatalf("pastas: %v", m.Folders)
+	}
+	if r.Remove("zzzzzzzzzzzzzzzz", m) != nil {
+		t.Fatal("removeu projeto que não existe")
+	}
+}

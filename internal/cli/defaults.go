@@ -195,7 +195,7 @@ func (a *App) setProjectDefault(dir, entry, root, name string) (string, error) {
 		if id == "" || reg.Projects[id] == nil {
 			if id = reg.ByEntry(entry); id == "" {
 				id = registry.NewID()
-				reg.Projects[id] = &registry.Project{Name: registry.NameFromEntry(entry), Entry: entry}
+				reg.Projects[id] = &registry.Project{Name: newProjectName(entry, root), Entry: entry}
 			}
 			mine.AddFolder(root, id)
 		}

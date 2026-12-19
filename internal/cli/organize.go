@@ -164,7 +164,7 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; ligue a pasta pelo Cofre")
 	}
 	if f := a.localEntryTaken(entry, vt.ProjectDir); f != "" {
-		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, ligado a %s", entry, f)
+		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, ligado a %s", filepath.Base(vt.ProjectDir), f)
 	}
 	rel := projects.RelPath(vt.ProjectDir, projectFile)
 	vt.Path = (&vault.Repo{Dir: a.vaultDir()}).Path(entry, rel)
@@ -280,11 +280,19 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	}
 	_ = audit.Open(a.auditPath()).Append("organize", "", fields)
 	a.captured(func(sub *App) int { sub.commitVault(dev, "organizar", vt.Path, src); return 0 })
-	what := "ligado a"
-	if merged {
-		what = "juntado em " + name + " de"
+	// The file's final name and the project's name, never the vault entry
+	// (achados 44 e 105 da bateria de QA).
+	pname := ""
+	if vf, ok := a.vaultFileOf(vt.Path); ok {
+		pname = vf.Name
 	}
-	return fmt.Sprintf("%s %s %s", filepath.Base(src), what, vt.VaultRel[:strings.LastIndex(vt.VaultRel, "/")]), nil
+	if pname == "" {
+		pname = path.Base(vt.VaultRel[:strings.LastIndex(vt.VaultRel, "/")])
+	}
+	if merged {
+		return fmt.Sprintf("%s juntado em %s de %s", filepath.Base(src), name, pname), nil
+	}
+	return fmt.Sprintf("%s ligado a %s", name, pname), nil
 }
 
 // mergeCounts says how many variables of src are new in dst and how many

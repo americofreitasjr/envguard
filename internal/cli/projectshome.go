@@ -305,6 +305,7 @@ func (a *App) joinProjects(into, from string) (string, error) {
 	dev := a.loadDeviceQuiet()
 	repo := a.vaultRepo(dev)
 	moved := 0
+	var movedFiles, movedFrom []string
 	if pf.Entry != pi.Entry {
 		src := filepath.Join(repo.Dir, filepath.FromSlash(pf.Entry))
 		dst := filepath.Join(repo.Dir, filepath.FromSlash(pi.Entry))
@@ -324,9 +325,9 @@ func (a *App) joinProjects(into, from string) (string, error) {
 			return nil
 		})
 		if len(clash) > 0 {
-			return "", fmt.Errorf("os dois projetos têm %s; renomeie ou exclua um deles antes de juntar", strings.Join(clash, ", "))
+			return "", fmt.Errorf("os dois projetos têm %s; exclua um deles antes de juntar (Excluir… na linha do arquivo)", strings.Join(clash, ", "))
 		}
-		var paths []string
+		var paths, gone, came []string
 		for _, m := range moves {
 			if err := os.MkdirAll(filepath.Dir(m.to), 0o700); err != nil {
 				return "", err
@@ -335,6 +336,7 @@ func (a *App) joinProjects(into, from string) (string, error) {
 				return "", fmt.Errorf("não foi possível mover %s: %v", filepath.Base(m.from), err)
 			}
 			paths = append(paths, m.from, m.to)
+			gone, came = append(gone, m.from), append(came, m.to)
 			moved++
 		}
 		for d := src; d != repo.Dir && strings.HasPrefix(d, repo.Dir); d = filepath.Dir(d) {
@@ -345,6 +347,10 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		if len(paths) > 0 {
 			a.commitVault(dev, "juntar", paths...)
 		}
+		// The index of the home knows files by the audit: the moved files
+		// are listed under their new paths, and the old ones leave it
+		// (achado 24 da bateria de QA).
+		movedFiles, movedFrom = came, gone
 	}
 	err = a.regUpdate(dev, "projetos: juntar", func(reg *registry.Registry, mine *registry.Machine) ([]string, error) {
 		pi, pf := reg.Projects[into], reg.Projects[from]
@@ -365,7 +371,11 @@ func (a *App) joinProjects(into, from string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_ = audit.Open(a.auditPath()).Append("projects", "", map[string]any{"action": "join", "project_id": into, "from_project": from, "moved": moved})
+	fields := map[string]any{"action": "join", "project_id": into, "from_project": from, "moved": moved}
+	if len(movedFiles) > 0 {
+		fields["files"], fields["moved_from"] = movedFiles, movedFrom
+	}
+	_ = audit.Open(a.auditPath()).Append("projects", "", fields)
 	return fmt.Sprintf("%s foi juntado a %s (%d %s).", pf.Name, pi.Name, moved, plural(moved, "arquivo", "arquivos")), nil
 }
 
