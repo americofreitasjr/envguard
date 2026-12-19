@@ -82,3 +82,14 @@ Avaliação no ambiente isolado com dados fictícios. Não tocam decisões de se
 |---|---|---|---|
 | Projetos com hook | "Remover hook" um por projeto; para deixar o EnvGuard, a pessoa exporta e copia cada `.env` à mão. | "Remover todos os hooks"; "Devolver o .env a cada pasta" toca o `01` §10.8 (a CLI nunca grava o arquivo) e pediria autenticação completa. | P/M |
 | Windows + WSL | Duas desinstalações; o outro lado continua dando acesso a um computador que não existe mais. | Oferecer "Tirar o acesso deste computador do cofre" ao desinstalar. | P |
+
+## Da bateria de QA (19/12/2026): decisões de produto
+
+Itens que a bateria achou e que pedem decisão do autor antes de mudar.
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| `.env` esquecido na pasta (modelo do cofre) | Com o cofre, o `.env.enc` não fica na pasta do projeto. Um `.env` em texto puro deixado ali (ou numa pasta nova) nunca aparece como aviso nem pendência. | Procurar `.env` em texto puro nas pastas registradas dos projetos e mostrar no Início "há um .env sem proteger em …", com Proteger. | M |
+| Excluir | Ainda aprova numa janela nova, e a home não mostra o resultado; ao negar aparece "Nada foi liberado", que não faz sentido para uma exclusão. | Aprovar na mesma janela (§27.3), como Editar e Exportar. | M |
+| Repositório do cofre | Depois de conectado, não há como trocar o endereço pela home. O endereço aceita o repositório de trabalho de um projeto. | "Trocar repositório" na Configuração, recusando o repositório de um projeto. | M |
+| Chave de recuperação nova | A chave antiga continua em `~/` e ainda abre o histórico do repositório. | Depois de criar outra, oferecer apagar a antiga e explicar o histórico. | P |
