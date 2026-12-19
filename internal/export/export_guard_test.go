@@ -422,3 +422,20 @@ func TestExportPageZeroVariables(t *testing.T) {
 		t.Errorf("página com arquivo vazio: %d", resp.StatusCode)
 	}
 }
+
+// Prova da segunda leva: depois de cancelar, Voltar não cancela de novo nem
+// mostra outra página de fim; responde que a exportação acabou.
+func TestExportVoltarAfterCloseIsGone(t *testing.T) {
+	s := &Session{Items: items(), Back: "http://127.0.0.1:1/h/x"}
+	e := startExport(t, context.Background(), s)
+	if resp, _ := e.do(http.MethodPost, "/cancelar", url.Values{"csrf": {s.csrf}}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("cancelar: %d", resp.StatusCode)
+	}
+	if err := e.wait(); !errors.Is(err, ErrCancelled) {
+		t.Fatalf("done = %v", err)
+	}
+	resp, b := e.do(http.MethodPost, "/voltar", url.Values{"csrf": {s.csrf}})
+	if resp.StatusCode != http.StatusGone || strings.Contains(string(b), "Exportação cancelada") {
+		t.Fatalf("voltar depois de cancelar: %d %s", resp.StatusCode, b)
+	}
+}

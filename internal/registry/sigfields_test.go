@@ -78,3 +78,33 @@ func TestSignatureCoversEveryField(t *testing.T) {
 		})
 	}
 }
+
+// A signature is bound to its project id and to its machine: a signed
+// project copied to another id, or a signed section copied to another
+// machine's key, is noticed (prova da segunda leva: o id fora da mensagem
+// escapava).
+func TestSignatureBoundToIDAndMachine(t *testing.T) {
+	me := signer(t, "age1me")
+	r := New()
+	a, b := NewID(), NewID()
+	r.Projects[a] = &Project{Name: "Loja", Entry: "github.com/ana/loja"}
+	r.Section(me).Name = "notebook"
+	r.Sign(me, a)
+	if !r.ProjectOK(a) {
+		t.Fatal("projeto recém-assinado não passou")
+	}
+	cp := *r.Projects[a]
+	r.Projects[b] = &cp
+	if r.ProjectOK(b) {
+		t.Fatal("assinatura do projeto A valeu para o projeto B")
+	}
+
+	// Same signing key under another age key (a computer whose age key
+	// changed): the section of one is not valid for the other.
+	other := Signer{Recipient: "age1outro", Key: me.Key}
+	sec := *r.Machines[me.Recipient]
+	r.Machines[other.Recipient] = &sec
+	if _, err := r.Mine(other); !errors.Is(err, ErrTampered) {
+		t.Fatalf("seção de outro computador copiada não foi notada: %v", err)
+	}
+}

@@ -383,3 +383,12 @@ func TestAuditSummaryByProject(t *testing.T) {
 		t.Error("resumo com o caminho no cofre")
 	}
 }
+
+// Prova da segunda leva: a home usa o plural comum, com zero no plural.
+func TestHomePluralZero(t *testing.T) {
+	for n, want := range map[int]string{0: "0 arquivos", 1: "1 arquivo", 2: "2 arquivos"} {
+		if got := plural(n, "arquivo", "arquivos"); got != want {
+			t.Errorf("plural(%d) = %q, quero %q", n, got, want)
+		}
+	}
+}

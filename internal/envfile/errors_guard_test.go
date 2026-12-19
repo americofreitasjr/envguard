@@ -114,3 +114,20 @@ func TestDecryptErrorsNeverCarryTheValue(t *testing.T) {
 		}
 	}
 }
+
+// Prova da segunda leva: DecryptValue chamada direto com um valor que não
+// está cifrado não repete o valor no erro.
+func TestDecryptValueErrorWithoutValue(t *testing.T) {
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const canary = "EGCAN-decrypt-direto-7f3a"
+	_, err = DecryptValue(canary, id)
+	if err == nil {
+		t.Fatal("valor sem cifra aceito")
+	}
+	if strings.Contains(err.Error(), canary) {
+		t.Fatalf("o erro repete o valor: %v", err)
+	}
+}
