@@ -131,10 +131,18 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
 	}
-	timer := time.AfterFunc(timeout, func() { s.finish(ErrExpired) })
 	var mu sync.Mutex
 	closed := false
 	downloaded, at := "", ""
+	timer := time.AfterFunc(timeout, func() {
+		// Closed first, like the editor (QA achado 56): a download that
+		// arrives while the server is still up is neither served nor
+		// recorded after the terminal said the export expired.
+		mu.Lock()
+		closed = true
+		mu.Unlock()
+		s.finish(ErrExpired)
+	})
 	go func() {
 		<-ctx.Done()
 		mu.Lock()

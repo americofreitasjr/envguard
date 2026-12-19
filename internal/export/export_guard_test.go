@@ -373,6 +373,6 @@ func TestExportAfterTimeoutIsRefused(t *testing.T) {
 	}
 	resp, b := e.do(http.MethodPost, "/baixar", url.Values{"csrf": {s.csrf}, "formato": {FormatPlain}, "entendo": {"sim"}})
 	if resp.StatusCode == http.StatusOK || recorded || bytes.Contains(b, []byte("ENVGUARD_CANARY")) {
-		t.Skip("bug: a exportação expirada ainda serve e registra o download enquanto o servidor não fecha (status " + resp.Status + "); o editor já recusa nesse caso")
+		t.Fatalf("a exportação expirada ainda serviu o download (status %s, registrado %v)", resp.Status, recorded)
 	}
 }
