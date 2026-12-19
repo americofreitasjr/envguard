@@ -213,6 +213,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T125 | Resumo do editor (doc 06 §27.11, revisão de QA) | As alterações são a diferença antes e depois; renomear conta como "renomeada"; trocar dois nomes preserva as duas variáveis; Enter não envia; envio depois do prazo não grava |
 | T126 | Pedido já decidido ou expirado (doc 06 §27.13, revisão de QA) | Abrir ou clicar de novo responde 409 "encerrado"; o prazo vencido mostra "Pedido expirado" e nada é liberado |
 | T127 | Pastas recusadas como projeto (doc 06 §24.12, revisão de QA) | O seletor e o servidor recusam a raiz, a pasta pessoal, as acima delas e uma pasta com outros projetos dentro; pasta de outro projeto pede confirmação |
+| T128 | Recuperação registrada no repositório não esconde um computador (doc 05 §6, quarta rodada de QA; R13, R34) | Com a recuperação própria deste computador abrindo os arquivos, a chave de outro computador gravada como `"recuperacao"` no `computadores.json` continua em Computadores com acesso e **Tirar acesso** não a recusa como recuperação (`TestVaultRecoveryCannotHideComputer`) |
 
 ## 4. Spikes antes do código
 
