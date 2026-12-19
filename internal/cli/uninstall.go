@@ -38,10 +38,16 @@ type homeUninstall struct {
 	stopped chan struct{}
 	once    sync.Once
 	roots   []string // the home's index the last time the page was shown
+	// profileLater is the window's browser folder, still in use when
+	// Desinstalar ran from the window itself: it goes when the window closes
+	// (item 13 do reteste).
+	profileLater string
+	// clearProfile is appwindow.Clear (tests replace it).
+	clearProfile func() error
 }
 
 func newHomeUninstall(a *App) *homeUninstall {
-	return &homeUninstall{a: a, exe: currentExecutable, stopped: make(chan struct{})}
+	return &homeUninstall{a: a, exe: currentExecutable, stopped: make(chan struct{}), clearProfile: appwindow.Clear}
 }
 
 func currentExecutable() (string, error) {
@@ -276,13 +282,17 @@ func (u *homeUninstall) run(all, revoke bool) {
 			}
 		}
 		// The window's browser profile (doc 06 §18.5); "só o programa" keeps it.
+		// Desinstalar usually runs in that window: the folder is still in
+		// use and goes when the window closes (finishProfile).
 		if p, err := appwindow.ProfileDir(); err == nil && fileExists(p) {
-			switch err := appwindow.Clear(); {
+			switch err := u.clearProfile(); {
 			case err == nil:
 				removed = append(removed, p)
 				_ = os.Remove(filepath.Dir(p)) // only if empty
 			case errors.Is(err, appwindow.ErrInUse):
-				failed = append(failed, p+" (feche as janelas do EnvGuard e apague você)")
+				u.mu.Lock()
+				u.profileLater = p
+				u.mu.Unlock()
 			default:
 				failed = append(failed, p)
 			}
@@ -340,12 +350,43 @@ func (u *homeUninstall) run(all, revoke bool) {
 		msg += " Não foi possível remover: " + strings.Join(failed, "; ") + "."
 	}
 	u.mu.Lock()
+	if u.profileLater != "" {
+		msg += " A pasta da janela do EnvGuard sai quando você fechar esta janela."
+	}
 	u.done = msg
 	u.mu.Unlock()
 	go func() {
 		time.Sleep(time.Minute)
 		u.once.Do(func() { close(u.stopped) })
 	}()
+}
+
+// finishProfile removes the window's browser folder left by Desinstalar
+// while the window was open: the home has closed, and the browser lets the
+// folder go a moment after its window closes. It tries for up to wait.
+func (u *homeUninstall) finishProfile(wait time.Duration) {
+	u.mu.Lock()
+	p := u.profileLater
+	u.mu.Unlock()
+	if p == "" {
+		return
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		err := u.clearProfile()
+		if err == nil {
+			_ = os.Remove(filepath.Dir(p)) // only if empty
+			u.mu.Lock()
+			u.profileLater = ""
+			u.mu.Unlock()
+			return
+		}
+		if !errors.Is(err, appwindow.ErrInUse) || time.Now().After(deadline) {
+			fmt.Fprintf(u.a.stderr(), "EnvGuard: não foi possível remover %s; feche as janelas do EnvGuard e apague a pasta.\n", p)
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 // sendVault sends the vault to its repository now and confirms that nothing

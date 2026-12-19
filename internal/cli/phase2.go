@@ -640,7 +640,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 	for i, pl := range plans {
 		paths[i] = pl.path
 	}
-	req, err := request.NewBatch(op, paths, argv)
+	req, err := a.pageReq(request.NewBatch(op, paths, argv))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
@@ -699,8 +699,8 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			return 1
 		}
 		label := pl.path
-		if vf, ok := a.vaultFileOf(pl.path); ok {
-			label = vf.Name + " · " + vf.Rel // never the vault's folder
+		if l := a.pathLabel(pl.path); l != "" {
+			label = l // never the vault's folder (B6 do manual)
 		}
 		fmt.Fprintf(stdout, "%s: acesso atualizado (%s)\n", label, count(len(pl.newList), "chave com acesso", "chaves com acesso"))
 	}

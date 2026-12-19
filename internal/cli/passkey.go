@@ -104,7 +104,7 @@ func (a *App) addPasskey(kind, name string) error {
 			return err
 		}
 	}
-	req, err := request.NewNoFile("passkey-add", []string{"passkey", "cadastrar", kind, name})
+	req, err := a.pageReq(request.NewNoFile("passkey-add", []string{"passkey", "cadastrar", kind, name}))
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func (a *App) removePasskey(id string) error {
 	if !ok {
 		return errors.New("passkey não encontrada")
 	}
-	req, err := request.NewNoFile("passkey-remove", []string{"passkey", "remover", p.Kind, p.Name})
+	req, err := a.pageReq(request.NewNoFile("passkey-remove", []string{"passkey", "remover", p.Kind, p.Name}))
 	if err != nil {
 		return err
 	}

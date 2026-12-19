@@ -194,10 +194,17 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 	if dev != nil {
 		recovery = dev.Config.RecoveryRecipient
 	}
-	v.Computers = computers(repo, st.Files, self, recovery)
+	// A computer that has not received access yet does not know the
+	// recovery key: the one the vault records counts when it opens every
+	// file, as in adoptVaultRecovery (B4 do manual, regressão do A3).
+	vr := vaultRecovery(repo.Dir)
+	if vr == "" || vr == recovery || !opensAll(repo, vr) {
+		vr = ""
+	}
+	v.Computers = computers(repo, st.Files, self, recovery, vr)
 
 	// Project files outside the vault (doc 04 model): offered to move.
-	list, _ := projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan})
+	list, _ := projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan, ScanDir: scanEnc})
 	for _, p := range list {
 		if p.Missing || p.Problem != "" {
 			continue
@@ -308,13 +315,19 @@ func (a *App) knownRoots(scan []string) map[string]string {
 // scanCache keeps what the search of a folder found for scanTTL: the folders
 // searched stay on the Cofre page, which is drawn again on each visit, and
 // walking them every time made it slow (achado 75 da bateria de QA). Only
-// folder paths are kept, in memory.
-var scanCache = &rootsCache{found: map[string]cachedRoots{}}
+// folder paths are kept, in memory. encCache does the same for the walk that
+// looks for protected files in those folders (reteste do achado 75: the git
+// folders were kept, but the .env.enc files were looked for on each visit).
+var (
+	scanCache = &rootsCache{found: map[string]cachedRoots{}}
+	encCache  = &rootsCache{found: map[string]cachedRoots{}}
+)
 
 var scanTTL = 5 * time.Minute
 
 type cachedRoots struct {
 	roots []string
+	err   error
 	at    time.Time
 }
 
@@ -324,21 +337,37 @@ type rootsCache struct {
 }
 
 func (c *rootsCache) roots(dir string, deadline time.Time) []string {
+	out, _ := c.get(dir, func(d string) ([]string, error) {
+		return findGitRootsUntil(d, 4, deadline), nil
+	})
+	return out
+}
+
+// get returns what load found in dir, walking it only when nothing was kept
+// for it in the last scanTTL.
+func (c *rootsCache) get(dir string, load func(string) ([]string, error)) ([]string, error) {
 	key := filepath.Clean(dir)
 	c.mu.Lock()
 	hit, ok := c.found[key]
 	c.mu.Unlock()
 	if ok && time.Since(hit.at) < scanTTL {
-		return hit.roots
+		return hit.roots, hit.err
 	}
-	roots := findGitRootsUntil(dir, 4, deadline)
+	roots, err := load(dir)
 	c.mu.Lock()
 	if len(c.found) > 100 {
 		c.found = map[string]cachedRoots{}
 	}
-	c.found[key] = cachedRoots{roots: roots, at: time.Now()}
+	c.found[key] = cachedRoots{roots: roots, err: err, at: time.Now()}
 	c.mu.Unlock()
-	return roots
+	return roots, err
+}
+
+// scanEnc is projects.Scan through encCache, for the Cofre page.
+func scanEnc(dir string) ([]string, error) {
+	return encCache.get(dir, func(d string) ([]string, error) {
+		return projects.ScanUntil(d, time.Now().Add(findRootsBudget))
+	})
 }
 
 // Limits of the search for project folders (achado 75 da bateria de QA): a
@@ -623,11 +652,24 @@ func samePath(a, b string) bool {
 }
 
 // vaultLabel names a file of the vault (its path inside the vault, with
-// forward slashes) as the tables do: "Projeto · arquivo", never the vault's
-// folder (novo 34 da terceira rodada de QA).
+// forward slashes) as the tables do: "Projeto · arquivo", or "A organizar ·
+// arquivo", never the vault's folder (novo 34 da terceira rodada de QA; B3
+// e B6 do manual).
 func (a *App) vaultLabel(rel string) string {
+	if name, ok := strings.CutPrefix(rel, projects.OrganizeDir+"/"); ok && name != "" {
+		return "A organizar · " + name
+	}
 	if vf, ok := a.vaultFileOf(filepath.Join(a.vaultDir(), filepath.FromSlash(rel))); ok && vf.Name != "" {
 		return vf.Name + " · " + vf.Rel
 	}
 	return rel
+}
+
+// pathLabel is vaultLabel for a whole path: "" for a file outside the vault.
+func (a *App) pathLabel(file string) string {
+	rel, ok := (&vault.Repo{Dir: a.vaultDir()}).Contains(file)
+	if !ok {
+		return ""
+	}
+	return a.vaultLabel(rel)
 }

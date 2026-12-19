@@ -100,6 +100,9 @@ type FileRef struct {
 	SHA256 string `json:"sha256"`
 	// Tag is read from the file when the request is made (doc 06 §15).
 	Tag string `json:"tag,omitempty"`
+	// Label names the file for the person, "Projeto · arquivo" for a file
+	// of the vault (B3 do manual); empty: the page names it by the path.
+	Label string `json:"label,omitempty"`
 }
 
 // NewBatch describes one operation over several files; git details come from the first.

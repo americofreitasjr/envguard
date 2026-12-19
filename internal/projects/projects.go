@@ -87,8 +87,11 @@ func (p Project) Warnings() []string {
 
 // Options says where the index looks.
 type Options struct {
-	AuditPath         string
-	Scan              []string // folders to walk, besides the audit
+	AuditPath string
+	Scan      []string // folders to walk, besides the audit
+	// ScanDir walks one folder of Scan; nil is Scan. The home passes one
+	// that keeps what it found for a while (achado 75 da bateria de QA).
+	ScanDir           func(dir string) ([]string, error)
 	DeviceRecipient   string
 	RecoveryRecipient string
 	// VaultDir and VaultEntries show vault files under their project: entry
@@ -209,8 +212,12 @@ func Build(opt Options) ([]Project, []string) {
 		}
 	}
 
+	scanDir := opt.ScanDir
+	if scanDir == nil {
+		scanDir = Scan
+	}
 	for _, dir := range opt.Scan {
-		found, err := Scan(dir)
+		found, err := scanDir(dir)
 		if err != nil {
 			notes = append(notes, "varredura de "+dir+": "+err.Error())
 		}
@@ -241,6 +248,12 @@ func Build(opt Options) ([]Project, []string) {
 // Scan walks dir for .env.enc files. It skips dependency and VCS folders and never
 // follows symbolic links.
 func Scan(dir string) ([]string, error) {
+	return ScanUntil(dir, time.Time{})
+}
+
+// ScanUntil is Scan that stops at deadline (zero: no deadline), keeping what
+// it found: a big folder never holds the page (achado 75 da bateria de QA).
+func ScanUntil(dir string, deadline time.Time) ([]string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -253,9 +266,13 @@ func Scan(dir string) ([]string, error) {
 		return nil, &fs.PathError{Op: "varrer", Path: abs, Err: fs.ErrInvalid}
 	}
 	var out []string
+	seen := 0
 	err = filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
+		}
+		if seen++; !deadline.IsZero() && seen%256 == 0 && time.Now().After(deadline) {
+			return filepath.SkipAll
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			return nil

@@ -100,6 +100,9 @@ type App struct {
 	// (tests); nil opens it.
 	homeAfterSetup func() int
 	homeStart      string // the page the home opened at after the setup (tests)
+	// page is an App running a command for a page of the home (inFolder):
+	// the notices meant for the terminal stay out of the page's answer.
+	page bool
 }
 
 // readPlain reads the plaintext .env named name: from memory when it came from
@@ -479,7 +482,11 @@ func (a *App) cmdInit(args []string) int {
 	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
-	fmt.Fprintln(stderr, "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.")
+	if !a.page {
+		// Proteger, on the home, runs init with --yes: the notice is for the
+		// terminal only (B1 do manual).
+		fmt.Fprintln(stderr, "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.")
+	}
 	tag, err := envfile.NormalizeTag(*tagFlag)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
@@ -1178,7 +1185,7 @@ func (a *App) cmdLog(args []string) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		open := a.openPage
-		srv := &logpage.Server{Path: path, OpenBrowser: open, Out: stderr, Summary: shortField}
+		srv := &logpage.Server{Path: path, OpenBrowser: open, Out: stderr, Summary: a.auditSummary}
 		if err := srv.Run(ctx); err != nil {
 			fmt.Fprintf(stderr, "erro: %v\n", err)
 			return 1
@@ -1208,7 +1215,7 @@ func (a *App) cmdLog(args []string) int {
 		events = events[len(events)-limit:]
 	}
 	for _, ev := range events {
-		fmt.Fprintln(stdout, formatAuditEvent(ev))
+		fmt.Fprintln(stdout, formatAuditEvent(ev, a.auditSummary))
 	}
 	return 0
 }
@@ -1483,10 +1490,10 @@ func deniedLine(reason string) string {
 	return "erro: pedido negado: " + strings.TrimSuffix(reason, ".") + "."
 }
 
-func formatAuditEvent(ev audit.Event) string {
+func formatAuditEvent(ev audit.Event, summary func(audit.Event) string) string {
 	ts := ev.Time.Local().Format("02/01/2006 15:04:05")
 	line := ts + "  " + eventLabel(ev.Type)
-	if s := shortField(ev); s != "" {
+	if s := summary(ev); s != "" {
 		line += ": " + oneLine(s)
 	}
 	return line
@@ -1500,13 +1507,28 @@ func eventLabel(t string) string {
 	return logpage.TypeLabel(t)
 }
 
-func shortField(ev audit.Event) string {
+func shortField(ev audit.Event) string { return summaryOf(ev, vaultRelLabel) }
+
+// auditSummary is shortField with the projects by their name now in the
+// registry, as the tables show them (item 12 do reteste).
+func (a *App) auditSummary(ev audit.Event) string {
+	return summaryOf(ev, func(rel, name string) string {
+		if l := a.vaultLabel(rel); l != rel {
+			return l
+		}
+		return vaultRelLabel(rel, name)
+	})
+}
+
+// summaryOf is the short summary of an event; label names a file of the
+// vault by its path there and the project name the event recorded.
+func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 	switch ev.Type {
 	case "requested":
 		// Only run carries the person's own command; the others are named by
 		// what they do (achado A9 do manual).
 		if op, _ := ev.Fields["op"].(string); op != "" && op != "run" {
-			return opSummary(op, ev.Fields)
+			return opSummary(op, ev.Fields, label)
 		}
 		return argvLine(ev.Fields["argv"])
 	case "executed":
@@ -1518,7 +1540,11 @@ func shortField(ev audit.Event) string {
 		if n, ok := ev.Fields["files"].(float64); ok {
 			return count(int(n), "arquivo", "arquivos")
 		}
-		for _, k := range []string{"vault", "file", "entry", "where"} {
+		if s, ok := ev.Fields["vault"].(string); ok && s != "" {
+			name, _ := ev.Fields["project_name"].(string)
+			return label(s, name) // never "local/…" (item 12 do reteste)
+		}
+		for _, k := range []string{"file", "entry", "where"} {
 			if s, ok := ev.Fields[k].(string); ok && s != "" {
 				return s
 			}
@@ -1558,7 +1584,7 @@ func shortField(ev audit.Event) string {
 			return "passkey preferida: " + fmt.Sprint(ev.Fields["passkey_name"])
 		}
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
-			return "reautenticar depois de " + formatWindow(int(v))
+			return windowSentence(int(v))
 		}
 		if v, ok := ev.Fields["app_window"].(bool); ok {
 			if v {
@@ -1592,6 +1618,11 @@ func shortField(ev audit.Event) string {
 		case "rename":
 			return fmt.Sprintf("nome trocado: %v → %v", ev.Fields["from"], ev.Fields["to"])
 		case "join":
+			into, _ := ev.Fields["project_name"].(string)
+			from, _ := ev.Fields["from_name"].(string)
+			if into != "" && from != "" {
+				return fmt.Sprintf("%s juntado a %s", from, into)
+			}
 			return "projetos juntados"
 		case "add_folder":
 			return "pasta incluída: " + folder
@@ -1627,8 +1658,30 @@ func joinAny(v any) string {
 	}
 }
 
+// vaultRelLabel names a file of the vault by its path there (rel) as the
+// tables do: "loja-api · .env.enc", "A organizar · dev.env.enc", never
+// "local/loja-api/.env.enc" (item 12 do reteste). name is the project's name
+// in the registry when the event has it.
+func vaultRelLabel(rel, name string) string {
+	parts := strings.Split(rel, "/")
+	if parts[0] == projects.OrganizeDir && len(parts) > 1 {
+		return "A organizar · " + strings.Join(parts[1:], "/")
+	}
+	n := 3
+	if parts[0] == "local" {
+		n = 2
+	}
+	if len(parts) <= n {
+		return rel
+	}
+	if name == "" {
+		name = parts[n-1]
+	}
+	return name + " · " + strings.Join(parts[n:], "/")
+}
+
 // opSummary names a request by what it asks, for the audit summary.
-func opSummary(op string, f map[string]any) string {
+func opSummary(op string, f map[string]any, label func(rel, name string) string) string {
 	labels := map[string]string{
 		"edit": "editar", "export": "exportar", "export_all": "exportar", "delete": "excluir",
 		"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
@@ -1645,7 +1698,8 @@ func opSummary(op string, f map[string]any) string {
 		return fmt.Sprintf("%s · %d arquivos", s, len(n))
 	}
 	if v, ok := f["vault"].(string); ok && v != "" {
-		return s + " · " + v
+		name, _ := f["project_name"].(string)
+		return s + " · " + label(v, name)
 	}
 	if v, ok := f["file"].(string); ok && v != "" {
 		return s + " · " + filepath.Base(v)

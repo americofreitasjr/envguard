@@ -193,10 +193,10 @@ func TestInitDetachedOpensProtect(t *testing.T) {
 // Achado 17: o log mostra tipos em português e o vault aponta para a home.
 func TestLogAndVaultTexts(t *testing.T) {
 	ev := audit.Event{Type: "projects", Time: time.Now(), Fields: map[string]any{"action": "add_folder", "folder": "/home/ana/loja"}}
-	if got := formatAuditEvent(ev); !strings.Contains(got, "projetos: pasta incluída: /home/ana/loja") {
+	if got := formatAuditEvent(ev, shortField); !strings.Contains(got, "projetos: pasta incluída: /home/ana/loja") {
 		t.Errorf("projects: %q", got)
 	}
-	if got := formatAuditEvent(audit.Event{Type: "recovery_created", Time: time.Now()}); !strings.Contains(got, "recuperação criada: chave de recuperação nova") || strings.Contains(got, "recovery_created") {
+	if got := formatAuditEvent(audit.Event{Type: "recovery_created", Time: time.Now()}, shortField); !strings.Contains(got, "recuperação criada: chave de recuperação nova") || strings.Contains(got, "recovery_created") {
 		t.Errorf("recovery_created: %q", got)
 	}
 	tmp := t.TempDir()

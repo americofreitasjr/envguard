@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"strings"
-	"unicode"
+
+	"github.com/americofreitasjr/envguard/internal/request"
 )
 
 // readErr descreve, em português e com o próximo passo quando houver, uma
@@ -49,48 +50,9 @@ func argvLine(v any) string {
 	return strings.Join(parts, " ")
 }
 
-func shellWord(s string) string {
-	if s == "" {
-		return "''"
-	}
-	plain, control := true, false
-	for _, r := range s {
-		switch {
-		case isLineBreaker(r):
-			control, plain = true, false
-		case !(unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_@%+=:,./-", r)):
-			plain = false
-		}
-	}
-	if plain {
-		return s
-	}
-	if !control {
-		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-	}
-	var b strings.Builder
-	b.WriteString("$'")
-	for _, r := range s {
-		switch {
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\\':
-			b.WriteString(`\\`)
-		case r == '\'':
-			b.WriteString(`\'`)
-		case isLineBreaker(r):
-			b.WriteString(escapeRune(r))
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteString("'")
-	return b.String()
-}
+// shellWord is request.ShellWord: the approval page and envguard log write
+// an argument the same way (item 11 do reteste).
+func shellWord(s string) string { return request.ShellWord(s) }
 
 // oneLine keeps a line of envguard log on one line: control characters of
 // names and reasons are written as \xHH.
