@@ -403,7 +403,7 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		fields["files"], fields["moved_from"] = movedFiles, movedFrom
 	}
 	_ = audit.Open(a.auditPath()).Append("projects", "", fields)
-	msg := fmt.Sprintf("%s foi juntado a %s (%d %s).", pf.Name, pi.Name, moved, plural(moved, "arquivo", "arquivos"))
+	msg := fmt.Sprintf("%s foi juntado a %s (%s).", pf.Name, pi.Name, count(moved, "arquivo", "arquivos"))
 	return msg + joinDefaultNote(pf.Name, own, lost), nil
 }
 
