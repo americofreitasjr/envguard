@@ -322,3 +322,19 @@ func TestAccessLinesAndHomeAfterRecover(t *testing.T) {
 		t.Fatalf("home depois da recuperação: %d %q", code, app.homeStart)
 	}
 }
+
+// Novo 34: a file of the vault is named by its project, as in the tables.
+func TestVaultLabelNamesProject(t *testing.T) {
+	app, tmp := vaultProject(t, "", "SECRET=EGCAN-qa3-34\n")
+	mustRun(t, app, 0, "init", "--yes", "--nome", "pagamentos")
+	id := app.regFind(tmp).ID
+	if _, err := app.renameProject(id, "Pagamentos – çãõ"); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.vaultLabel("local/pagamentos/.env.enc"); got != "Pagamentos – çãõ · .env.enc" {
+		t.Fatalf("rótulo: %q", got)
+	}
+	if got := app.vaultLabel("outro/lugar.enc"); got != "outro/lugar.enc" {
+		t.Fatalf("fora de projeto: %q", got)
+	}
+}

@@ -451,7 +451,7 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 			} else if c.Why != "" {
 				what += " (" + c.Why + ")"
 			}
-			out = append(out, homepage.VaultConflict{File: c.File, What: what})
+			out = append(out, homepage.VaultConflict{File: h.a.vaultLabel(c.File), What: what})
 		}
 		_ = audit.Open(h.a.auditPath()).Append("vault", "", map[string]any{"action": "sync", "result": "conflito", "files": len(ce.Conflicts)})
 		return "", out, errors.New("a sincronização parou num conflito; nada foi alterado")
@@ -620,4 +620,14 @@ func samePath(a, b string) bool {
 		b = p
 	}
 	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// vaultLabel names a file of the vault (its path inside the vault, with
+// forward slashes) as the tables do: "Projeto · arquivo", never the vault's
+// folder (novo 34 da terceira rodada de QA).
+func (a *App) vaultLabel(rel string) string {
+	if vf, ok := a.vaultFileOf(filepath.Join(a.vaultDir(), filepath.FromSlash(rel))); ok && vf.Name != "" {
+		return vf.Name + " · " + vf.Rel
+	}
+	return rel
 }
