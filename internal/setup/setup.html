@@ -31,6 +31,7 @@ h1 { font-size:22px; margin:0 0 4px; } .sub { margin:0; font-size:14px; }
 .av { width:32px; height:32px; border-radius:50%; background:var(--primary-bg); color:var(--primary); display:grid; place-items:center; font-size:12px; font-weight:600; flex:none; text-transform:uppercase; }
 .row .mail { font-weight:500; flex:1; word-break:break-all; } .row .you { color:var(--muted); font-size:12px; }
 .enroll { display:flex; gap:24px; align-items:center; flex-wrap:wrap; } .qr { width:168px; height:168px; flex:none; }
+.enroll ol { flex:1 1 240px; min-width:0; }
 ol { margin:0; padding-left:20px; } ol li { margin:6px 0; }
 details { font-size:13px; color:var(--muted); } details code { display:block; margin-top:6px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--surface2); border:1px solid var(--line); font:13px var(--mono); color:var(--text); word-break:break-all; }
 label.lbl { display:block; font-weight:500; font-size:13px; margin-bottom:8px; }
@@ -67,12 +68,12 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <form method="post" action="{{.Base}}/choose" id="choose">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <div style="display:flex;flex-direction:column;gap:12px">
-<label class="opt{{if not .GoogleOK}} off{{end}}"><input type="radio" name="method" value="google"{{if .GoogleOK}} checked{{else}} disabled{{end}}>
-<span><b>Login Google do EnvGuard</b><span class="badge">Recomendado</span>
-<p>Um clique. O login só confirma quem aprova e não acessa mais nada da sua conta.{{if not .GoogleOK}} {{.GoogleReason}}{{end}}</p></span></label>
-<label class="opt"><input type="radio" name="method" value="totp"{{if not .GoogleOK}} checked{{end}}>
-<span><b>App autenticador</b><span class="badge soft">Mais seguro</span>
+<label class="opt"><input type="radio" name="method" value="totp" checked>
+<span><b>App autenticador</b><span class="badge">Recomendado</span>
 <p>Código de 6 dígitos do celular (Google Authenticator, Microsoft Authenticator, 1Password). Funciona sem conta Google, e um agente com acesso ao navegador não consegue aprovar.</p></span></label>
+<label class="opt{{if not .GoogleOK}} off{{end}}"><input type="radio" name="method" value="google"{{if not .GoogleOK}} disabled{{end}}>
+<span><b>Login Google do EnvGuard</b>
+<p>Um clique. O login só confirma quem aprova e não acessa mais nada da sua conta.{{if not .GoogleOK}} {{.GoogleReason}}{{end}}</p></span></label>
 </div>
 </form>
 <div class="note">Faça a configuração fora do agente de IA. A página fecha sozinha em 10 minutos.</div>
@@ -84,7 +85,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{else if eq .State "totp"}}
 <div><h1>Cadastrar o app autenticador</h1><p class="sub">Escaneie o código com o app do seu celular.</p></div>
 <div class="enroll">{{.QR}}
-<ol><li>Abra o app autenticador e toque em adicionar conta.</li><li>Escaneie o QR ao lado. Se preferir, digite a chave abaixo.</li><li>Digite o código de 6 dígitos que o app mostrar.</li></ol></div>
+<ol><li>Abra o app autenticador e toque em adicionar conta.</li><li>Escaneie o QR code. Se preferir, digite a chave abaixo.</li><li>Digite o código de 6 dígitos que o app mostrar.</li></ol></div>
 <details><summary>Digitar a chave manualmente</summary><code>{{.TOTPKey}}</code></details>
 <form method="post" action="{{.Base}}/totp" id="totp"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <label class="lbl" for="code">Código do app</label>
@@ -149,7 +150,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 
 {{else if eq .State "done"}}
 <div class="done"><svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="28" fill="#ECFDF5"/><path d="M17 29l7 7 15-16" fill="none" stroke="#0F766E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<h1>Este computador está configurado</h1><p class="sub">{{if .Result.RecoverWith}}Volte ao terminal: a aprovação para abrir o cofre abre em seguida.{{else}}Você já pode fechar esta janela.{{end}}</p></div>
+<h1>Este computador está configurado</h1><p class="sub">{{if .Result.RecoverWith}}A aprovação para abrir o cofre com a chave de recuperação abre em seguida{{if .HomeNext}}; depois, a home{{end}}.{{else if .HomeNext}}A home abre em seguida. Lá, use <b>Proteger um projeto</b>.{{else}}Você já pode fechar esta janela.{{end}}</p></div>
 <dl><dt>Aprovação</dt><dd>{{.MethodLabel}}</dd>
 {{if .Result.Emails}}<dt>Contas</dt><dd>{{range $i, $e := .Result.Emails}}{{if $i}}, {{end}}{{$e}}{{end}}</dd>{{end}}
 {{if .Result.Name}}<dt>Nome</dt><dd>{{.Result.Name}}</dd>{{end}}
@@ -159,7 +160,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{if .Result.SameVault}}{{if .Result.AccessError}}<div class="note warn"><b>A home do {{.Same.Side}} não abriu</b> ({{.Result.AccessError}}). No {{.Same.Side}}, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>
 {{else}}<div class="note"><b>Falta aprovar na home do {{.Same.Side}}.</b> Ela abriu em Cofre → Dar acesso, com a chave deste lado já preenchida: confira o final da chave, clique em Dar acesso e aprove. Depois, aqui: home → Cofre → Sincronizar.</div>{{end}}
 {{else if and .Result.VaultRemote (gt .Result.VaultFiles 0) (not .Result.RecoverWith)}}<div class="note"><b>Falta dar acesso a este computador.</b> No outro computador, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>
-{{else if not .Result.RecoverWith}}<div><p style="margin:0 0 8px;font-weight:500;font-size:13px">Próximo passo:</p><div class="code-box">envguard</div><p class="sub" style="margin-top:6px;font-size:13px">Abre a home. Lá, use <b>Proteger um projeto</b>.</p></div>{{end}}
+{{else if and (not .Result.RecoverWith) (not .HomeNext)}}<div><p style="margin:0 0 8px;font-weight:500;font-size:13px">Próximo passo: abra a home pelo atalho EnvGuard ou, num terminal, com</p><div class="code-box">envguard</div><p class="sub" style="margin-top:6px;font-size:13px">Lá, use <b>Proteger um projeto</b>.</p></div>{{end}}
 {{end}}
 {{end}}
 </main>

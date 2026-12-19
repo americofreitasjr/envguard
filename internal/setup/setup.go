@@ -16,6 +16,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/webui"
 	"html/template"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,6 +32,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/totp"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 //go:embed setup.html
@@ -139,6 +141,15 @@ type Server struct {
 	// SameVault, when set, offers the vault of the other side of this
 	// computer first (doc 06 §20.3).
 	SameVault *SameVault
+	// SinglePort, when > 0, keeps one setup per installation: the setup also
+	// listens on this port (the home's fixed port) and a second setup of the
+	// same Install asks the first to open its page again and returns
+	// ErrAlreadyOpen. Same protocol as the home's (homepage/single.go).
+	SinglePort int
+	Install    string
+	// HomeNext says the CLI opens the home right after the setup: the last
+	// page says so instead of asking to run envguard in a terminal.
+	HomeNext bool
 }
 
 type state string
@@ -173,6 +184,7 @@ type pageData struct {
 	RecoverPath  string
 	Rotate       bool
 	Name         string
+	HomeNext     bool
 }
 
 type session struct {
@@ -217,6 +229,23 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	}
 	if s.Save == nil || s.CreateRecovery == nil {
 		return nil, errors.New("setup: callbacks ausentes")
+	}
+	if s.OpenBrowser == nil {
+		return nil, errors.New("setup: navegador não configurado")
+	}
+	var single net.Listener
+	var err error
+	if s.SinglePort > 0 {
+		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
+			single = nil
+			if askOpen(s.SinglePort, s.Install) {
+				fmt.Fprintln(out, "EnvGuard: a configuração já está aberta em outra janela; abri de novo no navegador.")
+				return nil, ErrAlreadyOpen
+			}
+		}
+	}
+	if single != nil {
+		defer single.Close()
 	}
 
 	secret, err := totp.NewSecret()
@@ -299,7 +328,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
 			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
 			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
-			Name: sess.result.Name, Same: s.SameVault,
+			Name: sess.result.Name, Same: s.SameVault, HomeNext: s.HomeNext,
 		}
 		if d.VaultMode == "" {
 			d.VaultMode = "novo"
@@ -328,7 +357,9 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		headers(w)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
+		_ = pageTmpl.Execute(w, pageData{State: "simple", Error: "Página não encontrada", Notice: notFoundMsg})
 	})
 	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
 		headers(w)
@@ -423,12 +454,19 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		back(w, r)
 	})
-	commit := func(cfg keystore.Config) {
+	// commit saves the device; false when this computer was configured in
+	// another window meanwhile (the page then says so and the setup ends).
+	commit := func(cfg keystore.Config) bool {
 		cfg.VaultRemote = sess.vaultURL
 		pub, err := s.Save(cfg)
+		if errors.Is(err, fs.ErrExist) {
+			sess.pending = nil
+			return false
+		}
 		if err != nil {
-			sess.errMsg = "Não foi possível salvar: " + err.Error()
-			return
+			fmt.Fprintf(out, "EnvGuard: a configuração não foi salva: %v\n", err)
+			sess.errMsg = "Não foi possível salvar a configuração deste computador. Tente de novo; se repetir, cancele e rode envguard outra vez."
+			return true
 		}
 		sess.pending = nil
 		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec, VaultRemote: sess.vaultURL}
@@ -457,15 +495,22 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			}
 		}
 		sess.state = stRecovery
+		return true
+	}
+	configuredElsewhere := func(w http.ResponseWriter) {
+		finish(ErrConfiguredElsewhere)
+		writeSimple(w, "Este computador já está configurado", configuredElsewhereMsg)
 	}
 	// enrolled follows the approval method: step 2 (the secrets) when the vault
 	// choice is offered; the device is saved only there.
-	save := func(cfg keystore.Config) {
+	save := func(w http.ResponseWriter, r *http.Request, cfg keystore.Config) {
 		if s.TestVault != nil {
 			sess.pending, sess.state = &cfg, stVault
+		} else if !commit(cfg) {
+			configuredElsewhere(w)
 			return
 		}
-		commit(cfg)
+		back(w, r)
 	}
 	handlePost("vault", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state != stVault || sess.pending == nil {
@@ -486,7 +531,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			}
 			sess.vaultURL = sv.Remote
 			if err := s.TestVault(sv.Remote); err != nil {
-				sess.errMsg = "Não foi possível acessar o cofre: " + err.Error()
+				sess.errMsg = vaultErrMsg(err)
 				back(w, r)
 				return
 			}
@@ -499,7 +544,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				return
 			}
 			if err := s.TestVault(u); err != nil {
-				sess.errMsg = "Não foi possível acessar o cofre: " + err.Error()
+				sess.errMsg = vaultErrMsg(err)
 				back(w, r)
 				return
 			}
@@ -510,8 +555,8 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 					back(w, r)
 					return
 				}
-				if err := s.CheckRecovery(sess.recover); err != nil {
-					sess.errMsg = err.Error()
+				if msg := recoveryErrMsg(sess.recover, s.CheckRecovery); msg != "" {
+					sess.errMsg = msg
 					back(w, r)
 					return
 				}
@@ -521,12 +566,15 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		commit(*sess.pending)
+		if !commit(*sess.pending) {
+			configuredElsewhere(w)
+			return
+		}
 		back(w, r)
 	})
 	handlePost("accounts", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state == stAccounts && len(sess.emails) > 0 {
-			save(keystore.Config{
+			save(w, r, keystore.Config{
 				Method:               keystore.MethodOIDC,
 				Issuer:               issuer,
 				ClientID:             s.ClientID,
@@ -535,6 +583,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				AllowMissingAuthTime: issuer == GoogleIssuer, // spike S7
 				ReauthWindowSec:      sess.reauth,
 			})
+			return
 		}
 		back(w, r)
 	})
@@ -549,8 +598,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		save(keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: secret, ReauthWindowSec: sess.reauth})
-		back(w, r)
+		save(w, r, keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: secret, ReauthWindowSec: sess.reauth})
 	})
 	handlePost("recovery", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state != stRecovery {
@@ -567,6 +615,10 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			return
 		}
 		sess.result.Name = strings.TrimSpace(r.PostFormValue("nome"))
+		if sess.result.Name == "" {
+			// An empty name would leave this computer "Sem nome" in the list.
+			sess.result.Name = strings.TrimSpace(s.Hostname)
+		}
 		sess.state = stDone
 		back(w, r)
 	})
@@ -601,13 +653,17 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		_ = server.Shutdown(sctx)
 		cancel()
 	}()
+	if single != nil {
+		ss := serveSingle(single, s.Install, func() { _ = s.OpenBrowser(pageURL) })
+		defer func() {
+			sctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_ = ss.Shutdown(sctx)
+			cancel()
+		}()
+	}
 
 	fmt.Fprintf(out, "EnvGuard: continue a configuração no navegador: %s\n", pageURL)
-	open := s.OpenBrowser
-	if open == nil {
-		return nil, errors.New("setup: navegador não configurado")
-	}
-	if err := open(pageURL); err != nil {
+	if err := s.OpenBrowser(pageURL); err != nil {
 		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
 	}
 
@@ -635,7 +691,52 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 var (
 	errCanceled = errors.New("configuração cancelada")
 	ErrExpired  = errors.New("a página de configuração expirou")
+	// ErrAlreadyOpen: another setup of this installation is open; its page
+	// was opened again and nothing was done here.
+	ErrAlreadyOpen = errors.New("a configuração já está aberta em outra janela")
+	// ErrConfiguredElsewhere: this computer was configured in another window
+	// while this page was open; nothing was saved here.
+	ErrConfiguredElsewhere = errors.New("este computador foi configurado em outra janela; nada foi salvo nesta")
+	// ErrVaultEmpty is what TestVault returns for a repository without a
+	// vault yet; the page suggests "Primeiro computador".
+	ErrVaultEmpty = errors.New("o repositório do cofre está vazio")
 )
+
+const (
+	notFoundMsg            = "Este endereço não é de uma configuração aberta. Para configurar este computador, abra o EnvGuard de novo."
+	configuredElsewhereMsg = "A configuração foi concluída em outra janela do EnvGuard. Nada foi salvo nesta. Se você cadastrou o app autenticador nesta janela, apague essa conta EnvGuard do app: vale a da outra janela. Pode fechar esta janela."
+)
+
+// vaultErrMsg says, without technical detail, why the vault's repository
+// could not be used.
+func vaultErrMsg(err error) string {
+	switch {
+	case errors.Is(err, vault.ErrNoGit):
+		return "Para trazer o cofre, instale o git (https://git-scm.com) e tente de novo."
+	case errors.Is(err, ErrVaultEmpty) || strings.Contains(err.Error(), "está vazio"):
+		return "Esse repositório ainda não tem um cofre. Se este é o seu primeiro computador, escolha Primeiro computador."
+	default:
+		return "Não foi possível acessar o repositório do cofre. Confira o endereço e se o git deste computador tem acesso a ele."
+	}
+}
+
+// recoveryErrMsg checks the recovery key file of "Perdi meu computador";
+// empty when it is good.
+func recoveryErrMsg(path string, check func(string) error) string {
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "Não achei a chave de recuperação em " + path + ". Confira o caminho (por exemplo, se o pendrive está conectado)."
+	case err != nil:
+		return "Não foi possível abrir " + path + ". Confira se este usuário pode ler o arquivo."
+	case info.IsDir():
+		return path + " é uma pasta. Informe o arquivo da chave de recuperação (por exemplo, recuperacao-envguard.txt)."
+	}
+	if err := check(path); err != nil {
+		return "Este arquivo não é uma chave de recuperação do EnvGuard."
+	}
+	return ""
+}
 
 // IsCanceled reports whether the user canceled before anything was saved.
 func IsCanceled(err error) bool { return errors.Is(err, errCanceled) }
@@ -741,4 +842,55 @@ func windowNotice() string {
 		return appwindow.FallbackNotice
 	}
 	return ""
+}
+
+// One setup per installation, with the home's protocol (homepage/single.go):
+// a second setup (or home) asks the one listening on the fixed port to open
+// its page again. The question and the answer carry the installation, so the
+// WSL never answers for the Windows side, nor the reverse. The page's secret
+// URL never leaves this process.
+const (
+	singleReply  = "envguard-home"
+	singleHeader = "X-EnvGuard" // a web page cannot send it without a CORS preflight, which is never answered
+)
+
+// askOpen asks the setup (or home) of install listening on port to open its
+// page again; it reports whether it answered and did.
+func askOpen(port int, install string) bool {
+	c := &http.Client{Timeout: 3 * time.Second}
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/abrir", port), strings.NewReader(url.Values{"i": {install}}.Encode()))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(singleHeader, "1")
+	resp, err := c.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+	return resp.StatusCode == http.StatusOK && string(b) == singleReply+"\n"+install
+}
+
+// serveSingle answers "open the page again" on l with reopen.
+func serveSingle(l net.Listener, install string, reopen func()) *http.Server {
+	host := l.Addr().String()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/abrir", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Host != host || r.Header.Get(singleHeader) != "1" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if r.PostFormValue("i") != install {
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, singleReply+"\n"+install)
+			return
+		}
+		reopen()
+		fmt.Fprint(w, singleReply+"\n"+install)
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(l) }()
+	return srv
 }

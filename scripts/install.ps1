@@ -194,7 +194,7 @@ try { $configured = ((& $target __info-publica 2>$null) -join '') -match '"confi
 if ($configured) {
   Write-Host "Este computador ja esta configurado. Para abrir a home: $cmd"
 } else {
-  Write-Host "Proximo passo (fora do agente de IA): $cmd setup"
+  Write-Host "Proximo passo (fora do agente de IA): $cmd"
 }
 
 # Sec. 20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,

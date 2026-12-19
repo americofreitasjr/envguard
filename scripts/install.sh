@@ -95,7 +95,7 @@ if "$dir/$cmd" __info-publica 2>/dev/null | grep -q '"configurado":true'; then
   echo "Este computador já está configurado. Para abrir a home: $cmd"
 else
   configurado=""
-  echo "Próximo passo (fora do agente de IA): $cmd setup"
+  echo "Próximo passo (fora do agente de IA): $cmd"
 fi
 
 # §20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
