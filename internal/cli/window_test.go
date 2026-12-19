@@ -74,6 +74,7 @@ func TestWindowCountsOnlyFullAuth(t *testing.T) {
 // T42: a broken audit chain closes the window.
 func TestWindowBrokenAuditAuthenticates(t *testing.T) {
 	app := windowApp(t)
+	allowBrokenAudit(t) // o teste adultera a auditoria de propósito
 	appendApproved(t, app, keystore.MethodTOTP)
 	data, err := os.ReadFile(app.auditPath())
 	if err != nil {

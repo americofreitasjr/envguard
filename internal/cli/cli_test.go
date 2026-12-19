@@ -59,6 +59,7 @@ func newTestApp(t *testing.T, tmp string) (*App, *bytes.Buffer, *bytes.Buffer) {
 		HomePort:       -1,
 		homeAfterSetup: func() int { return 0 },
 	}
+	registerInvariants(t, app, &out, tmp, filepath.Dir(app.VaultPath))
 	return app, &out, &errb
 }
 

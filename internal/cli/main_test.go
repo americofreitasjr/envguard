@@ -1,14 +1,18 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/notify"
+	"github.com/americofreitasjr/envguard/internal/testinv"
 )
 
 // Tests never write to the real Windows Event Log.
@@ -29,8 +33,18 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv(appwindow.ProfileEnv, filepath.Join(prof, "navegador"))
-	code := m.Run()
+	// No canary value in an HTTP answer, except the export (download) and the
+	// editor (doc 01 §10.8; see editorAnswer).
+	code := testinv.Main(m, editorAnswer)
 	os.RemoveAll(dir)
 	os.RemoveAll(prof)
 	os.Exit(code)
+}
+
+// editorAnswer is the editor's page: it shows the values to the user who
+// approved opening it, the other exception besides the export.
+// It is the page of an approved continuation (/e/<id>, doc 06 §27.3) with the
+// editor's form.
+func editorAnswer(req *http.Request, _ *http.Response, body []byte) bool {
+	return strings.HasPrefix(req.URL.Path, "/e/") && bytes.Contains(body, []byte(`<form class="card editor"`))
 }
