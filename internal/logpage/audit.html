@@ -20,6 +20,15 @@
 .audit dt { color:var(--muted); font-size:12px; } .audit dd { margin:0; font-family:var(--mono); font-size:12px; word-break:break-all; }
 .audit .empty { padding:24px; text-align:center; color:var(--muted); }
 .audit footer { margin-top:16px; font-size:12px; color:var(--muted); }
+@media (max-width: 760px) {
+  .audit table { display:block; border:0; background:transparent; overflow:visible; }
+  .audit thead { display:none; }
+  .audit tbody { display:flex; flex-direction:column; gap:8px; }
+  .audit tr { display:grid; grid-template-columns:auto auto 1fr; gap:4px 10px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); padding:8px 12px; }
+  .audit td { border:0; padding:0; }
+  .audit td:last-child { grid-column:1 / -1; }
+  .audit .filters input[type=search] { width:100%; }
+}
 {{end}}
 {{define "audit-body"}}<div class="audit">
 <div class="status {{if .VerifyOK}}ok{{else}}bad{{end}}">{{.VerifyMsg}}</div>
