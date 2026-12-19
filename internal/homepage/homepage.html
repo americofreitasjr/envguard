@@ -93,7 +93,18 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
   .app > main { padding:28px 24px; }
   td.path, .path { word-break:normal; overflow-wrap:anywhere; }
 }
-@media (max-width: 900px) { .where { display:none; } }
+@media (max-width: 900px) { .where { margin:0; padding:0 8px 0 0; } }
+.opbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; } .opbar .grow { flex:1 1 260px; min-width:0; }
+.opbar form { margin:0; }
+.crow div div { overflow-wrap:anywhere; }
+@media (max-width: 760px) {
+  table.stack { display:block; border:0; background:transparent; overflow:visible; }
+  table.stack thead { display:none; }
+  table.stack tbody { display:flex; flex-direction:column; gap:10px; }
+  table.stack tr { display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:12px; padding:6px 0; }
+  table.stack td { border:0; padding:4px 14px; text-align:left !important; }
+  table.stack td .tags { justify-content:flex-start !important; }
+}
 @media (max-width: 760px) {
   .app > main { padding:20px 16px; }
   .choices { grid-template-columns:1fr; }
@@ -128,6 +139,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="foot">{{if .InWindow}}Fechar esta janela encerra a home{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal encerra a home{{end}}</div>
 </aside>
 <main>
+{{with .Open}}<div class="alert opbar" role="status"><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if not .CanCancel}} Aprove ou negue na janela dela.{{end}}</div>
+{{if .URL}}<a class="btn primary" href="{{.URL}}">Voltar à operação aberta</a>{{end}}
+{{if .CanCancel}}<form method="post" action="{{$.Base}}/operacao/cancelar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><button class="btn" type="submit">Cancelar essa operação</button></form>{{end}}</div>{{end}}
 {{if eq .Page "inicio"}}
 <h1>Início</h1>
 <p class="sub">O que falta para os seus segredos ficarem seguros neste computador. Nada aqui libera valores.</p>
@@ -355,13 +369,13 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <form method="post" action="{{.Base}}/cofre/criar" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Criar cofre</button></form></div>
 <div class="card choice"><h2>Já tenho um cofre em outro computador</h2><p>Traz o cofre do seu repositório privado.</p>
 <form method="post" action="{{.Base}}/cofre/remote" style="margin:0"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="width:100%;font-family:var(--mono);margin-bottom:12px" aria-label="Endereço do repositório do cofre">
+<input type="text" name="url" value="{{.RemoteURL}}" placeholder="git@github.com:voce/envguard-cofre.git" style="width:100%;font-family:var(--mono);margin-bottom:12px" aria-label="Endereço do repositório do cofre">
 <button class="btn primary" type="submit">Trazer</button></form></div>
 </div>
 <p class="note">Criar não decifra nada e não pede aprovação. Trazer pede o código do app ou o login.</p>
 </div>
 {{else if .Vault.NoAccess}}<div class="state warn">
-<h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} arquivo(s) do{{else}}o{{end}} cofre</h2>
+<h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} {{if eq .Vault.NoAccess 1}}arquivo{{else}}arquivos{{end}} do{{else}}o{{end}} cofre</h2>
 <p>Cada computador tem a própria chave. Para este abrir o cofre, o computador que já lê precisa dar acesso a ele.</p>
 <label class="k" for="minha-chave">Chave deste computador (pública, não é segredo)</label>
 <input id="minha-chave" class="keybox" type="text" readonly value="{{.Vault.Device}}">
@@ -374,20 +388,21 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <a class="btn primary" href="#conectar">Conectar repositório</a>
 </div>
 {{else if .Vault.Pending}}<div class="state warn">
-<h2>{{.Vault.Pending}} alteração(ões) ainda não enviada(s)</h2>
-<p>As alterações estão seguras neste computador e vão no próximo envio.{{if .Vault.SyncNote}} {{.Vault.SyncNote}}{{end}}</p>
+<h2>{{if eq .Vault.Pending 1}}1 alteração ainda não enviada{{else}}{{.Vault.Pending}} alterações ainda não enviadas{{end}}</h2>
+<p>{{if eq .Vault.Pending 1}}A alteração está segura neste computador e vai{{else}}As alterações estão seguras neste computador e vão{{end}} no próximo envio.{{if .Vault.SyncNote}} {{.Vault.SyncNote}}{{end}}</p>
+{{if .SendAlert}}<p>Último envio: {{.SendAlert}}</p>{{end}}
 </div>
 {{else if .Vault.SyncNote}}<div class="alert">{{.Vault.SyncNote}}</div>{{end}}
 
 {{if .Vault.Exists}}
 <div class="strip">
-<div class="kv"><div class="k">Repositório</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} <span class="tag ok">conectado</span>{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
+<div class="kv"><div class="k">Repositório</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} {{if .SendAlert}}<span class="tag bad">sem resposta</span>{{else if .Vault.Pending}}<span class="tag warn">envio pendente</span>{{else}}<span class="tag ok">conectado</span>{{end}}{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
 <div class="kv"><div class="k">Última alteração</div><div class="v mono">{{if .Vault.LastTime}}{{.Vault.LastTime}}{{else}}—{{end}}</div></div>
-{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Pending}}<span class="tag warn">{{.Vault.Pending}} pendente(s)</span>{{else}}<span class="tag ok">em dia</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} para trazer</span>{{end}}</div></div>{{end}}
+{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Pending}}<span class="tag warn">{{.Vault.Pending}} {{if eq .Vault.Pending 1}}pendente{{else}}pendentes{{end}}</span>{{else}}<span class="tag ok">em dia</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} para trazer</span>{{end}}</div></div>{{end}}
 </div>
 
 <h2 style="margin:0 0 12px">Projetos no cofre</h2>
-<table>
+<table class="stack">
 <thead><tr><th>PROJETO</th><th>ARQUIVOS</th><th>PASTA NESTE COMPUTADOR</th><th>ESTADO</th><th></th></tr></thead>
 <tbody>
 {{range $i, $r := .Vault.Rows}}<tr>
@@ -402,15 +417,15 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </tr>{{else}}<tr><td colspan="5" class="empty">O cofre ainda não tem arquivos. Use <b>Proteger um projeto</b> em Projetos.</td></tr>{{end}}
 </tbody>
 </table>
-<form class="bar" method="get" action="{{.Base}}/cofre" id="procurar" style="margin-top:12px"><span class="grow note" style="margin:0">Pasta não encontrada? Procure onde ficam os seus projetos: a ligação vem do remote git de cada um.</span>
+<form class="bar" method="get" action="{{.Base}}/cofre" id="procurar" style="margin-top:12px"><span class="grow note" style="margin:0">Pasta não encontrada? Procure onde ficam os seus projetos: cada um é reconhecido pelo endereço do repositório git dele.</span>
 <input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para procurar projetos"><button class="btn" type="submit">Procurar</button></form>
 
 <div class="pagehead" style="margin-top:28px"><h2 class="grow" style="margin:0">Computadores com acesso</h2>{{if .Vault.Readable}}<a class="btn" href="#dar-acesso">Dar acesso a outro computador</a>{{end}}</div>
-<table style="margin-top:12px">
+<table class="stack" style="margin-top:12px">
 <tbody>
 {{range $i, $c := .Vault.Computers}}<tr>
 <td><div class="name">{{if $c.Name}}{{$c.Name}}{{else}}Sem nome{{end}}{{if $c.This}} <span class="tag ok">este computador</span>{{end}}</div><div class="path">{{$c.Short}}</div></td>
-<td class="path">abre {{$c.Files}} de {{$c.Total}} arquivo(s)</td>
+<td class="path">abre {{$c.Files}} de {{$c.Total}} {{if eq $c.Total 1}}arquivo{{else}}arquivos{{end}}</td>
 <td style="text-align:right">{{if not $c.This}}<a class="btn" href="#tirar-{{$i}}">Tirar acesso</a>{{end}}</td>
 </tr>{{else}}<tr><td class="empty">Nenhum arquivo no cofre ainda.</td></tr>{{end}}
 </tbody>
@@ -418,24 +433,26 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <p class="note">A chave de recuperação também abre todos os arquivos e não aparece nesta lista. Dar e tirar acesso pedem o código do app ou o login.</p>
 {{end}}
 
-{{if .Vault.Exists}}{{if not .Vault.Remote}}<div class="modal" id="conectar" role="dialog" aria-labelledby="conectar-t"><div class="box">
-<div class="top"><div><h2 id="conectar-t">Conectar o repositório do cofre</h2><p>Crie um repositório vazio e <b>privado</b> e cole o endereço. Pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+{{if .Vault.Exists}}{{if not .Vault.Remote}}<div class="modal{{if eq .Reopen "conectar"}} open{{end}}" id="conectar" role="dialog" aria-labelledby="conectar-t"><div class="box">
+<div class="top"><div><h2 id="conectar-t">Conectar o repositório do cofre</h2><p>Crie um repositório vazio e <b>privado</b> e cole o endereço. Pede o código do app ou o login.</p></div><a class="x" href="{{if eq .Reopen "conectar"}}{{.Base}}/cofre{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
+{{if eq .Reopen "conectar"}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <form method="post" action="{{.Base}}/cofre/remote" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<input type="text" name="url" placeholder="git@github.com:voce/envguard-cofre.git" style="font-family:var(--mono)" aria-label="Endereço do repositório">
+<input type="text" name="url" value="{{.RemoteURL}}" placeholder="git@github.com:voce/envguard-cofre.git" style="font-family:var(--mono)" aria-label="Endereço do repositório">
 <p class="note" style="margin:0">Usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Mesmo privado, o repositório mostra os nomes dos projetos e das variáveis; os valores vão cifrados.</p>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Testar e conectar</button></div></form>
 </div></div>{{end}}
 
 <div class="modal" id="procurar-pasta" role="dialog" aria-labelledby="procurar-t"><div class="box">
-<div class="top"><div><h2 id="procurar-t">Procurar a pasta dos projetos</h2><p>Informe a pasta onde ficam os seus projetos. Cada arquivo do cofre é ligado à pasta do projeto pelo remote git dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="procurar-t">Procurar a pasta dos projetos</h2><p>Informe a pasta onde ficam os seus projetos. Cada arquivo do cofre é ligado à pasta do projeto pelo endereço do repositório git dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="get" action="{{.Base}}/cofre" style="display:flex;flex-direction:column;gap:12px">
 <label><b>Pasta</b><input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" style="font-family:var(--mono);margin-top:6px"></label>
-<div class="actions"><span class="grow">Só lê o remote git de cada pasta. Nada é decifrado.</span><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Procurar</button></div>
+<div class="actions"><span class="grow">Só lê o endereço do repositório git de cada pasta. Nada é decifrado.</span><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Procurar</button></div>
 </form></div></div>
-{{if .Vault.Readable}}<div class="modal" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
-<div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+{{if .Vault.Readable}}<div class="modal{{if eq .Reopen "dar-acesso"}} open{{end}}" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
+<div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="{{if eq .Reopen "dar-acesso"}}{{.Base}}/cofre{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
+{{if eq .Reopen "dar-acesso"}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <form method="post" action="{{.Base}}/cofre/acesso" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-{{if .GrantKey}}<p class="note" style="margin:0">Pedido do outro lado deste computador ({{.GrantName}}). Confira o final da chave com o que aparece lá.</p>{{end}}
+{{if and .GrantKey (ne .Reopen "dar-acesso")}}<p class="note" style="margin:0">Pedido do outro lado deste computador ({{.GrantName}}). Confira o final da chave com o que aparece lá.</p>{{end}}
 <label><b>Chave do outro computador</b><input type="text" name="chave" value="{{.GrantKey}}" placeholder="age1…" style="font-family:var(--mono);margin-top:6px"></label>
 <label><b>Nome</b><input type="text" name="nome" value="{{.GrantName}}" placeholder="Notebook do trabalho" maxlength="60" style="margin-top:6px"></label>
 <p class="note" style="margin:0">A aprovação mostra o final da chave: confira com o que aparece no outro computador. Todos os arquivos do cofre são cifrados de novo, também para essa chave.</p>
@@ -449,17 +466,17 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div></div>{{end}}{{end}}
 
 {{range $i, $r := .Vault.Rows}}{{if not $r.Move}}<div class="modal" id="remover-{{$i}}" role="dialog" aria-labelledby="remover-t-{{$i}}"><div class="box">
-<div class="top"><div><h2 id="remover-t-{{$i}}">Remover {{$r.Entry}} do cofre</h2><p>Para projetos encerrados. Os arquivos saem do cofre em todos os computadores; o histórico do repositório continua com as versões cifradas. Pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="remover-t-{{$i}}">Remover {{if $r.Name}}{{$r.Name}}{{else}}este projeto{{end}} do cofre</h2><p>Para projetos encerrados. Os arquivos saem do cofre em todos os computadores; o histórico do repositório continua com as versões cifradas. Pede o código do app ou o login.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <p class="note" style="margin:0">Vai precisar dos valores? Exporte antes, em Projetos → Exportar.</p>
 <form method="post" action="{{$.Base}}/cofre/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="entrada" value="{{$r.Entry}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover do cofre</button></form>
 </div></div>{{end}}{{end}}
 
 {{if .LinkEntry}}<div class="modal open" id="ligar" role="dialog" aria-labelledby="ligar-t"><div class="box">
-<div class="top"><div><h2 id="ligar-t">Escolher a pasta de {{.LinkEntry}}</h2><p>Este projeto não tem remote git, então o EnvGuard não acha a pasta sozinho. A escolha vale só neste computador.</p></div><a class="x" href="{{.Base}}/cofre" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="ligar-t">Escolher a pasta de {{.LinkName}}</h2><p>Este projeto não tem repositório git com endereço, então o EnvGuard não acha a pasta sozinho. A escolha vale só neste computador.</p></div><a class="x" href="{{.Base}}/cofre" aria-label="Fechar">✕</a></div>
 <form class="bar" method="get" action="{{.Base}}/cofre" style="margin:0"><input type="hidden" name="entrada" value="{{.LinkEntry}}"><input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para procurar" style="flex:1"><button class="btn" type="submit">Procurar</button></form>
 <form method="post" action="{{.Base}}/cofre/ligar" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="entrada" value="{{.LinkEntry}}">
 {{range $i, $c := .Candidates}}<label class="opt"><input type="radio" name="pasta" value="{{$c.Path}}"{{if eq $i 0}} checked{{end}}><span><span class="mono">{{$c.Path}}</span><br><span class="path">{{$c.Note}}</span></span></label>{{end}}
-<label><b>Ou informe o caminho</b><input type="text" name="outra" placeholder="C:\…  ou  ~/…" style="font-family:var(--mono);margin-top:6px"></label>
+<label><b>Ou informe o caminho</b>{{if .Candidates}} <span class="note" style="margin:0">(se preenchido, vale no lugar da pasta marcada acima)</span>{{end}}<input type="text" name="outra" value="{{.LinkOther}}" placeholder="{{if .Status.Windows}}C:\Users\voce\projetos\…{{else}}~/projetos/…{{end}}" style="font-family:var(--mono);margin-top:6px"></label>
 <div class="actions"><span class="grow">Não decifra nada e não pede aprovação.</span><a class="btn ghost" href="{{.Base}}/cofre">Cancelar</a><button class="btn primary" type="submit">Usar esta pasta</button></div></form>
 </div></div>{{end}}{{end}}
 
@@ -476,7 +493,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="cfg">
 <section><h2>Aprovação</h2>
 <div class="crow"><div class="grow"><b>Método</b><div>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}{{if .Status.Emails}} · {{join .Status.Emails ", "}}{{end}}</div></div>{{if .Status.TOTP}}<span class="tag ok">mais seguro</span>{{end}}</div>
-<div class="crow"><div class="grow"><b>Sem novo código ou passkey por</b><div>Depois de um código, login ou passkey, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.Status.Window}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
+<div class="crow"><div class="grow"><b>Sem novo código ou passkey por</b><div>Depois de um código, login ou passkey, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.WindowLabel}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
 {{if .CanPasskey}}<div class="crow" id="passkeys"><div class="grow"><b>Passkeys</b><div>{{if .Status.Passkeys}}Aprovam com {{.Status.PasskeyComputer}}, o celular ou uma chave física, sem digitar o código. O {{.Status.Method}} continua como alternativa.{{else}}Aprovar mais rápido com {{.Status.PasskeyComputer}}, o celular ou uma chave física. Cadastrar pede o código do app ou o login.{{end}}</div></div><a class="btn" href="#passkey-cadastrar">{{if .Status.Passkeys}}Cadastrar outra{{else}}Cadastrar{{end}}</a></div>
 {{range $i, $p := .Status.Passkeys}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Preferred}} <span class="tag ok">preferida na aprovação</span>{{end}}<div>{{$p.KindLabel}} · cadastrada em {{$p.Created}}{{if eq $p.Kind "computador"}}. Só com PIN, a proteção é menor que a do app autenticador.{{end}}</div></div>
 {{if not $p.Preferred}}<form method="post" action="{{$.Base}}/config/passkey/preferida"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><button class="btn ghost" type="submit">Usar como preferida</button></form>{{end}}
@@ -486,11 +503,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="crow"><div class="grow"><b>Chave de recuperação</b><div>{{if .Status.RecoveryFile}}Ainda está em <span class="mono">{{.Status.RecoveryFile}}</span>: copie para fora deste computador e apague daqui.{{else if .Status.RecoveryRecipient}}Abre os seus segredos se você perder os computadores.{{else}}Sem ela, perder este computador é perder os segredos.{{end}}</div></div>
 {{if .Status.RecoveryRecipient}}{{if .Status.RecoveryFile}}<span class="tag warn">ainda neste computador</span>{{else}}<span class="tag ok">fora deste computador</span>{{end}}{{else}}<span class="tag warn">não criada</span>{{end}}
 {{if .CanConfig}}<a class="btn{{if not .Status.RecoveryRecipient}} primary{{end}}" href="#nova-recuperacao">{{if .Status.RecoveryRecipient}}Criar outra{{else}}Criar{{end}}</a>{{end}}</div>
-{{if .MissingRecovery}}<div class="crow"><div class="grow alert" style="margin:0">{{.MissingRecovery}} arquivo(s) não abrem com a chave de recuperação.</div>{{if .CanConfig}}<form method="post" action="{{.Base}}/config/incluir-recuperacao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Incluir em todos</button></form>{{end}}</div>{{end}}
+{{if .MissingRecovery}}<div class="crow"><div class="grow alert" style="margin:0">{{if eq .MissingRecovery 1}}1 arquivo não abre{{else}}{{.MissingRecovery}} arquivos não abrem{{end}} com a chave de recuperação.</div>{{if .CanConfig}}<form method="post" action="{{.Base}}/config/incluir-recuperacao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Incluir em todos</button></form>{{end}}</div>{{end}}
 {{if .Status.DeviceRecipient}}<div class="crow"><div class="grow"><b>Chave deste computador</b><div>Pública, não é segredo. Cole no outro computador para dar acesso a este.</div><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador" style="margin-bottom:0"></div></div>{{end}}
 </section>
 {{with .Update}}<section id="versao"><h2>Versão</h2>
-<div class="crow"><div class="grow"><b>EnvGuard {{.Current}}</b><div>Executável do {{.Which}}.{{if .Checking}} Verificando…{{else if .Error}} Não foi possível verificar: {{.Error}}{{else if .Latest}} A versão <b>{{.Latest}}</b> está disponível.{{else if .Checked}} Esta é a versão mais nova.{{end}}</div></div>
+<div class="crow"><div class="grow"><b>EnvGuard {{.Current}}</b><div>Executável do {{.Which}}.{{if .Checking}} Verificando…{{else if .Error}} {{.Error}}{{else if .Latest}} A versão <b>{{.Latest}}</b> está disponível.{{else if .Checked}} Esta é a versão mais nova.{{end}}</div></div>
 {{if and .Latest .CanInstall}}<a class="btn primary" href="#atualizar">Atualizar para {{.Latest}}</a>{{else}}<form method="post" action="{{$.Base}}/atualizacao/verificar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Verificar atualização</button></form>{{end}}</div>
 {{if and .Latest (not .CanInstall)}}<div class="crow"><div class="grow"><b>Para atualizar</b><div>Esta versão não confere assinatura sozinha. Rode num terminal fora do agente de IA:</div><pre>{{.Command}}</pre></div></div>{{end}}
 <div class="crow"><div class="grow"><b>Verificar ao abrir a home</b><div>A consulta vai ao GitHub e revela a ele o seu IP e que você usa o EnvGuard. Nada é guardado.</div></div>
@@ -569,9 +586,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <ul class="paths">{{range .Data}}<li class="mono">{{.}}</li>{{end}}</ul>
 <div class="check" style="margin:12px 0">{{range $.Checklist}}<div class="item{{if .Done}} done{{else if .Bad}} bad{{end}}"><span class="mk">{{if .Done}}✓{{else}}!{{end}}</span><div class="grow"><b>{{.Title}}</b><div>{{.Text}}</div></div>{{if and .Link (not .Done)}}<a class="btn" href="{{.Link}}">{{.Label}}</a>{{end}}</div>{{end}}</div>
 <form method="post" action="{{$.Base}}/desinstalar/remover" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="modo" value="tudo">
-{{if .HasRemote}}<label class="opt"><input type="checkbox" name="tirar" value="1" checked> Tirar também o acesso deste computador do cofre (a chave sai dos arquivos do repositório; pede mais uma aprovação)</label>{{end}}
-<label class="opt"><input type="checkbox" name="li" value="1"> Li a lista acima</label>
-<label class="field" style="margin:0;display:flex;flex-direction:column;gap:6px"><b>Digite <span class="mono">remover</span> para confirmar</b><input name="confirma" autocomplete="off" spellcheck="false" style="font:inherit;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;max-width:240px"></label>
+{{if .HasRemote}}<label class="opt"><input type="checkbox" name="tirar" value="1"{{if or (not $.UninstallForm) $.UninstallForm.Revoke}} checked{{end}}> Tirar também o acesso deste computador do cofre (a chave sai dos arquivos do repositório; pede mais uma aprovação)</label>{{end}}
+<label class="opt"><input type="checkbox" name="li" value="1"{{if and $.UninstallForm $.UninstallForm.Read}} checked{{end}}> Li a lista acima</label>
+<label class="field" style="margin:0;display:flex;flex-direction:column;gap:6px"><b>Digite <span class="mono">remover</span> para confirmar</b><input name="confirma"{{with $.UninstallForm}} value="{{.Confirm}}"{{end}} autocomplete="off" spellcheck="false" style="font:inherit;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;max-width:240px"></label>
 <div class="actions"><button class="btn danger" type="submit">Remover tudo</button></div></form>
 </section>
 {{if .Projects}}<section><h2>Projetos que ainda usam o EnvGuard</h2>

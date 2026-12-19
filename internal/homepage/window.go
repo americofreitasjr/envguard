@@ -2,12 +2,15 @@ package homepage
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/webui"
 )
@@ -46,10 +49,43 @@ type Window struct {
 	lent   bool        // the home still takes approval pages
 	urls   chan string // handed pages, for whoever waits on the home side
 	handed map[string]bool
+	last   string // the last page handed: "Voltar à operação aberta"
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 func newWindow(back string) *Window {
-	return &Window{back: back, lent: true, urls: make(chan string, 4), handed: map[string]bool{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Window{back: back, lent: true, urls: make(chan string, 4), handed: map[string]bool{}, ctx: ctx, cancel: cancel}
+}
+
+// Context ends when the person cancels the operation on the home ("Cancelar
+// essa operação"): the action stops waiting for the approval and closes its
+// pages (the approval, the editor, the export), without releasing anything.
+// Nil-safe: a request from the terminal has no Window and is never cancelled
+// by the home.
+func (w *Window) Context() context.Context {
+	if w == nil || w.ctx == nil {
+		return context.Background()
+	}
+	return w.ctx
+}
+
+// last is the last page handed to the home's window, if any.
+func (w *Window) lastPage() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.last
+}
+
+// end cancels the action's context and ends the loan.
+func (w *Window) end() {
+	w.mu.Lock()
+	w.lent = false
+	w.mu.Unlock()
+	if w.cancel != nil {
+		w.cancel()
+	}
 }
 
 // Open hands the approval page at url to the home's window. False (nil
@@ -70,6 +106,7 @@ func (w *Window) Open(url string) bool {
 		return false
 	}
 	w.handed[url] = true
+	w.last = url
 	return true
 }
 
@@ -138,13 +175,21 @@ type handedAction struct {
 	done chan struct{} // closed when the action ends
 	msg  string
 	err  error
+	// cont: after the approval the action keeps a page of its own open (the
+	// editor, the export page), at /e/ of the approval's address.
+	cont bool
+	// cancelled: "Cancelar essa operação" was used; its end shows nothing.
+	cancelled bool
+	// approvedAt is when the home first saw the approval decided.
+	approvedAt time.Time
 }
 
 // actionResult is the result of an action that ended away from the click:
 // shown once on the next page of the home.
 type actionResult struct {
-	msg string
-	err error
+	msg  string
+	err  error
+	what string // the operation, named in "A última operação (…) não foi concluída"
 }
 
 // lend runs fn in the background with the home's window (see above), one
@@ -155,14 +200,16 @@ type actionResult struct {
 // ctx is the click's: when the browser abandons it (another page, reload),
 // the loan ends and a page handed meanwhile opens in a window of its own,
 // so that the approval is never lost.
-func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, fn func(win *Window) (string, error)) (string, error) {
-	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{})}
-	err := s.start(func() {
+func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, op opKind, fn func(win *Window) (string, error)) (string, error) {
+	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont}
+	err := s.startOp(op.what, h, func() {
 		msg, err := fn(h.win)
 		h.win.stop()
 		s.mu.Lock()
 		h.msg, h.err = msg, err
-		s.result = &actionResult{msg: msg, err: err}
+		if !h.cancelled {
+			s.result = &actionResult{msg: msg, err: err, what: op.what}
+		}
 		s.mu.Unlock()
 		close(h.done)
 	})
@@ -286,4 +333,200 @@ func writeGo(w http.ResponseWriter, url string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = goTmpl.Execute(w, url)
+}
+
+// Operação aberta (achados de QA 29, 62, 76, 98 e 129): a home faz uma
+// operação por vez. Quando a pessoa sai de uma aprovação, do editor ou da
+// página de exportação sem concluir, a operação continua aberta até expirar.
+// Toda página da home mostra então o que está aberto, até quando, um link
+// para voltar a ela (quando ela tem página) e "Cancelar essa operação", que
+// encerra o pedido pendente sem liberar nada.
+
+// approvalLimit is how long an approval page waits for the decision
+// (release: 120 s by default); continuationLimit is how long the editor and
+// the export page stay open after it (10 minutes). Only estimates for the
+// page ("até cerca de"); the action keeps its own limits.
+var (
+	approvalLimit     = 2 * time.Minute
+	continuationLimit = 10 * time.Minute
+)
+
+// cancelWait is how long "Cancelar essa operação" waits for the action to end
+// before freeing the home anyway.
+var cancelWait = 5 * time.Second
+
+// opKind describes an action that borrows the home's window.
+type opKind struct {
+	what string // "editar .env", shown while it is open
+	cont bool   // a page stays open after the approval (editor, export)
+}
+
+// openOp is the operation that holds the home.
+type openOp struct {
+	id    uint64
+	what  string
+	since time.Time
+	h     *handedAction // nil: its approval opens in a window of its own
+}
+
+// opView is the notice of the operation still open, on every page.
+type opView struct {
+	What      string
+	State     string // "esperando a aprovação", "já aprovada"
+	Until     string // "15:04": when it closes by itself, at the latest
+	URL       string // "Voltar à operação aberta"
+	CanCancel bool
+}
+
+// startOp runs fn in the background, one action at a time. A cancelled
+// operation that is still ending no longer holds the home.
+func (s *Server) startOp(what string, h *handedAction, fn func()) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy {
+		return s.busyErrLocked()
+	}
+	s.opSeq++
+	op := &openOp{id: s.opSeq, what: what, since: time.Now(), h: h}
+	s.busy, s.cur = true, op
+	s.actions.Add(1)
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			if s.cur == op {
+				s.busy, s.cur = false, nil
+			}
+			s.mu.Unlock()
+			s.actions.Done()
+		}()
+		fn()
+	}()
+	return nil
+}
+
+// busyErrLocked is the answer to a click while another operation is open.
+func (s *Server) busyErrLocked() error {
+	if s.cur != nil && s.cur.h == nil {
+		return fmt.Errorf("Ainda há outra operação aberta, esperando a aprovação numa janela própria. Aprove ou negue lá; ela se encerra sozinha em até 2 minutos.")
+	}
+	return errBusy
+}
+
+// openView is the notice of the open operation, or nil. It asks the approval
+// page whether it still waits (a local request, as the click on a notice).
+func (s *Server) openView(ctx context.Context) *opView {
+	s.mu.Lock()
+	op := s.cur
+	var h *handedAction
+	var approvedAt time.Time
+	if op != nil {
+		h = op.h
+		if h != nil {
+			approvedAt = h.approvedAt
+		}
+	}
+	s.mu.Unlock()
+	if op == nil {
+		return nil
+	}
+	v := &opView{What: op.what, State: "esperando a aprovação"}
+	until := op.since.Add(approvalLimit)
+	if h == nil {
+		v.Until = until.Format("15:04")
+		return v
+	}
+	v.CanCancel = true
+	page := h.win.lastPage()
+	id, isApproval := approvalID(page)
+	if page != "" && isApproval && !notify.Waiting(ctx, page) {
+		v.State = "já aprovada"
+		if approvedAt.IsZero() {
+			approvedAt = time.Now()
+			s.mu.Lock()
+			if h.approvedAt.IsZero() {
+				h.approvedAt = approvedAt
+			}
+			approvedAt = h.approvedAt
+			s.mu.Unlock()
+		}
+		if h.cont {
+			v.URL = strings.TrimSuffix(page, "/a/"+id) + "/e/" + id
+			until = approvedAt.Add(continuationLimit)
+		} else {
+			until = time.Time{} // ending: nothing to go back to
+		}
+	} else if page != "" {
+		v.URL = page
+	}
+	if !until.IsZero() {
+		v.Until = until.Format("15:04")
+	}
+	return v
+}
+
+// approvalID is the id of an approval page "http://127.0.0.1:port/a/<id>".
+func approvalID(page string) (string, bool) {
+	if !release.LocalPage(page) {
+		return "", false
+	}
+	i := strings.LastIndex(page, "/a/")
+	if i < 0 {
+		return "", false
+	}
+	id := page[i+3:]
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return "", false
+	}
+	for _, c := range id {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return "", false
+		}
+	}
+	return id, true
+}
+
+// cancelOp is "Cancelar essa operação": it ends the open operation that
+// borrowed the home's window. Nothing is released: the action's context ends
+// (the approval is no longer accepted, the editor and the export page
+// close) and its result is not shown. If the action does not end within
+// cancelWait, the home is freed anyway; its page closes by itself.
+func (s *Server) cancelOp() (string, error) {
+	s.mu.Lock()
+	op := s.cur
+	if op != nil && op.h != nil {
+		op.h.cancelled = true
+	}
+	s.mu.Unlock()
+	if op == nil {
+		return "Nenhuma operação estava aberta.", nil
+	}
+	if op.h == nil {
+		return "", s.busyErr()
+	}
+	h := op.h
+	h.win.end()
+	ended := true
+	select {
+	case <-h.done:
+	case <-time.After(cancelWait):
+		ended = false
+	}
+	s.mu.Lock()
+	if s.cur == op {
+		s.busy, s.cur = false, nil
+	}
+	if s.handed == h {
+		s.handed = nil
+	}
+	s.mu.Unlock()
+	if ended {
+		return "Operação cancelada. Nada foi liberado nem gravado por ela.", nil
+	}
+	return "A home foi liberada. A página da operação cancelada ainda pode aparecer aberta; ela se encerra sozinha.", nil
+}
+
+func (s *Server) busyErr() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.busyErrLocked()
 }

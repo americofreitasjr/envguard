@@ -113,3 +113,27 @@ func mustHead(t *testing.T, u string) http.Header {
 	resp.Body.Close()
 	return resp.Header
 }
+
+// Achados 86 e 106: the events of the project registry and of the home's
+// configuration show in Portuguese, and empty fields are left out.
+func TestLabelsInPortuguese(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log := audit.Open(path)
+	_ = log.Append("projects", "", map[string]any{"action": "rename", "project_id": "01dedda5e867c064", "from": "loja-api", "to": "Loja API"})
+	_ = log.Append("projects", "", map[string]any{"action": "add_folder", "folder": "/home/ana/loja"})
+	_ = log.Append("config", "", map[string]any{"app_window": false, "previous_app_window": true, "approval_notice": true, "file": "", "git_head": ""})
+	_ = log.Append("config", "", map[string]any{"approval_notice_windows": "registered"})
+	u, stop := serve(t, path)
+	defer stop()
+	body := get(t, u, http.StatusOK)
+	for _, want := range []string{">projetos<", "renomear", "pasta adicionada", "projeto (identificador)", "janela própria", "janela própria (antes)", "avisos de aprovação", "avisos do Windows", "registrado"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("auditoria sem %q", want)
+		}
+	}
+	for _, bad := range []string{">projects<", "add_folder", "project_id", "app_window", "approval_notice", "<dt>arquivo</dt><dd></dd>", "<dt>commit do git</dt>"} {
+		if strings.Contains(body, bad) {
+			t.Fatalf("auditoria com %q", bad)
+		}
+	}
+}

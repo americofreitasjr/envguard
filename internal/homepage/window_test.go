@@ -2,13 +2,16 @@ package homepage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -333,4 +336,158 @@ func TestFooterInWindow(t *testing.T) {
 	if !strings.Contains(body, "Fechar esta janela encerra a home") || strings.Contains(body, "Fechar o terminal") {
 		t.Fatal("na janela, o rodapé deveria falar da janela")
 	}
+}
+
+// fakeApproval serves the status of an approval page (/a/<id>/estado), as
+// the release package does; waiting says whether it still waits.
+func fakeApproval(t *testing.T, waiting *atomic.Bool) (string, func()) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a/0abc/estado", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if waiting.Load() {
+			_, _ = io.WriteString(w, `{"esperando":true}`)
+		} else {
+			_, _ = io.WriteString(w, `{"esperando":false}`)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	return srv.URL + "/a/0abc", srv.Close
+}
+
+// Achados de QA 29, 62, 76, 98 e 129: an operation left open (approval not
+// decided, editor or export page abandoned) no longer locks the home without
+// a way out. Every page says what is open and until when, links back to it
+// (the approval, or the editor once approved) and offers "Cancelar essa
+// operação", which ends the action's context: nothing is released and its
+// end shows nothing. Then the home takes another action at once.
+func TestHomeOpenOperation(t *testing.T) {
+	s, dir, _ := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	var waiting atomic.Bool
+	waiting.Store(true)
+	page, closeApproval := fakeApproval(t, &waiting)
+	defer closeApproval()
+	ended := make(chan error, 1)
+	s.Edit = func(w *Window, file, key string) (string, error) {
+		if !w.Open(page) {
+			t.Error("a home não aceitou a página de aprovação")
+		}
+		<-w.Context().Done()
+		ended <- w.Context().Err()
+		return "", errors.New("context canceled")
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, err := c.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	// Waiting for the approval: the link goes back to the approval page.
+	b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	for _, want := range []string{"Operação aberta: editar .env.enc", "esperando a aprovação", "se encerra sozinha até cerca de", `href="` + page + `"`, "Voltar à operação aberta", "Cancelar essa operação", `name="pagina" value="/cofre"`} {
+		if !strings.Contains(b, want) {
+			t.Fatalf("aviso da operação aberta sem %q", want)
+		}
+	}
+	// Another action: the error says what to do, with the notice above.
+	resp, _ = http.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
+	eb, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(eb), "Ainda há outra operação aberta") || !strings.Contains(string(eb), "Cancelar essa operação") {
+		t.Fatalf("clique com operação aberta: %d", resp.StatusCode)
+	}
+
+	// Approved: the link goes to the editor, at /e/ of the same address.
+	waiting.Store(false)
+	b, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	editor := strings.Replace(page, "/a/", "/e/", 1)
+	if !strings.Contains(b, "já aprovada") || !strings.Contains(b, `href="`+editor+`"`) {
+		t.Fatal("aviso sem o link do editor depois de aprovado")
+	}
+
+	// Cancelar: the action's context ends, the page comes back (303) with the
+	// notice, and the action's error does not show.
+	resp, err = c.PostForm(u+"/operacao/cancelar", url.Values{"csrf": {csrf}, "pagina": {"/cofre"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	hu, _ := url.Parse(u)
+	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(resp.Header.Get("Location"), hu.Path+"/cofre?aviso=") {
+		t.Fatalf("cancelar = %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	select {
+	case err := <-ended:
+		if err != context.Canceled {
+			t.Fatalf("contexto da ação: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a ação não recebeu o cancelamento")
+	}
+	b, _ = do(t, http.MethodGet, u+resp.Header.Get("Location")[len(hu.Path):], http.StatusOK)
+	if !strings.Contains(b, "Operação cancelada") || strings.Contains(b, "Operação aberta") || strings.Contains(b, "não foi concluída") {
+		t.Fatal("depois de cancelar: sem o aviso, ou com a operação ainda aberta")
+	}
+	if b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); strings.Contains(b, "não foi concluída") {
+		t.Fatal("o fim da operação cancelada apareceu depois")
+	}
+	// The home takes another action.
+	s.Edit = func(w *Window, file, key string) (string, error) { return "Salvo.", nil }
+	if b := postFollow(t, u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}}); !strings.Contains(b, "Salvo.") {
+		t.Fatal("a home não aceitou outra ação depois de cancelar")
+	}
+}
+
+// An action that does not stop when cancelled no longer holds the home: it
+// is freed after cancelWait, and the late end of the action shows nothing.
+func TestHomeCancelFreesStuckAction(t *testing.T) {
+	s, dir, _ := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	defer func(d time.Duration) { cancelWait = d }(cancelWait)
+	cancelWait = 50 * time.Millisecond
+	release := make(chan struct{})
+	s.Edit = func(w *Window, file, key string) (string, error) {
+		w.Open("http://127.0.0.1:1/a/0abc")
+		<-release // ignores the context
+		return "Salvo depois.", nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, _ := c.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
+	resp.Body.Close()
+	if b := postFollow(t, u+"/operacao/cancelar", url.Values{"csrf": {csrf}, "pagina": {"/projetos"}}); !strings.Contains(b, "A home foi liberada") {
+		t.Fatal("cancelar não liberou a home")
+	}
+	s.mu.Lock()
+	busy := s.busy
+	s.mu.Unlock()
+	if busy {
+		t.Fatal("a home continua ocupada depois de cancelar")
+	}
+	close(release)
+	time.Sleep(50 * time.Millisecond)
+	if b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); strings.Contains(b, "Salvo depois.") {
+		t.Fatal("o resultado da operação cancelada apareceu")
+	}
+}
+
+// postFollow posts form and follows the redirect, as a browser does.
+func postFollow(t *testing.T, u string, form url.Values) string {
+	t.Helper()
+	resp, err := http.PostForm(u, form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return string(b)
 }

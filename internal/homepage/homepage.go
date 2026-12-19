@@ -305,6 +305,15 @@ type Server struct {
 	mu      sync.Mutex
 	busy    bool
 	actions sync.WaitGroup // the action started by start, while it runs
+	// cur is the operation that holds the home (window.go); opSeq numbers them.
+	cur   *openOp
+	opSeq uint64
+	// flashes are the notices of a POST answered with a redirect (303), kept
+	// in memory for a short time: reloading the page does not repeat the POST.
+	flashes map[string]flash
+	// sendAlert is the last alert of the background sending of the vault,
+	// kept for the Cofre page while something is still waiting to be sent.
+	sendAlert string
 	// backURL is the home's /volta (doc 06 §27.3); handed is the last action
 	// that held the home's window, and result its result, shown once.
 	backURL string
@@ -315,6 +324,15 @@ type Server struct {
 	searched  []string // folders of Procurar in this home (memory only)
 	// files sent from the browser, waiting for Proteger (upload.go)
 	uploads map[string]*pendingUpload
+}
+
+// homePages are the pages of the home (GET).
+var homePages = []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar"}
+
+// uninstallForm is what was typed in "Remover tudo", kept after an error.
+type uninstallForm struct {
+	Read, Revoke bool
+	Confirm      string
 }
 
 type nav struct {
@@ -431,6 +449,24 @@ type pageData struct {
 	LinkEntry  string
 	Candidates []LinkCandidate
 
+	// Open is the operation still open (approval, editor, export), shown on
+	// every page with "Voltar à operação aberta" and "Cancelar essa operação";
+	// Here is this page, where the cancel goes back to.
+	Open *opView
+	Here string
+	// Reopen names the modal reopened after an error, with what was typed
+	// (RemoteURL, GrantKey and GrantName, LinkOther, UninstallForm).
+	Reopen        string
+	RemoteURL     string
+	LinkName      string // project name of LinkEntry
+	LinkOther     string
+	UninstallForm *uninstallForm
+	// WindowLabel is the interval of Configuração with the modal's words.
+	WindowLabel string
+	// SendAlert is the last alert of the sending of the vault, while there are
+	// changes still to send.
+	SendAlert string
+
 	Csrf         string
 	CanExport    bool
 	CanEdit      bool
@@ -492,7 +528,7 @@ func (s *Server) Run(ctx context.Context) error {
 		setHeaders(w)
 		w.WriteHeader(http.StatusNotFound)
 	})
-	for _, p := range []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar"} {
+	for _, p := range homePages {
 		page := p
 		mux.HandleFunc(base+page, func(w http.ResponseWriter, r *http.Request) {
 			setHeaders(w)
@@ -535,7 +571,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultTest(u); err != nil {
 			return "", err
 		}
-		return s.lend(r.Context(), w, base, "/cofre", "O endereço responde. A aprovação para gravar o remote abriu numa nova janela (pede login ou código, como toda mudança de configuração).", func(win *Window) (string, error) { return s.VaultConnect(win, u) })
+		return s.lend(r.Context(), w, base, "/cofre", "O endereço responde. A aprovação para conectar o repositório abriu numa nova janela (pede login ou código, como toda mudança de configuração).", opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
 	}))
 	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
@@ -545,11 +581,21 @@ func (s *Server) Run(ctx context.Context) error {
 		if pub == "" {
 			return "", fmt.Errorf("cole a chave pública do outro computador (age1…)")
 		}
+		if st := s.status(); st.RecoveryRecipient != "" && pub == st.RecoveryRecipient {
+			return "", fmt.Errorf("essa é a chave de recuperação: ela já abre todos os arquivos do cofre e não entra na lista de computadores")
+		}
 		if err := s.VaultCheckKey(pub); err != nil {
 			return "", err
 		}
+		if c := s.computer(pub); c != nil && c.Total > 0 && c.Files == c.Total {
+			who := "esse computador"
+			if c.Name != "" {
+				who = c.Name
+			}
+			return "", fmt.Errorf("%s já tem acesso a todos os arquivos do cofre", who)
+		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
-		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", func(win *Window) (string, error) { return s.VaultGrant(win, pub, name) })
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", opKind{what: "dar acesso a outro computador"}, func(win *Window) (string, error) { return s.VaultGrant(win, pub, name) })
 	}))
 	mux.HandleFunc(base+"/cofre/tirar", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRevoke == nil {
@@ -559,10 +605,17 @@ func (s *Server) Run(ctx context.Context) error {
 		if !strings.HasPrefix(pub, "age1") {
 			return "", fmt.Errorf("chave inválida")
 		}
-		if st := s.status(); st.DeviceRecipient == pub {
+		st := s.status()
+		if st.DeviceRecipient == pub {
 			return "", fmt.Errorf("este computador não pode tirar o próprio acesso por aqui; use Desinstalar em Configuração")
 		}
-		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
+		if st.RecoveryRecipient != "" && pub == st.RecoveryRecipient {
+			return "", fmt.Errorf("essa é a chave de recuperação, não um computador. Para trocá-la, use Criar outra em Configuração → Recuperação")
+		}
+		if s.Vault != nil && s.computer(pub) == nil {
+			return "", fmt.Errorf("essa chave não tem acesso ao cofre")
+		}
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", opKind{what: "tirar o acesso de um computador"}, func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
 	}))
 	mux.HandleFunc(base+"/cofre/remover", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRemove == nil {
@@ -572,7 +625,8 @@ func (s *Server) Run(ctx context.Context) error {
 		if entry == "" || strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") {
 			return "", fmt.Errorf("entrada inválida")
 		}
-		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+entry+" saem do cofre (o histórico do repositório continua com as versões cifradas).", func(win *Window) (string, error) { return s.VaultRemove(win, entry) })
+		name := s.entryName(entry)
+		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) { return s.VaultRemove(win, entry) })
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {
@@ -600,9 +654,11 @@ func (s *Server) Run(ctx context.Context) error {
 				return "", errNotFound
 			}
 			entry := r.PostFormValue("entrada")
-			folder := strings.TrimSpace(r.PostFormValue("pasta"))
+			// A path typed in "Ou informe o caminho" wins over the suggested
+			// folder, which comes checked (achado 80).
+			folder := expandHome(strings.TrimSpace(r.PostFormValue("outra")))
 			if folder == "" {
-				folder = strings.TrimSpace(r.PostFormValue("outra"))
+				folder = strings.TrimSpace(r.PostFormValue("pasta"))
 			}
 			if folder == "" {
 				return "", fmt.Errorf("escolha uma pasta ou informe o caminho")
@@ -610,7 +666,7 @@ func (s *Server) Run(ctx context.Context) error {
 			if err := s.VaultLink(entry, folder); err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("Ligado: %s → %s.", entry, folder), nil
+			return fmt.Sprintf("%s ligado à pasta %s.", s.entryName(entry), folder), nil
 		})(w, r)
 	})
 	mux.HandleFunc(base+"/cofre/mover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
@@ -631,7 +687,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", func(win *Window) (string, error) { return s.Export(win, files) })
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", opKind{what: "exportar", cont: true}, func(win *Window) (string, error) { return s.Export(win, files) })
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -836,9 +892,17 @@ func (s *Server) Run(ctx context.Context) error {
 			key = ""
 		}
 		file := files[0]
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", func(win *Window) (string, error) { return s.Edit(win, file, key) })
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + filepath.Base(file), cont: true}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
 	mux.HandleFunc(base+"/volta", s.back(host, base))
+	mux.HandleFunc(base+"/operacao/cancelar", func(w http.ResponseWriter, r *http.Request) {
+		// Back to the page where the notice was clicked (a known page only).
+		page := r.PostFormValue("pagina")
+		if !containsString(homePages, page) {
+			page = ""
+		}
+		s.action(host, base, page, func(r *http.Request) (string, error) { return s.cancelOp() })(w, r)
+	})
 
 	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(l) }()
@@ -949,28 +1013,79 @@ func (s *Server) waitActions(ctx context.Context, out io.Writer) {
 
 var errNotFound = fmt.Errorf("ação indisponível")
 
-// errBusy is shown when another action is still waiting for its approval.
-var errBusy = fmt.Errorf("outra operação ainda está aberta; conclua ou negue a aprovação dela antes")
+// errBusy is shown when another action is still open; the notice at the top
+// of the page says which, until when, and offers to go back or cancel it.
+var errBusy = fmt.Errorf("Ainda há outra operação aberta. Volte a ela ou cancele-a no aviso acima.")
 
 // start runs fn in the background, one action at a time.
 func (s *Server) start(fn func()) error {
+	return s.startOp("", nil, fn)
+}
+
+// flash is a notice waiting for the GET that follows a POST.
+type flash struct {
+	msg string
+	at  time.Time
+}
+
+// flashTTL is how long a notice waits for its page.
+const flashTTL = 2 * time.Minute
+
+// putFlash keeps msg for the next page and returns its key.
+func (s *Server) putFlash(msg string) string {
+	k, err := randomHex(16)
+	if err != nil {
+		return ""
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.busy {
-		return errBusy
+	if s.flashes == nil {
+		s.flashes = map[string]flash{}
 	}
-	s.busy = true
-	s.actions.Add(1)
-	go func() {
-		defer func() {
-			s.mu.Lock()
-			s.busy = false
-			s.mu.Unlock()
-			s.actions.Done()
-		}()
-		fn()
-	}()
-	return nil
+	now := time.Now()
+	for key, f := range s.flashes {
+		if now.Sub(f.at) > flashTTL {
+			delete(s.flashes, key)
+		}
+	}
+	s.flashes[k] = flash{msg: msg, at: now}
+	return k
+}
+
+// takeFlash returns the notice kept under k, once.
+func (s *Server) takeFlash(k string) string {
+	if k == "" {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.flashes[k]
+	if !ok {
+		return ""
+	}
+	delete(s.flashes, k)
+	if time.Since(f.at) > flashTTL {
+		return ""
+	}
+	return f.msg
+}
+
+// redirectAfter answers a POST that worked with a redirect to the page (303):
+// reloading it does not send the form again. The notice goes in memory, under
+// a key in the address; the query of the form's address (envio=…) is kept.
+func (s *Server) redirectAfter(w http.ResponseWriter, r *http.Request, base, page, msg string) {
+	q := r.URL.Query()
+	q.Del("aviso")
+	if msg != "" {
+		if k := s.putFlash(msg); k != "" {
+			q.Set("aviso", k)
+		}
+	}
+	target := base + page
+	if enc := q.Encode(); enc != "" {
+		target += "?" + enc
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // action handles a POST from the index: Host, anti-CSRF, then fn. The answer is the
@@ -1012,13 +1127,14 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		d := s.build(r, base, page, time.Time{})
-		status := http.StatusOK
-		if err != nil {
-			d.Error, status = err.Error(), http.StatusBadRequest
-		} else {
-			d.Notice = msg
+		if err == nil {
+			s.redirectAfter(w, r, base, page, msg)
+			return
 		}
+		d := s.build(r, base, page, time.Time{})
+		status := http.StatusBadRequest
+		d.Error = err.Error()
+		s.refill(&d, r)
 		// A failed "Ligar" or "Trocar tag" reopens its modal with what was typed.
 		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
 			s.fillOrganize(&d, r, err)
@@ -1135,8 +1251,14 @@ func uninstallChecks(base string, st Status, v *VaultView) []checkItem {
 				others++
 			}
 		}
-		items = append(items, checkItem{Title: "Outro computador com acesso", Done: others > 0,
-			Text: fmt.Sprintf("%d outro(s) computador(es) abrem o cofre.", others)})
+		text := "Nenhum outro computador abre o cofre."
+		switch {
+		case others == 1:
+			text = "1 outro computador abre o cofre."
+		case others > 1:
+			text = fmt.Sprintf("%d outros computadores abrem o cofre.", others)
+		}
+		items = append(items, checkItem{Title: "Outro computador com acesso", Done: others > 0, Text: text})
 	}
 	return items
 }
@@ -1164,13 +1286,30 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	if s.Notice != nil {
 		if n := s.Notice(); n != "" {
 			d.Error = n
+			s.mu.Lock()
+			s.sendAlert = n
+			s.mu.Unlock()
 		}
+	}
+	if containsString(homePages, page) {
+		d.Here = page
+	} else if strings.HasPrefix(page, "/cofre") {
+		d.Here = "/cofre"
+	}
+	if r != nil {
+		if m := s.takeFlash(r.URL.Query().Get("aviso")); m != "" {
+			d.Notice = m
+		}
+		d.Open = s.openView(r.Context())
 	}
 	s.mu.Lock()
 	if res := s.result; res != nil {
 		s.result = nil
 		if res.err != nil {
 			d.Error = "A última operação não foi concluída: " + res.err.Error()
+			if res.what != "" {
+				d.Error = "A última operação (" + res.what + ") não foi concluída: " + res.err.Error()
+			}
 		} else if res.msg != "" {
 			d.Notice = res.msg
 		}
@@ -1220,6 +1359,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			vault = &v
 		}
 		d.Checklist = checklist(base, st, vault, &d)
+		s.mu.Lock()
+		conflicts := len(s.conflicts)
+		s.mu.Unlock()
+		if conflicts > 0 {
+			d.Checklist = append([]checkItem{{Bad: true, Title: "A sincronização do cofre parou",
+				Text: "A mesma variável mudou aqui e no outro computador. Escolha quais valores ficam.", Link: base + "/cofre", Label: "Resolver"}}, d.Checklist...)
+		}
 		for _, it := range d.Checklist {
 			if !it.Done {
 				d.Pending++
@@ -1311,23 +1457,53 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Picker = s.buildPicker(q)
 		d.Folder = strings.TrimSpace(q.Get("pasta"))
 		scan := append([]string(nil), s.Scan...)
-		// Folders searched with Procurar stay in the search while the home is
-		// open (memory only), so linking another project does not undo them
-		// (achado A15 do manual).
+		// Procurar (achados 75 e 82): the folder must exist and be narrower
+		// than a whole disk; the answer says what was found. Folders searched
+		// stay in the search while the home is open (memory only, the last
+		// few), so linking another project does not undo them (achado A15).
+		searched, searchErr := "", ""
+		if q.Has("pasta") && r.Method == http.MethodGet {
+			if d.Folder == "" {
+				searchErr = "Informe a pasta onde procurar, por exemplo ~/projetos."
+			} else if dir, err := searchFolder(d.Folder); err != nil {
+				searchErr = "Procurei em " + d.Folder + ": " + err.Error() + "."
+			} else {
+				searched = dir
+			}
+		}
 		s.mu.Lock()
-		if d.Folder != "" && q.Get("entrada") == "" && !containsString(s.searched, d.Folder) {
-			s.searched = append(s.searched, d.Folder)
+		if searched != "" && q.Get("entrada") == "" && !containsString(s.searched, searched) {
+			s.searched = append(s.searched, searched)
+			if len(s.searched) > maxSearched {
+				s.searched = s.searched[len(s.searched)-maxSearched:]
+			}
 		}
 		scan = append(scan, s.searched...)
 		s.mu.Unlock()
-		if d.Folder != "" {
-			scan = append(scan, d.Folder)
+		if searched != "" {
+			scan = append(scan, searched)
 		}
 		if s.Vault != nil {
 			d.Vault = s.Vault(scan)
 		}
+		if searchErr != "" && d.Error == "" {
+			d.Error = searchErr
+		}
+		if searched != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" {
+			d.Notice = searchResult(d.Folder, searched, d.Vault.Rows)
+		}
+		// A conflict stays on the page until it is resolved (achado 85): a
+		// sync without conflict clears it, and so does a vault with nothing
+		// to bring.
 		s.mu.Lock()
-		d.Conflicts, s.conflicts = s.conflicts, nil
+		if d.Vault.Exists && d.Vault.Behind == 0 && d.Vault.Error == "" {
+			s.conflicts = nil
+		}
+		d.Conflicts = s.conflicts
+		if d.Vault.Pending == 0 {
+			s.sendAlert = ""
+		}
+		d.SendAlert = s.sendAlert
 		s.mu.Unlock()
 		d.LinkEntry = q.Get("entrada")
 		// "Usar o mesmo cofre" do outro lado deste computador (doc 06 §20.3):
@@ -1352,6 +1528,14 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if d.LinkEntry != "" && s.LinkCandidates != nil {
 			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
 		}
+		if d.LinkEntry != "" {
+			d.LinkName = s.entryName(d.LinkEntry)
+			for _, rw := range d.Vault.Rows {
+				if (rw.Entry == d.LinkEntry || rw.Link == d.LinkEntry) && rw.Name != "" {
+					d.LinkName = rw.Name
+				}
+			}
+		}
 	case "/auditoria":
 		d.Page, d.Title = "auditoria", "Auditoria"
 		d.Audit = (&logpage.Server{Path: s.AuditPath, Summary: s.Summary}).Data(r, base+"/auditoria")
@@ -1371,10 +1555,17 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	case "/configuracao":
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices
+		d.WindowLabel = st.Window
+		for _, c := range WindowChoices {
+			if c.Sec == st.WindowSec {
+				d.WindowLabel = c.Label
+			}
+		}
 		d.CanConfig = st.Configured && s.SetWindow != nil
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		if s.Update != nil {
 			u := s.Update()
+			u.Error = updateError(u.Error)
 			d.Update = &u
 		}
 		if s.AppWindow != nil {
@@ -1574,4 +1765,135 @@ func (s *Server) inWindow() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.window
+}
+
+// refill puts back what was typed in a form that failed, and reopens its
+// modal (achado 84), like Ligar and Trocar tag.
+func (s *Server) refill(d *pageData, r *http.Request) {
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/cofre/remote"):
+		d.RemoteURL, d.Reopen = strings.TrimSpace(r.PostFormValue("url")), "conectar"
+	case strings.HasSuffix(r.URL.Path, "/cofre/acesso"):
+		d.GrantKey, d.GrantName, d.Reopen = strings.TrimSpace(r.PostFormValue("chave")), GrantName(r.PostFormValue("nome")), "dar-acesso"
+	case strings.HasSuffix(r.URL.Path, "/cofre/ligar"):
+		d.LinkOther = strings.TrimSpace(r.PostFormValue("outra"))
+	case strings.HasSuffix(r.URL.Path, "/desinstalar/remover") && r.PostFormValue("modo") == "tudo":
+		d.UninstallForm = &uninstallForm{Read: r.PostFormValue("li") == "1", Revoke: r.PostFormValue("tirar") == "1", Confirm: r.PostFormValue("confirma")}
+	}
+}
+
+// computer is the computer of the vault with the public key pub, or nil.
+func (s *Server) computer(pub string) *Computer {
+	if s.Vault == nil {
+		return nil
+	}
+	v := s.Vault(append([]string(nil), s.Scan...))
+	for i := range v.Computers {
+		if v.Computers[i].Key == pub {
+			return &v.Computers[i]
+		}
+	}
+	return nil
+}
+
+// entryName is the name of the project of a vault entry (doc 06 §24), for the
+// page; without one, the last part of the entry ("loja-api"), never the
+// entry itself ("local/loja-api").
+func (s *Server) entryName(entry string) string {
+	for _, p := range s.regView().Projects {
+		if p.Name != "" && (p.Entry == entry || strings.HasPrefix(entry, p.Entry+"/")) {
+			return p.Name
+		}
+	}
+	if i := strings.LastIndex(strings.TrimSuffix(entry, "/"), "/"); i >= 0 {
+		return entry[i+1:]
+	}
+	return entry
+}
+
+// expandHome turns "~" and "~/…" into the home folder.
+func expandHome(p string) string {
+	if p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return p
+	}
+	return filepath.Join(home, p[1:])
+}
+
+// maxSearched is how many Procurar folders the Cofre keeps searching.
+const maxSearched = 5
+
+// wholeDisk matches the folders too wide for Procurar: the root, a drive
+// ("C:\") and the drives of Windows seen from the WSL (/mnt, /mnt/c).
+func wholeDisk(dir string) bool {
+	clean := filepath.Clean(dir)
+	if filepath.Dir(clean) == clean {
+		return true
+	}
+	slash := filepath.ToSlash(clean)
+	if slash == "/mnt" || (strings.HasPrefix(slash, "/mnt/") && len(slash) == len("/mnt/c")) {
+		return true
+	}
+	return false
+}
+
+// searchFolder checks a Procurar folder: it exists, it is a folder and it is
+// not a whole disk (walking it would take minutes; achado 75).
+func searchFolder(p string) (string, error) {
+	dir := expandHome(p)
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("informe o caminho completo da pasta, por exemplo ~/projetos")
+	}
+	dir = filepath.Clean(dir)
+	info, err := os.Stat(dir)
+	if err != nil {
+		return "", fmt.Errorf("a pasta não existe")
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("não é uma pasta")
+	}
+	if wholeDisk(dir) {
+		return "", fmt.Errorf("é o disco inteiro; procure numa pasta mais específica, como ~/projetos")
+	}
+	return dir, nil
+}
+
+// searchResult says what Procurar found in dir.
+func searchResult(typed, dir string, rows []VaultRow) string {
+	n := 0
+	for _, rw := range rows {
+		if rw.Folder != "" && (rw.Folder == dir || strings.HasPrefix(rw.Folder, dir+string(filepath.Separator))) {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return "Procurei em " + typed + ": nenhum projeto do cofre tem pasta lá."
+	case 1:
+		return "Procurei em " + typed + ": 1 projeto do cofre tem pasta lá."
+	}
+	return fmt.Sprintf("Procurei em %s: %d projetos do cofre têm pasta lá.", typed, n)
+}
+
+// updateError is the error of "Verificar atualização" for people (achado
+// 100): without the address and the Go details.
+func updateError(msg string) string {
+	if msg == "" {
+		return ""
+	}
+	low := strings.ToLower(msg)
+	for _, net := range []string{"dial tcp", "no such host", "network is unreachable", "connection refused", "i/o timeout", "client.timeout", "tls handshake", "connection reset", "eof"} {
+		if strings.Contains(low, net) {
+			return "Não foi possível consultar o GitHub (sem conexão). Tente de novo mais tarde."
+		}
+	}
+	for _, cut := range []string{`: Get "`, `: get "`, "http://", "https://"} {
+		if i := strings.Index(msg, cut); i > 0 {
+			msg = strings.TrimRight(strings.TrimSpace(msg[:i]), ":")
+		}
+	}
+	return "Não foi possível verificar: " + strings.TrimSuffix(msg, ".") + "."
 }

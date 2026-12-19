@@ -100,6 +100,7 @@ var typeLabels = map[string]string{
 	"organize":         "organizado",
 	"tag":              "tag trocada",
 	"vault":            "cofre",
+	"projects":         "projetos",
 	"updated":          "atualizado",
 	"uninstalled":      "desinstalado",
 }
@@ -123,7 +124,25 @@ var fieldLabels = map[string]string{
 	"result": "resultado", "subject": "conta", "tag": "tag", "to": "para", "totp": "app autenticador",
 	"totp_step": "janela do código", "twin": "arquivo gêmeo", "var_count": "variáveis", "vars": "variáveis",
 	"vault": "no cofre", "vault_remote": "repositório do cofre", "version": "versão", "where": "onde",
+	// registro de projetos e configuração da home (achados 86 e 106)
+	"project_id": "projeto (identificador)", "project_name": "projeto", "from_project": "projeto juntado",
+	"moved": "movidos", "folders": "pastas", "projects": "projetos", "default_folder": "pasta (padrão)",
+	"app_window": "janela própria", "previous_app_window": "janela própria (antes)", "app_window_cleared": "janela limpa",
+	"approval_notice": "avisos de aprovação", "approval_notice_windows": "avisos do Windows",
+	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey preferida",
+	"passkey_name": "nome da passkey", "keys": "chaves", "status": "estado",
 }
+
+// actionLabels names the values of the field "action" (achados 86 e 106).
+var actionLabels = map[string]string{
+	"add": "dar acesso", "remove": "remover", "sync": "sincronizar", "move": "mover para o cofre",
+	"link": "ligar pasta", "recover": "recuperar o computador", "recovery": "nova chave de recuperação",
+	"migrate": "migrar projetos", "rename": "renomear", "join": "juntar projetos", "add_folder": "pasta adicionada",
+	"remove_folder": "pasta removida", "resign": "gravar de novo",
+}
+
+// valueLabels names other values written in English.
+var valueLabels = map[string]string{"registered": "registrado"}
 
 // TypeLabel names an audit event type for people.
 func TypeLabel(t string) string {
@@ -318,7 +337,16 @@ func (s *Server) row(ev audit.Event) row {
 		if label == "" {
 			label = k
 		}
-		rw.Fields = append(rw.Fields, field{Key: label, Value: fieldValue(ev.Fields[k])})
+		value := fieldValue(ev.Fields[k])
+		if value == "" {
+			continue // an empty field says nothing (achado 86)
+		}
+		if k == "action" && actionLabels[value] != "" {
+			value = actionLabels[value]
+		} else if valueLabels[value] != "" {
+			value = valueLabels[value]
+		}
+		rw.Fields = append(rw.Fields, field{Key: label, Value: value})
 	}
 	return rw
 }
