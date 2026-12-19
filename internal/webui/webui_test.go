@@ -24,7 +24,7 @@ func TestScriptRules(t *testing.T) {
 	if strings.Contains(CSP(), "connect-src") {
 		t.Fatal("o CSP comum não libera fetch")
 	}
-	forbidden := regexp.MustCompile(`\beval\s*\(|new\s+Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\(\s*["']on|\.on[a-z]+\s*=|https?://|import\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon`)
+	forbidden := regexp.MustCompile(`\beval\s*\(|new\s+Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\(\s*["']on|\.on[a-z]+\s*=|https?://|import\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\.method\.`)
 	fetch := regexp.MustCompile(`fetch\s*\(`)
 	files := Files()
 	if len(files) < 3 {

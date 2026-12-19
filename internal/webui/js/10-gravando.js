@@ -10,8 +10,13 @@ EG.comportamento("gravando", function (raiz) {
   // da home pela página de aprovação (30 s, doc 06 §27.3), para que o
   // formulário não seja enviado de novo enquanto ela ainda pode chegar.
   var LIMITE = 35000;
+  // O atributo, e não form.method: um campo chamado "method" (o do setup)
+  // esconde a propriedade.
+  function post(form) {
+    return (form.getAttribute("method") || "").toLowerCase() === "post";
+  }
   function vale(form) {
-    return form.method.toLowerCase() === "post" ||
+    return post(form) ||
       (form.getAttribute("data-eg") || "").split(/\s+/).indexOf("gravando") >= 0;
   }
   // Os botões do formulário, inclusive os de fora ligados por form="…"
@@ -37,7 +42,7 @@ EG.comportamento("gravando", function (raiz) {
     if (!b || b.form !== form) { b = form.querySelector("button[type=submit],button:not([type])"); }
     if (!b) { return; }
     b.dataset.egOriginal = b.textContent;
-    b.textContent = b.getAttribute("data-eg-texto") || (form.method.toLowerCase() === "post" ? "Gravando…" : "Carregando…");
+    b.textContent = b.getAttribute("data-eg-texto") || (post(form) ? "Gravando…" : "Carregando…");
     b.classList.add("eg-busy");
     b.setAttribute("aria-busy", "true");
   });
