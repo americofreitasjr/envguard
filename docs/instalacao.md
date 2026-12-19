@@ -18,7 +18,7 @@ irm https://github.com/americofreitasjr/envguard/releases/latest/download/instal
 
 O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). Prefere ler antes? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1).
 
-- **Atalho no Windows:** o instalador cria **EnvGuard** no Menu Iniciar, que abre a home. Para criar também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`; para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano.
+- **Atalho no Windows:** o instalador cria **EnvGuard** no Menu Iniciar, que abre a home sem janela de terminal: ele chama o `envguardw.exe`, instalado ao lado do `envguard.exe` (o mesmo programa, só para a home, a configuração e os avisos; os outros comandos ficam no `envguard` do terminal). Para criar também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`; para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano.
 - **Avisos de aprovação:** o atalho recebe o identificador e o ícone do EnvGuard, e o instalador registra o link `envguard:` (em `HKCU`, sem administrador), para os avisos do Windows saírem com o nome e o logo e o clique reabrir o pedido. No Linux com área de trabalho, o `install.sh` grava o ícone e um atalho EnvGuard no menu de aplicativos. Veja o [manual, UC-30](manual/README.md#uc-30--avisos-de-aprovação).
 - **Outra pasta:** `ENVGUARD_INSTALL_DIR`.
 - **Versão específica:** `ENVGUARD_VERSION=v0.1.1` antes do comando.
@@ -68,6 +68,7 @@ Uma versão de teste instalada recebe, pela home, as versões de teste seguintes
 | Linux (ARM64) | [`envguard-linux-arm64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-linux-arm64) |
 | Windows (x86-64) | [`envguard-windows-amd64.exe`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-windows-amd64.exe) |
 | Windows (ARM64) | [`envguard-windows-arm64.exe`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-windows-arm64.exe) |
+| Windows, sem terminal (para o atalho) | [`envguardw-windows-amd64.exe`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguardw-windows-amd64.exe) e [`envguardw-windows-arm64.exe`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguardw-windows-arm64.exe), renomeado para `envguardw.exe` |
 | macOS (Apple Silicon) | [`envguard-darwin-arm64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-darwin-arm64) |
 | macOS (Intel) | [`envguard-darwin-amd64`](https://github.com/americofreitasjr/envguard/releases/latest/download/envguard-darwin-amd64) |
 | Hashes | [`SHA256SUMS`](https://github.com/americofreitasjr/envguard/releases/latest/download/SHA256SUMS) e a assinatura [`SHA256SUMS.sig`](https://github.com/americofreitasjr/envguard/releases/latest/download/SHA256SUMS.sig) |
@@ -79,7 +80,7 @@ Baixe o binário, confira o hash (`sha256sum -c SHA256SUMS --ignore-missing`), r
 
 ## Atualização
 
-Pela home: **Configuração → Versão → Atualizar**. A home baixa o binário do seu sistema, confere a assinatura do EnvGuard e o hash, pede o código ou o login, troca o programa e reabre. No WSL e no Windows há dois executáveis; cada home atualiza o seu e diz qual é.
+Pela home: **Configuração → Versão → Atualizar**. A home baixa o binário do seu sistema, confere a assinatura do EnvGuard e o hash, pede o código ou o login, troca o programa e reabre. No WSL e no Windows há duas instalações; cada home atualiza a sua e diz qual é. No Windows, a atualização troca juntos o `envguard.exe` e o `envguardw.exe`.
 
 **Voltar atrás:** a versão anterior fica ao lado, como `envguard.old` (`envguard.old.exe` no Windows). Feche a home e troque os nomes:
 
@@ -88,7 +89,7 @@ mv ~/.local/bin/envguard.old ~/.local/bin/envguard
 ```
 
 ```powershell
-$d = Join-Path $env:LOCALAPPDATA 'Programs\envguard'; Move-Item -Force "$d\envguard.old.exe" "$d\envguard.exe"
+$d = Join-Path $env:LOCALAPPDATA 'Programs\envguard'; Move-Item -Force "$d\envguard.old.exe" "$d\envguard.exe"; Move-Item -Force "$d\envguardw.old.exe" "$d\envguardw.exe"
 ```
 
 ## Do código-fonte
@@ -111,7 +112,7 @@ No [Google Cloud Console](https://console.cloud.google.com/), num projeto só pa
 
 Pela home: **Configuração → Desinstalar**. As duas opções pedem o código ou o login.
 
-- **Remover só o programa:** apaga o executável, os atalhos e o registro dos avisos (link `envguard:` e ícones). A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
+- **Remover só o programa:** apaga o executável (no Windows, o `envguard.exe` e o `envguardw.exe`), os atalhos e o registro dos avisos (link `envguard:` e ícones). A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
 - **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, as ligações, os arquivos padrão de cada pasta e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar o acesso deste computador dos arquivos (mais uma aprovação). Confirme digitando `remover`.
 
 A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard run --` dos scripts (a home não edita o `package.json`) e, se quiser, remova o hook de pre-commit (ele já avisa e deixa o commit seguir sem o EnvGuard).

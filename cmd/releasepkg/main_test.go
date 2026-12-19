@@ -174,3 +174,22 @@ func TestRunWritesBothFiles(t *testing.T) {
 		t.Error("aceitou sem -base")
 	}
 }
+
+// The names the generator needs are the ones the release workflow builds.
+func TestRequiredMatchesWorkflow(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{`-o "dist/envguard-${os}-${arch}${ext}"`, `-o "dist/envguardw-${os}-${arch}${ext}"`, "go run ./cmd/releasepkg", "secrets.PACKAGES_TOKEN", "::warning::", "!contains(github.ref_name, '-')", "needs: release"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("release.yml sem %q", want)
+		}
+	}
+	for _, target := range []string{"linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64", "darwin/amd64", "darwin/arm64"} {
+		if !strings.Contains(s, target) {
+			t.Errorf("release.yml não compila %s", target)
+		}
+	}
+}

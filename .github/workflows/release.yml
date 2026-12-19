@@ -92,9 +92,16 @@ jobs:
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
               -ldflags "-s -w -X main.version=${version} $oauth" \
               -o "dist/envguard-${os}-${arch}${ext}" ./cmd/envguard
+            if [ "$os" = windows ]; then
+              # envguardw.exe (doc 06 §27.6): o mesmo código, sem terminal, para o
+              # atalho do menu Iniciar e o link dos avisos.
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+                -ldflags "-s -w -H windowsgui -X main.windowMode=1 -X main.version=${version} $oauth" \
+                -o "dist/envguardw-${os}-${arch}${ext}" ./cmd/envguard
+            fi
           done
           cp scripts/install.sh scripts/install.ps1 scripts/install-rc.sh scripts/install-rc.ps1 dist/
-          (cd dist && sha256sum envguard-* install.sh install.ps1 install-rc.sh install-rc.ps1 > SHA256SUMS)
+          (cd dist && sha256sum envguard-* envguardw-* install.sh install.ps1 install-rc.sh install-rc.ps1 > SHA256SUMS)
           if [ -n "$sign" ]; then
             go run ./cmd/releasesign sign "$version" dist/SHA256SUMS > dist/SHA256SUMS.sig
           fi
@@ -104,7 +111,9 @@ jobs:
       - name: Atestado de origem
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/envguard-*
+          subject-path: |
+            dist/envguard-*
+            dist/envguardw-*
 
       - name: Publicar release
         env:

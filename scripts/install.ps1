@@ -28,29 +28,48 @@ $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
 }
 $base = if ($version -eq 'latest') { "https://github.com/$repo/releases/latest/download" } else { "https://github.com/$repo/releases/download/$version" }
 $bin = "envguard-windows-$arch.exe"
+# Doc 06, secao 27.6: envguardw.exe e o mesmo programa sem janela de terminal.
+# O atalho do menu Iniciar e o link dos avisos chamam ele; envguard.exe
+# continua sendo o comando do terminal.
+$wbin = "envguardw-windows-$arch.exe"
+$wcmd = if ($rc) { 'envguardw-rc' } else { 'envguardw' }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("envguard-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
-  Write-Host "Baixando $bin ($version)..."
-  Invoke-WebRequest -UseBasicParsing "$base/$bin" -OutFile (Join-Path $tmp $bin)
   Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS')
-
-  $want = $null
+  $sums = @{}
   foreach ($line in Get-Content (Join-Path $tmp 'SHA256SUMS')) {
     $parts = $line -split '\s+', 2
-    if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $bin) { $want = $parts[0].ToLower() }
+    if ($parts.Count -eq 2) { $sums[$parts[1].TrimStart('*')] = $parts[0].ToLower() }
   }
-  if (-not $want) { throw "$bin nao esta no SHA256SUMS" }
-  $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $bin)).Hash.ToLower()
-  if ($want -ne $got) { throw "hash nao confere para $bin (esperado $want, obtido $got)" }
+  if (-not $sums.ContainsKey($bin)) { throw "$bin nao esta no SHA256SUMS" }
+  $files = @($bin)
+  # Versoes anteriores a 27.6 nao tem envguardw.exe: o atalho abre a home por um terminal.
+  if ($sums.ContainsKey($wbin)) { $files += $wbin }
+  foreach ($f in $files) {
+    Write-Host "Baixando $f ($version)..."
+    Invoke-WebRequest -UseBasicParsing "$base/$f" -OutFile (Join-Path $tmp $f)
+    $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $f)).Hash.ToLower()
+    if ($sums[$f] -ne $got) { throw "hash nao confere para $f (esperado $($sums[$f]), obtido $got)" }
+  }
   Write-Host 'Hash SHA-256 conferido.'
 
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $target = Join-Path $dir "$cmd.exe"
+  $wtarget = Join-Path $dir "$wcmd.exe"
   Move-Item -Force (Join-Path $tmp $bin) $target
   Unblock-File $target
   Write-Host "Instalado em $target"
+  if ($files -contains $wbin) {
+    Move-Item -Force (Join-Path $tmp $wbin) $wtarget
+    Unblock-File $wtarget
+    Write-Host "Instalado em $wtarget (abre a home sem terminal)"
+  } else {
+    # Um envguardw.exe de outra versao nao fica ao lado deste envguard.exe.
+    Remove-Item -Force $wtarget -ErrorAction SilentlyContinue
+    $wtarget = $null
+  }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
@@ -71,9 +90,10 @@ if (-not $env:ENVGUARD_NO_MODIFY_PATH) {
 }
 if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
 
-# Atalho "EnvGuard" (ou "EnvGuard RC") para a home (envguard home). Sem icone na bandeja: a home nao
-# e um processo residente. A janela mostra o endereco da home; fechar encerra a home.
-# Se o envguard falhar, a janela espera uma tecla para a mensagem poder ser lida.
+# Atalho "EnvGuard" (ou "EnvGuard RC") para a home (envguardw home, sem terminal; doc 06,
+# secao 27.6). Sem icone na bandeja: a home nao e um processo residente; ela fecha com a
+# janela do EnvGuard. Sem envguardw.exe (versao anterior), o atalho abre a home por um
+# terminal (cmd.exe), que mostra o endereco e espera uma tecla se o envguard falhar.
 if (-not $env:ENVGUARD_NO_SHORTCUT) {
   try {
     $title = "$nome - feche para encerrar"
@@ -82,8 +102,13 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($place in $places) {
       $lnk = $shell.CreateShortcut((Join-Path $place "$nome.lnk"))
-      $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
-      $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home || pause'
+      if ($wtarget) {
+        $lnk.TargetPath = $wtarget
+        $lnk.Arguments = 'home'
+      } else {
+        $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home || pause'
+      }
       $lnk.WorkingDirectory = $env:USERPROFILE
       $lnk.WindowStyle = 1
       # O executavel nao tem icone proprio; usa o cadeado do Windows (shell32.dll).
@@ -145,7 +170,9 @@ public static class EnvGuardLnk {
     $k.SetValue('', "URL:$nome")
     $k.SetValue('URL Protocol', '')
     $k.CreateSubKey('DefaultIcon').SetValue('', $ico + ',0')
-    $k.CreateSubKey('shell\open\command').SetValue('', '"' + $target + '" __abrir "%1"')
+    # O link chama o envguardw.exe (sem terminal); sem ele, o envguard.exe.
+    $linkExe = if ($wtarget) { $wtarget } else { $target }
+    $k.CreateSubKey('shell\open\command').SetValue('', '"' + $linkExe + '" __abrir "%1"')
     $k.Close()
     # Avisa o Windows do link novo; sem isso, o clique no aviso pode dizer
     # "Obter um aplicativo para abrir este link" ate o proximo login.

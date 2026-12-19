@@ -103,3 +103,38 @@ func TestHookToleratesMissingEnvguard(t *testing.T) {
 		t.Fatalf("hook: %v %s", err, out)
 	}
 }
+
+// T120: Desinstalar removes both executables of Windows, envguard.exe and
+// envguardw.exe, whichever of the two is running the home.
+func TestUninstallRemovesBothExecutables(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-80un00aa11bb22cc\n")
+	approveAll(app)
+	dir := t.TempDir()
+	cliExe := filepath.Join(dir, "envguard.exe")
+	winExe := filepath.Join(dir, "envguardw.exe")
+	for _, p := range []string{cliExe, winExe, oldExecutable(cliExe), oldExecutable(winExe)} {
+		_ = os.WriteFile(p, []byte("binario"), 0o755)
+	}
+	other := filepath.Join(dir, "outro.exe")
+	_ = os.WriteFile(other, []byte("x"), 0o755)
+	u := newHomeUninstall(app)
+	u.exe = func() (string, error) { return winExe, nil }
+	v := u.view([]string{tmp})
+	want := []string{cliExe, oldExecutable(cliExe), winExe, oldExecutable(winExe)}
+	if len(v.Program) < 4 || strings.Join(v.Program[:4], "|") != strings.Join(want, "|") {
+		t.Fatalf("programa listado: %q", v.Program)
+	}
+	u.run(false, false)
+	for _, p := range want {
+		if fileExists(p) {
+			t.Fatalf("%s ficou", p)
+		}
+	}
+	if !fileExists(other) {
+		t.Fatal("removeu outro programa da pasta")
+	}
+	// Without envguardw.exe (an older installation), only envguard.exe.
+	if got := programFiles(cliExe); len(got) != 1 || got[0] != cliExe {
+		t.Fatalf("programFiles = %q", got)
+	}
+}

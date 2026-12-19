@@ -101,3 +101,26 @@ func TestMarkWhere(t *testing.T) {
 		t.Fatalf("título da instalação de teste sem o nome: %s", b)
 	}
 }
+
+// T120: the window executable sits next to the terminal one, with the
+// names of each installation.
+func TestExecutables(t *testing.T) {
+	for _, c := range []struct{ in, cli, win string }{
+		{`C:\Users\ana\AppData\Local\Programs\envguard\envguard.exe`, `C:\Users\ana\AppData\Local\Programs\envguard\envguard.exe`, `C:\Users\ana\AppData\Local\Programs\envguard\envguardw.exe`},
+		{`C:\p\envguardw.exe`, `C:\p\envguard.exe`, `C:\p\envguardw.exe`},
+		{`C:\p\envguard-rc.exe`, `C:\p\envguard-rc.exe`, `C:\p\envguardw-rc.exe`},
+		{`C:\p\EnvGuardW-RC.EXE`, `C:\p\envguard-rc.EXE`, `C:\p\envguardw-rc.EXE`},
+		{"/home/ana/.local/bin/envguard", "/home/ana/.local/bin/envguard", "/home/ana/.local/bin/envguardw"},
+	} {
+		cli, win, ok := Executables(c.in)
+		if !ok || cli != c.cli || win != c.win {
+			t.Errorf("Executables(%q) = %q, %q, %v", c.in, cli, win, ok)
+		}
+	}
+	if cli, win, ok := Executables(`C:\p\meu.exe`); ok || cli != `C:\p\meu.exe` || win != "" {
+		t.Errorf("nome próprio: %q %q %v", cli, win, ok)
+	}
+	if !isTestExe(`C:\p\envguardw-rc.exe`) || isTestExe(`C:\p\envguardw.exe`) {
+		t.Error("envguardw-rc.exe não é reconhecido como a instalação de teste")
+	}
+}

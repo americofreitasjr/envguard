@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
 	"io/fs"
 	"net/url"
@@ -734,6 +735,7 @@ func (r *Repo) changedFiles(ctx context.Context, from, to string) ([]string, err
 // blob returns the file at rev, or nil if it does not exist there.
 func (r *Repo) blob(ctx context.Context, rev, path string) []byte {
 	cmd := exec.CommandContext(ctx, "git", "-C", r.Dir, "show", rev+":"+path)
+	winmode.HideConsole(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -852,6 +854,7 @@ func gitRaw(ctx context.Context, dir string, env []string, args ...string) (stri
 		args = append([]string{"-C", dir}, args...)
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
+	winmode.HideConsole(cmd)
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/runner"
 	"github.com/americofreitasjr/envguard/internal/vault"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
 var Version = "0.1.0-dev"
@@ -78,6 +79,10 @@ type App struct {
 	// NoticeEnv and WSLState override what the Avisos section detects (tests).
 	NoticeEnv *notify.Env
 	WSLState  func() (notify.WSLState, bool)
+
+	// Window is envguardw.exe (doc 06 §27.6): without a terminal, only the
+	// home, the setup page and the notice link run.
+	Window bool
 
 	// plainMem holds a .env sent from the home (doc 06 §14), by file name: init
 	// and encrypt read it instead of the disk and never remove a file.
@@ -172,6 +177,10 @@ func (a *App) flagSet(name string) *flag.FlagSet {
 }
 
 func (a *App) Main(args []string) int {
+	if a.Window && !winmode.Allowed(args) {
+		fmt.Fprintln(a.stderr(), "erro: "+winmode.TerminalOnly())
+		return 2
+	}
 	if len(args) == 0 {
 		return a.start()
 	}
@@ -1339,6 +1348,7 @@ func gitHooksDir(root string) (string, error) {
 
 func runGit(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	winmode.HideConsole(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard
@@ -1348,6 +1358,7 @@ func runGit(dir string, args ...string) (string, error) {
 
 func isGitIgnored(cwd, file string) (bool, error) {
 	cmd := exec.Command("git", "-C", cwd, "check-ignore", "-q", "--", file)
+	winmode.HideConsole(cmd)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	err := cmd.Run()

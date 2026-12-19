@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,6 +124,7 @@ func RunPowerShell(ctx context.Context, script string) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, PowerShell(), PowerShellArgs(script)...)
+	winmode.HideConsole(cmd)
 	cmd.Dir = windowsCwd()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -288,7 +290,33 @@ func RegisterFromWSL(ctx context.Context, f WindowsFolders, distro, exe string) 
 	return RunPowerShell(ctx, WSLRegistration(winDir, distro, exe).Script())
 }
 
-// WSLRegistration is the registration that points to wsl.exe.
+// WindowsRegistration is the registration of the Windows installation at exe
+// (envguard.exe or envguardw.exe), the same that install.ps1 writes: when
+// envguardw.exe is next to envguard.exe, the shortcut and the envguard: link
+// call it directly, with no terminal (doc 06 §27.6); otherwise the shortcut
+// opens the home through cmd.exe, as before. The icon is envguard.ico in the
+// same folder. It does not look at runtime.GOOS: the paths are Windows paths.
+func WindowsRegistration(exe string) Registration {
+	cli, win, ok := instance.Executables(exe)
+	if !ok {
+		cli, win = exe, ""
+	}
+	dir := cli[:strings.LastIndexAny(cli, `/\`)+1]
+	r := Registration{Icon: dir + "envguard.ico"}
+	if win != "" && exists(win) {
+		r.Target, r.Args = win, "home"
+		r.Command = `"` + win + `" __abrir "%1"`
+		return r
+	}
+	r.Target = `C:\Windows\System32\cmd.exe`
+	r.Args = `/c title ` + instance.Display() + ` - feche para encerrar & "` + cli + `" home || pause`
+	r.Command = `"` + cli + `" __abrir "%1"`
+	return r
+}
+
+// WSLRegistration is the registration that points to wsl.exe. The WSL has
+// no envguardw.exe: the shortcut still goes through cmd.exe and wsl.exe, and
+// a terminal window stays open with the home (doc 06 §27.12).
 func WSLRegistration(winIconDir, distro, exe string) Registration {
 	wsl := `C:\Windows\System32\wsl.exe`
 	cmdExe := `C:\Windows\System32\cmd.exe`
