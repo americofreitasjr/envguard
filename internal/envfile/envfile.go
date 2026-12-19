@@ -197,6 +197,9 @@ func decodeDoubleQuoted(s string) string {
 	return b.String()
 }
 
+// ValidKey says whether name is a variable name the .env files accept.
+func ValidKey(name string) bool { return keyRegex.MatchString(name) }
+
 func ParsePlain(data []byte) (*File, error) {
 	lines, err := parseEnvLines(splitLines(data), 0, false)
 	if err != nil {

@@ -50,6 +50,11 @@ type Session struct {
 	Values    map[string]string // decrypted values, by name
 	Recips    []age.Recipient
 	Timeout   time.Duration // 0 => 10 minutes
+	// Key, when set, is the variable the page opens at (doc 06 §27.4): its
+	// row is scrolled into view and its value gets the focus. It is a name
+	// chosen by the process (from the home's "▸ nomes"), never a value and
+	// never read from the editor page.
+	Key string
 	// Save receives the new .env.enc content; it must check the file was not changed meanwhile.
 	Save func(data []byte, ch Changes) error
 	// Export, when set, starts a separate export request for this file (doc 01
@@ -80,9 +85,10 @@ var scriptCSP = func() string {
 func ScriptCSP() string { return scriptCSP }
 
 type row struct {
-	Index int
-	Key   string
-	Value string
+	Index  int
+	Key    string
+	Value  string
+	Target bool // the variable the editor opens at (Session.Key)
 }
 
 type pageData struct {
@@ -224,7 +230,7 @@ func (s *Session) render(w http.ResponseWriter, base, errMsg string, status int)
 func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, status int) {
 	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS)}
 	for i, l := range s.File.Vars() {
-		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key]})
+		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key], Target: s.Key != "" && l.Key == s.Key && errMsg == "" && info == ""})
 	}
 	w.Header().Set("Content-Security-Policy", scriptCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

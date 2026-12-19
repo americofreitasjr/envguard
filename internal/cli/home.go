@@ -293,11 +293,14 @@ func findRecoveryFile() string {
 
 // editFromHome is Editar on the home: the edit prints its errors, as in the
 // terminal; the home also shows the last one, so a click never ends in silence.
-func (a *App) editFromHome(file string) error {
+// target may carry the variable the editor opens at, when the click was on a
+// name in "▸ nomes" (doc 06 §27.4; homepage.EditTarget).
+func (a *App) editFromHome(target string) error {
+	file, key := homepage.SplitEditTarget(target)
 	var buf bytes.Buffer
 	b := *a
 	b.Stderr = io.MultiWriter(a.stderr(), &buf)
-	if b.editFile(file, "envguard home") == 0 {
+	if b.editWith(file, "envguard home", false, key) == 0 {
 		return nil
 	}
 	return errors.New(lastError(buf.String(), "a edição não foi concluída"))

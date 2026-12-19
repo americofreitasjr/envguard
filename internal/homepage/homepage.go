@@ -801,7 +801,17 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da edição abriu numa nova janela.", s.startCheck(func() error { return s.Edit(files[0]) })
+		if strings.ContainsAny(files[0], "\r\n") {
+			return "", fmt.Errorf("arquivo inválido: %s", files[0])
+		}
+		// A name clicked in "▸ nomes" (doc 06 §27.4): only a valid variable
+		// name goes on; anything else is ignored and the editor opens at the top.
+		key := r.PostFormValue("chave")
+		if !envfile.ValidKey(key) {
+			key = ""
+		}
+		target := EditTarget(files[0], key)
+		return "A aprovação da edição abriu numa nova janela.", s.startCheck(func() error { return s.Edit(target) })
 	}))
 
 	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
@@ -948,6 +958,23 @@ func (s *Server) action(host, base, page string, fn func(r *http.Request) (strin
 }
 
 // validFiles accepts only absolute paths of existing regular .env.enc files.
+// EditTarget is what Server.Edit receives: the file, and, after a line
+// break, the variable the editor opens at (doc 06 §27.4). A file path from
+// validFiles has no line break, and a valid key neither, so SplitEditTarget
+// undoes it exactly. Without a key it is just the file.
+func EditTarget(file, key string) string {
+	if key == "" {
+		return file
+	}
+	return file + "\n" + key
+}
+
+// SplitEditTarget undoes EditTarget.
+func SplitEditTarget(target string) (file, key string) {
+	file, key, _ = strings.Cut(target, "\n")
+	return file, key
+}
+
 func validFiles(in []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
