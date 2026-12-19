@@ -13,12 +13,15 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/vault"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
@@ -58,6 +61,8 @@ func (a *App) runHome(args []string, startPath string) int {
 	fs := a.flagSet("home")
 	var scan stringList
 	fs.Var(&scan, "scan", "pasta para procurar arquivos .env.enc (pode repetir)")
+	detached := fs.Bool("janela", false, "home já separada do terminal (uso interno)")
+	closeIt := fs.Bool("fechar", false, "fecha a home aberta")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -65,12 +70,36 @@ func (a *App) runHome(args []string, startPath string) int {
 		fmt.Fprintln(stderr, "erro: argumentos inesperados")
 		return 2
 	}
+	if *closeIt {
+		return a.closeOpenHome()
+	}
 	for _, d := range scan {
 		if info, err := os.Stat(d); err != nil || !info.IsDir() {
 			fmt.Fprintf(stderr, "erro: %s não é uma pasta\n", d)
 			return 2
 		}
 	}
+	// Doc 06 §27.7: on WSL, Linux and macOS, with the application window,
+	// the home runs apart and the terminal comes back.
+	if !*detached && startPath == "" && a.givesTerminalBack() {
+		return a.startDetachedHome(scan)
+	}
+	if *detached && !a.Window {
+		// Apart from the terminal, what would go there goes to home.log.
+		out := winmode.Open(a.auditPath())
+		a.Stdout, a.Stderr = out, out
+		code := a.serveHome(args, scan, startPath)
+		out.Finish(code)
+		return code
+	}
+	return a.serveHome(args, scan, startPath)
+}
+
+// serveHome serves the home until it closes: Ctrl+C, the time limit, the
+// window closing (doc 06 §27.7), `envguard home --fechar`, an update or
+// Desinstalar.
+func (a *App) serveHome(args []string, scan stringList, startPath string) int {
+	stderr := a.stderr()
 	path := a.auditPath()
 	if path == "" {
 		fmt.Fprintln(stderr, "erro: não foi possível determinar o arquivo de auditoria")
@@ -91,15 +120,45 @@ func (a *App) runHome(args []string, startPath string) int {
 	hu.checkOnOpen()
 	un := newHomeUninstall(a)
 	aw := &homeAppWindow{a: a, stop: ctx.Done()}
+	inst := install.Current()
+	// The home closes with its window (doc 06 §27.7) or from the terminal
+	// (envguard home --fechar, §27.8).
+	served := make(chan struct{})
+	defer close(served)
+	windowGone := make(chan struct{})
+	closedWhy := make(chan string, 2) // printed after the page closes
+	tracked := a.tracksWindow()
+	if tracked {
+		go func() {
+			switch newWindowWatch().run(served) {
+			case watchClosed:
+				closedWhy <- "EnvGuard: a janela do EnvGuard fechou; a home encerrou."
+				close(windowGone)
+			case watchTimeout:
+				close(windowGone)
+			}
+		}()
+	}
+	closeAsked := make(chan struct{})
+	if port := instance.ControlPort(a.homePort()); port > 0 {
+		var once sync.Once
+		cctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		_ = instance.ServeClose(cctx, port, inst.ID, func() { once.Do(func() { close(closeAsked) }) })
+	}
 	closeHome := make(chan struct{})
 	go func() {
 		select {
 		case <-hu.done:
 		case <-un.stopped:
+		case <-windowGone:
+		case <-closeAsked:
+			closedWhy <- "EnvGuard: a home encerrou a pedido do terminal (home --fechar)."
+		case <-served:
+			return
 		}
 		close(closeHome)
 	}()
-	inst := install.Current()
 	srv := &homepage.Server{
 		Notice:         a.send.takeAlert,
 		Vault:          hv.view,
@@ -144,6 +203,7 @@ func (a *App) runHome(args []string, startPath string) int {
 		RemoveHook:       un.removeHook,
 		Uninstalled:      un.finished,
 		Stop:             closeHome,
+		Timeout:          homeTimeout(tracked),
 		StartPath:        startPath,
 		SinglePort:       a.homePort(),
 		Install:          inst.ID,
@@ -190,6 +250,11 @@ func (a *App) runHome(args []string, startPath string) int {
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
+	}
+	select {
+	case why := <-closedWhy:
+		fmt.Fprintln(stderr, why)
+	default:
 	}
 	select {
 	case <-hu.done:
