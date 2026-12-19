@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
@@ -126,9 +127,18 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 	windowGone := make(chan struct{})
 	closedWhy := make(chan string, 2) // printed after the page closes
 	tracked := a.tracksWindow()
+	srvc := make(chan *homepage.Server, 1) // the page, for the watch below
 	if tracked {
+		watch := newWindowWatch()
+		var page *homepage.Server
+		watch.expire = func(t time.Time) {
+			if page == nil {
+				page = <-srvc
+			}
+			page.SetExpires(t)
+		}
 		go func() {
-			switch newWindowWatch().run(served) {
+			switch watch.run(served) {
 			case watchClosed:
 				closedWhy <- "EnvGuard: a janela do EnvGuard fechou; a home encerrou."
 				close(windowGone)
@@ -210,7 +220,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 		Uninstalled:      un.finished,
 		Stop:             closeHome,
 		Started:          startControl,
-		Timeout:          homeTimeout(tracked),
+		Timeout:          homeTimeout(),
 		StartPath:        startPath,
 		SinglePort:       a.homePort(),
 		Install:          inst.ID,
@@ -248,6 +258,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 		},
 		Edit: a.editFromHome,
 	}
+	srvc <- srv
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1

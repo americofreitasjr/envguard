@@ -85,8 +85,46 @@ func TestT121WindowWatch(t *testing.T) {
 		t.Fatalf("home encerrada: %v", got)
 	}
 
-	if homeTimeout(false) != 30*time.Minute || homeTimeout(true) <= time.Hour {
+	if homeTimeout() != 30*time.Minute {
 		t.Fatal("tempo limite da página")
+	}
+}
+
+// The time on the page ("encerra às …") follows the window: the time of
+// today until the window shows, 12 h once it shows, and the time of today
+// again if the page falls to the default browser or the window never shows.
+func TestT121WindowWatchExpires(t *testing.T) {
+	start := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
+	watch := func(f *fakeWatch) (windowWatch, *[]time.Time) {
+		var got []time.Time
+		w := f.watch()
+		w.expire = func(t time.Time) { got = append(got, t) }
+		return w, &got
+	}
+
+	// The window shows on the second look: 12 h from then, once.
+	f := &fakeWatch{t: start, window: []bool{false, true, true, false, false}}
+	w, got := watch(f)
+	w.run(nil)
+	if len(*got) != 1 || !(*got)[0].Equal(start.Add(2*windowPoll+trackedHomeTimeout)) {
+		t.Fatalf("janela vista: %v", *got)
+	}
+
+	// The window never shows: nothing grows, the time of today stays.
+	f = &fakeWatch{t: start, window: []bool{false}}
+	w, got = watch(f)
+	if w.run(nil) != watchTimeout || len(*got) != 0 {
+		t.Fatalf("janela que não abriu: %v", *got)
+	}
+
+	// Seen, then the page goes to the default browser: back to the time
+	// of today, which is when the watch closes the home.
+	f = &fakeWatch{t: start, window: []bool{true}}
+	w, got = watch(f)
+	looks := 0
+	w.fellBack = func() bool { looks++; return looks > 3 }
+	if w.run(nil) != watchTimeout || len(*got) != 2 || !(*got)[1].Equal(start.Add(defaultHomeTimeout)) || !f.t.Equal(start.Add(defaultHomeTimeout)) {
+		t.Fatalf("caiu no navegador padrão: %v (fim %v)", *got, f.t.Sub(start))
 	}
 }
 

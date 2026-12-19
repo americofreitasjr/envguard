@@ -287,3 +287,33 @@ func TestHomeCloseWaitsForAction(t *testing.T) {
 		t.Fatal("Ctrl+C esperou a operação")
 	}
 }
+
+// SetExpires moves the time the home closes by itself and the time on the
+// page (doc 06 §27.7): the home in the application window grows once the
+// window shows; a shorter time closes it sooner.
+func TestHomeSetExpires(t *testing.T) {
+	s, _, _ := setup(t)
+	s.Timeout = time.Hour
+	u, stop := serve(t, s)
+	defer stop()
+	at := time.Now().Add(12 * time.Hour)
+	s.SetExpires(at)
+	body, _ := do(t, http.MethodGet, u, http.StatusOK)
+	if !strings.Contains(body, at.Format("15:04")) {
+		t.Fatalf("a página não mostra a hora nova %s", at.Format("15:04"))
+	}
+
+	s2, _, _ := setup(t)
+	s2.Timeout = time.Hour
+	s2.Out = io.Discard
+	s2.OpenBrowser = func(string) error { return nil }
+	returned := make(chan struct{})
+	go func() { _ = s2.Run(context.Background()); close(returned) }()
+	time.Sleep(50 * time.Millisecond)
+	s2.SetExpires(time.Now().Add(50 * time.Millisecond))
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a home não encerrou na hora nova")
+	}
+}

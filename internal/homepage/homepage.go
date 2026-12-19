@@ -300,6 +300,7 @@ type Server struct {
 
 	csrf    string
 	expires time.Time
+	extend  chan struct{} // SetExpires moved expires
 	mu      sync.Mutex
 	busy    bool
 	actions sync.WaitGroup // the action started by start, while it runs
@@ -475,7 +476,14 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	url := "http://" + host + base
 	s.backURL = url + "/volta"
-	s.expires = time.Now().Add(timeout)
+	s.mu.Lock()
+	if s.expires.IsZero() { // SetExpires may come first
+		s.expires = time.Now().Add(timeout)
+	}
+	if s.extend == nil {
+		s.extend = make(chan struct{}, 1)
+	}
+	s.mu.Unlock()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -855,17 +863,54 @@ func (s *Server) Run(ctx context.Context) error {
 			fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
 		}
 	}
-	select {
-	case <-ctx.Done():
-		return nil // Ctrl+C: closes at once, as before
-	case <-time.After(timeout):
-	case <-s.Stop:
+wait:
+	for {
+		s.mu.Lock()
+		left, extend := time.Until(s.expires), s.extend
+		s.mu.Unlock()
+		t := time.NewTimer(left)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return nil // Ctrl+C: closes at once, as before
+		case <-t.C:
+			break wait
+		case <-s.Stop:
+			t.Stop()
+			break wait
+		case <-extend:
+			t.Stop()
+		}
 	}
 	// The window closed, --fechar, the time limit: an action already
 	// approved (recifrar, gravar, commit) ends before the home does (doc 06
 	// §27.12); the page stays served meanwhile.
 	s.waitActions(ctx, out)
 	return nil
+}
+
+// SetExpires moves the time the home closes by itself, shown on the page
+// ("encerra às …"): the home in the application window gets longer once
+// the window shows, and the time of today again if it fell back to the
+// default browser (doc 06 §27.7).
+func (s *Server) SetExpires(t time.Time) {
+	s.mu.Lock()
+	s.expires = t
+	if s.extend == nil {
+		s.extend = make(chan struct{}, 1)
+	}
+	ch := s.extend
+	s.mu.Unlock()
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Server) expiresAt() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.expires
 }
 
 // waitActions waits for the action in progress, up to ActionWait or ctx.
@@ -1090,7 +1135,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	d := pageData{
 		Base:         base,
 		Status:       st,
-		Expires:      s.expires.Format("15:04"),
+		Expires:      s.expiresAt().Format("15:04"),
 		Install:      s.InstallName,
 		Csrf:         s.csrf,
 		CanExport:    s.Export != nil && st.Configured,
@@ -1122,7 +1167,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	if s.TitleSide {
 		d.TitleSide = s.InstallSide
 	}
-	left := int(time.Until(s.expires).Seconds())
+	left := int(time.Until(s.expiresAt()).Seconds())
 	d.EndIn = max(left, 0)
 	d.WarnIn = max(left-120, 0)
 	if s.Uninstalled != nil {
