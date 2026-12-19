@@ -139,7 +139,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="foot">{{if .InWindow}}Fechar esta janela encerra a home{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal encerra a home{{end}}</div>
 </aside>
 <main>
-{{with .Open}}<div class="alert opbar" role="status"><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if not .CanCancel}} Aprove ou negue na janela dela.{{end}}</div>
+{{with .Open}}<div class="alert opbar" role="status"{{if not .CanCancel}} data-eg="acompanhar"{{end}}><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if not .CanCancel}} Aprove ou negue na janela dela.{{end}}</div>
 {{if .URL}}<a class="btn primary" href="{{.URL}}">Voltar à operação aberta</a>{{end}}
 {{if .CanCancel}}<form method="post" action="{{$.Base}}/operacao/cancelar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><button class="btn" type="submit">Cancelar essa operação</button></form>{{end}}</div>{{end}}
 {{if eq .Page "inicio"}}
@@ -406,7 +406,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <thead><tr><th>PROJETO</th><th>ARQUIVOS</th><th>PASTA NESTE COMPUTADOR</th><th>ESTADO</th><th></th></tr></thead>
 <tbody>
 {{range $i, $r := .Vault.Rows}}<tr>
-<td>{{if $r.Name}}<b>{{$r.Name}}</b><div class="path">{{$r.Entry}}</div>{{else}}<span class="mono">{{$r.Entry}}</span>{{end}}</td>
+<td>{{if $r.Name}}<b>{{$r.Name}}</b>{{if $r.Place}}<div class="path">{{$r.Place}}</div>{{end}}{{else}}<span class="mono">{{$r.Entry}}</span>{{end}}</td>
 <td class="mono">{{join $r.Files ", "}}</td>
 <td class="path">{{if $r.Folder}}{{$r.Folder}}{{else}}—{{end}}</td>
 <td><span class="tag {{$r.Class}}">{{$r.State}}</span></td>
@@ -602,12 +602,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>{{end}}
 
 {{else if eq .Page "fim"}}
-<div class="ended-page"><h1>Desinstalado</h1><p>{{.Done}}</p><p class="sub">Esta página sai do ar em seguida. Pode fechar a aba e o terminal.</p></div>
+<div class="ended-page"><h1>Desinstalado</h1><p>{{.Done}}</p><p class="sub">Esta página sai do ar em seguida. {{if .InWindow}}Pode fechar esta janela.{{else}}Pode fechar esta aba.{{end}}</p></div>
 {{end}}
 </main>
 </div>
 <div class="toast" style="animation-delay:{{.WarnIn}}s" role="status">A home encerra em 2 minutos. Termine o que estiver fazendo; para continuar depois, rode envguard.</div>
-<div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>A home foi encerrada</h2><p>Ela fica aberta por 30 minutos, para não deixar uma página local no ar.</p><pre>envguard</pre><p>Rode no terminal para abrir de novo.</p></div></div>
+<div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>A home foi encerrada</h2><p>{{if .OpenFor}}Ela fica aberta por até {{.OpenFor}}{{else}}Ela encerra sozinha depois de um tempo{{end}}, para não deixar uma página local no ar.</p><pre>envguard</pre><p>Rode no terminal para abrir de novo.</p></div></div>
 <script>{{egScript}}</script>
 </body>
 </html>
