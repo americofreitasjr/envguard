@@ -117,6 +117,9 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 	hv.startSync()
 	hu := newHomeUpdate(a)
 	hu.checkOnOpen()
+	if a.OpenBrowser == nil && a.HomePort >= 0 { // not in tests
+		go a.healShortcut()
+	}
 	un := newHomeUninstall(a)
 	aw := &homeAppWindow{a: a, stop: ctx.Done()}
 	inst := install.Current()

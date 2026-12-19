@@ -203,6 +203,55 @@ func refreshWSLRegistration(exe string, stderr io.Writer) {
 	}
 }
 
+// healShortcut, when the home opens, rewrites a Start menu or desktop
+// shortcut that still opens the home through a terminal (cmd.exe) when this
+// installation can open it without one (doc 06 §27.12): envguardw.exe next to
+// envguard.exe on Windows, wslg.exe for a registration this WSL made. An
+// update only does it when the program that updates already knows how, so a
+// shortcut made before would keep the terminal until the next update. It
+// reads the shortcut files and runs PowerShell only to rewrite.
+func (a *App) healShortcut() {
+	exe, err := currentExecutable()
+	if err != nil {
+		return
+	}
+	switch {
+	case runtime.GOOS == "windows":
+		cli, win, ok := instance.Executables(exe)
+		if !ok || !fileExists(win) {
+			return
+		}
+		f, err := notify.FindWindowsFolders()
+		if err != nil {
+			return
+		}
+		if notify.ShortcutUsesTerminal(f.StartMenuShortcut()) || notify.ShortcutUsesTerminal(desktopShortcut()) {
+			refreshWindowsRegistration(cli, a.stderr())
+		}
+	case notify.IsWSL():
+		f, err := notify.FindWindowsFolders()
+		if err != nil || !notify.ShortcutUsesTerminal(f.StartMenuShortcut()) || notify.FindWSLG() == "" {
+			return
+		}
+		refreshWSLRegistration(exe, a.stderr())
+	}
+}
+
+// desktopShortcut is the desktop shortcut that install.ps1 makes on request.
+func desktopShortcut() string {
+	home := os.Getenv("USERPROFILE")
+	if home == "" {
+		return ""
+	}
+	name := notify.Shortcut() + ".lnk"
+	for _, d := range []string{filepath.Join(home, "Desktop"), filepath.Join(home, "OneDrive", "Desktop")} {
+		if p := filepath.Join(d, name); fileExists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
 func (u *homeUpdate) fail(err error) {
 	u.mu.Lock()
 	u.err = err.Error()

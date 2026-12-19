@@ -510,3 +510,32 @@ func TestUploadUnknownProject(t *testing.T) {
 		t.Fatal("ligou a projeto inexistente")
 	}
 }
+
+// A new project needs its folder; a form without the project list (made
+// before the registry had projects) keeps the folder typed.
+func TestUploadNewProjectFolder(t *testing.T) {
+	s, _, f := uploadServer(t)
+	s.Registry = func() RegView { return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja"}}} }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_nf_d1\n"}, part{"hml.env", "A=ENVGUARD_CANARY_nf_h1\n"})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)[1]
+	dir := t.TempDir()
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"nova"}, "pasta-0": {""}, "tag-0": {"dev"}, "pasta-1": {dir}, "tag-1": {"hml"}}
+	code, page := postForm(t, u+"/enviar/destino?envio="+id, form)
+	if code != http.StatusBadRequest || !strings.Contains(page, "escreva a pasta do projeto novo") || !strings.Contains(page, `<option value="nova" selected>`) {
+		t.Fatalf("projeto novo sem pasta = %d", code)
+	}
+	form.Set("pasta-0", dir)
+	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
+		t.Fatalf("guardar = %d", code)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.linked["a-organizar/dev.env.enc"] != dir || f.linked["a-organizar/hml.env.enc"] != dir {
+		t.Fatalf("ligações = %v", f.linked)
+	}
+}

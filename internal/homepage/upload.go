@@ -45,6 +45,7 @@ type upFile struct {
 	// Project is the registry project chosen by name (doc 06 §24); empty
 	// with Dir, a folder of this machine, or with neither: A organizar.
 	Project string
+	New     bool // "Projeto novo, numa pasta…" was chosen
 	// Default marks the file as the folder's default (doc 06 §22.2).
 	Default bool
 }
@@ -333,7 +334,15 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		f.Dir, f.Project = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i))), ""
 		// With projects in the registry, the project is chosen by name; a
 		// folder is typed only for a new project ("nova").
-		if pick := r.PostFormValue(fmt.Sprintf("projeto-%d", i)); pick != "nova" && s.hasProjects() {
+		// A form made before the registry had projects has only the folder.
+		key := fmt.Sprintf("projeto-%d", i)
+		pick, asked := r.PostFormValue(key), len(r.PostForm[key]) > 0
+		f.New = asked && pick == "nova"
+		if f.New && f.Dir == "" {
+			f.DirErr, bad = "escreva a pasta do projeto novo", true
+			continue
+		}
+		if asked && pick != "nova" && s.hasProjects() {
 			f.Dir = ""
 			if pick != "" {
 				if !s.knownProject(pick) {
@@ -457,7 +466,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New})
 		if f.Err == "" {
 			v.Valid++
 		}

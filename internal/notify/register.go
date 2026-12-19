@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
@@ -90,6 +91,16 @@ $l.WindowStyle = 1
 $l.IconLocation = $ico + ',0'
 $l.Description = 'Home do EnvGuard no navegador'
 $l.Save()
+# The desktop shortcut that install.ps1 may have made follows the Start menu one.
+$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) ` + psQuote(shortcut+".lnk") + `
+if (Test-Path -LiteralPath $desk) {
+  $d = (New-Object -ComObject WScript.Shell).CreateShortcut($desk)
+  $d.TargetPath = $l.TargetPath
+  $d.Arguments = $l.Arguments
+  $d.WorkingDirectory = $l.WorkingDirectory
+  $d.IconLocation = $l.IconLocation
+  $d.Save()
+}
 Add-Type -TypeDefinition @"
 ` + LinkTypeCS + `
 "@
@@ -313,6 +324,30 @@ func WindowsRegistration(exe string) Registration {
 	r.Args = `/c title ` + instance.Display() + ` - feche para encerrar & "` + cli + `" home || pause`
 	r.Command = `"` + cli + `" __abrir "%1"`
 	return r
+}
+
+// ShortcutUsesTerminal says whether the shortcut at path opens the home
+// through cmd.exe (a terminal window): a shortcut made before envguardw.exe
+// (doc 06 §27.6) or wslg.exe (§27.12). It reads the .lnk, where the target
+// and the arguments are kept as text, and runs nothing.
+func ShortcutUsesTerminal(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() > 1<<20 {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	low := bytes.ToLower(b)
+	if bytes.Contains(low, []byte("cmd.exe")) {
+		return true
+	}
+	u := make([]byte, 0, 14)
+	for _, c := range []byte("cmd.exe") {
+		u = append(u, c, 0)
+	}
+	return bytes.Contains(low, u)
 }
 
 // WSLGWindowsPath is where the WSL from the Microsoft Store installs

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -365,5 +366,37 @@ func TestWSLRegistrationWithoutTerminal(t *testing.T) {
 		if strings.Contains(strings.ToLower(s), "cmd.exe") || strings.Contains(s, `System32\wsl.exe`) {
 			t.Errorf("ainda passa por um terminal: %s", s)
 		}
+	}
+}
+
+// §27.12: a shortcut through cmd.exe is found by reading the .lnk, in the
+// ASCII or the UTF-16 strings, whatever the case.
+func TestShortcutUsesTerminal(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	utf16 := func(s string) []byte {
+		var b []byte
+		for _, c := range []byte(s) {
+			b = append(b, c, 0)
+		}
+		return b
+	}
+	if !ShortcutUsesTerminal(write("a.lnk", append([]byte{0x4c, 0, 0, 0}, utf16(`C:\Windows\System32\CMD.EXE`)...))) {
+		t.Error("cmd.exe em UTF-16 não achado")
+	}
+	if !ShortcutUsesTerminal(write("b.lnk", []byte("xx C:\\Windows\\System32\\cmd.exe xx"))) {
+		t.Error("cmd.exe em ASCII não achado")
+	}
+	if ShortcutUsesTerminal(write("c.lnk", utf16(`C:\Users\ana\AppData\Local\Programs\envguard\envguardw.exe`))) {
+		t.Error("envguardw.exe tomado por terminal")
+	}
+	if ShortcutUsesTerminal(filepath.Join(dir, "nao-existe.lnk")) || ShortcutUsesTerminal("") {
+		t.Error("atalho ausente tomado por terminal")
 	}
 }

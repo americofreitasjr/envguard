@@ -252,7 +252,9 @@ func (u *homeUninstall) run(all, revoke bool) {
 				removed = append(removed, p)
 			} else if runtime.GOOS == "windows" {
 				// The running executable cannot be deleted: delete it after the home closes.
-				del := exec.Command("cmd", "/c", "timeout /t 5 /nobreak >nul & del /f /q \""+p+"\"")
+				// ping waits without reading the input: timeout.exe exits at once
+				// when its input is not a console, before the home has closed.
+				del := exec.Command("cmd", "/c", "ping -n 11 127.0.0.1 >nul & del /f /q \""+p+"\"")
 				winmode.HideConsole(del)
 				_ = del.Start()
 				removed = append(removed, p)
