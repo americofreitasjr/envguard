@@ -84,7 +84,7 @@ func WindowAssetNameFor(goos, goarch string) string {
 func Latest(ctx context.Context, c *http.Client, current string) (*Release, error) {
 	body, err := get(ctx, c, API, maxText)
 	if err != nil {
-		return nil, fmt.Errorf("consultar as versões: %w", err)
+		return nil, err
 	}
 	var list []struct {
 		Tag        string `json:"tag_name"`
@@ -207,6 +207,9 @@ func sumFor(sums []byte, name string) (string, error) {
 	return "", fmt.Errorf("%s não está no SHA256SUMS", name)
 }
 
+// ErrOffline is a request to GitHub that did not reach it.
+var ErrOffline = errors.New("sem conexão com a internet, ou o GitHub não respondeu; tente mais tarde")
+
 func get(ctx context.Context, c *http.Client, url string, limit int64) ([]byte, error) {
 	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://127.0.0.1:") {
 		return nil, fmt.Errorf("endereço recusado: %s", url)
@@ -219,11 +222,13 @@ func get(ctx context.Context, c *http.Client, url string, limit int64) ([]byte, 
 	req.Header.Set("User-Agent", "envguard")
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, err
+		// DNS, no network, timeout: the details (addresses, Go's text in
+		// English) mean nothing to people.
+		return nil, ErrOffline
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
+		return nil, fmt.Errorf("o GitHub não atendeu agora (código %d); tente mais tarde", resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {

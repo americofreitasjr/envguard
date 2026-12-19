@@ -106,7 +106,7 @@ func (s *vaultSender) sendOnce() string {
 	case err != nil:
 		// Network or remote down: the commit stays here and the Cofre shows
 		// it as pending; it goes in the next sending.
-		fmt.Fprintf(a.stderr(), "aviso: o cofre não foi enviado ao repositório (%v); vai no próximo envio\n", err)
+		fmt.Fprintf(a.stderr(), "aviso: o cofre não foi enviado ao repositório (%v); vai no próximo envio\n", plainGitError(err))
 	}
 	return ""
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -249,5 +250,20 @@ func TestT120DownloadAndInstallBoth(t *testing.T) {
 	fresh := filepath.Join(t.TempDir(), "envguardw.exe")
 	if old, err := Install(fresh, []byte("janela-v2")); err != nil || old != "" {
 		t.Fatalf("Install sem o anterior: %q %v", old, err)
+	}
+}
+
+// Achado 83 da bateria de QA: sem rede, a mensagem é em português e sem
+// detalhes técnicos (endereços, texto do Go).
+func TestLatestOfflineInPortuguese(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close() // nothing listens there any more
+	old := API
+	t.Cleanup(func() { API = old })
+	API = url
+	_, err := Latest(context.Background(), http.DefaultClient, "0.1.0")
+	if !errors.Is(err, ErrOffline) || strings.Contains(err.Error(), "dial") {
+		t.Fatalf("erro: %v", err)
 	}
 }

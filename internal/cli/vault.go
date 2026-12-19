@@ -399,7 +399,7 @@ func (a *App) vaultSync(args []string) int {
 			_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "sync", "result": "conflito", "files": len(ce.Conflicts)})
 			return 1
 		}
-		fmt.Fprintf(stderr, "erro: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 		return 1
 	}
 	switch {
@@ -442,7 +442,7 @@ func (a *App) vaultRemote(url string) int {
 	defer stop()
 	empty, err := vault.LsRemote(ctx, url)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 		return 1
 	}
 	// The remote is already the one on the device: only the folder is missing,
@@ -464,7 +464,7 @@ func (a *App) vaultRemote(url string) int {
 		// remote, or create it and send it there.
 		if !empty {
 			if err := vault.Clone(ctx, url, repo.Dir); err != nil {
-				fmt.Fprintf(stderr, "erro: %v\n", err)
+				fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 				return 1
 			}
 			files := repo.Files()

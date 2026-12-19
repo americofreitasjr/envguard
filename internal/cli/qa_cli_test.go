@@ -347,3 +347,21 @@ func TestGrantRevokeRefusals(t *testing.T) {
 		t.Errorf("gravou ou pediu aprovação: %d aprovações, nomes=%v", calls-before, fileExists(names))
 	}
 }
+
+// Achado 83: erros do git chegam em português, sem o texto do git.
+func TestPlainGitError(t *testing.T) {
+	for in, want := range map[string]string{
+		"não foi possível acessar /home/ana/nada.git: fatal: '/home/ana/nada.git' does not appear to be a git repository":                                           "não é de um repositório git",
+		"não foi possível acessar https://exemplo.invalid/x.git: fatal: unable to access 'https://exemplo.invalid/x.git/': Could not resolve host: exemplo.invalid": "sem conexão",
+		"não foi possível acessar ext::sh: fatal: transport 'ext' not allowed":                                                                                      "não é aceito",
+		"git push: git@github.com: Permission denied (publickey).":                                                                                                  "chave SSH",
+	} {
+		got := plainGitError(errString(in)).Error()
+		if !strings.Contains(got, want) || strings.Contains(got, "fatal") {
+			t.Errorf("%q → %q", in, got)
+		}
+	}
+	if got := plainGitError(errString("outra coisa")).Error(); got != "outra coisa" {
+		t.Errorf("desconhecido mudou: %q", got)
+	}
+}

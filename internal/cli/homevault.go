@@ -54,7 +54,7 @@ func (h *homeVault) startSync() {
 		case errors.As(err, &ce):
 			note = "A sincronização ao abrir a home parou num conflito. Clique em Tentar de novo, no topo, para ver as variáveis e escolher o lado."
 		case err != nil:
-			note = "Não foi possível sincronizar ao abrir a home: " + err.Error()
+			note = "Não foi possível sincronizar ao abrir a home: " + plainGitError(err).Error()
 		}
 		h.mu.Lock()
 		h.syncNote = note
@@ -399,7 +399,7 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 		return "", out, errors.New("a sincronização parou num conflito; nada foi alterado")
 	}
 	if err != nil {
-		return "", nil, err
+		return "", nil, plainGitError(err)
 	}
 	h.mu.Lock()
 	h.syncNote = ""
@@ -431,7 +431,7 @@ func (h *homeVault) test(url string) error {
 		return errors.New("o cofre já usa esse repositório")
 	}
 	_, err := vault.LsRemote(context.Background(), url)
-	return err
+	return plainGitError(err)
 }
 
 // connect saves the remote after a full authentication, approved in the
