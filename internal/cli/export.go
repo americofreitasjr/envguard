@@ -207,7 +207,7 @@ func (a *App) recordReleaseError(log *audit.Log, reqID string, err error) {
 		_ = log.Append("denied", reqID, map[string]any{"reason": reason})
 		a.lend.noteDenied(reason)
 	default:
-		_ = log.Append("error", reqID, map[string]any{"error": err.Error()})
+		_ = log.Append("error", reqID, map[string]any{"error": a.failText(err)})
 	}
 }
 

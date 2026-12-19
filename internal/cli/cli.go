@@ -926,8 +926,9 @@ func (a *App) cmdRun(args []string) int {
 			fmt.Fprintln(stderr, deniedLine(reason))
 			return 3
 		default:
-			_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
-			fmt.Fprintf(stderr, "erro: %v\n", err)
+			text := a.failText(err)
+			_ = auditLog.Append("error", req.ID, map[string]any{"error": text})
+			fmt.Fprintf(stderr, "erro: %s\n", text)
 			return 1
 		}
 	}

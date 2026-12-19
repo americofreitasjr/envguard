@@ -106,10 +106,24 @@ func (a *App) releaseFailed(log *audit.Log, reqID string, err error) int {
 		fmt.Fprintln(stderr, deniedLine(reason))
 		return 3
 	default:
-		_ = log.Append("error", reqID, map[string]any{"error": err.Error()})
-		fmt.Fprintf(stderr, "erro: %v\n", err)
+		text := a.failText(err)
+		_ = log.Append("error", reqID, map[string]any{"error": text})
+		fmt.Fprintf(stderr, "erro: %s\n", text)
 		return 1
 	}
+}
+
+// failText is a failed operation as the audit and the terminal say it: an
+// operation cancelled (Cancelar essa operação on the home, or Ctrl+C) is
+// written in Portuguese where it happens, never "context canceled".
+func (a *App) failText(err error) string {
+	if errors.Is(err, context.Canceled) {
+		if a.lend != nil {
+			return "cancelada na home"
+		}
+		return "cancelada no terminal"
+	}
+	return err.Error()
 }
 
 func auditFailed(w interface{ Write([]byte) (int, error) }, err error) int {

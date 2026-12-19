@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -101,5 +103,35 @@ func TestHelpNamesConfiguredMethod(t *testing.T) {
 		if strings.Contains(h, "login ou código") || strings.Contains(h, "{metodo}") {
 			t.Fatalf("ajuda com texto fixo: %s", h)
 		}
+	}
+}
+
+// A cancelled operation is written in Portuguese in the audit and on the
+// terminal, at the origin: never "context canceled" (reteste).
+func TestCancelledOperationInPortuguese(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	setupInit(t, tmp, app, "ENVGUARD_CANARY_cancel")
+	app.Releaser = func(keystore.Config) release.Releaser {
+		return fakeReleaser{err: fmt.Errorf("aprovação: %w", context.Canceled)}
+	}
+	app.Exec = func(argv, env []string) (int, error) { t.Fatal("Exec chamado"); return 0, nil }
+	out.Reset()
+	mustRun(t, app, 1, "run", "--", "cmd")
+	if !strings.Contains(out.String(), "erro: cancelada no terminal") || strings.Contains(out.String(), "context canceled") {
+		t.Fatalf("saída: %q", out.String())
+	}
+	events, _ := audit.ReadAll(app.AuditPath)
+	last := events[len(events)-1]
+	if last.Type != "error" || last.Fields["error"] != "cancelada no terminal" {
+		t.Fatalf("auditoria: %s %v", last.Type, last.Fields)
+	}
+
+	app.lend = &homeLend{}
+	if got := app.failText(context.Canceled); got != "cancelada na home" {
+		t.Errorf("pela home: %q", got)
+	}
+	if got := app.failText(errors.New("outro erro")); got != "outro erro" {
+		t.Errorf("outro erro: %q", got)
 	}
 }
