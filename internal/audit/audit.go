@@ -100,6 +100,19 @@ func (l *Log) Append(typ, requestID string, fields map[string]any) error {
 	if err != nil {
 		return err
 	}
+	// The hash is checked over the event read back from the file, where the
+	// fields are a map (keys in order, structs flattened): hash that same form,
+	// or a struct with keys out of alphabetical order breaks the chain.
+	if fields != nil {
+		raw, err := json.Marshal(fields)
+		if err != nil {
+			return err
+		}
+		fields = map[string]any{}
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+	}
 	ev := Event{
 		Time:      time.Now().UTC().Truncate(time.Millisecond),
 		Type:      typ,

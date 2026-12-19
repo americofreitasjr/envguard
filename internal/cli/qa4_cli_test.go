@@ -303,3 +303,27 @@ func TestVaultRecoveryCannotHideComputer(t *testing.T) {
 		t.Fatalf("Tirar acesso recusado: %v", err)
 	}
 }
+
+// Reteste da 4ª rodada: o resumo de uma exportação de um arquivo diz o projeto.
+func TestExportSummaryNamesProject(t *testing.T) {
+	ev := audit.Event{Type: "requested", Fields: map[string]any{"op": "export", "file": "/c/x/.env.enc",
+		"files": []any{map[string]any{"path": "/c/x/.env.enc", "label": "loja-api · .env.enc"}}}}
+	if got := summaryOf(ev, vaultRelLabel); got != "exportar · loja-api · .env.enc" {
+		t.Errorf("resumo = %q", got)
+	}
+}
+
+// B9 do manual: conectar o repositório já grava a chave de recuperação no
+// computadores.json, sem esperar a home abrir de novo.
+func TestVaultRemotePublishesRecovery(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-qa4-b9aa\n")
+	approveAll(app)
+	mustRun(t, app, 0, "recovery", "create", "--out", filepath.Join(t.TempDir(), "rec.txt"))
+	mustRun(t, app, 0, "init", "--yes")
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	if got, want := vaultRecovery(app.VaultPath), mustDevice(t, app).Config.RecoveryRecipient; got == "" || got != want {
+		t.Fatalf("recuperação no cofre = %q, quero %q", got, want)
+	}
+}

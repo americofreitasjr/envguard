@@ -76,3 +76,24 @@ func TestVerifyEmptyOrMissing(t *testing.T) {
 		t.Fatalf("empty: %d, %v", count, err)
 	}
 }
+
+// B10 da QA: um campo com struct cujas chaves não estão em ordem alfabética
+// (FileRef com "label" depois de "path") não pode quebrar a cadeia.
+func TestAppendStructFieldsVerify(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	l := Open(path)
+	type ref struct {
+		Path  string `json:"path"`
+		Tag   string `json:"tag,omitempty"`
+		Label string `json:"label,omitempty"`
+	}
+	if err := l.Append("requested", "r1", map[string]any{"files": []ref{{Path: "/c/a/.env.enc", Tag: "qa", Label: "a · .env.enc"}}, "n": 3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Append("released", "r1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Verify(path); err != nil || n != 2 {
+		t.Fatalf("Verify = %d, %v", n, err)
+	}
+}

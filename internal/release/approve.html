@@ -99,7 +99,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 <dt>Operação</dt><dd>{{.OpName}}</dd>
 {{if .File}}<dt>Arquivo</dt><dd>{{.File}}</dd>{{end}}
 {{if .Files}}<dt>Caminhos</dt><dd>{{range .Files}}{{visible .Path}}<br>{{end}}</dd>{{end}}
-{{if or .File .Files .ProjectRoot .Origin (eq .Op "run")}}<dt>Diretório</dt><dd>{{.Cwd}}</dd>{{end}}
+{{if and .Cwd (or .File .Files .ProjectRoot (eq .Op "run"))}}<dt>Diretório</dt><dd>{{.Cwd}}</dd>{{end}}
 {{if .GitRemote}}<dt>Git remote</dt><dd>{{.GitRemote}}</dd>{{end}}
 {{if or .GitHead .GitDirty .GitRemote}}<dt>Git</dt><dd>{{if .GitDirty}}com alterações{{else}}limpo{{end}}{{if .GitHead}} · {{.GitHead}}{{end}}</dd>{{end}}
 {{if .DirtyFiles}}<dt>Alterados</dt><dd>{{range .DirtyFiles}}{{visible .}} {{end}}</dd>{{end}}

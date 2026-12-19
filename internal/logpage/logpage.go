@@ -125,7 +125,7 @@ var fieldLabels = map[string]string{
 	"totp_step": "janela do código", "twin": "arquivo gêmeo", "var_count": "variáveis", "vars": "variáveis",
 	"vault": "no cofre", "vault_remote": "repositório do cofre", "version": "versão", "where": "onde",
 	// registro de projetos e configuração da home (achados 86 e 106)
-	"project_id": "projeto (identificador)", "project_name": "projeto", "from_project": "projeto juntado",
+	"project_id": "projeto (identificador)", "project_name": "projeto", "from_project": "projeto juntado", "from_name": "projeto juntado (nome)",
 	"moved": "movidos", "folders": "pastas", "projects": "projetos", "default_folder": "pasta (padrão)",
 	"app_window": "janela própria", "previous_app_window": "janela própria (antes)", "app_window_cleared": "janela limpa",
 	"approval_notice": "avisos de aprovação", "approval_notice_windows": "avisos do Windows",

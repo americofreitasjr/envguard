@@ -502,7 +502,7 @@ func (a *App) vaultRemote(url string) int {
 		}); code != 0 {
 			return code
 		}
-		fmt.Fprintf(out, "Remote do cofre: %s\n", url)
+		fmt.Fprintf(out, "Repositório do cofre: %s\n", url)
 		fmt.Fprintln(out, "Mesmo privado, o repositório mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
 	}
 	repo := a.vaultRepo(dev)
@@ -539,6 +539,9 @@ func (a *App) vaultRemote(url string) int {
 	if ownName != "" && loadComputerNames(repo.Dir)[dev.Recipient()] == "" {
 		a.setComputerName(repo, dev.Recipient(), ownName)
 	}
+	// The recovery key goes to the repository now, not only when the home
+	// opens again: a second computer set up right after knows it (B9 do manual).
+	a.publishRecovery(dev)
 	fmt.Fprintln(out, "Cofre sincronizado.")
 	return 0
 }

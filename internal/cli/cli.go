@@ -1701,7 +1701,17 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		name, _ := f["project_name"].(string)
 		return s + " · " + label(v, name)
 	}
+	if n, ok := f["files"].([]any); ok && len(n) == 1 {
+		if m, ok := n[0].(map[string]any); ok {
+			if l, _ := m["label"].(string); l != "" {
+				return s + " · " + l // "exportar · loja-api · .env.enc"
+			}
+		}
+	}
 	if v, ok := f["file"].(string); ok && v != "" {
+		if name, _ := f["project_name"].(string); name != "" {
+			return s + " · " + name + " · " + filepath.Base(v)
+		}
 		return s + " · " + filepath.Base(v)
 	}
 	if n, ok := f["files"].([]any); ok && len(n) > 0 {

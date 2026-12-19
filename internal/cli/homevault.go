@@ -555,7 +555,7 @@ func (h *homeVault) checkKey(pub string) error {
 
 // errRecoveryKey refuses the recovery key in Dar acesso and Tirar acesso: it
 // is not a computer, and it changes only by Criar outra.
-var errRecoveryKey = errors.New("essa é a chave de recuperação, não a de um computador; para trocá-la, use Configuração → Recuperação → Criar outra chave de recuperação")
+var errRecoveryKey = errors.New("essa é a chave de recuperação, não a de um computador; para trocá-la, use Configuração → Recuperação → Criar outra chave de recuperação.")
 
 // vaultFiles are the vault's files, full paths.
 func (h *homeVault) vaultFiles() []string {

@@ -476,6 +476,9 @@ type pageData struct {
 	// passkey", "o código do app ou a passkey"), as the approval does.
 	WindowLabel        string
 	AuthWords, AuthAsk string
+	// MethodAsk is the approval without the passkey ("o código do app"):
+	// registering or removing a passkey asks the method already set up.
+	MethodAsk string
 	// SendAlert is the last alert of the sending of the vault, while there are
 	// changes still to send.
 	SendAlert string
@@ -773,7 +776,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("escolha o tipo da passkey")
 		}
 		name := r.PostFormValue("nome")
-		return "A aprovação abriu numa nova janela: primeiro o código do app ou o login, depois a passkey.", s.startOp("cadastrar uma passkey", nil, func() { s.PasskeyAdd(kind, name) })
+		return "A aprovação abriu numa nova janela: primeiro " + authAsk(Status{TOTP: s.status().TOTP}) + ", depois a passkey.", s.startOp("cadastrar uma passkey", nil, func() { s.PasskeyAdd(kind, name) })
 	}))
 	mux.HandleFunc(base+"/config/passkey/remover", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.PasskeyRemove == nil {
@@ -1452,6 +1455,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			return d
 		}
 	}
+	d.AuthWords, d.AuthAsk, d.MethodAsk = authWords(st), authAsk(st), authAsk(Status{TOTP: st.TOTP})
 	switch page {
 	case "":
 		d.Page, d.Title = "inicio", "Início"
@@ -1725,7 +1729,6 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices
 		d.WindowLabel = st.Window
-		d.AuthWords, d.AuthAsk = authWords(st), authAsk(st)
 		for _, c := range WindowChoices {
 			if c.Sec == st.WindowSec {
 				d.WindowLabel = c.Label
@@ -2081,6 +2084,9 @@ func (s *Server) auditSummary(ev audit.Event, text string) string {
 		for _, p := range s.regView().Projects {
 			if p.ID == id && id != "" {
 				text = "projetos juntados em " + p.Name
+				if from, _ := ev.Fields["from_name"].(string); from != "" {
+					text = from + " juntado a " + p.Name // as the terminal's envguard log
+				}
 			}
 		}
 		if n, ok := ev.Fields["moved"].(float64); ok && n > 0 {
