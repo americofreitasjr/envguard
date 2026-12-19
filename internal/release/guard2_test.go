@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -80,4 +81,70 @@ func TestPasskeyPageCodeNotReused(t *testing.T) {
 		}
 	})
 	assertDenied(t, err)
+}
+
+// The words of the methods follow the configuration: never "código ou login"
+// fixed (reteste).
+func TestMethodWords(t *testing.T) {
+	pk := []keystore.Passkey{{ID: []byte("p")}}
+	for _, c := range []struct {
+		cfg        keystore.Config
+		words, ask string
+	}{
+		{keystore.Config{Method: keystore.MethodOIDC}, "login", "o login"},
+		{keystore.Config{Method: keystore.MethodTOTP}, "código", "o código do app"},
+		{keystore.Config{Method: keystore.MethodTOTP, Passkeys: pk}, "código ou passkey", "o código do app ou a passkey"},
+		{keystore.Config{Method: keystore.MethodOIDC, Passkeys: pk}, "login ou passkey", "o login ou a passkey"},
+	} {
+		if got := MethodWords(c.cfg); got != c.words {
+			t.Errorf("MethodWords(%s) = %q, queria %q", c.cfg.Method, got, c.words)
+		}
+		if got := MethodAsk(c.cfg); got != c.ask {
+			t.Errorf("MethodAsk(%s) = %q, queria %q", c.cfg.Method, got, c.ask)
+		}
+	}
+}
+
+// The Confirm page and the reauth subject name the method of this computer.
+func TestConfirmAndReauthWordsFollowMethod(t *testing.T) {
+	last := time.Now().Add(-time.Minute)
+	var wg sync.WaitGroup
+	o := &Confirm{
+		Config:   keystore.Config{Method: keystore.MethodOIDC, TimeoutSec: 5},
+		LastAuth: last,
+		Window:   15 * time.Minute,
+		OpenBrowser: func(u string) error {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				c := noRedirectClient()
+				page := bodyString(t, mustGet(t, c, u, http.StatusOK))
+				if !strings.Contains(page, "Sem novo login até") || strings.Contains(page, "código") {
+					t.Error("a confirmação com login fala em código")
+				}
+				mustPostForm(t, c, u+"/approve", url.Values{"csrf": {extractCSRF(t, page)}}, http.StatusOK)
+			}()
+			return nil
+		},
+		Out: &bytes.Buffer{},
+	}
+	req := &request.Request{ID: "c", Op: "run", File: "/tmp/x.env.enc", FileSHA256: "00", Argv: []string{"npm", "test"}}
+	if _, err := o.Release(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+
+	reauth, err := request.NewNoFile("config", []string{"config", "reauth", "15 minutos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := pageData(reauth, "x", "y"); d.Subject != "Mudar o tempo sem novo login" {
+		t.Errorf("assunto com login: %q", d.Subject)
+	}
+	d := pageData(reauth, "x", "y")
+	d.TOTP = true
+	setAuthWords(&d, reauth)
+	if d.Subject != "Mudar o tempo sem novo código" {
+		t.Errorf("assunto com código: %q", d.Subject)
+	}
 }

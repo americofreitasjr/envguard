@@ -9,6 +9,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
 
@@ -145,6 +146,33 @@ func authWords(d *approveData) string {
 		w = append(w, "passkey")
 	}
 	return strings.Join(w, " ou ")
+}
+
+// MethodWords names the methods configured on this computer, for the terminal
+// and the pages that do not ask for them: "código" (app autenticador),
+// "login" (Google), with " ou passkey" when there is one.
+func MethodWords(cfg keystore.Config) string {
+	w := "login"
+	if cfg.Method == keystore.MethodTOTP {
+		w = "código"
+	}
+	if len(cfg.Passkeys) > 0 {
+		w += " ou passkey"
+	}
+	return w
+}
+
+// MethodAsk is MethodWords with the article: "o código do app", "o login ou
+// a passkey".
+func MethodAsk(cfg keystore.Config) string {
+	w := "o login"
+	if cfg.Method == keystore.MethodTOTP {
+		w = "o código do app"
+	}
+	if len(cfg.Passkeys) > 0 {
+		w += " ou a passkey"
+	}
+	return w
 }
 
 // setAuthWords writes the configuration change and the subject with the

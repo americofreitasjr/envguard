@@ -44,6 +44,7 @@ func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, er
 		decorate: func(d *approveData) {
 			d.Confirm = true
 			d.WindowUntil = until.Local().Format("15:04")
+			d.ConfirmWords = MethodWords(o.Config)
 		},
 		verify: func(_ *http.Request, now time.Time) (*Grant, bool) {
 			if now.Before(o.LastAuth) || !now.Before(until) {

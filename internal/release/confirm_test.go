@@ -44,7 +44,7 @@ func TestConfirmInsideWindow(t *testing.T) {
 		if strings.Contains(page, `name="code"`) || strings.Contains(page, "Autorizar com Google") {
 			t.Error("a confirmação não deve pedir código nem login")
 		}
-		if !strings.Contains(page, "Sem novo código ou login até") {
+		if !strings.Contains(page, "Sem novo código até") || strings.Contains(page, "ou login") {
 			t.Error("a página não avisa que está dentro da janela")
 		}
 		body := bodyString(t, mustPostForm(t, c, u+"/approve", url.Values{"csrf": {extractCSRF(t, page)}}, http.StatusOK))
