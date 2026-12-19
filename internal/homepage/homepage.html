@@ -22,15 +22,21 @@ h1 { font-size:24px; } .sub { color:var(--muted); font-size:14px; margin:4px 0 2
 .tagline a { color:var(--muted); text-decoration:underline; text-underline-offset:2px; white-space:nowrap; }
 .tagline a:hover { color:var(--primary); }
 .org { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:16px; background:#fff; }
+.org > summary { display:flex; flex-wrap:wrap; margin:0; color:inherit; font-size:14px; font-weight:400; } .org > summary::before { content:"▸"; color:var(--muted); align-self:center; } .org[open] > summary::before { content:"▾"; }
+.org[open] > summary { margin-bottom:8px; } .org table { width:100%; } .org td { vertical-align:middle; }
+.orgacts { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+@media (max-width: 560px) { .org thead { display:none; } .org tr { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:10px 0; border-bottom:1px solid var(--line); } .org td { border:0; padding:2px 0; } .org td:last-child { flex:1 1 100%; } }
 .orghead { display:flex; gap:12px; align-items:baseline; margin-bottom:8px; } .orghead h2 { font-size:15px; margin:0; }
 .grp { border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:12px; }
 .grp > summary { display:flex; gap:12px; align-items:center; padding:12px 16px; margin:0; color:inherit; font-size:14px; font-weight:400; }
 .grp > summary::before { content:"▸"; color:var(--muted); } .grp[open] > summary::before { content:"▾"; }
 .grp > summary .grow { display:flex; flex-direction:column; min-width:0; } .grp .count { font-size:12px; color:var(--muted); white-space:nowrap; }
+.grpempty { margin:0; padding:12px 16px 14px 44px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); }
 .grp > table { border:0; border-top:1px solid var(--line); border-radius:0 0 12px 12px; } .grpwarn { margin:0 16px 12px; }
 .dhead { font-size:12px; font-weight:600; margin-top:6px; } .dhead .path { font-weight:400; }
 .warnbox label.opt { margin-top:8px; background:#fff; }
 a.danger-link { color:var(--bad); }
+#excluir form { counter-reset:marcados; } #excluir .dellist label.opt:has(> input[name=f]:checked) { counter-increment:marcados; } #excluir .marcados::after { content:counter(marcados); font-weight:600; }
 .dellist { max-height:340px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
 .dellist .opt { align-items:center; padding:10px 14px; }
 .dellist .grow { flex:1; } .dellist .bad { color:var(--bad); } .dellist .where { width:220px; font-size:12px; color:var(--muted); }
@@ -61,6 +67,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .item .mk.ok { background:var(--primary-bg); color:var(--primary); } .item .mk.todo { background:var(--warn-bg); color:var(--warn); } .item .mk.bad { background:var(--bad-bg); color:var(--bad); }
 .item .tx { flex:1; min-width:0; } .item .tx b { font-weight:600; } .item .tx div { color:var(--muted); font-size:13px; word-break:break-word; }
 .item.done .tx b { font-weight:500; color:var(--ink2); }
+.check > .item:first-child { border-top:0; }
 @keyframes appear { to { visibility:visible; } }
 .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:32px; background:var(--dark); color:#fff; padding:12px 20px; border-radius:12px; font-size:13px; visibility:hidden; animation:appear 0s linear forwards; z-index:20; }
 .ended { position:fixed; inset:0; background:var(--bg); display:grid; place-items:center; visibility:hidden; animation:appear 0s linear forwards; z-index:30; }
@@ -79,7 +86,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 .drop { display:flex; flex-direction:column; gap:10px; align-items:center; text-align:center; border:2px dashed var(--border); border-radius:12px; padding:22px 16px; background:var(--bg); } .drop b { font-size:15px; } .drop .note { margin:0; }
 .drop input[type=file] { width:100%; font:inherit; font-size:13px; padding:18px 12px; border:1px dashed var(--border); border-radius:10px; background:#fff; cursor:pointer; } .drop input[type=file]::file-selector-button { font:inherit; font-weight:500; margin-right:12px; padding:8px 14px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:pointer; }
 .memo { padding:10px 14px; border-radius:10px; font-size:13px; background:var(--primary-bg); color:var(--primary); }
-.up td { vertical-align:middle; } .up td input[type=text] { height:34px; font-family:var(--mono); font-size:12px; } .up .bad { color:var(--bad); font-size:12px; } .up .muted { color:var(--muted); }
+.up td { vertical-align:middle; }
+@media (max-width: 560px) { table.up thead { display:none; } table.up tr { display:flex; flex-wrap:wrap; gap:4px 12px; padding:10px 0; border-bottom:1px solid var(--line); } table.up td { border:0; padding:2px 0; } table.up td:nth-child(3), table.up td:nth-child(4) { flex:1 1 100%; } table.up select, table.up input[type=text] { width:100%; } } .up td input[type=text] { height:34px; font-family:var(--mono); font-size:12px; } .up .bad { color:var(--bad); font-size:12px; } .up .muted { color:var(--muted); }
 .donelist { list-style:none; padding:0 !important; margin:0; } .donelist li { padding:4px 0; font-family:var(--mono); font-size:12px; word-break:break-all; }
 @media (max-width: 1000px) {
   .app > main { padding:28px 24px; }
@@ -124,7 +132,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <h1>Início</h1>
 <p class="sub">O que falta para os seus segredos ficarem seguros neste computador. Nada aqui libera valores.</p>
 <div class="check">
-<div class="head"><h2 class="grow">{{if .Pending}}Para ficar seguro{{else}}Segurança deste computador{{end}}</h2>{{if .Pending}}<span class="tag warn">{{.Pending}} pendente(s)</span>{{else}}<span class="tag ok">tudo certo</span>{{end}}</div>
+<div class="head"><h2 class="grow">{{if .Pending}}Para ficar seguro{{else}}Segurança deste computador{{end}}</h2>{{if .Pending}}<span class="tag warn">{{.Pending}} {{if eq .Pending 1}}pendente{{else}}pendentes{{end}}</span>{{else}}<span class="tag ok">tudo certo</span>{{end}}</div>
 {{if not .Pending}}<div class="item"><span class="mk ok">✓</span><div class="tx"><b>Tudo certo</b><div>Nada pendente. Os itens abaixo continuam sendo conferidos a cada abertura.</div></div></div>{{end}}
 {{range .Checklist}}<div class="item{{if .Done}} done{{end}}"><span class="mk {{if .Done}}ok{{else if .Bad}}bad{{else}}todo{{end}}">{{if .Done}}✓{{else}}!{{end}}</span><div class="tx"><b>{{.Title}}</b>{{if .Text}}<div>{{.Text}}</div>{{end}}</div>{{if .Link}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.Link}}">{{.Label}}</a>{{end}}</div>
 {{end}}</div>
@@ -139,27 +147,27 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="pagehead"><div class="grow"><h1>Projetos</h1>
 <p class="sub">Cada projeto tem um nome, as pastas em cada computador e os arquivos por tag. O registro fica no cofre, igual em todos os computadores. Só nomes e estados, nunca valores.</p></div>
 {{if .CanDelete}}<a class="btn" href="#excluir">Excluir…</a>{{end}}{{if .CanExport}}<a class="btn" href="#exportar">Exportar…</a>{{end}}{{if .CanProtect}}<a class="btn primary" href="#proteger">Proteger um projeto</a>{{end}}</div>
-<form class="bar" method="get" action="{{.Base}}/projetos">
+<form class="bar" method="get" action="{{.Base}}/projetos" data-eg="gravando">
 <input type="search" name="q" value="{{.Query}}" placeholder="Buscar projeto, arquivo ou variável">
 <span class="seg"><a href="{{.Base}}/projetos{{if .Folder}}?pasta={{.Folder}}{{end}}"{{if ne .Filter "aviso"}} class="on"{{end}}>Todos</a><a href="{{.Base}}/projetos?filtro=aviso{{if .Folder}}&amp;pasta={{.Folder}}{{end}}"{{if eq .Filter "aviso"}} class="on"{{end}}>Com aviso · {{.WithWarning}}</a></span>
 {{if eq .Filter "aviso"}}<input type="hidden" name="filtro" value="aviso">{{end}}
 <span class="grow"></span>
 <input type="text" name="pasta" value="{{.Folder}}" placeholder="~/source" aria-label="Pasta para procurar projetos">
-<button class="btn" type="submit">Procurar</button>
+<button class="btn" type="submit" data-eg-texto="Procurando…">Procurar</button>
 </form>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
-{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{if and .Error (not (or .UploadOpen .DeleteOpen .DeleteOne .Link .TagEdit .Rename .Join .Picker (and .Upload (not .Upload.Done))))}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Reg.Tampered}}<div class="err-msg"><b>A parte deste computador no registro de projetos do cofre foi alterada fora do EnvGuard.</b> O <code>envguard run</code> e a edição estão parados até você conferir as pastas deste computador e gravar de novo, com aprovação.
 <form method="post" action="{{.Base}}/projetos/regravar" style="margin-top:8px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Conferir e gravar de novo</button></form></div>{{end}}
 {{with .Reg.Migrate}}<div class="warnbox"><b>Seus projetos no novo formato.</b> Cada projeto passa a ter um nome, as pastas de cada computador e um padrão, iguais em todos os computadores. <a class="btn primary" href="#migrar">Conferir</a></div>{{end}}
-{{if .Organize}}<section class="org" aria-labelledby="org-t"><div class="orghead"><h2 id="org-t">A organizar · {{len .Organize}}</h2><span class="note">Arquivos enviados que ainda não têm projeto. Já estão cifrados no cofre.</span></div>
-<table><thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th><th>TAG</th><th></th></tr></thead><tbody>
+{{if .Organize}}<details class="org"{{if or (le (len .Organize) 3) .Query}} open{{end}}><summary class="orghead"><h2 id="org-t">A organizar · {{len .Organize}}</h2><span class="note">Arquivos enviados que ainda não têm projeto. Já estão cifrados no cofre.</span></summary>
+<table aria-labelledby="org-t"><thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th><th>TAG</th><th></th></tr></thead><tbody>
 {{range .Organize}}<tr><td class="mono">{{.Name}}</td><td>{{.Count}}</td><td>{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}</td>
-<td><a class="btn" href="{{$.Base}}/projetos?ligar={{.Rel}}#ligar-projeto">Ligar a um projeto…</a>{{if $.CanDelete}} <a class="danger-link" href="{{$.Base}}/projetos?excluir={{.File}}#excluir-um">Excluir…</a>{{end}}</td></tr>{{end}}
-</tbody></table></section>{{end}}
+<td><span class="orgacts"><a class="btn" href="{{$.Base}}/projetos?ligar={{.Rel}}#ligar-projeto">Ligar a um projeto…</a>{{if $.CanDelete}}<a class="danger-link" href="{{$.Base}}/projetos?excluir={{.File}}#excluir-um">Excluir…</a>{{end}}</span></td></tr>{{end}}
+</tbody></table></details>{{end}}
 <form method="post" action="{{.Base}}/editar">
 <input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="pasta_busca" value="{{.Folder}}">
-{{range $gi, $g := .Groups}}<details class="grp"{{if .Open}} open{{end}}>
+{{range $gi, $g := .Groups}}{{if or .Rows (not (or $.Query $.Filter))}}<details class="grp"{{if .Open}} open{{end}}>
 <summary><span class="grow"><span class="name">{{.Name}}</span>{{with .Project}}<span class="path">{{len .Folders}} {{if eq (len .Folders) 1}}pasta{{else}}pastas{{end}}{{if gt .Machines 1}} em {{.Machines}} computadores{{end}}{{if not .Here}} · sem pasta neste computador{{end}}</span>{{else}}{{if .Dir}}<span class="path">{{.Dir}}</span>{{else}}<span class="path">Arquivos do cofre cuja pasta não foi encontrada neste computador</span>{{end}}{{end}}</span>
 <span class="tags">{{range .Tags}}<span class="tag {{if eq . "sem tag"}}neutral{{else}}env{{end}}">{{.}}</span>{{end}}</span>
 <span class="count">{{len .Rows}} {{if eq (len .Rows) 1}}arquivo{{else}}arquivos{{end}}</span></summary>
@@ -170,7 +178,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{range .Folders}}<div class="regf{{if not .Mine}} other{{end}}"><span class="m">{{.Machine}}</span><span class="mono grow">{{.Path}}</span>{{if .Mine}}<span class="tag ok">este computador</span><button class="linkbtn" type="submit" formaction="{{$.Base}}/projeto/remover-pasta" name="pasta" value="{{.Path}}">Remover</button>{{end}}</div>{{else}}<div class="regf other"><span class="grow">Nenhuma pasta ainda.</span></div>{{end}}
 <div class="regf"><a href="{{$.Base}}/projetos?escolher=projeto&amp;projeto={{.ID}}#seletor">+ Adicionar pasta deste computador…</a></div>
 </div>{{end}}
-<table>
+{{if not .Rows}}<p class="grpempty">Nenhum arquivo neste projeto. Para trazer arquivos, use Proteger um projeto, ou Ligar a um projeto em A organizar.</p>{{else}}<table>
 <thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th><th>ESTADO</th><th>ÚLTIMO USO</th><th></th></tr></thead>
 <tbody>
 {{range $ri, $r := .Rows}}<tr{{if .Missing}} class="missing"{{end}}>
@@ -178,11 +186,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <td>{{if .Vars}}{{len .Vars}}<details><summary>nomes</summary><div class="names">{{if and .EditCmd $.CanEdit}}{{range .Vars}}<button type="submit" form="ed-{{$gi}}-{{$ri}}" name="chave" value="{{.}}" title="Editar {{.}}" data-eg-texto="Abrindo…">{{.}}</button>{{end}}{{else}}{{range .Vars}}<span>{{.}}</span>{{end}}{{end}}</div></details>{{else}}—{{end}}</td>
 <td><div class="tags">{{range .Warn}}<span class="tag {{if or (eq . ".env em texto puro") (eq . "valor sem cifra") (eq . "ignorado pelo git")}}bad{{else if eq . "não encontrado"}}neutral{{else}}warn{{end}}">{{.}}</span>{{else}}<span class="tag ok">ok</span>{{end}}</div></td>
 <td class="path" style="white-space:nowrap">{{.Last}}</td>
-<td>{{if and .PlainEnv $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Root}}#proteger">Proteger</a>{{else if and .EditCmd $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}">Editar</button>{{else if .EditCmd}}<details><summary>Editar</summary><pre>{{.EditCmd}}</pre></details>{{end}}{{if not .Dir}}{{if .Choose}} <a class="btn" href="{{$.Base}}/cofre?entrada={{.Choose}}#ligar">Escolher a pasta</a>{{else if .Entry}} <a class="btn" href="{{$.Base}}/cofre?escolher=cofre#seletor">Procurar a pasta</a>{{end}}{{end}}</td>
+<td>{{if and .PlainEnv $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Root}}#proteger">Proteger</a>{{else if and .EditCmd $.CanEdit}}<button class="btn" type="submit" name="editar" value="{{.File}}" data-eg-texto="Abrindo…">Editar</button>{{else if .EditCmd}}<details><summary>Editar</summary><pre>{{.EditCmd}}</pre></details>{{end}}{{if not .Dir}}{{if $g.Project}} <a class="btn" href="{{$.Base}}/projetos?escolher=projeto&amp;projeto={{$g.Project.ID}}#seletor">Escolher a pasta</a>{{else if .Choose}} <a class="btn" href="{{$.Base}}/cofre?entrada={{.Choose}}#ligar">Escolher a pasta</a>{{else if .Entry}} <a class="btn" href="{{$.Base}}/cofre?escolher=cofre#seletor">Procurar a pasta</a>{{end}}{{end}}</td>
 </tr>{{end}}
 </tbody>
-</table>
-</details>{{else}}<p class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum projeto protegido ainda. Clique em Proteger um projeto, ou procure numa pasta (por exemplo ~/source).{{end}}</p>{{end}}
+</table>{{end}}
+</details>{{end}}{{else}}<p class="empty">{{if or .Query .Filter}}Nenhum arquivo com esses filtros.{{else}}Nenhum projeto protegido ainda. Clique em Proteger um projeto, ou procure numa pasta (por exemplo ~/source).{{end}}</p>{{end}}
+{{if and .Groups (or .Query .Filter) (not .Shown) (not .Organize)}}<p class="empty">Nenhum arquivo com esses filtros.</p>{{end}}
 </form>
 {{if .CanEdit}}{{range $gi, $g := .Groups}}{{range $ri, $r := .Rows}}{{if and .EditCmd .Vars}}<form id="ed-{{$gi}}-{{$ri}}" method="post" action="{{$.Base}}/editar" hidden><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta_busca" value="{{$.Folder}}"><input type="hidden" name="editar" value="{{.File}}"></form>{{end}}{{end}}{{end}}{{end}}
 {{if .Missing}}<p class="note">{{if .ShowMissing}}Mostrando {{.Missing}} {{if eq .Missing 1}}arquivo que não existe mais{{else}}arquivos que não existem mais{{end}} (a auditoria guarda o caminho antigo, por exemplo depois de ir para o cofre). <a href="{{.Base}}/projetos">Esconder</a>{{else}}{{.Missing}} {{if eq .Missing 1}}arquivo que não existe mais está escondido{{else}}arquivos que não existem mais estão escondidos{{end}} (a auditoria guarda o caminho antigo, por exemplo depois de ir para o cofre). <a href="{{.Base}}/projetos?ausentes=1">Mostrar</a>{{end}}</p>{{end}}
@@ -192,7 +201,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .CanProtect}}<div class="modal{{if .Protect}} open{{end}}" id="proteger" role="dialog" aria-labelledby="proteger-t"><div class="box">
 <div class="top"><div><h2 id="proteger-t">Proteger um projeto</h2><p>Os valores do .env vão cifrados para o cofre e o .env sai da pasta. Não pede aprovação: cifrar não revela nada.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 {{if .CanUpload}}<nav class="seg" aria-label="Forma de proteger"><a class="on" href="#proteger">Pasta do projeto</a><a href="{{.Base}}/projetos#enviar">Enviar arquivos</a></nav>{{end}}
-<form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0"><a class="btn" href="{{.Base}}/projetos?escolher=proteger#seletor">Escolher a pasta…</a><input type="text" name="proteger" value="{{.Protect}}" placeholder="ou cole o caminho" aria-label="Pasta do projeto" style="flex:1;font-family:var(--mono)"><button class="btn" type="submit">Ver o que muda</button></form>
+<form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0" data-eg="gravando"><a class="btn" href="{{.Base}}/projetos?escolher=proteger#seletor">Escolher a pasta…</a><input type="text" name="proteger" value="{{.Protect}}" placeholder="ou cole o caminho" aria-label="Pasta do projeto" style="flex:1 1 260px;min-width:0;font-family:var(--mono)"><button class="btn" type="submit" data-eg-texto="Conferindo…">Ver o que muda</button></form>
 {{if .PlanError}}<div class="err-msg" style="margin:0">{{.PlanError}}</div>{{end}}
 {{with .Plan}}<div><b>O que vai acontecer em {{.Dir}}</b><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{if .Hint}}<p class="note" style="margin:0">{{.Hint}}</p>{{end}}</div>
 <form method="post" action="{{$.Base}}/proteger" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.Dir}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Proteger</button></form>{{end}}
@@ -201,15 +210,17 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 
 {{with .Rename}}<div class="modal open" id="renomear" role="dialog" aria-labelledby="ren-t"><div class="box">
 <div class="top"><div><h2 id="ren-t">Renomear o projeto</h2><p>O nome aparece em todos os computadores e na aprovação. Os arquivos não mudam.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+{{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/projeto/renomear" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.ID}}">
 <label class="field">Nome<input type="text" name="nome" value="{{.Name}}" maxlength="80" required autofocus></label>
 <div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Renomear</button></div></form>
 </div></div>{{end}}
 {{with .Join}}<div class="modal open" id="juntar" role="dialog" aria-labelledby="jun-t"><div class="box">
 <div class="top"><div><h2 id="jun-t">Juntar com outro projeto</h2><p>Para quando dois projetos são o mesmo (por exemplo, o mesmo repositório com nomes diferentes). Os arquivos e as pastas do outro passam para <b>{{.Name}}</b>. Nada é decifrado.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+{{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/projeto/juntar" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.ID}}">
-<div style="display:flex;flex-direction:column;gap:8px">{{range $.JoinOthers}}<label class="opt"><input type="radio" name="outro" value="{{.ID}}" required> <span><b>{{.Name}}</b> <span class="path">{{.Entry}}</span></span></label>{{end}}</div>
-<p class="note" style="margin:0">Se os dois tiverem um arquivo com o mesmo nome, nada muda: renomeie ou exclua um deles antes.</p>
+<div style="display:flex;flex-direction:column;gap:8px">{{range $.JoinOthers}}<label class="opt"><input type="radio" name="outro" value="{{.ID}}" required> <span><b>{{.Name}}</b> <span class="path">{{template "pastas" .}}</span></span></label>{{end}}</div>
+<p class="note" style="margin:0">Se os dois tiverem um arquivo com o mesmo nome, nada muda: antes, exclua um deles (Excluir… na linha do arquivo).</p>
 <div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Juntar</button></div></form>
 </div></div>{{end}}
 {{with .Reg.Migrate}}<div class="modal" id="migrar" role="dialog" aria-labelledby="mig-t"><div class="box wide">
@@ -240,8 +251,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Done}}<div class="top"><div><h2 id="destino-t">{{if .OK}}{{.OK}} {{if eq .OK 1}}arquivo ligado a projeto{{else}}arquivos ligados a projetos{{end}}{{else}}Arquivos guardados{{end}}</h2><p>Os valores estão cifrados no cofre.{{if .Left}} {{.Left}} {{if eq .Left 1}}ficou{{else}}ficaram{{end}} em A organizar.{{end}}</p></div></div>
 <ul class="donelist">{{range .Done}}<li>{{.}}</li>{{end}}</ul>
 <div class="warnbox"><b>Apague os arquivos originais.</b> Eles continuam em texto puro onde estavam (Downloads, área de trabalho, pasta do projeto). O navegador não diz ao EnvGuard onde estão, por isso ele não pode apagá-los.</div>
-<p class="note" style="margin:0">Para usar: <code>envguard run &lt;tag&gt; -- &lt;comando&gt;</code>, na pasta do projeto. Por exemplo: <code>envguard run dev -- nest start --watch</code>. O arquivo marcado como padrão da pasta dispensa a tag: <code>envguard run -- &lt;comando&gt;</code>.</p>
+<p class="note" style="margin:0">Para usar: <code>envguard run &lt;tag&gt; -- &lt;comando&gt;</code>, na pasta do projeto. Por exemplo: <code>envguard run dev -- nest start --watch</code>. O arquivo marcado como padrão do projeto dispensa a tag: <code>envguard run -- &lt;comando&gt;</code>.</p>
 <div class="actions"><a class="btn primary" href="{{$.Base}}/projetos">Concluir</a></div>
+{{else if not .Valid}}<div class="top"><div><h2 id="destino-t">Nada foi guardado</h2><p>Nenhum dos arquivos enviados é um .env com variáveis, então nada foi para o cofre.</p></div></div>
+<ul class="donelist">{{range .Rows}}<li>{{.Name}}: {{.Err}}</li>{{end}}</ul>
+<div class="actions"><span class="grow"></span><a class="btn ghost" href="{{$.Base}}/projetos">Voltar</a><a class="btn primary" href="{{$.Base}}/projetos#enviar">Enviar outros arquivos</a></div>
 {{else}}<div class="top"><div><h2 id="destino-t">Conferir: tag e projeto</h2><p>Os arquivos já estão cifrados no cofre, com o nome original. Confira a tag de cada um; o projeto é opcional: sem ele, o arquivo fica em A organizar. Só contamos as variáveis.</p></div></div>
 {{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/enviar/destino?envio={{.ID}}" style="display:flex;flex-direction:column;gap:16px">
@@ -266,8 +280,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{.File.Rel}}">
 <datalist id="pastas-ligar">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
 {{if .Projects}}<fieldset class="pickproj"><legend>Projeto</legend>
-{{range .Projects}}<label class="opt"><input type="radio" name="projeto" value="{{.ID}}"{{if eq $.Link.Project .ID}} checked{{end}}> <span><b>{{.Name}}</b>{{if not .Here}} <span class="tag neutral">sem pasta neste computador</span>{{end}}<br><span class="path">{{.Entry}}</span></span></label>{{end}}
-<label class="opt"><input type="radio" name="projeto" value="nova"{{if eq .Project ""}} checked{{end}}> <span class="grow"><b>Projeto novo</b>, numa pasta deste computador:<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" placeholder="Escolha ou escreva a pasta" aria-label="Pasta do projeto novo" style="font-family:var(--mono);margin-top:6px;width:100%"></span></label>
+{{range .Projects}}<label class="opt"><input type="radio" name="projeto" value="{{.ID}}" required{{if eq $.Link.Project .ID}} checked{{end}}> <span><b>{{.Name}}</b>{{if .Here}}<br><span class="path">{{template "pastas" .}}</span>{{else}} <span class="tag neutral">sem pasta neste computador</span>{{end}}</span></label>{{end}}
+<label class="opt"><input type="radio" name="projeto" value="nova" required{{if eq .Project "nova"}} checked{{end}}> <span class="grow"><b>Projeto novo</b>, numa pasta deste computador:<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" placeholder="Escolha ou escreva a pasta" aria-label="Pasta do projeto novo" style="font-family:var(--mono);margin-top:6px;width:100%"></span></label>
 </fieldset>{{else}}
 <label class="field">Pasta do projeto<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" required placeholder="Escolha ou escreva a pasta" style="font-family:var(--mono)"></label>{{end}}
 <label class="field">Tag<input type="text" name="tag" value="{{.Tag}}" maxlength="32" pattern="[A-Za-z0-9_\-]*" placeholder="dev, prd, cliente-x"><span class="note">a-z, 0-9, - e _ · vazio: sem tag</span></label>
@@ -293,8 +307,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <div class="dellist">{{range .DeleteList}}{{if .Head}}<div class="dhead">{{.Head}}{{if .HeadPath}} <span class="path">{{.HeadPath}}</span>{{end}}</div>{{end}}<label class="opt"><input type="checkbox" name="f" value="{{.File}}"{{if .Checked}} checked{{end}}><span class="grow"><b>{{.Project}}</b><br><span class="mono">{{.Name}}</span></span><span>{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}</span><span class="where">{{.Where}}{{if .Warn}}<br><span class="bad">{{.Warn}}</span>{{end}}</span></label>{{else}}<p class="note">Nenhum arquivo nesta lista.</p>{{end}}</div>
 <div class="warnbox"><b>No cofre, os arquivos saem com um commit: as versões anteriores ficam no histórico do cofre.</b><br>Na pasta do projeto, o arquivo é apagado e só volta se estiver no git do projeto.</div>
+<p class="marcados note" style="margin:0" aria-live="polite">Marcados: </p>
 <label class="field">Para confirmar mais de um arquivo, digite: excluir N (N = quantos marcou)<input type="text" name="confirmar" autocomplete="off" placeholder="excluir 2" style="max-width:240px;font-family:var(--mono)"></label>
-<div class="actions"><span class="grow">Pede autenticação completa. Nada é decifrado.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a><button class="btn danger" type="submit">Excluir</button></div>
+<div class="actions"><span class="grow">Pede autenticação completa. Nada é decifrado.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a><button class="btn danger" type="submit" data-eg-texto="Pedindo aprovação…">Excluir</button></div>
 </form>
 </div></div>{{end}}
 {{with .DeleteOne}}<div class="modal open" id="excluir-um" role="dialog" aria-labelledby="excluir-um-t"><div class="box">
@@ -304,11 +319,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="f" value="{{.File}}"><input type="hidden" name="um" value="1">
 <div class="dellist"><div class="opt"><span class="grow"><b>{{.Project}}</b><br><span class="mono">{{.Name}}</span></span><span>{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}</span><span class="where">{{.Where}}{{if .Warn}}<br><span class="bad">{{.Warn}}</span>{{end}}</span></div></div>
 <div class="warnbox">{{if .Warn}}<b>Este arquivo não volta depois de excluído.</b>{{else if eq .Where "na pasta do projeto"}}O arquivo é apagado; ele volta pelo git do projeto.{{else}}<b>O arquivo sai do cofre com um commit</b>; as versões anteriores ficam no histórico do cofre.{{end}}</div>
-<div class="actions"><span class="grow">Pede autenticação completa. Nada é decifrado.</span><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn danger" type="submit">Excluir</button></div>
+<div class="actions"><span class="grow">Pede autenticação completa. Nada é decifrado.</span><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn danger" type="submit" data-eg-texto="Pedindo aprovação…">Excluir</button></div>
 </form>
 </div></div>{{end}}
 {{if .CanExport}}<div class="modal" id="exportar" role="dialog" aria-labelledby="exportar-t"><div class="box">
-<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa nesta janela; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num único zip. Pede a autenticação completa nesta janela; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/exportar" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <div style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px">{{range .Groups}}<div class="dhead">{{.Name}}{{if .Dir}} <span class="path">{{.Dir}}</span>{{end}}</div>{{range .Rows}}{{if and (not .Missing) (not .Problem) (not .PlainValues)}}<label class="opt"><input type="checkbox" name="f" value="{{.File}}" checked> <span>{{if not .Dir}}<b>{{.Name}}</b> · {{end}}<span class="mono">{{.Base}}</span>{{if .Tag}} <span class="tag env">{{.Tag}}</span>{{end}}{{if .Default}} <span class="tag ok">padrão</span>{{end}}</span></label>{{end}}{{end}}{{end}}</div>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Exportar</button></div></form>
@@ -580,9 +595,10 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </body>
 </html>
 
+{{define "pastas"}}{{$n := 0}}{{range .Folders}}{{if .Mine}}{{if $n}} · {{end}}{{.Path}}{{$n = 1}}{{end}}{{end}}{{if not .Here}}sem pasta neste computador{{end}}{{end}}
 {{define "seletor"}}{{with .Picker}}<div class="modal open" id="seletor" role="dialog" aria-labelledby="sel-t"><div class="box">
 <div class="top"><div><h2 id="sel-t">{{if eq .For "projeto"}}Adicionar pasta deste computador{{else if eq .For "proteger"}}Escolher a pasta do projeto{{else}}Procurar a pasta dos projetos{{end}}</h2><p>{{if eq .For "projeto"}}Escolha a pasta do projeto {{.ProjectName}} neste computador. {{end}}Só os nomes das pastas aparecem; nada é lido dos arquivos.</p></div><a class="x" href="{{$.Base}}/{{if eq .For "cofre"}}cofre{{else}}projetos{{end}}#" aria-label="Fechar">✕</a></div>
-{{if .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
+{{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{else if .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <div class="chips">{{$pv := .}}{{range .Shortcuts}}<a class="tag {{if eq .Path $pv.Dir}}ok{{else}}neutral{{end}}" href="{{$.Base}}/{{if eq $pv.For "cofre"}}cofre{{else}}projetos{{end}}?escolher={{$pv.For}}{{if $pv.Project}}&amp;projeto={{$pv.Project}}{{end}}&amp;em={{.Path}}#seletor">{{.Name}}</a>{{end}}</div>
 <div class="crumbs">{{range $i, $c := .Crumbs}}{{if $i}}<span class="path">›</span>{{end}}{{if eq $c.Path $pv.Dir}}<b class="mono">{{$c.Name}}</b>{{else}}<a class="mono" href="{{$.Base}}/{{if eq $pv.For "cofre"}}cofre{{else}}projetos{{end}}?escolher={{$pv.For}}{{if $pv.Project}}&amp;projeto={{$pv.Project}}{{end}}&amp;em={{$c.Path}}#seletor">{{$c.Name}}</a>{{end}}{{end}}</div>
 <div class="pick">{{if .Up}}<a class="d" href="{{$.Base}}/{{if eq .For "cofre"}}cofre{{else}}projetos{{end}}?escolher={{.For}}{{if .Project}}&amp;projeto={{.Project}}{{end}}&amp;em={{.Up}}#seletor"><span>↰</span><span class="grow path">voltar</span></a>{{end}}
@@ -590,8 +606,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .More}}<p class="note" style="margin:0">Mais {{.More}} pastas não aparecem; cole o caminho abaixo.</p>{{end}}
 <details><summary>Colar um caminho</summary>
 {{if eq .For "projeto"}}<form method="post" action="{{$.Base}}/projeto/pasta" class="bar" style="margin:8px 0 0"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.Project}}">{{else}}<form method="get" action="{{$.Base}}/{{if eq .For "cofre"}}cofre{{else}}projetos{{end}}" class="bar" style="margin:8px 0 0">{{end}}<input type="text" name="{{if eq .For "proteger"}}proteger{{else}}pasta{{end}}" placeholder="/home/voce/src/site" style="flex:1;font-family:var(--mono)" aria-label="Caminho da pasta"><button class="btn" type="submit">Usar</button></form></details>
+{{if eq .For "projeto"}}{{if .Wide}}<div class="warnbox" style="margin:0">Esta pasta não pode ser a pasta de um projeto: a pasta pessoal, a raiz e as pastas acima delas abrangem todos os projetos. Entre na pasta do projeto e escolha-a.</div>{{else if .Owner}}<div class="warnbox" style="margin:0"><b>Esta pasta já é de {{.Owner}}.</b> Se escolher, ela sai de {{.Owner}} e o <code>envguard run</code> nela passa a usar os arquivos de {{.ProjectName}}.</div>{{end}}{{end}}
 <div class="actions"><span class="grow path mono">{{.Dir}}</span><a class="btn ghost" href="{{$.Base}}/{{if eq .For "cofre"}}cofre{{else}}projetos{{end}}#">Cancelar</a>
-{{if eq .For "projeto"}}<form method="post" action="{{$.Base}}/projeto/pasta" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.Project}}"><input type="hidden" name="pasta" value="{{.Dir}}"><button class="btn primary" type="submit">Escolher esta pasta</button></form>
+{{if eq .For "projeto"}}{{if not .Wide}}<form method="post" action="{{$.Base}}/projeto/pasta" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.Project}}"><input type="hidden" name="pasta" value="{{.Dir}}">{{if .OwnerID}}<input type="hidden" name="tirar" value="{{.OwnerID}}">{{end}}<button class="btn primary" type="submit">{{if .Owner}}Tirar de {{.Owner}} e escolher{{else}}Escolher esta pasta{{end}}</button></form>{{end}}
 {{else if eq .For "proteger"}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.Dir}}#proteger">Escolher esta pasta</a>
 {{else}}<a class="btn primary" href="{{$.Base}}/cofre?pasta={{.Dir}}">Procurar nesta pasta</a>{{end}}</div>
 </div></div>{{end}}{{end}}

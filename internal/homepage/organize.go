@@ -57,7 +57,15 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 			return "", errNotFound
 		}
 		rel := r.PostFormValue("arquivo")
-		project, dir := r.PostFormValue("projeto"), strings.TrimSpace(r.PostFormValue("pasta"))
+		project, dir := r.PostFormValue("projeto"), expandHome(strings.TrimSpace(r.PostFormValue("pasta")))
+		// Nothing comes chosen (a click on Ligar must not pick the first
+		// project): the choice is required.
+		if project == "" && s.hasProjects() {
+			return "", errors.New("escolha o projeto, ou Projeto novo com a pasta dele")
+		}
+		if project == "nova" && dir == "" {
+			return "", errors.New("escreva a pasta do projeto novo")
+		}
 		if project == "nova" {
 			project = ""
 		} else if project != "" {
@@ -78,8 +86,21 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 		if err != nil {
 			return "", err
 		}
-		return msg, nil
+		return s.withProjectName(msg), nil
 	})
+}
+
+// withProjectName shows the project by its name where a message ends with
+// its place in the vault (local/<nome>, github.com/…): the user knows the
+// project by the name (doc 06 §24).
+func (s *Server) withProjectName(msg string) string {
+	msg = strings.TrimSpace(msg)
+	for _, p := range s.regView().Projects {
+		if p.Entry != "" && p.Name != "" && strings.HasSuffix(msg, " "+p.Entry) {
+			return strings.TrimSuffix(msg, p.Entry) + p.Name
+		}
+	}
+	return msg
 }
 
 func (s *Server) setTag(host, base string) http.HandlerFunc {
@@ -100,12 +121,22 @@ func (s *Server) setTag(host, base string) http.HandlerFunc {
 
 // fillOrganize sets the "A organizar" block and its modals on the Projetos page.
 // After a failed POST the modal reopens with what was typed and the error.
+// It also reopens the modal of a failed project action (fillRegistryModals).
 func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
+	s.fillRegistryModals(d, r)
 	st := s.status()
 	if !s.canOrganize(st) {
 		return
 	}
-	d.Organize = s.Organize()
+	all := s.Organize()
+	// The search and the filters of the page also apply to "A organizar"
+	// (doc 06 §16.1): its files have no warning, so "Com aviso" hides them.
+	d.Organize = nil
+	for _, f := range all {
+		if organizeMatches(f, d.Query, d.Filter) {
+			d.Organize = append(d.Organize, f)
+		}
+	}
 	q := r.URL.Query()
 	want := q.Get("ligar")
 	post := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/organizar/ligar") && d.Error != ""
@@ -115,16 +146,13 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 	if want == "" {
 		return
 	}
-	for _, f := range d.Organize {
+	for _, f := range all {
 		if f.Rel != want {
 			continue
 		}
 		v := &linkView{File: f, Tag: f.Tag, Folders: s.folders()}
 		if s.Registry != nil {
 			v.Projects = s.Registry().Projects
-		}
-		if len(v.Projects) > 0 {
-			v.Project = v.Projects[0].ID
 		}
 		if post {
 			v.Project = r.PostFormValue("projeto")
@@ -139,6 +167,16 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 		d.Link = v
 		return
 	}
+}
+
+// organizeMatches applies the search and the filter of the page to a file of
+// "A organizar": the name or the tag contains the search.
+func organizeMatches(f OrganizeFile, query, filter string) bool {
+	if filter == "aviso" {
+		return false
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	return q == "" || strings.Contains(strings.ToLower(f.Name), q) || strings.Contains(strings.ToLower(f.Tag), q)
 }
 
 // knownProject says whether id is a project of the registry shown here.

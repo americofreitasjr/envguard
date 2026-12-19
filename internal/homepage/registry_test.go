@@ -156,13 +156,22 @@ func TestOrganizeLinkByName(t *testing.T) {
 	defer stop()
 	_, _, _ = s.UploadStore(".env", []byte("A="+canary+"\n"))
 	body, _ := do(t, http.MethodGet, u+"/projetos?ligar=a-organizar/.env.enc", http.StatusOK)
-	for _, want := range []string{"<b>Loja</b>", "sem pasta neste computador", `name="projeto" value="0123456789abcdef" checked`, "Projeto novo"} {
+	for _, want := range []string{"<b>Loja</b>", "sem pasta neste computador", `name="projeto" value="0123456789abcdef" required>`, `value="nova" required>`, "Projeto novo"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("modal sem %q", want)
 		}
 	}
+	// Nothing comes chosen, and the place in the vault does not show.
+	if strings.Contains(body, " checked>") || strings.Contains(body, "github.com/acme/loja") {
+		t.Error("o modal Ligar já vem com um projeto escolhido ou mostra a entrada do cofre")
+	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
-	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}, "projeto": {"0123456789abcdef"}, "pasta": {"/ignorada"}}
+	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}}
+	if code, page := postValues(t, u+"/organizar/ligar", form); code != http.StatusBadRequest || !strings.Contains(page, "escolha o projeto") || !strings.Contains(page, `id="ligar-projeto"`) {
+		t.Errorf("ligar sem escolher = %d", code)
+	}
+	form.Set("projeto", "0123456789abcdef")
+	form.Set("pasta", "/ignorada")
 	if code, _ := postValues(t, u+"/organizar/ligar", form); code != http.StatusOK {
 		t.Fatalf("ligar = %d", code)
 	}

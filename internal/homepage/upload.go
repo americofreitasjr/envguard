@@ -331,7 +331,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			continue
 		}
 		f.DirErr = ""
-		f.Dir, f.Project = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i))), ""
+		f.Dir, f.Project = expandHome(strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))), ""
 		// With projects in the registry, the project is chosen by name; a
 		// folder is typed only for a new project ("nova").
 		// A form made before the registry had projects has only the folder.
@@ -350,6 +350,14 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 					continue
 				}
 				f.Project = pick
+			}
+		}
+		// A folder that does not exist is refused here, on its line, and not
+		// after Guardar, when the file would fall into A organizar.
+		if f.Dir != "" {
+			if _, err := pickerDir(f.Dir); err != nil {
+				f.DirErr, bad = err.Error(), true
+				continue
 			}
 		}
 		tag, err := envfile.NormalizeTag(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
@@ -385,26 +393,36 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 	}
 	if bad {
 		s.put(p)
-		return "", errors.New("confira as tags antes de guardar")
+		return "", errors.New("confira as linhas marcadas antes de guardar")
 	}
 	for _, f := range p.files {
 		if f.Err != "" {
 			continue
 		}
 		if f.Dir != "" || f.Project != "" {
-			msg, err := s.OrganizeLink(f.Rel, f.Project, f.Dir, "", f.Tag, false)
+			// In the project the file keeps the name it was sent with: the
+			// -2 of A organizar only avoids a clash there (doc 06 §15.1).
+			name, final := "", path.Base(f.Rel)
+			if orig := f.Name + ".enc"; orig != final {
+				name, final = orig, orig
+			}
+			_, err := s.OrganizeLink(f.Rel, f.Project, f.Dir, name, f.Tag, false)
 			if err == nil {
-				p.done = append(p.done, "✓ "+msg)
+				p.done = append(p.done, fmt.Sprintf("✓ %s ligado a %s", final, s.projectLabel(f.Project, f.Dir)))
 				p.ok++
 				if f.Default {
 					dir := f.Dir
 					if f.Project != "" {
 						dir = s.projectFolderHere(f.Project)
 					}
-					if _, err := s.SetDefault(dir, path.Base(f.Rel)); err != nil {
-						p.done = append(p.done, fmt.Sprintf("  %s não virou o padrão: %v", f.Name, err))
+					what := "da pasta"
+					if s.Registry != nil {
+						what = "do projeto"
+					}
+					if _, err := s.SetDefault(dir, final); err != nil {
+						p.done = append(p.done, fmt.Sprintf("  %s não virou o padrão: %v", final, err))
 					} else {
-						p.done = append(p.done, fmt.Sprintf("  %s é o padrão da pasta", path.Base(f.Rel)))
+						p.done = append(p.done, fmt.Sprintf("  %s é o padrão %s", final, what))
 					}
 				}
 				continue
@@ -477,6 +495,28 @@ func (s *Server) uploadPage(id string) *uploadView {
 		v.Projects = s.Registry().Projects
 	}
 	return v
+}
+
+// projectLabel names the project a file went to: by its name in the
+// registry (the project chosen, or the one that has the folder here), else
+// the folder.
+func (s *Server) projectLabel(id, dir string) string {
+	for _, p := range s.regView().Projects {
+		if id != "" && p.ID == id {
+			return p.Name
+		}
+		if id == "" && dir != "" {
+			for _, f := range p.Folders {
+				if f.Mine && samePathLoose(f.Path, dir) {
+					return p.Name
+				}
+			}
+		}
+	}
+	if dir != "" {
+		return dir
+	}
+	return id
 }
 
 // hasProjects says whether the registry has projects to choose by name.

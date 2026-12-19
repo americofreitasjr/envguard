@@ -33,25 +33,115 @@ type pickerView struct {
 	Project     string // project id, with For == projeto
 	ProjectName string
 	Dir         string
-	Crumbs      []crumb
-	Shortcuts   []crumb
-	Up          string
-	Dirs        []pickerEntry
-	More        int // folders left out by the cap
-	Error       string
+	// Wide: Dir is the root, the home folder or above it; it cannot be a
+	// project folder (everything below would fall into the project).
+	Wide bool
+	// Owner and OwnerID: Dir is already a folder of another project here;
+	// choosing it takes it from that project, after a confirmation.
+	Owner, OwnerID string
+	Crumbs         []crumb
+	Shortcuts      []crumb
+	Up             string
+	Dirs           []pickerEntry
+	More           int // folders left out by the cap
+	Error          string
 }
 
-// pickerDir checks a folder chosen in the picker: absolute and a folder.
+// pickerDir checks a folder chosen in the picker: absolute (or starting with
+// ~, the home folder) and a folder.
 func pickerDir(p string) (string, error) {
-	p = strings.TrimSpace(p)
+	p = expandHome(strings.TrimSpace(p))
 	if p == "" || !filepath.IsAbs(p) {
-		return "", errors.New("escolha uma pasta")
+		return "", errors.New("escreva o caminho completo da pasta, por exemplo ~/projetos/site")
 	}
 	p = filepath.Clean(p)
 	if info, err := os.Stat(p); err != nil || !info.IsDir() {
 		return "", errors.New("a pasta não existe: " + p)
 	}
 	return p, nil
+}
+
+// expandHome turns a leading ~ into the home folder: the fields suggest
+// ~/source.
+func expandHome(p string) string {
+	if p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
+		return p
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return p
+	}
+	return filepath.Join(h, p[1:])
+}
+
+// pickerSafe refuses a folder reached through a link or a hidden folder
+// (R35): the listing never shows them, and the address must not open them
+// either. The top-level folders of the system (/tmp, /var on macOS) and the
+// path down to the home folder are not checked: they may be links set by the
+// system.
+func pickerSafe(d string) error {
+	above := map[string]bool{}
+	for _, sc := range pickerShortcuts() {
+		for a := filepath.Clean(sc.Path); ; a = filepath.Dir(a) {
+			above[a] = true
+			if filepath.Dir(a) == a {
+				break
+			}
+		}
+	}
+	for c := filepath.Clean(d); !above[c]; c = filepath.Dir(c) {
+		parent := filepath.Dir(c)
+		if parent == c || filepath.Dir(parent) == parent {
+			return nil
+		}
+		if strings.HasPrefix(filepath.Base(c), ".") {
+			return errors.New("pastas ocultas não aparecem no seletor")
+		}
+		if info, err := os.Lstat(c); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("o seletor não segue atalhos (links); escolha a pasta de verdade")
+		}
+	}
+	return nil
+}
+
+// tooWide says whether a folder is the root, the home folder or a folder
+// above it (or above another shortcut, such as /mnt/c/Users): as a project
+// folder, every folder below would fall into that project.
+func tooWide(d string) bool {
+	d = filepath.Clean(d)
+	if filepath.Dir(d) == d {
+		return true
+	}
+	for _, sc := range pickerShortcuts() {
+		for a := filepath.Clean(sc.Path); ; a = filepath.Dir(a) {
+			if samePathLoose(a, d) || (runtime.GOOS == "windows" && strings.EqualFold(a, d)) {
+				return true
+			}
+			if filepath.Dir(a) == a {
+				break
+			}
+		}
+	}
+	return false
+}
+
+// errTooWide is the answer to a folder that is too wide for a project.
+var errTooWide = errors.New("escolha a pasta de um projeto: a pasta pessoal, a raiz e as pastas acima delas abrangem todos os projetos")
+
+// folderOwner is the project (id and name) that already has dir as a folder
+// of this machine, other than except; "" if none.
+func (s *Server) folderOwner(dir, except string) (id, name string) {
+	for _, p := range s.regView().Projects {
+		if p.ID == except {
+			continue
+		}
+		for _, f := range p.Folders {
+			if f.Mine && samePathLoose(f.Path, dir) {
+				return p.ID, p.Name
+			}
+		}
+	}
+	return "", ""
 }
 
 // pickerShortcuts: the home folder; in the WSL, the folders of the Windows;
@@ -116,6 +206,9 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 		dir = pv.Shortcuts[0].Path
 	}
 	d, err := pickerDir(dir)
+	if err == nil {
+		err = pickerSafe(d)
+	}
 	if err != nil {
 		pv.Error = err.Error()
 		if len(pv.Shortcuts) == 0 {
@@ -124,6 +217,10 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 		d = pv.Shortcuts[0].Path
 	}
 	pv.Dir = d
+	if pv.For == "projeto" {
+		pv.Wide = tooWide(d)
+		pv.OwnerID, pv.Owner = s.folderOwner(d, pv.Project)
+	}
 	pv.Crumbs = crumbsOf(d)
 	if parent := filepath.Dir(d); parent != d {
 		pv.Up = parent
