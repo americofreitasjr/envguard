@@ -231,8 +231,12 @@ func write(path string, d *Device) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmpName, path)
+	return rename(tmpName, path)
 }
+
+// rename is os.Rename; tests replace it to see a failed swap leaves no
+// temporary file behind.
+var rename = os.Rename
 
 func Load(path string) (*Device, error) {
 	if runtime.GOOS != "windows" {

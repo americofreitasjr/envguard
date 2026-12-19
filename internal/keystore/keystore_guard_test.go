@@ -435,3 +435,42 @@ func TestNewAppliesDefaultsButKeepsChoices(t *testing.T) {
 		t.Fatal("identidade sem formato age")
 	}
 }
+
+// When the last step (the swap) fails, Save and Update return the error,
+// leave no temporary file and keep the old file as it was.
+func TestWriteRenameFailsLeavesNoTemp(t *testing.T) {
+	boom := errors.New("falha simulada")
+	orig := rename
+	t.Cleanup(func() { rename = orig })
+	rename = func(string, string) error { return boom }
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "device")
+	d, _ := New(Config{})
+	if err := Save(path, d); !errors.Is(err, boom) {
+		t.Fatalf("Save: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("Save deixou arquivos: %v", entries)
+	}
+
+	rename = orig
+	if err := Save(path, d); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename = func(string, string) error { return boom }
+	if err := Update(path, d); !errors.Is(err, boom) {
+		t.Fatalf("Update: %v", err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "device" {
+		t.Fatalf("Update deixou arquivos: %v", entries)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Fatal("Update mudou o arquivo apesar da falha")
+	}
+}

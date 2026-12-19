@@ -309,7 +309,15 @@ func TestIsWSLFromEnv(t *testing.T) {
 // never follows a redirect.
 func TestWaitingAnswers(t *testing.T) {
 	cases := map[string]http.HandlerFunc{
-		"500":         func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) },
+		"500": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) },
+		"500 com sim": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(500)
+			w.Write([]byte(`{"esperando":true}`))
+		},
+		"201 com sim": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(201)
+			w.Write([]byte(`{"esperando":true}`))
+		},
 		"json ruim":   func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("{esperando")) },
 		"falso":       func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(`{"esperando":false}`)) },
 		"redirect":    func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/sim", http.StatusFound) },
@@ -324,6 +332,14 @@ func TestWaitingAnswers(t *testing.T) {
 			t.Errorf("%s: tido como esperando", name)
 		}
 		srv.Close()
+	}
+	// The right answer is the only one taken as waiting.
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a/x"+StatusSuffix, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(`{"esperando":true}`)) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if !Waiting(context.Background(), srv.URL+"/a/x") {
+		t.Error("200 com esperando=true não tido como esperando")
 	}
 	if Waiting(context.Background(), "::nao é url") {
 		t.Error("endereço inválido tido como esperando")
