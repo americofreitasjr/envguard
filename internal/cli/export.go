@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -13,8 +14,10 @@ import (
 	"github.com/americofreitasjr/envguard/internal/export"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 // Export operations (doc 01 §10.8).
@@ -88,6 +91,18 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	if err != nil {
 		return "", fmt.Errorf("preparar pedido: %w", err)
 	}
+	if op == opExport {
+		// A vault file is named by its project, not by the vault folder
+		// (achado 60 da bateria de QA).
+		if vf, ok := a.vaultFileOf(abs[0]); ok {
+			projectFile := ""
+			if vf.Folder != "" {
+				projectFile = filepath.Join(vf.Folder, filepath.FromSlash(vf.Rel))
+			}
+			req.SetProject(vf.Folder, projectFile, vf.Entry+"/"+vf.Rel)
+			req.Project = vf.Name
+		}
+	}
 	if origin != "" {
 		req.Origin = append([]string{origin}, req.Origin...)
 	}
@@ -124,7 +139,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			if err != nil {
 				return "", nil, fmt.Errorf("decifrar %s: %w", p, err)
 			}
-			items = append(items, export.Item{ZipPath: zipPath(p), Source: p, Values: kvs})
+			items = append(items, export.Item{ZipPath: a.zipPath(p), Source: p, Values: kvs})
 			for _, kv := range kvs {
 				names = append(names, kv.Key)
 			}
@@ -191,7 +206,11 @@ func formatLabel(f string) string {
 }
 
 // zipPath names a file inside the export: "<project>/<path without .enc>".
-func zipPath(file string) string {
+// A vault file takes the name of its project.
+func (a *App) zipPath(file string) string {
+	if vf, ok := a.vaultFileOf(file); ok {
+		return vf.Name + "/" + strings.TrimSuffix(vf.Rel, ".enc")
+	}
 	dir := filepath.Dir(file)
 	root := gitRoot(dir)
 	if root == "" {
@@ -199,4 +218,61 @@ func zipPath(file string) string {
 	}
 	rel := projects.RelPath(root, file)
 	return filepath.Base(root) + "/" + strings.TrimSuffix(filepath.ToSlash(rel), ".enc")
+}
+
+// vaultFile is a file of the vault seen as a project file.
+type vaultFile struct {
+	Entry  string // the project's folder in the vault
+	Rel    string // path inside the project, forward slashes
+	Name   string // the project's name
+	Folder string // the project's folder on this computer, if any
+}
+
+// vaultFileOf finds the project of a vault file: by the registry (doc 06
+// §24), else by the shape of the entry (local/<nome>, host/dono/repo).
+func (a *App) vaultFileOf(file string) (vaultFile, bool) {
+	rel, ok := (&vault.Repo{Dir: a.vaultDir()}).Contains(file)
+	if !ok {
+		return vaultFile{}, false
+	}
+	var vf vaultFile
+	var reg *registry.Registry
+	if r, _, err := a.loadRegistry(); err == nil {
+		reg = r
+		for _, p := range reg.Projects {
+			if p.Into == "" && vault.ValidEntry(p.Entry) && strings.HasPrefix(rel, p.Entry+"/") && len(p.Entry) > len(vf.Entry) {
+				vf.Entry, vf.Name = p.Entry, p.Name
+			}
+		}
+	}
+	if vf.Entry == "" {
+		parts := strings.Split(rel, "/")
+		n := 3
+		if parts[0] == "local" {
+			n = 2
+		}
+		if len(parts) <= n {
+			return vaultFile{}, false
+		}
+		vf.Entry = strings.Join(parts[:n], "/")
+	}
+	vf.Rel = strings.TrimPrefix(rel, vf.Entry+"/")
+	if vf.Name == "" {
+		vf.Name = path.Base(vf.Entry)
+	}
+	if s, ok := a.regSigner(); ok && reg != nil {
+		if m, err := reg.Mine(s); err == nil && m != nil {
+			for folder, id := range m.Folders {
+				if _, p := reg.Resolve(id); p != nil && p.Entry == vf.Entry && (vf.Folder == "" || folder < vf.Folder) {
+					vf.Folder = folder // the same folder every time
+				}
+			}
+		}
+	}
+	if vf.Folder == "" {
+		if f, ok := a.loadLinks()[vf.Entry]; ok {
+			vf.Folder = f
+		}
+	}
+	return vf, true
 }

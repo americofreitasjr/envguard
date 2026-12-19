@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
 )
 
 // Achado 8 da bateria de QA: uma opção desconhecida responde em português,
@@ -204,5 +206,33 @@ func TestLogAndVaultTexts(t *testing.T) {
 	app.Main([]string{"vault"})
 	if s := out.String(); strings.Contains(s, "vault remote") || strings.Contains(s, "Remote:") {
 		t.Errorf("vault: %q", s)
+	}
+}
+
+// Achado 60: exportar pelo editor um arquivo do cofre mostra o projeto, não
+// a pasta do cofre, e o arquivo baixado leva o nome do projeto.
+func TestExportVaultFileNamesProject(t *testing.T) {
+	app, tmp := vaultProject(t, "", "SECRET=EGCAN-exp00aa11bb22\n")
+	mustRun(t, app, 0, "init", "--yes", "--nome", "loja-api")
+	file := filepath.Join(app.VaultPath, "local", "loja-api", ".env.enc")
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	}
+	var got request.Request
+	app.ExportReleaser = func(_ keystore.Config, _ release.Continuation) release.Releaser {
+		return fakeReleaser{fn: func(_ context.Context, r *request.Request) (*release.Grant, error) {
+			got = *r
+			return nil, release.ErrDenied
+		}}
+	}
+	_, _ = app.exportFiles(context.Background(), opExport, []string{file}, "envguard edit")
+	if got.Project != "loja-api" || got.Vault != "local/loja-api/.env.enc" || !samePath(got.ProjectRoot, tmp) {
+		t.Fatalf("pedido: projeto=%q cofre=%q pasta=%q", got.Project, got.Vault, got.ProjectRoot)
+	}
+	if zp := app.zipPath(file); zp != "loja-api/.env" {
+		t.Fatalf("zipPath = %q", zp)
+	}
+	if zp := app.zipPath(filepath.Join(app.VaultPath, "github.com", "voce", "api", "web", ".env.enc")); zp != "api/web/.env" {
+		t.Fatalf("zipPath remoto = %q", zp)
 	}
 }
