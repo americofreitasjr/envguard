@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -72,14 +73,8 @@ func hashEvent(ev Event) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func lastHash(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
+// lastHash is the hash of the last event in data, the content of the audit.
+func lastHash(data []byte) (string, error) {
 	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	last := lines[len(lines)-1]
 	if strings.TrimSpace(last) == "" {
@@ -96,7 +91,24 @@ func (l *Log) Append(typ, requestID string, fields map[string]any) error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return err
 	}
-	prev, err := lastHash(l.path)
+	// Reading the last hash and writing the new line form one step, under an
+	// exclusive lock on the file: without it, two processes write two events
+	// with the same prev and the chain breaks for good.
+	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	release, err := lockAudit(f)
+	if err != nil {
+		return err
+	}
+	defer release()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return err
+	}
+	prev, err := lastHash(data)
 	if err != nil {
 		return err
 	}
@@ -127,11 +139,6 @@ func (l *Log) Append(typ, requestID string, fields map[string]any) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
 	if _, err = f.Write(append(line, '\n')); err != nil {
 		return err
 	}
