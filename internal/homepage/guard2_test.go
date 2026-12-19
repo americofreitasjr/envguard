@@ -63,3 +63,27 @@ func TestUploadInvalidDoesNotEchoValue(t *testing.T) {
 		}
 	}
 }
+
+// Configuração and Conectar name the methods of this computer, never "código,
+// login ou passkey" or "login ou código" fixed.
+func TestHomeTextsFollowMethod(t *testing.T) {
+	s, _, _ := setup(t) // app autenticador
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(page, "Depois de aprovar com o código do app, run e edit") || strings.Contains(page, "código, login ou passkey") {
+		t.Error("descrição do intervalo com texto fixo")
+	}
+	for _, c := range []struct {
+		st   Status
+		want string
+	}{
+		{Status{TOTP: true}, "(pede o código do app, como"},
+		{Status{}, "(pede o login, como"},
+		{Status{Passkeys: []PasskeyView{{ID: "p"}}}, "(pede o login ou a passkey, como"},
+	} {
+		if got := connectNotice(c.st); !strings.Contains(got, c.want) {
+			t.Errorf("%+v: %q", c.st, got)
+		}
+	}
+}
