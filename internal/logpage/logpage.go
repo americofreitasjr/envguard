@@ -114,7 +114,7 @@ var fieldLabels = map[string]string{
 	"entry": "pasta no cofre", "error": "erro", "file": "arquivo", "filename": "nome do arquivo", "file_sha256": "hash do arquivo",
 	"files": "arquivos", "folder": "pasta", "format": "formato", "from": "de", "git_dirty": "git com alterações",
 	"git_head": "commit do git", "git_remote": "remote do git", "issuer": "emissor do login",
-	"merged": "juntado", "method": "método", "mode": "modo", "new_recovery": "recuperação nova",
+	"merged": "somado a um arquivo com o mesmo nome", "method": "método", "mode": "modo", "new_recovery": "recuperação nova",
 	"nonce": "nonce", "op": "operação", "origin_heuristic": "pedido por", "plain_env_present": ".env em texto puro presente",
 	"previous": "anterior", "previous_folder": "pasta anterior", "previous_reauth_window_sec": "intervalo anterior (s)",
 	"previous_vault_remote": "repositório anterior", "project": "projeto", "project_root": "pasta do projeto",
@@ -134,6 +134,13 @@ var fieldLabels = map[string]string{
 	// achado novo 35
 	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",
 	"passkey_kind": "tipo da passkey",
+}
+
+// typeFieldLabels names a field whose meaning depends on the event: "merged"
+// of a sync of the vault is not the one of a file linked from A organizar
+// (reteste: never "juntado", which is Juntar projetos).
+var typeFieldLabels = map[string]map[string]string{
+	"vault": {"merged": "alterações dos dois lados combinadas"},
 }
 
 // opLabels names the operations of a request ("op"), as the summary does.
@@ -381,7 +388,10 @@ func (s *Server) row(ev audit.Event) row {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		label := fieldLabels[k]
+		label := typeFieldLabels[ev.Type][k]
+		if label == "" {
+			label = fieldLabels[k]
+		}
 		if label == "" {
 			label = k
 		}
