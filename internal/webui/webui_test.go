@@ -124,3 +124,30 @@ func TestPagesUseCommonStyle(t *testing.T) {
 	css, _, _ := strings.Cut(string(frag), `{{define "audit-body"}}`)
 	check("audit.html", css)
 }
+
+// T119 (doc 06 §27.5, static rules): the "modal" behavior closes with Esc and
+// a click outside (taking the hash out without reloading), focuses the first
+// field, gives the focus back to the opener and keeps Tab inside.
+func TestModalBehavior(t *testing.T) {
+	src := Files()["js/20-modal.js"]
+	for _, want := range []string{
+		`EG.comportamento("modal"`,
+		`ev.key === "Escape"`, `ev.target === atual`,
+		`history.replaceState(null, "", location.pathname + location.search)`,
+		`focarPrimeiro`, `INPUT|SELECT|TEXTAREA`,
+		`abridor`, `volta.focus()`,
+		`ev.key !== "Tab"`, `ultimo.focus()`, `primeiro.focus()`,
+		`"hashchange"`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("20-modal.js sem %q", want)
+		}
+	}
+	if strings.Contains(src, "location.reload") || strings.Contains(src, "location.href =") {
+		t.Error("fechar o modal não pode recarregar a página")
+	}
+	// The core accepts several behaviors in one data-eg (data-eg="gravando modal").
+	if !strings.Contains(Files()["js/00-nucleo.js"], `split(/\s+/)`) {
+		t.Error("o núcleo precisa aceitar uma lista de comportamentos")
+	}
+}

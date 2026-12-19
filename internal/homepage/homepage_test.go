@@ -116,8 +116,9 @@ func TestHomeIndex(t *testing.T) {
 			strings.Contains(body, " onclick=") || strings.Contains(body, " onsubmit=") || strings.Contains(body, "http://") || strings.Contains(body, "https://") {
 			t.Errorf("%s: script fora do pacote ou recurso externo", p)
 		}
-		if !strings.Contains(body, `<body data-eg="gravando">`) {
-			t.Errorf("%s: sem o Gravando…", p)
+		// T114 and T119: Gravando… and the modal behavior on every page.
+		if !strings.Contains(body, `<body data-eg="gravando modal">`) {
+			t.Errorf("%s: sem o Gravando… ou sem o comportamento dos modais", p)
 		}
 		do(t, http.MethodPost, u+p, http.StatusMethodNotAllowed)
 	}
@@ -1171,4 +1172,32 @@ func TestHomeEditError(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("erro tardio da edição não apareceu na home")
+}
+
+// T119 (doc 06 §27.5, presence): the home turns on the "modal" behavior, and
+// every modal still works without script: it opens by :target (or comes open
+// from the server) and has the ✕ to close.
+func TestModalsWorkWithoutScript(t *testing.T) {
+	s, _, _ := setup(t)
+	s.ProtectPlan = func(d string) (ProtectPlan, error) { return ProtectPlan{Dir: d}, nil }
+	s.Protect = func(d string) (string, error) { return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	modal := regexp.MustCompile(`(?s)<div class="modal( open)?" id="([^"]+)" role="dialog"(.*?)</div>\s*</div>`)
+	seen := 0
+	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao"} {
+		body, _ := do(t, http.MethodGet, u+p, http.StatusOK)
+		if !strings.Contains(body, `<body data-eg="gravando modal">`) || !strings.Contains(body, ".modal:target") {
+			t.Errorf("%s: sem o comportamento dos modais ou sem :target", p)
+		}
+		for _, m := range modal.FindAllStringSubmatch(body, -1) {
+			seen++
+			if !strings.Contains(m[3], `class="x"`) {
+				t.Errorf("%s: o modal %s não tem o ✕", p, m[2])
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("nenhum modal encontrado")
+	}
 }
