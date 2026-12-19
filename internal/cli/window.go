@@ -1,11 +1,11 @@
 package cli
 
 import (
-	"strconv"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/release"
 )
 
@@ -98,17 +98,10 @@ func formatWindow(sec int) string {
 	d := time.Duration(sec) * time.Second
 	switch {
 	case d%time.Hour == 0:
-		return fmtPlural(int(d/time.Hour), "hora", "horas")
+		return logpage.Plural(int(d/time.Hour), "hora", "horas")
 	case d%time.Minute == 0:
-		return fmtPlural(int(d/time.Minute), "minuto", "minutos")
+		return logpage.Plural(int(d/time.Minute), "minuto", "minutos")
 	default:
 		return d.String()
 	}
-}
-
-func fmtPlural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }

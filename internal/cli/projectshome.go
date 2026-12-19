@@ -12,6 +12,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -266,7 +267,7 @@ func plural(n int, one, many string) string {
 
 // count writes "1 arquivo" or "2 arquivos" (nada de "arquivo(s)").
 func count(n int, one, many string) string {
-	return fmt.Sprintf("%d %s", n, plural(n, one, many))
+	return logpage.Plural(n, one, many)
 }
 
 func (a *App) renameProject(id, name string) (string, error) {

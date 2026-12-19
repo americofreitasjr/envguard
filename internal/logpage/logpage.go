@@ -173,19 +173,13 @@ func DurationLabel(d time.Duration) string {
 		return "menos de 1 minuto"
 	}
 	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
-	unit := func(n int, one, many string) string {
-		if n == 1 {
-			return "1 " + one
-		}
-		return strconv.Itoa(n) + " " + many
-	}
 	switch {
 	case h == 0:
-		return unit(m, "minuto", "minutos")
+		return Plural(m, "minuto", "minutos")
 	case m == 0:
-		return unit(h, "hora", "horas")
+		return Plural(h, "hora", "horas")
 	}
-	return unit(h, "hora", "horas") + " e " + unit(m, "minuto", "minutos")
+	return Plural(h, "hora", "horas") + " e " + Plural(m, "minuto", "minutos")
 }
 
 // TypeLabel names an audit event type for people.
@@ -420,11 +414,11 @@ func fallbackSummary(ev audit.Event) string {
 	switch n := ev.Fields["files"].(type) {
 	case []any:
 		if len(n) > 0 {
-			parts = append(parts, plural(len(n), "arquivo", "arquivos"))
+			parts = append(parts, Plural(len(n), "arquivo", "arquivos"))
 		}
 	case float64:
 		if n > 0 {
-			parts = append(parts, plural(int(n), "arquivo", "arquivos"))
+			parts = append(parts, Plural(int(n), "arquivo", "arquivos"))
 		}
 	}
 	if r, ok := ev.Fields["vault_remote"].(string); ok && r != "" && len(parts) == 0 {
@@ -469,7 +463,9 @@ func vaultParts(text string) string {
 	return strings.Join(parts, " · ")
 }
 
-func plural(n int, one, many string) string {
+// Plural is "0 arquivos", "1 arquivo", "2 arquivos": never "arquivo(s)".
+// It is the only copy: the home and the terminal use it too.
+func Plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
 	}
