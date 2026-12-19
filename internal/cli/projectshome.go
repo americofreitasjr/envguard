@@ -274,6 +274,16 @@ func (a *App) renameProject(id, name string) (string, error) {
 	if name == "" {
 		return "", errors.New("escreva um nome")
 	}
+	// The same name again (a form sent twice, B2 do manual) changes nothing
+	// and says what the last rename did, never "X agora se chama X".
+	if reg, _, err := a.loadRegistry(); err == nil {
+		if p := reg.Projects[id]; p != nil && p.Into == "" && p.Name == name {
+			if from := a.lastRename(id, name); from != "" {
+				return fmt.Sprintf("%s agora se chama %s.", from, name), nil
+			}
+			return fmt.Sprintf("O projeto já se chama %s.", name), nil
+		}
+	}
 	var old string
 	err := a.regUpdate(nil, "projetos: renomear", func(reg *registry.Registry, _ *registry.Machine) ([]string, error) {
 		p := reg.Projects[id]
@@ -317,7 +327,8 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		}
 		return ""
 	}
-	kept, lost := effective(pi), effective(pf)
+	own, lost := effective(pi), effective(pf)
+	kept := own
 	if kept == "" {
 		kept = lost
 	}
@@ -386,23 +397,49 @@ func (a *App) joinProjects(into, from string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	fields := map[string]any{"action": "join", "project_id": into, "from_project": from, "moved": moved}
+	fields := map[string]any{"action": "join", "project_id": into, "from_project": from, "moved": moved, "project_name": pi.Name, "from_name": pf.Name}
 	if len(movedFiles) > 0 {
 		fields["files"], fields["moved_from"] = movedFiles, movedFrom
 	}
 	_ = audit.Open(a.auditPath()).Append("projects", "", fields)
 	msg := fmt.Sprintf("%s foi juntado a %s (%d %s).", pf.Name, pi.Name, moved, plural(moved, "arquivo", "arquivos"))
-	return msg + joinDefaultNote(pf.Name, kept, lost), nil
+	return msg + joinDefaultNote(pf.Name, own, lost), nil
+}
+
+// lastRename is the name project id had before it was last renamed to name,
+// from the audit; "" when the audit does not say.
+func (a *App) lastRename(id, name string) string {
+	events, err := audit.ReadAll(a.auditPath())
+	if err != nil {
+		return ""
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		f := events[i].Fields
+		if events[i].Type != "projects" || f["action"] != "rename" || f["project_id"] != id {
+			continue
+		}
+		from, _ := f["from"].(string)
+		if f["to"] == name && from != name {
+			return from
+		}
+		return ""
+	}
+	return ""
 }
 
 // joinDefaultNote says, after a join, which file stays the default of the
-// project (one project has one default, doc 06 §24.5) when the absorbed
-// project had another one (novo 3 da terceira rodada de QA).
-func joinDefaultNote(from, kept, lost string) string {
-	if kept == "" || lost == "" || kept == lost {
+// project (one project has one default, doc 06 §24.5): own is the default the
+// project that stays had (marked, or its .env.enc), lost the one of the
+// project joined to it (from). The home shows this text as it is (novo 3 da
+// terceira rodada e itens 1 e 3 do reteste).
+func joinDefaultNote(from, own, lost string) string {
+	switch {
+	case lost == "" || own == lost:
 		return ""
+	case own == "":
+		return fmt.Sprintf(" O padrão do projeto passa a ser %s, que era o de %s.", lost, from)
 	}
-	return fmt.Sprintf(" O arquivo padrão do projeto continua %s; o %s de %s deixou de ser o padrão (troque em Usar como padrão).", kept, lost, from)
+	return fmt.Sprintf(" O arquivo padrão do projeto continua %s; o %s de %s deixou de ser o padrão (troque em Usar como padrão).", own, lost, from)
 }
 
 func (a *App) addProjectFolder(id, dir string) (string, error) {
@@ -457,7 +494,7 @@ func (a *App) resignRegistry() {
 	if m == nil {
 		return
 	}
-	req, err := request.NewNoFile("projects", []string{"envguard", "home", "regravar pastas"})
+	req, err := a.pageReq(request.NewNoFile("projects", []string{"envguard", "home", "regravar pastas"}))
 	if err != nil {
 		return
 	}

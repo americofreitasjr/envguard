@@ -93,6 +93,9 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 		req, err = request.New(op, abs[0], nil)
 	} else {
 		req, err = request.NewBatch(op, abs, nil)
+		if err == nil {
+			a.labelFiles(req)
+		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("preparar pedido: %w", err)
@@ -285,4 +288,37 @@ func (a *App) vaultFileOf(file string) (vaultFile, bool) {
 		}
 	}
 	return vf, true
+}
+
+// pageReq names the files of req by their project (FileRef.Label, B3 do
+// manual) and marks a request started on the home (the App of the home sends
+// the vault, a.send): "Quem pediu" starts with the home, and the folder the
+// home was opened in, which says nothing about the request, leaves the
+// details (reteste da terceira rodada de QA, item 5).
+func (a *App) pageReq(req *request.Request, err error) (*request.Request, error) {
+	if err != nil || req == nil {
+		return req, err
+	}
+	a.labelFiles(req)
+	if a.send == nil {
+		return req, nil
+	}
+	for _, o := range req.Origin {
+		if o == originHome || o == originEditor {
+			return req, nil
+		}
+	}
+	req.Origin = append([]string{originHome}, req.Origin...)
+	req.Cwd = req.ProjectRoot
+	if samePath(req.Cwd, a.vaultDir()) {
+		req.Cwd = "" // files of the vault: the vault's folder is not a project
+	}
+	return req, nil
+}
+
+// labelFiles names the files of req by their project (FileRef.Label).
+func (a *App) labelFiles(req *request.Request) {
+	for i := range req.Files {
+		req.Files[i].Label = a.pathLabel(req.Files[i].Path)
+	}
 }

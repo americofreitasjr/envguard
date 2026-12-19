@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -95,8 +96,8 @@ func cleanComputerName(s string) string {
 }
 
 // computers lists the keys that open vault files, with their names. The
-// recovery key is not a computer and is left out.
-func computers(repo *vault.Repo, files []string, self, recovery string) []homepage.Computer {
+// recovery keys are not computers and are left out.
+func computers(repo *vault.Repo, files []string, self string, recovery ...string) []homepage.Computer {
 	names := loadComputerNames(repo.Dir)
 	count := map[string]int{}
 	for _, f := range files {
@@ -114,7 +115,7 @@ func computers(repo *vault.Repo, files []string, self, recovery string) []homepa
 	}
 	var out []homepage.Computer
 	for key, n := range count {
-		if key == recovery {
+		if key == "" || slices.Contains(recovery, key) {
 			continue
 		}
 		c := homepage.Computer{Key: key, Name: names[key], Files: n, Total: len(files), This: key == self}
@@ -137,6 +138,9 @@ func computers(repo *vault.Repo, files []string, self, recovery string) []homepa
 // --cofre, approved in the home's window, doc 06 §27.3), then drops its name.
 func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
 	if dev := h.device(); dev != nil && dev.Config.RecoveryRecipient == pub {
+		return "", errRecoveryKey
+	}
+	if repo := (&vault.Repo{Dir: h.a.vaultDir()}); vaultRecovery(repo.Dir) == pub && opensAll(repo, pub) {
 		return "", errRecoveryKey
 	}
 	if countWith(h.vaultFiles(), pub) == 0 {
@@ -197,7 +201,7 @@ func (h *homeVault) removeFrom(a *App, entry string) int {
 	for _, f := range files {
 		full = append(full, filepath.Join(repo.Dir, filepath.FromSlash(f)))
 	}
-	req, err := request.NewBatch("vault-remove", full, []string{"vault", "remove", entry})
+	req, err := a.pageReq(request.NewBatch("vault-remove", full, []string{"vault", "remove", entry}))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
@@ -243,7 +247,7 @@ func (a *App) authorizeNoFile(op, event string, argv []string, fn func() (map[st
 	if dev == nil {
 		return 1
 	}
-	req, err := request.NewNoFile(op, argv)
+	req, err := a.pageReq(request.NewNoFile(op, argv))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1

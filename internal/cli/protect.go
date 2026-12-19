@@ -23,6 +23,7 @@ func (a *App) inFolder(dir string) (*App, *bytes.Buffer, *bytes.Buffer) {
 	child.Getwd = func() (string, error) { return dir, nil }
 	child.Stdin = strings.NewReader("")
 	child.Stdout, child.Stderr = &out, &errb
+	child.page = true
 	return &child, &out, &errb
 }
 
@@ -135,8 +136,11 @@ func (a *App) protect(dir string) (string, error) {
 	if code != 0 {
 		return "", sentenceErr(errors.New(strings.TrimPrefix(warn, "erro: ")))
 	}
-	if warn != "" {
-		msg += " " + warn
+	// The terminal's "aviso:" lines become sentences of the page's answer.
+	for _, line := range strings.Split(warn, "\n") {
+		if line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "aviso: ")); line != "" {
+			msg += " " + sentence(line)
+		}
 	}
 	return strings.ReplaceAll(strings.TrimSpace(msg), "\n", " "), nil
 }

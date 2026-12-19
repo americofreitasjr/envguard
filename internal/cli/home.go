@@ -298,7 +298,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		Scan:             scan,
 		OpenBrowser:      open,
 		Out:              stderr,
-		Summary:          shortField,
+		Summary:          a.auditSummary,
 		Export: func(w *homepage.Window, files []string) (string, error) {
 			return a.exportFromHome(ctx, w, files)
 		},
@@ -320,6 +320,9 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		fmt.Fprintln(stderr, why)
 	default:
 	}
+	// After Desinstalar from the window, its browser folder goes now that
+	// the home (and so the window) is closing (item 13 do reteste).
+	un.finishProfile(15 * time.Second)
 	select {
 	case <-hu.done:
 		hu.mu.Lock()

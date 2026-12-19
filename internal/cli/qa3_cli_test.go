@@ -132,7 +132,7 @@ func TestLogCommandLine(t *testing.T) {
 	ev := audit.Event{Type: "executed", Time: time.Now(), Fields: map[string]any{
 		"argv": []any{"printf", "%s|", "a b", "c'd", "", "x\ny $HOME"},
 	}}
-	got := formatAuditEvent(ev)
+	got := formatAuditEvent(ev, shortField)
 	if strings.Contains(got, "\n") {
 		t.Fatalf("quebra de linha: %q", got)
 	}
@@ -143,11 +143,11 @@ func TestLogCommandLine(t *testing.T) {
 	ev = audit.Event{Type: "executed", Time: time.Now(), Fields: map[string]any{
 		"argv": []any{"sh", "-c", `test -n "$API_KEY" && echo tem`},
 	}}
-	if got := formatAuditEvent(ev); !strings.HasSuffix(got, `sh -c 'test -n "$API_KEY" && echo tem'`) {
+	if got := formatAuditEvent(ev, shortField); !strings.HasSuffix(got, `sh -c 'test -n "$API_KEY" && echo tem'`) {
 		t.Fatalf("aspas: %q", got)
 	}
 	ev = audit.Event{Type: "denied", Time: time.Now(), Fields: map[string]any{"reason": "a\nb"}}
-	if got := formatAuditEvent(ev); strings.Contains(got, "\n") {
+	if got := formatAuditEvent(ev, shortField); strings.Contains(got, "\n") {
 		t.Fatalf("motivo em duas linhas: %q", got)
 	}
 }

@@ -528,9 +528,16 @@ func (a *App) vaultRemote(url string) int {
 	if !empty {
 		fmt.Fprintln(out, "O repositório já tem um cofre; sincronizando.")
 	}
+	// A vault without files takes the repository's history, and with it the
+	// repository's computadores.json: the name given in this computer's
+	// setup is written again (B5 do manual).
+	ownName := loadComputerNames(repo.Dir)[dev.Recipient()]
 	if _, err := repo.Sync(ctx); err != nil {
 		fmt.Fprintf(stderr, "aviso: %v\n", err)
 		return 1
+	}
+	if ownName != "" && loadComputerNames(repo.Dir)[dev.Recipient()] == "" {
+		a.setComputerName(repo, dev.Recipient(), ownName)
 	}
 	fmt.Fprintln(out, "Cofre sincronizado.")
 	return 0
@@ -540,7 +547,7 @@ func (a *App) vaultRemote(url string) int {
 // saves the device. change returns the audit fields.
 func (a *App) authorizeConfig(dev *keystore.Device, argv []string, change func() map[string]any) int {
 	stderr := a.stderr()
-	req, err := request.NewNoFile("config", argv)
+	req, err := a.pageReq(request.NewNoFile("config", argv))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1

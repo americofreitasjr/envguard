@@ -91,10 +91,10 @@ func (a *App) setReauthWindow(sec int) int {
 		return 1
 	}
 	if dev.Config.ReauthWindowSec == sec {
-		fmt.Fprintf(stdout, "Nada a mudar: reautenticar depois de %s.\n", formatWindow(sec))
+		fmt.Fprintf(stdout, "Nada a mudar: %s.\n", windowSentence(sec))
 		return 0
 	}
-	req, err := request.NewNoFile("config", []string{"config", "reauth", formatWindow(sec)})
+	req, err := a.pageReq(request.NewNoFile("config", []string{"config", "reauth", formatWindow(sec)}))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
@@ -121,7 +121,7 @@ func (a *App) setReauthWindow(sec int) int {
 	if err := log.Append("config", req.ID, map[string]any{"reauth_window_sec": sec, "previous_reauth_window_sec": before}); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
-	fmt.Fprintf(stdout, "Reautenticar depois de: %s\n", formatWindow(sec))
+	fmt.Fprintf(stdout, "Pronto: %s.\n", windowSentence(sec))
 	if sec > 0 {
 		fmt.Fprintln(stdout, "Dentro desse intervalo após um login ou código, run e edit pedem só o clique em Autorizar.")
 		fmt.Fprintln(stdout, "Atenção: nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar sem o código do app.")

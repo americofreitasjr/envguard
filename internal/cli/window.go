@@ -80,6 +80,17 @@ func (a *App) confirmReleaser(cfg keystore.Config, cont release.Continuation) re
 }
 
 // formatWindow describes the window for people: "a cada solicitação" for 0.
+// windowSentence says what the window is, in the words of the approval
+// page: "sem novo código ou login por 5 minutos", or "novo código ou login
+// a cada pedido" (itens 4, 6 e 20 do reteste: never "reautenticar depois de
+// a cada pedido").
+func windowSentence(sec int) string {
+	if sec <= 0 {
+		return "novo código ou login a cada pedido"
+	}
+	return "sem novo código ou login por " + formatWindow(sec)
+}
+
 func formatWindow(sec int) string {
 	if sec <= 0 {
 		return "a cada pedido"

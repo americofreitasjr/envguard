@@ -255,12 +255,16 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 }
 
 // machineName is how this machine appears to the others: the name the vault
-// gives it, else the installation name.
+// gives it, else the name of this machine's section of the registry (signed
+// by it), else the installation name (B5 do manual).
 func (a *App) machineName() string {
 	if dev := a.loadDeviceQuiet(); dev != nil {
 		if n := loadComputerNames(a.vaultDir())[dev.Recipient()]; n != "" {
 			return n
 		}
+	}
+	if reg, mine := a.myRegistry(); reg != nil && mine != nil && strings.TrimSpace(mine.Name) != "" {
+		return strings.TrimSpace(mine.Name)
 	}
 	return install.Current().Name()
 }
