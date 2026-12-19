@@ -152,3 +152,12 @@ func deniedTitle(r *http.Request) string {
 	}
 	return "Pedido negado"
 }
+
+// notFoundMsg is the page of an address that is not of the open request
+// (achado 9 da QA): the same "Página não encontrada" of the setup, in
+// Portuguese, instead of the browser's error page.
+const notFoundMsg = "Este endereço não é de um pedido em aberto. Quando o EnvGuard precisa de uma aprovação, ele abre a página certa sozinho."
+
+func writeNotFound(w http.ResponseWriter) {
+	writeResultPage(w, http.StatusNotFound, "Página não encontrada", notFoundMsg)
+}

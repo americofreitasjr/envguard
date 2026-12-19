@@ -137,7 +137,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
-		w.WriteHeader(http.StatusNotFound)
+		writeNotFound(w)
 	})
 	mux.HandleFunc(pathBase, func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)

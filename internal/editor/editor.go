@@ -40,6 +40,38 @@ const MaxNewRows = 200
 // Changes lists variable names only; never values.
 type Changes struct {
 	Added, Changed, Removed []string
+	// Renamed are the variables whose line only got another name, new to
+	// the file. They stay in Added and Removed too (the terminal and the
+	// audit list names); the result page shows them once, as renamed, like
+	// the editor's footer (achado 18 da QA).
+	Renamed []Rename
+}
+
+// Rename is a variable that got another name.
+type Rename struct{ From, To string }
+
+// AddedOnly is Added without the renamed ones.
+func (c Changes) AddedOnly() []string {
+	return without(c.Added, func(r Rename) string { return r.To }, c.Renamed)
+}
+
+// RemovedOnly is Removed without the renamed ones.
+func (c Changes) RemovedOnly() []string {
+	return without(c.Removed, func(r Rename) string { return r.From }, c.Renamed)
+}
+
+func without(names []string, key func(Rename) string, renamed []Rename) []string {
+	skip := map[string]bool{}
+	for _, r := range renamed {
+		skip[key(r)] = true
+	}
+	var out []string
+	for _, n := range names {
+		if !skip[n] {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (c Changes) Empty() bool { return len(c.Added)+len(c.Changed)+len(c.Removed) == 0 }
@@ -312,6 +344,7 @@ func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
 		}
 		return nil
 	}
+	var renames []Rename
 	i := 0
 	for _, l := range s.File.Lines {
 		if !l.IsVar {
@@ -325,6 +358,9 @@ func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
 		}
 		if err := add(e.key); err != nil {
 			return nil, ch, err
+		}
+		if e.key != l.Key {
+			renames = append(renames, Rename{From: l.Key, To: e.key})
 		}
 		l.Key = e.key
 		if e.val != old {
@@ -379,6 +415,15 @@ func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
 	sort.Strings(ch.Added)
 	sort.Strings(ch.Changed)
 	sort.Strings(ch.Removed)
+	removed := map[string]bool{}
+	for _, k := range ch.Removed {
+		removed[k] = true
+	}
+	for _, r := range renames {
+		if removed[r.From] && !orig[r.To] {
+			ch.Renamed = append(ch.Renamed, r)
+		}
+	}
 	return f.MarshalEnc(), ch, nil
 }
 
@@ -428,8 +473,9 @@ h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
 <h1>{{.Title}}</h1><p>{{.Message}}</p>{{if .Back}}<p class="back">Voltando à home… <a href="{{.Back}}">Voltar à home</a></p>{{end}}</div>
 {{if not .Changes.Empty}}<div class="sum">
 {{range .Changes.Changed}}<span class="dot" style="background:#B54708"></span><span class="k">Alterada</span><span class="v">{{.}}</span>{{end}}
-{{range .Changes.Added}}<span class="dot" style="background:#067647"></span><span class="k">Nova</span><span class="v">{{.}}</span>{{end}}
-{{range .Changes.Removed}}<span class="dot" style="background:#D92D20"></span><span class="k">Removida</span><span class="v">{{.}}</span>{{end}}
+{{range .Changes.Renamed}}<span class="dot" style="background:#B54708"></span><span class="k">Renomeada</span><span class="v">{{.From}} → {{.To}}</span>{{end}}
+{{range .Changes.AddedOnly}}<span class="dot" style="background:#067647"></span><span class="k">Nova</span><span class="v">{{.}}</span>{{end}}
+{{range .Changes.RemovedOnly}}<span class="dot" style="background:#D92D20"></span><span class="k">Removida</span><span class="v">{{.}}</span>{{end}}
 </div>{{end}}</div></body></html>`))
 
 // expiredPage answers a save (or anything else) that arrives after the editor

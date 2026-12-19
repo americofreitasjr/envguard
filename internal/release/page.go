@@ -7,8 +7,56 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/americofreitasjr/envguard/internal/install"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
+
+// machine is this computer's name as the person gave it in the setup
+// ("Notebook da Ana"), the same the home shows (achados 47 e 10 da QA).
+var machine string
+
+// SetMachine sets the name of this computer shown on the approval pages: in
+// the window title, before the folder and in the details. The CLI calls it
+// with the name given in the setup before asking for an approval; without
+// it, the pages use the system's name ("DEV-2024 · Linux").
+func SetMachine(name string) {
+	machine = strings.TrimSpace(name)
+	if machine != "" {
+		instance.SetWhere(machine)
+	}
+}
+
+// Machine is the name of this computer on the pages: the one given in the
+// setup, else the system's.
+func Machine() string {
+	if machine != "" {
+		return machine
+	}
+	return install.Current().Name()
+}
+
+// hostUser is the "Computador" line of the details: the name given in the
+// setup next to the system's, which the request carries.
+func hostUser(req *request.Request) string {
+	hu := req.Host + " / " + req.User
+	if machine != "" && machine != req.Host {
+		return machine + " · " + hu
+	}
+	return hu
+}
+
+// runFolder is the folder where a run's command runs, when it is not the
+// project's folder (a run in a subfolder, achado 12 da QA); "" otherwise.
+func runFolder(req *request.Request) string {
+	if req.Op != "run" || req.Cwd == "" || req.ProjectRoot == "" {
+		return ""
+	}
+	if strings.TrimRight(req.Cwd, `/\`) == strings.TrimRight(req.ProjectRoot, `/\`) {
+		return ""
+	}
+	return req.Cwd
+}
 
 // opNames name each operation in Portuguese: the page never shows the internal
 // name (edit, export, update…).
@@ -62,6 +110,11 @@ func configChange(req *request.Request) (key, value string) {
 	case "remote":
 		return "ENDEREÇO DO REPOSITÓRIO", hidePassword(req.Argv[2])
 	case "reauth":
+		// "0" is asking at every request: the same words as the home's
+		// choice, without the number (achado 92 da QA).
+		if v := strings.TrimSpace(req.Argv[2]); v == "0" || strings.HasPrefix(v, "0 ") {
+			return "NOVO CÓDIGO OU LOGIN", "A cada pedido"
+		}
 		return "SEM NOVO CÓDIGO OU LOGIN POR", req.Argv[2]
 	}
 	return "", ""
