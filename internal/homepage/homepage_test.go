@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -343,8 +344,9 @@ func TestHomeActions(t *testing.T) {
 func TestHomeVault(t *testing.T) {
 	s, dir, _ := setup(t)
 	var synced, linked, moved []string
+	behind := 1 // the conflict has changes to bring until it is resolved
 	s.Vault = func(scan []string) VaultView {
-		return VaultView{Dir: "/cofre", Exists: true, LastCommit: "init github.com/voce/api/.env.enc", Rows: []VaultRow{
+		return VaultView{Dir: "/cofre", Exists: true, Behind: behind, LastCommit: "init github.com/voce/api/.env.enc", Rows: []VaultRow{
 			{Entry: "github.com/voce/api", Files: []string{".env"}, Folder: "/src/api", State: "ok", Class: "ok"},
 			{Entry: "local/scripts", Files: []string{".env"}, State: "sem pasta nesta máquina", Class: "warn", Link: "local/scripts"},
 			{Entry: "github.com/voce/site", Files: []string{".env.enc (no projeto)"}, State: "no projeto", Class: "warn", Move: filepath.Join(dir, "api-pagamentos", ".env.enc")},
@@ -355,6 +357,7 @@ func TestHomeVault(t *testing.T) {
 		if prefer == "" {
 			return "", []VaultConflict{{File: "github.com/voce/api/.env.enc", What: "STRIPE_SECRET_KEY"}}, errors.New("a sincronização parou num conflito; nada foi alterado")
 		}
+		behind = 0
 		return "Alterações juntadas.", nil, nil
 	}
 	s.VaultTest = func(string) error { return nil }
@@ -392,8 +395,13 @@ func TestHomeVault(t *testing.T) {
 	if !strings.Contains(b, "STRIPE_SECRET_KEY") || !strings.Contains(b, `value="theirs"`) {
 		t.Fatal("conflito não mostrado com a escolha de lado")
 	}
-	if b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK); strings.Contains(b, "STRIPE_SECRET_KEY") {
-		t.Fatal("conflito mostrado de novo")
+	// The conflict stays on the page (and on Início) until it is resolved
+	// (achado 85).
+	if b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK); !strings.Contains(b, "STRIPE_SECRET_KEY") || !strings.Contains(b, `value="ours"`) {
+		t.Fatal("conflito sumiu ao recarregar")
+	}
+	if b, _ := do(t, http.MethodGet, u, http.StatusOK); !strings.Contains(b, "A sincronização do cofre parou") {
+		t.Fatal("Início sem o conflito")
 	}
 	post("/cofre/sincronizar", url.Values{"csrf": {csrf}, "manter": {"x"}}, http.StatusBadRequest)
 	if b := post("/cofre/sincronizar", url.Values{"csrf": {csrf}, "manter": {"theirs"}}, http.StatusOK); !strings.Contains(b, "Alterações juntadas") {
@@ -402,14 +410,25 @@ func TestHomeVault(t *testing.T) {
 	if len(synced) != 2 || synced[1] != "theirs" {
 		t.Fatalf("sync = %v", synced)
 	}
+	if b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK); strings.Contains(b, "STRIPE_SECRET_KEY") {
+		t.Fatal("conflito resolvido ainda aparece")
+	}
 
 	lb, _ := do(t, http.MethodGet, u+"/cofre?entrada=local/scripts", http.StatusOK)
-	if !strings.Contains(lb, `class="modal open" id="ligar"`) || !strings.Contains(lb, "Escolher a pasta de local/scripts") || !strings.Contains(lb, "/src/scripts") {
+	if !strings.Contains(lb, `class="modal open" id="ligar"`) || !strings.Contains(lb, "Escolher a pasta de scripts") || strings.Contains(lb, "pasta de local/") || !strings.Contains(lb, "/src/scripts") {
 		t.Fatal("página de ligação sem a entrada ou os candidatos")
 	}
 	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}}, http.StatusBadRequest)
-	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}, "pasta": {"/src/scripts"}}, http.StatusOK)
+	if b := post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}, "pasta": {"/src/scripts"}}, http.StatusOK); !strings.Contains(b, "scripts ligado à pasta /src/scripts.") || strings.Contains(b, "local/scripts ligado") {
+		t.Fatal("ligar sem a mensagem com o nome do projeto")
+	}
 	if len(linked) != 1 || linked[0] != "local/scripts=/src/scripts" {
+		t.Fatalf("link = %v", linked)
+	}
+	// A path typed in "Ou informe o caminho" wins over the suggested folder
+	// that comes checked (achado 80).
+	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}, "pasta": {"/src/scripts"}, "outra": {"/home/ana/pasta com espaço"}}, http.StatusOK)
+	if len(linked) != 2 || linked[1] != "local/scripts=/home/ana/pasta com espaço" {
 		t.Fatalf("link = %v", linked)
 	}
 	post("/cofre/mover", url.Values{"csrf": {csrf}, "arquivo": {"relativo/.env.enc"}}, http.StatusBadRequest)
@@ -417,6 +436,12 @@ func TestHomeVault(t *testing.T) {
 	if len(moved) != 1 {
 		t.Fatalf("move = %v", moved)
 	}
+	// Errors reopen the modal with what was typed (achado 84).
+	s.VaultTest = func(string) error { return errors.New("o endereço não respondeu") }
+	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@exemplo:x.git"}}, http.StatusBadRequest); !strings.Contains(b, `class="modal open" id="conectar"`) || !strings.Contains(b, `value="git@exemplo:x.git"`) {
+		t.Fatal("conectar com erro não reabriu o modal com o endereço")
+	}
+	s.VaultTest = func(string) error { return nil }
 	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}}, http.StatusOK); !strings.Contains(b, "Repositório conectado ao cofre.") {
 		t.Fatal("conectar sem o resultado")
 	}
@@ -886,6 +911,16 @@ func TestHomeUninstall(t *testing.T) {
 	post("/desinstalar/hook", url.Values{"pasta": {"/p/api"}}, http.StatusOK)
 	post("/desinstalar/remover", url.Values{"modo": {"tudo"}, "confirma": {"remover"}}, http.StatusBadRequest)
 	post("/desinstalar/remover", url.Values{"modo": {"tudo"}, "li": {"1"}, "confirma": {"sim"}}, http.StatusBadRequest)
+	// The error keeps what was checked and typed (achado 84).
+	resp, err := http.PostForm(u+"/desinstalar/remover", url.Values{"csrf": {csrf}, "modo": {"tudo"}, "li": {"1"}, "confirma": {"remove"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eb, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(eb), `name="li" value="1" checked`) || !strings.Contains(string(eb), `name="confirma" value="remove"`) {
+		t.Fatal("Remover tudo com erro perdeu o que foi marcado e digitado")
+	}
 	post("/desinstalar/remover", url.Values{"modo": {"tudo"}, "li": {"1"}, "confirma": {"Remover"}, "tirar": {"1"}}, http.StatusOK)
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(runs) == 1 && runs[0] == "true true" })
 	if hooks != 1 {
@@ -1272,5 +1307,144 @@ func TestNamesOpenTheEditor(t *testing.T) {
 		if got := post(bad); got != enc+"|" {
 			t.Errorf("chave %q: Edit recebeu %q, esperado só o arquivo", bad, got)
 		}
+	}
+}
+
+// Achado 40: an action that worked answers with a redirect (303) to the page,
+// with the notice kept in memory: reloading does not send the form again and
+// shows the notice only once. An error still answers with the page (400),
+// so the modals reopen with what was typed.
+func TestHomePostRedirects(t *testing.T) {
+	s, dir, _ := setup(t)
+	moved := 0
+	s.Vault = func([]string) VaultView { return VaultView{Dir: "/cofre", Exists: true} }
+	s.VaultMove = func(string) (string, error) { moved++; return "Copiado para o cofre.", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.PostForm(u+"/cofre/mover", url.Values{"csrf": {csrf}, "arquivo": {filepath.Join(dir, "api-pagamentos", ".env.enc")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	hu, _ := url.Parse(u)
+	loc := resp.Header.Get("Location")
+	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, hu.Path+"/cofre?aviso=") || moved != 1 {
+		t.Fatalf("POST = %d %q (moved %d)", resp.StatusCode, loc, moved)
+	}
+	page := u + loc[len(hu.Path):]
+	if b, _ := do(t, http.MethodGet, page, http.StatusOK); !strings.Contains(b, "Copiado para o cofre.") {
+		t.Fatal("aviso não apareceu depois do redirecionamento")
+	}
+	if b, _ := do(t, http.MethodGet, page, http.StatusOK); strings.Contains(b, "Copiado para o cofre.") || moved != 1 {
+		t.Fatal("recarregar repetiu o aviso ou a ação")
+	}
+	resp, _ = c.PostForm(u+"/cofre/mover", url.Values{"csrf": {csrf}, "arquivo": {"relativo/.env.enc"}})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("erro = %d, esperado 400 com a página", resp.StatusCode)
+	}
+}
+
+// Achados 77 e 78: Dar acesso refuses the recovery key and a computer that
+// already opens every file; Tirar acesso refuses the recovery key and a key
+// without access, all before any approval.
+func TestHomeVaultAccessChecks(t *testing.T) {
+	s, _, _ := setup(t)
+	const rec = "age1recrecrecrecrecrecrecrecrecrecrecrecrecrecrecrecrecrecr"
+	const note = "age1notenotenotenotenotenotenotenotenotenotenotenotenoten"
+	const stranger = "age1strangerstrangerstrangerstrangerstrangerstrangerstra"
+	status := s.Status
+	s.Status = func() Status { st := status(); st.RecoveryRecipient = rec; return st }
+	s.Vault = func([]string) VaultView {
+		return VaultView{Dir: "/cofre", Exists: true, Readable: 2, Computers: []Computer{{Key: note, Short: "…oten", Name: "Notebook", Files: 2, Total: 2}}}
+	}
+	s.VaultCheckKey = func(string) error { return nil }
+	asked := 0
+	s.VaultGrant = func(*Window, string, string) (string, error) { asked++; return "", nil }
+	s.VaultRevoke = func(*Window, string) (string, error) { asked++; return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	for _, c := range []struct {
+		path, key, want string
+	}{
+		{"/cofre/acesso", rec, "chave de recuperação"},
+		{"/cofre/acesso", note, "Notebook já tem acesso"},
+		{"/cofre/tirar", rec, "chave de recuperação"},
+		{"/cofre/tirar", stranger, "essa chave não tem acesso ao cofre"},
+	} {
+		resp, err := http.PostForm(u+c.path, url.Values{"csrf": {csrf}, "chave": {c.key}, "nome": {"recuperação"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(b), c.want) {
+			t.Fatalf("%s %s = %d, sem %q", c.path, c.key[:8], resp.StatusCode, c.want)
+		}
+		if c.path == "/cofre/acesso" && (!strings.Contains(string(b), `class="modal open" id="dar-acesso"`) || !strings.Contains(string(b), `value="`+c.key+`"`)) {
+			t.Fatal("dar acesso com erro não reabriu o modal com a chave")
+		}
+	}
+	if asked != 0 {
+		t.Fatalf("pediu aprovação %d vez(es)", asked)
+	}
+}
+
+// Achados 75 e 82: Procurar says what it found, refuses a folder that does
+// not exist and a whole disk, and keeps only folders that exist.
+func TestHomeVaultSearch(t *testing.T) {
+	s, dir, _ := setup(t)
+	proj := filepath.Join(dir, "src", "api")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var scans [][]string
+	s.Vault = func(scan []string) VaultView {
+		scans = append(scans, scan)
+		return VaultView{Dir: "/cofre", Exists: true, Rows: []VaultRow{{Entry: "github.com/voce/api", Name: "API", Folder: proj, State: "ok", Class: "ok"}}}
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	missing, root := filepath.Join(dir, "nao", "existe"), filepath.VolumeName(dir)+string(filepath.Separator)
+	for _, c := range []struct{ q, want string }{
+		{missing, "a pasta não existe"},
+		{root, "é o disco inteiro"},
+		{"", "Informe a pasta onde procurar"},
+		{filepath.Join(dir, "src"), "1 projeto do cofre tem pasta lá"},
+		{filepath.Join(dir, "api-pagamentos"), "nenhum projeto do cofre tem pasta lá"},
+	} {
+		b, _ := do(t, http.MethodGet, u+"/cofre?pasta="+url.QueryEscape(c.q), http.StatusOK)
+		if !strings.Contains(b, c.want) {
+			t.Fatalf("Procurar %q sem %q", c.q, c.want)
+		}
+	}
+	last := scans[len(scans)-1]
+	for _, d := range last {
+		if d == root || d == missing {
+			t.Fatalf("pasta inválida ficou na busca: %v", last)
+		}
+	}
+	if (runtime.GOOS != "windows" && (!wholeDisk("/mnt/c") || wholeDisk("/mnt/c/Users"))) || wholeDisk(dir) {
+		t.Fatal("wholeDisk")
+	}
+}
+
+// Achado 100: the error of "Verificar atualização" without network is short
+// and in Portuguese, without the address or the Go details.
+func TestUpdateError(t *testing.T) {
+	raw := `consultar as versões: Get "https://api.github.com/repos/x/y/releases?per_page=30": dial tcp: lookup api.github.com: connect: network is unreachable`
+	if got := updateError(raw); got != "Não foi possível consultar o GitHub (sem conexão). Tente de novo mais tarde." {
+		t.Fatalf("updateError = %q", got)
+	}
+	if got := updateError(`consultar as versões: Get "https://api.github.com/x": resposta 403`); strings.Contains(got, "http") || !strings.HasPrefix(got, "Não foi possível verificar: consultar as versões") {
+		t.Fatalf("updateError = %q", got)
+	}
+	if updateError("") != "" {
+		t.Fatal("erro vazio")
 	}
 }
