@@ -91,8 +91,8 @@ eles no ambiente. Cada execução pede aprovação de novo.
 A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
 nome dele. Sem tag, usa o arquivo padrão do projeto (home: Projetos → Usar
 como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f sempre vencem o
-padrão. Numa subpasta do projeto, vale o mesmo que na pasta do projeto. A tag de cada arquivo aparece e se troca na home
-(Projetos).
+padrão. Numa subpasta do projeto, vale o mesmo que na pasta do projeto. A tag
+de cada arquivo aparece e se troca na home (Projetos).
 
 Opções (antes do --):
   -f <arquivo>     arquivo cifrado pelo nome
