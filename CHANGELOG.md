@@ -2,6 +2,26 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.7 — 19/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Aprovação na mesma janela.** Editar, Exportar e as ações do Cofre pedem a aprovação na própria janela da home e voltam para ela depois; negar volta com "Negado." (doc 06 §27).
+* **Nomes que abrem a edição.** Clicar no nome de uma variável abre o editor já nela, com o valor em foco (doc 06 §27).
+* **Modais mais fáceis.** Fecham com Esc ou com um clique fora, e o primeiro campo já vem em foco (doc 06 §27).
+* **A home fecha com a janela.** Fechar a janela de aplicativo encerra a home, e no WSL, Linux e macOS o `envguard` devolve o terminal. `envguard home --fechar` encerra a home aberta (doc 06 §27).
+* **Sem terminal no Windows.** O atalho do menu Iniciar abre a home pelo novo `envguardw.exe`, sem uma janela de terminal junto (doc 06 §27).
+* **Setup mais simples.** No passo 2, cada opção mostra só os campos que usa (doc 06 §26).
+* **Homebrew e Scoop.** As versões oficiais passam a gerar os pacotes para instalar com `brew` e `scoop`; as versões de teste não (doc 06 §28).
+* **Visual único.** Todas as páginas locais usam o mesmo visual.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 e da rc.6 e as correções da rc.2 à rc.5. Para testar, prefira a instalação de teste.
+* As aprovações da Configuração ainda abrem numa janela própria.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.7
+
 ## v0.5.0-rc.6 — 18/12/2026
 
 ### O que mudou
