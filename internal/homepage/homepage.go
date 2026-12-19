@@ -1811,18 +1811,6 @@ func (s *Server) entryName(entry string) string {
 	return entry
 }
 
-// expandHome turns "~" and "~/…" into the home folder.
-func expandHome(p string) string {
-	if p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
-		return p
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return p
-	}
-	return filepath.Join(home, p[1:])
-}
-
 // maxSearched is how many Procurar folders the Cofre keeps searching.
 const maxSearched = 5
 
