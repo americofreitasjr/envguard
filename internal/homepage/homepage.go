@@ -269,7 +269,10 @@ type Server struct {
 	Stop <-chan struct{}
 	// Started is called once the page is served by this process (not when
 	// another home of the installation was already open and only reopened).
-	Started         func()
+	Started func()
+	// ActionWait is how long closing by Stop or by the time limit waits for
+	// the action in progress (dar acesso, recifrar, …); 0 => 3 minutes.
+	ActionWait      time.Duration
 	NewRecovery     func() (string, error)
 	IncludeRecovery func()
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
@@ -299,6 +302,7 @@ type Server struct {
 	expires time.Time
 	mu      sync.Mutex
 	busy    bool
+	actions sync.WaitGroup // the action started by start, while it runs
 	// backURL is the home's /volta (doc 06 §27.3); handed is the last action
 	// that held the home's window, and result its result, shown once.
 	backURL string
@@ -853,10 +857,38 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
+		return nil // Ctrl+C: closes at once, as before
 	case <-time.After(timeout):
 	case <-s.Stop:
 	}
+	// The window closed, --fechar, the time limit: an action already
+	// approved (recifrar, gravar, commit) ends before the home does (doc 06
+	// §27.12); the page stays served meanwhile.
+	s.waitActions(ctx, out)
 	return nil
+}
+
+// waitActions waits for the action in progress, up to ActionWait or ctx.
+func (s *Server) waitActions(ctx context.Context, out io.Writer) {
+	s.mu.Lock()
+	busy := s.busy
+	s.mu.Unlock()
+	if !busy {
+		return
+	}
+	limit := s.ActionWait
+	if limit <= 0 {
+		limit = 3 * time.Minute
+	}
+	fmt.Fprintln(out, "EnvGuard: esperando a operação em andamento terminar antes de encerrar a home.")
+	done := make(chan struct{})
+	go func() { s.actions.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-time.After(limit):
+		fmt.Fprintln(out, "EnvGuard: a operação em andamento não terminou a tempo; a home encerrou assim mesmo.")
+	}
 }
 
 var errNotFound = fmt.Errorf("ação indisponível")
@@ -872,11 +904,13 @@ func (s *Server) start(fn func()) error {
 		return errBusy
 	}
 	s.busy = true
+	s.actions.Add(1)
 	go func() {
 		defer func() {
 			s.mu.Lock()
 			s.busy = false
 			s.mu.Unlock()
+			s.actions.Done()
 		}()
 		fn()
 	}()

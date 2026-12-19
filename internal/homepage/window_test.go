@@ -216,3 +216,74 @@ func TestGravandoOutlastsApprovalWait(t *testing.T) {
 		t.Fatalf("Gravando… solta em %d ms, antes da espera da aprovação (%v)", ms, approvalWait)
 	}
 }
+
+// Closing the home (its window closed, --fechar, the time limit) waits for
+// the action in progress, which may be recifrando the vault after the
+// approval; up to ActionWait. Ctrl+C still closes at once.
+func TestHomeCloseWaitsForAction(t *testing.T) {
+	// serve's Run ends when its ctx is cancelled; here Stop closes it.
+	s, _, _ := setup(t)
+	stopCh := make(chan struct{})
+	s.Stop = stopCh
+	s.Out = io.Discard
+	s.OpenBrowser = func(string) error { return nil }
+	release := make(chan struct{})
+	ended := make(chan struct{})
+	if err := s.start(func() { <-release; close(ended) }); err != nil {
+		t.Fatal(err)
+	}
+	returned := make(chan struct{})
+	go func() { _ = s.Run(context.Background()); close(returned) }()
+	close(stopCh)
+	select {
+	case <-returned:
+		t.Fatal("a home encerrou no meio da operação")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a home não encerrou depois da operação")
+	}
+	<-ended
+
+	// An action that does not end: the home closes after ActionWait.
+	s, _, _ = setup(t)
+	stopCh = make(chan struct{})
+	s.Stop, s.ActionWait, s.Out = stopCh, 50*time.Millisecond, io.Discard
+	s.OpenBrowser = func(string) error { return nil }
+	block := make(chan struct{})
+	defer close(block)
+	if err := s.start(func() { <-block }); err != nil {
+		t.Fatal(err)
+	}
+	returned = make(chan struct{})
+	go func() { _ = s.Run(context.Background()); close(returned) }()
+	close(stopCh)
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a home ficou presa numa operação que não termina")
+	}
+
+	// Ctrl+C: at once.
+	s, _, _ = setup(t)
+	s.Out = io.Discard
+	s.OpenBrowser = func(string) error { return nil }
+	block2 := make(chan struct{})
+	defer close(block2)
+	if err := s.start(func() { <-block2 }); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	returned = make(chan struct{})
+	go func() { _ = s.Run(ctx); close(returned) }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("Ctrl+C esperou a operação")
+	}
+}
