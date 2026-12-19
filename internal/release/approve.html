@@ -60,7 +60,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{if .PlainEnvPresent}}<div class="warnbox">Existe um <code>.env</code> em texto puro no projeto.</div>{{end}}
 {{if eq .Op "delete"}}<div class="warnbox">{{if eq (len .Files) 1}}O arquivo acima vai ser excluído. Do cofre, ele sai com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só volta se estiver no git.{{else}}Os arquivos acima vão ser excluídos. Do cofre, eles saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git.{{end}} Nada é decifrado.</div>{{end}}
 {{if or (eq .Op "export") (eq .Op "export_all")}}<div class="warnbox">Este pedido entrega os valores {{if eq (len .Files) 1}}do arquivo acima{{else if .Files}}de todos os {{len .Files}} arquivos acima{{else}}de todas as variáveis do arquivo{{end}} de uma vez, para baixar. Depois de autorizar, você escolhe o formato: cifrado com senha ou texto puro.</div>{{end}}
-{{if .Confirm}}<div class="note">Sem novo código ou login até {{.WindowUntil}}: você se autenticou há pouco. Confira o pedido.</div>{{end}}
+{{if .Confirm}}<div class="note">Sem novo {{.ConfirmWords}} até {{.WindowUntil}}: você se autenticou há pouco. Confira o pedido.</div>{{end}}
 {{if .TOTP}}
 <form method="post" action="/a/{{.PathID}}/approve" id="approve" data-decide>
 <input type="hidden" name="csrf" value="{{.Csrf}}">

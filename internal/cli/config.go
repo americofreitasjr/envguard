@@ -10,6 +10,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
 
@@ -91,7 +92,7 @@ func (a *App) setReauthWindow(sec int) int {
 		return 1
 	}
 	if dev.Config.ReauthWindowSec == sec {
-		fmt.Fprintf(stdout, "Nada a mudar: %s.\n", windowSentence(sec))
+		fmt.Fprintf(stdout, "Nada a mudar: %s.\n", windowSentence(sec, release.MethodWords(dev.Config)))
 		return 0
 	}
 	req, err := a.pageReq(request.NewNoFile("config", []string{"config", "reauth", formatWindow(sec)}))
@@ -121,10 +122,11 @@ func (a *App) setReauthWindow(sec int) int {
 	if err := log.Append("config", req.ID, map[string]any{"reauth_window_sec": sec, "previous_reauth_window_sec": before}); err != nil {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
-	fmt.Fprintf(stdout, "Pronto: %s.\n", windowSentence(sec))
+	fmt.Fprintf(stdout, "Pronto: %s.\n", windowSentence(sec, release.MethodWords(dev.Config)))
 	if sec > 0 {
-		fmt.Fprintln(stdout, "Dentro desse intervalo após um login ou código, run e edit pedem só o clique em Autorizar.")
-		fmt.Fprintln(stdout, "Atenção: nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar sem o código do app.")
+		ask := release.MethodAsk(dev.Config)
+		fmt.Fprintf(stdout, "Dentro desse intervalo, depois de aprovar com %s, run e edit pedem só o clique em Autorizar.\n", ask)
+		fmt.Fprintf(stdout, "Atenção: nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar sem %s.\n", ask)
 	}
 	return 0
 }

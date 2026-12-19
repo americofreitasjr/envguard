@@ -218,8 +218,12 @@ func TestRegistryJoin(t *testing.T) {
 	if from == "" || from == into {
 		t.Fatal("segundo projeto")
 	}
-	if _, err := app.joinProjects(into, from); err != nil {
+	msg, err := app.joinProjects(into, from)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(msg, "loja-wsl foi juntado a loja (1 arquivo).") {
+		t.Fatalf("mensagem de juntar: %q", msg)
 	}
 	if _, err := os.Stat(filepath.Join(app.VaultPath, "github.com", "voce", "loja", "dev.env.enc")); err != nil {
 		t.Fatal("o arquivo não foi para o projeto")

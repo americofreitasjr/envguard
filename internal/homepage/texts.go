@@ -3,7 +3,6 @@ package homepage
 import (
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -39,13 +38,8 @@ func isTerminal(w io.Writer) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// plural is "1 arquivo", "2 arquivos": never "arquivo(s)".
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
-}
+// plural: see logpage.Plural.
+var plural = logpage.Plural
 
 // scanNotes says the notes of the index in words: "varredura de X: stat X:
 // no such file or directory" is "Não foi possível procurar em X: a pasta não

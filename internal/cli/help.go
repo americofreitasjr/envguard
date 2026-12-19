@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
 )
 
 // Ajuda da CLI: printUsage é o resumo (envguard sem argumentos, envguard help)
@@ -147,7 +150,7 @@ continua valendo e tem precedência.
            repositório para tudo e mostra o conflito, sem escolher por você.
            Depois, --manter aqui ou --manter remote escolhe o lado só dessas
            variáveis
-  remote   conecta o cofre a um repositório privado (pede login ou código)
+  remote   conecta o cofre a um repositório privado (pede {metodo})
   clone    computador novo: traz o cofre do repositório e mostra como dar acesso
   move     leva o .env.enc do projeto para o cofre e pergunta se pode tirá-lo do projeto
   link     liga um projeto do cofre sem repositório próprio a uma pasta deste computador
@@ -225,7 +228,7 @@ Opções:
 
 Sem argumentos, mostra a configuração deste computador.
 
-reauth define por quanto tempo, depois de um login ou código do app, run e edit
+reauth define por quanto tempo, depois de aprovar com {metodo}, run e edit
 pedem só o clique em Autorizar, sem nova autenticação. O padrão é 0: a
 autenticação é pedida a cada solicitação. Mudar o valor pede autenticação
 completa. Máximo: 12h.
@@ -267,8 +270,20 @@ func (a *App) printCommandHelp(w io.Writer, cmd string) bool {
 	if page, ok := retired[cmd]; ok {
 		fmt.Fprintf(w, "Este comando sai do terminal numa próxima versão; use a home (envguard) → %s.\n\n", page)
 	}
-	fmt.Fprint(w, text)
+	fmt.Fprint(w, strings.ReplaceAll(text, "{metodo}", a.helpMethod()))
 	return true
+}
+
+// helpMethod names, in the help, what this computer asks to approve ("o
+// código do app", "o login ou a passkey"); before the setup, "a autenticação
+// completa". It reads the configuration only: nothing is changed.
+func (a *App) helpMethod() string {
+	if p := a.devicePath(); p != "" {
+		if dev, err := keystore.Load(p); err == nil {
+			return release.MethodAsk(dev.Config)
+		}
+	}
+	return "a autenticação completa"
 }
 
 // wantsHelp diz se os argumentos de um comando pedem ajuda. Só olha antes de

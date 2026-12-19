@@ -84,6 +84,9 @@ type approveData struct {
 	// window, until WindowUntil (HH:MM).
 	Confirm     bool
 	WindowUntil string
+	// ConfirmWords names the methods of this computer on the Confirm page
+	// ("código", "login ou passkey"): see MethodWords.
+	ConfirmWords string
 	// Subject says what is asked, in plain words (doc 06 §13.2-16). KeyHead and
 	// KeyEnd split the key that gains or loses access, so its end stands out
 	// (doc 06 §13.2-1: the person compares it with the other computer).
@@ -211,9 +214,8 @@ func subject(req *request.Request) string {
 		switch configKind(req) {
 		case "remote":
 			return "Conectar o cofre a um repositório"
-		case "reauth":
-			return "Mudar o tempo sem novo código ou login"
 		}
+		// reauth: setAuthWords writes it with the words of the page.
 		return "Mudar a configuração deste computador"
 	case "projects":
 		return "Gravar de novo as pastas deste computador no registro de projetos"

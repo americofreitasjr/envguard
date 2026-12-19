@@ -601,7 +601,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultTest(u); err != nil {
 			return "", err
 		}
-		return s.lend(r.Context(), w, base, "/cofre", "O endereço responde. A aprovação para conectar o repositório abriu numa nova janela (pede login ou código, como toda mudança de configuração).", opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
+		return s.lend(r.Context(), w, base, "/cofre", connectNotice(s.status()), opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
 	}))
 	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
@@ -1109,6 +1109,13 @@ func authWords(st Status) string {
 		w += " ou passkey"
 	}
 	return w
+}
+
+// connectNotice is the note while the approval to connect the vault's
+// repository is open: it names what this computer asks (reteste: never
+// "login ou código" fixed).
+func connectNotice(st Status) string {
+	return "O endereço responde. A aprovação para conectar o repositório abriu numa nova janela (pede " + authAsk(st) + ", como toda mudança de configuração)."
 }
 
 // authAsk is what the approval asks, with the article: "o código do app",

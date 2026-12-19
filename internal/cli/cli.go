@@ -926,8 +926,9 @@ func (a *App) cmdRun(args []string) int {
 			fmt.Fprintln(stderr, deniedLine(reason))
 			return 3
 		default:
-			_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
-			fmt.Fprintf(stderr, "erro: %v\n", err)
+			text := a.failText(err)
+			_ = auditLog.Append("error", req.ID, map[string]any{"error": text})
+			fmt.Fprintf(stderr, "erro: %s\n", text)
 			return 1
 		}
 	}
@@ -1566,6 +1567,9 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 		}
 		return fmt.Sprint(ev.Fields["email"])
 	case "config":
+		if _, ok := ev.Fields["vault_remote"]; ok {
+			return connectVaultLabel
+		}
 		if dir, ok := ev.Fields["default_folder"].(string); ok {
 			from, _ := ev.Fields["from"].(string)
 			to, _ := ev.Fields["to"].(string)
@@ -1584,7 +1588,7 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "passkey preferida: " + fmt.Sprint(ev.Fields["passkey_name"])
 		}
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
-			return windowSentence(int(v))
+			return windowSentence(int(v), "")
 		}
 		if v, ok := ev.Fields["app_window"].(bool); ok {
 			if v {
@@ -1680,6 +1684,10 @@ func vaultRelLabel(rel, name string) string {
 	return name + " · " + strings.Join(parts[n:], "/")
 }
 
+// connectVaultLabel names Conectar o repositório in the audit summary, the
+// Último of the home and the log (reteste: not just "configuração").
+const connectVaultLabel = "conectar o repositório do cofre"
+
 // opSummary names a request by what it asks, for the audit summary.
 func opSummary(op string, f map[string]any, label func(rel, name string) string) string {
 	labels := map[string]string{
@@ -1693,6 +1701,9 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 	s := labels[op]
 	if s == "" {
 		s = op
+	}
+	if argv, ok := f["argv"].([]any); op == "config" && ok && len(argv) >= 2 && argv[0] == "vault" && argv[1] == "remote" {
+		return connectVaultLabel
 	}
 	if n, ok := f["files"].([]any); ok && len(n) > 1 {
 		return fmt.Sprintf("%s · %d arquivos", s, len(n))
