@@ -66,6 +66,9 @@ type Session struct {
 	// à home", and canceling goes back there. Fixed by the process, never
 	// read from the page.
 	Back string
+	// BackAfter is how long the page stays served after the download, in
+	// the home's window, waiting for "Voltar à home"; 0 => 2 minutes.
+	BackAfter time.Duration
 	// scryptWorkFactor overrides the age default (tests only).
 	scryptWorkFactor int
 
@@ -105,6 +108,13 @@ func (s *Session) now() time.Time {
 	return time.Now()
 }
 
+func (s *Session) backAfter() time.Duration {
+	if s.BackAfter > 0 {
+		return s.BackAfter
+	}
+	return 2 * time.Minute
+}
+
 func (s *Session) finish(err error) { s.once.Do(func() { s.done <- err }) }
 
 // Continue implements release.Continuation.
@@ -123,14 +133,20 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		timeout = 10 * time.Minute
 	}
 	timer := time.AfterFunc(timeout, func() { s.finish(ErrExpired) })
-	go func() {
-		<-ctx.Done()
-		s.finish(ctx.Err())
-	}()
-
 	var mu sync.Mutex
 	closed := false
 	downloaded, at := "", ""
+	go func() {
+		<-ctx.Done()
+		mu.Lock()
+		ok := downloaded != ""
+		mu.Unlock()
+		if ok {
+			s.finish(nil) // already exported and recorded
+			return
+		}
+		s.finish(ctx.Err())
+	}()
 	guard := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
@@ -203,6 +219,13 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
 		downloaded, at = name, time.Now().Format("15:04")
+		if s.Back != "" {
+			// In the home's window the page stays, with "Voltar à home":
+			// the export ends when it is clicked (or after backAfter), so
+			// the page that answers it is still served (doc 06 §27.13).
+			time.AfterFunc(s.backAfter(), func() { s.finish(nil) })
+			return
+		}
 		s.finish(nil)
 	}))
 	mount("/cancelar", guard(func(w http.ResponseWriter, r *http.Request) {
@@ -228,6 +251,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		}
 		if closed && downloaded != "" {
 			s.writeEnd(w, downloaded+" foi baixado às "+at+".")
+			s.finish(nil)
 			return
 		}
 		if closed {

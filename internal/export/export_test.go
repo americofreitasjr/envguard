@@ -122,3 +122,94 @@ func TestExportGoesBackToHome(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Like the release: the server of the approval goes down as soon as done
+// delivers. In the home's window, "Voltar à home" after the download must
+// still be answered (the export ends with it); past BackAfter it ends by
+// itself; without Back, it ends with the download, as before.
+func TestExportBackAfterDownloadWithServerDown(t *testing.T) {
+	type result struct{ err error }
+	start := func(back string, after time.Duration) (*http.Client, string, string, chan result) {
+		mux := http.NewServeMux()
+		srv := httptest.NewServer(mux)
+		s := &Session{Single: true, Back: back, BackAfter: after, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_down"}}}}}
+		path, done, err := s.Continue(context.Background(), nil, func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/x"+p, h) }, "/e/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make(chan result, 1)
+		go func() {
+			err := <-done
+			srv.Close() // release: server.Shutdown after waitOutcome
+			out <- result{err}
+		}()
+		c := srv.Client()
+		resp, err := c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		m := regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`).FindStringSubmatch(string(b))
+		if m == nil {
+			t.Fatal("página sem csrf")
+		}
+		resp, err = c.PostForm(srv.URL+"/e/x/baixar", url.Values{"csrf": {m[1]}, "formato": {FormatPlain}, "entendo": {"sim"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("baixar = %d", resp.StatusCode)
+		}
+		return c, srv.URL + "/e/x", m[1], out
+	}
+	const home = "http://127.0.0.1:47613/h/abc/volta"
+
+	c, base, csrf, out := start(home, time.Minute)
+	select {
+	case r := <-out:
+		t.Fatalf("a exportação terminou (e o servidor caiu) antes de Voltar à home: %v", r.err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	resp, err := c.PostForm(base+"/voltar", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatalf("Voltar à home depois do download não chegou: %v", err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `content="1;url=`+home+`"`) || strings.Contains(string(b), "ENVGUARD_CANARY") {
+		t.Fatalf("voltar depois de baixar: %d %s", resp.StatusCode, b)
+	}
+	select {
+	case r := <-out:
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a exportação não terminou depois de Voltar à home")
+	}
+
+	// Nobody clicks: it ends by itself, exported.
+	_, _, _, out = start(home, 50*time.Millisecond)
+	select {
+	case r := <-out:
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a exportação não terminou sozinha")
+	}
+
+	// Without the home: it ends with the download.
+	_, _, _, out = start("", time.Minute)
+	select {
+	case r := <-out:
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("sem a home, a exportação não terminou com o download")
+	}
+}
