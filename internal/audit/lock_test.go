@@ -76,16 +76,16 @@ func TestAppendManyProcesses(t *testing.T) {
 	verifyOK(t, path, procs*each)
 }
 
-// Another process holding the lock longer than lockWait: Append gives up
+// Another process (here another handle) holding the lock longer than lockWait: Append gives up
 // with ErrBusy and writes nothing.
 func TestAppendWaitsForLockThenGivesUp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	if err := Open(path).Append("requested", "r0", nil); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(path+".lock", os.O_RDWR, 0)
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
-		t.Fatalf("arquivo de trava não criado: %v", err)
+		t.Fatal(err)
 	}
 	defer f.Close()
 	if busy, err := tryLock(f); err != nil || busy {
@@ -116,4 +116,27 @@ func TestAppendWaitsForLockThenGivesUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	verifyOK(t, path, 2)
+}
+
+// The lock lives in the audit file itself: the folder keeps only audit.jsonl,
+// so the uninstall can remove the folder.
+func TestAppendLeavesOnlyTheAuditFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "audit.jsonl")
+	for i := 0; i < 3; i++ {
+		if err := Open(path).Append("requested", "r", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "audit.jsonl" {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("arquivos na pasta: %v", names)
+	}
 }

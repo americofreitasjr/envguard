@@ -9,7 +9,7 @@ import (
 )
 
 // The audit lives in a folder only the person reads (0700), in a file only
-// the person reads and writes (0600); the lock file too.
+// the person reads and writes (0600).
 func TestAppendCreatesPrivateFiles(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nova", "envguard")
 	path := filepath.Join(dir, "audit.jsonl")
@@ -23,7 +23,6 @@ func TestAppendCreatesPrivateFiles(t *testing.T) {
 		{filepath.Dir(dir), 0o700},
 		{dir, 0o700},
 		{path, 0o600},
-		{path + ".lock", 0o600},
 	} {
 		st, err := os.Stat(c.path)
 		if err != nil {
