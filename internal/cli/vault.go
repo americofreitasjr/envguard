@@ -360,7 +360,7 @@ func (a *App) vaultSync(args []string) int {
 	stderr, out := a.stderr(), a.stdout()
 	fs := a.flagSet("vault sync")
 	keep := fs.String("manter", "", "num conflito, fica com os valores daqui (aqui) ou do remote (remote)")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	prefer := ""
@@ -578,7 +578,7 @@ func (a *App) vaultMove(args []string) int {
 	stderr, out := a.stderr(), a.stdout()
 	fs := a.flagSet("vault move")
 	yes := fs.Bool("yes", false, "tira o arquivo do projeto sem perguntar")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	name := ".env.enc"

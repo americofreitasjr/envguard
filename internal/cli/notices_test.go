@@ -150,6 +150,7 @@ func TestApprovalNoticeFailureIsSilent(t *testing.T) {
 	setupInit(t, tmp, app, "ENVGUARD_CANARY_AVISO")
 	app.Notify = func(context.Context, notify.Notice) error { return notify.ErrNotRegistered }
 	app.Releaser = func(cfg keystore.Config) release.Releaser { return denyingTOTP(t)(cfg, nil) }
+	app.Exec = func(argv, env []string) (int, error) { t.Fatal("rodou sem aprovação"); return 0, nil }
 	out.Reset()
 	mustRun(t, app, 3, "run", "--", "cmd")
 	time.Sleep(100 * time.Millisecond)

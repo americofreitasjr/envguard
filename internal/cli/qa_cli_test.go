@@ -1,0 +1,135 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
+)
+
+// Achado 8 da bateria de QA: uma opção desconhecida responde em português,
+// com a ajuda do comando, sem a mensagem do Go nem as opções internas.
+func TestUnknownFlagInPortuguese(t *testing.T) {
+	tmp := t.TempDir()
+	for _, args := range [][]string{
+		{"home", "--xyz"},
+		{"run", "--xyz", "--", "true"},
+		{"log", "--tail", "3"},
+	} {
+		app, out, _ := newTestApp(t, tmp)
+		mustRun(t, app, 2, args...)
+		got := out.String()
+		bad := strings.TrimLeft(args[1], "-")
+		if !strings.Contains(got, "erro: opção desconhecida: --"+bad) {
+			t.Errorf("%v: sem o erro em português:\n%s", args, got)
+		}
+		for _, no := range []string{"flag provided", "Usage of", "(default", "-janela", "uso interno"} {
+			if strings.Contains(got, no) {
+				t.Errorf("%v: a saída tem %q:\n%s", args, no, got)
+			}
+		}
+		if !strings.Contains(got, "Uso:") {
+			t.Errorf("%v: sem a ajuda do comando:\n%s", args, got)
+		}
+	}
+}
+
+func TestFlagErrorTexts(t *testing.T) {
+	for _, c := range []struct{ msg, want string }{
+		{"flag needs an argument: -f", "a opção -f precisa de um valor"},
+		{`invalid value "x" for flag -n: parse error`, "valor inválido para -n: x"},
+		{`invalid boolean value "x" for -yes: parse error`, "valor inválido para --yes: x"},
+	} {
+		if got := flagError(errString(c.msg), []string{"--yes=x", "-n", "x", "-f"}); got != c.want {
+			t.Errorf("flagError(%q) = %q, want %q", c.msg, got, c.want)
+		}
+	}
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
+
+// Achado 21: --version e -v são sinônimos de version.
+func TestVersionFlag(t *testing.T) {
+	for _, arg := range []string{"version", "--version", "-v"} {
+		app, out, _ := newTestApp(t, t.TempDir())
+		mustRun(t, app, 0, arg)
+		if !strings.Contains(out.String(), "EnvGuard versão") {
+			t.Errorf("%s: %q", arg, out.String())
+		}
+	}
+}
+
+// Achados 6 e 7: a ajuda de home, init e setup descreve o comportamento de hoje.
+func TestHelpDescribesToday(t *testing.T) {
+	for cmd, want := range map[string][]string{
+		"home":  {"--fechar", "home.log", "envguardw.exe", "fecha quando você fecha a janela"},
+		"init":  {"Proteger um projeto", "saem numa próxima versão"},
+		"setup": {"saem numa próxima versão"},
+	} {
+		app, out, _ := newTestApp(t, t.TempDir())
+		mustRun(t, app, 0, "help", cmd)
+		for _, w := range want {
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("help %s sem %q", cmd, w)
+			}
+		}
+		for _, no := range []string{"recipients", "Abrir no editor", "Baixar zip", "Ctrl+C", "Remover .env?"} {
+			if strings.Contains(out.String(), no) {
+				t.Errorf("help %s ainda tem %q", cmd, no)
+			}
+		}
+	}
+}
+
+// Achado 11: um comando que não existe é avisado antes de pedir aprovação.
+func TestRunMissingCommandBeforeApproval(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	setupInit(t, tmp, app, "ENVGUARD_CANARY_CMD")
+	app.Releaser = func(keystore.Config) release.Releaser {
+		t.Fatal("pediu aprovação para um comando que não existe")
+		return nil
+	}
+	out.Reset()
+	mustRun(t, app, 127, "run", "--", "comando-que-nao-existe-envguard")
+	if !strings.Contains(out.String(), "erro: comando não encontrado: comando-que-nao-existe-envguard") {
+		t.Fatalf("saída: %q", out.String())
+	}
+}
+
+// Achado 16: o negado no terminal segue o padrão "erro: …".
+func TestDeniedLine(t *testing.T) {
+	for reason, want := range map[string]string{
+		"negado pelo usuário": "erro: pedido negado.",
+		"negado":              "erro: pedido negado.",
+		"código do app autenticador incorreto (3 tentativas)": "erro: pedido negado: código do app autenticador incorreto (3 tentativas).",
+	} {
+		if got := deniedLine(reason); got != want {
+			t.Errorf("deniedLine(%q) = %q, want %q", reason, got, want)
+		}
+	}
+}
+
+// Achado 19: run numa subpasta do projeto (src/, sem arquivos próprios)
+// usa os arquivos da pasta do projeto, com e sem tag.
+func TestRunFromSubfolder(t *testing.T) {
+	canary := "EGCAN-sub00aa11bb22cc"
+	app, tmp := vaultProject(t, "git@github.com:voce/loja-api.git", "SECRET="+canary+"\n")
+	mustRun(t, app, 0, "init", "--yes")
+	src := filepath.Join(tmp, "src")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	chdirTemp(t, src)
+	app.Getwd = func() (string, error) { return src, nil }
+	_, env := captureRun(app)
+	mustRun(t, app, 0, "run", "--", "node")
+	if !envContains(*env, "SECRET", canary) {
+		t.Fatal("a subpasta não usou o arquivo do projeto")
+	}
+}

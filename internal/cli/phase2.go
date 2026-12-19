@@ -103,7 +103,7 @@ func (a *App) releaseFailed(log *audit.Log, reqID string, err error) int {
 		}
 		_ = log.Append("denied", reqID, map[string]any{"reason": reason})
 		a.lend.noteDenied(reason)
-		fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
+		fmt.Fprintln(stderr, deniedLine(reason))
 		return 3
 	default:
 		_ = log.Append("error", reqID, map[string]any{"error": err.Error()})
@@ -123,7 +123,7 @@ func (a *App) cmdEdit(args []string) int {
 	stderr := a.stderr()
 	fset := a.flagSet("edit")
 	file := fset.String("f", ".env.enc", "arquivo .env.enc")
-	if err := fset.Parse(args); err != nil {
+	if err := a.parseFlags(fset, args); err != nil {
 		return 2
 	}
 	if fset.NArg() > 1 {
@@ -139,7 +139,7 @@ func (a *App) cmdEdit(args []string) int {
 			if a.loadDevice() == nil {
 				return 1
 			}
-			t, err := a.resolveTag(strings.ToLower(fset.Arg(0)))
+			t, err := a.inDir(a.filesDir()).resolveTag(strings.ToLower(fset.Arg(0)))
 			if err != nil {
 				fmt.Fprintf(stderr, "erro: %v\n", err)
 				return 1
@@ -368,7 +368,7 @@ func (a *App) cmdRecipients(args []string) int {
 func (a *App) recipientsList(args []string) int {
 	fset := a.flagSet("recipients list")
 	file := fset.String("f", ".env.enc", "arquivo .env.enc")
-	if err := fset.Parse(args); err != nil {
+	if err := a.parseFlags(fset, args); err != nil {
 		return 2
 	}
 	if t, err := a.resolveEnc(*file); err == nil {
@@ -455,7 +455,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 	all := fset.String("all", "", "aplica a todos os .env.enc e .env.*.enc sob este diretório")
 	wholeVault := fset.Bool("cofre", false, "aplica a todos os arquivos do cofre")
 	identity := fset.String("identity", "", "arquivo de identidade age para decifrar (ex.: chave de recuperação)")
-	if err := fset.Parse(args); err != nil {
+	if err := a.parseFlags(fset, args); err != nil {
 		return 2
 	}
 	// Accept flags both before and after the public key.
@@ -465,7 +465,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 		return 2
 	}
 	pub := rest[0]
-	if err := fset.Parse(rest[1:]); err != nil {
+	if err := a.parseFlags(fset, rest[1:]); err != nil {
 		return 2
 	}
 	if fset.NArg() > 0 {
@@ -620,7 +620,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 		cur, err := os.ReadFile(pl.path)
 		if err != nil || sha256Hex(cur) != req.Files[i].SHA256 {
 			_ = log.Append("denied", req.ID, map[string]any{"reason": "arquivo alterado após a aprovação", "file": pl.path})
-			fmt.Fprintf(stderr, "pedido negado: %s foi alterado após a aprovação\n", pl.path)
+			fmt.Fprintln(stderr, deniedLine(pl.path+" foi alterado após a aprovação"))
 			return 3
 		}
 		enc, err := envfile.ParseEnc(cur)
@@ -665,7 +665,7 @@ func (a *App) cmdRecovery(args []string) int {
 	fset := a.flagSet("recovery create")
 	out := fset.String("out", "", "onde gravar a chave de recuperação (leve para fora da máquina depois)")
 	force := fset.Bool("force", false, "substitui a chave de recuperação já registrada neste computador")
-	if err := fset.Parse(args[1:]); err != nil {
+	if err := a.parseFlags(fset, args[1:]); err != nil {
 		return 2
 	}
 	if *out == "" || fset.NArg() > 0 {

@@ -42,45 +42,29 @@ Documentação: https://github.com/americofreitasjr/envguard#readme
 var commandHelp = map[string]string{
 	"setup": `Uso:
   envguard setup
-  envguard setup --email <e-mail> [--client-file <arquivo> | --client-id <id> --client-secret <segredo>] [opções]
 
-Configura este computador. Sem opções, abre uma página local no navegador para
-escolher como você vai aprovar cada uso: login Google ou app autenticador do
-celular. Rode fora do agente de IA, uma vez por máquina.
+Configura este computador numa página local: escolha como você vai aprovar cada
+uso (login Google ou app autenticador do celular). Rode fora do agente de IA,
+uma vez por computador. O envguard sozinho faz o mesmo na primeira vez.
 
-Opções (configuração pelo terminal, com um cliente OAuth próprio):
-  --email <e-mail>              e-mail autorizado a aprovar (pode repetir)
-  --client-file <arquivo>       JSON do cliente OAuth baixado do Google Cloud
-  --client-id <id>              client_id OAuth (alternativa ao --client-file)
-  --client-secret <segredo>     client_secret OAuth (junto com --client-id)
-  --issuer <url>                emissor OIDC (padrão: https://accounts.google.com)
-  --max-auth-age <segundos>     idade máxima do login aceito (padrão: 300)
-  --allow-missing-auth-time     aceita token sem auth_time (não recomendado)
+As opções antigas do terminal (--email, --client-file, --client-id,
+--client-secret, --issuer, --max-auth-age, --allow-missing-auth-time) ainda
+funcionam, com aviso, e saem numa próxima versão: configure pela página.
 `,
 	"init": `Uso:
-  envguard init [--yes] [--no-cofre] [--nome <nome>] [--recipient <age1...>] [arquivo]
-
-Cifra cada valor do .env (ou do arquivo indicado) num .env.enc no cofre local
-(um repositório git seu, com commit automático) e pergunta se pode remover o
-arquivo em texto puro. Nada do EnvGuard vai para o repositório do projeto. O
-lugar no cofre vem do remote git do projeto (host/dono/repo); sem remote, de
-local/<nome>, ligado a esta pasta. Também põe o .env no .gitignore e, num
-repositório git, instala o hook de pre-commit (envguard check) se ainda não houver um.
-
-Opções (antes do nome do arquivo):
-  --yes                    remove o texto puro sem perguntar
-  --no-cofre               grava o .env.enc no projeto (modelo antigo)
-  --nome <nome>            nome no cofre de um projeto sem remote (padrão: nome da pasta)
-  --recipient <age1...>    outra chave age que também poderá decifrar (pode repetir)
-
-Exemplos:
   envguard init
-  envguard init --yes .env.test
 
-Sem .env na pasta, o init procura um modelo (.env.example, .env.sample,
-.env.template ou .env.dist), pergunta e cria o .env.enc a partir dele; o modelo
-não é apagado (--yes confirma sem perguntar). Depois, troque os valores de exemplo
-com envguard edit.
+Abre "Proteger um projeto" na home, para a pasta atual: lá você escolhe os
+arquivos .env, a tag (dev, prd...) e confirma. Os valores vão cifrados para o
+cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
+do EnvGuard vai para o repositório do projeto. Com a home já aberta, ela abre
+de novo nessa tela.
+
+Sem .env na pasta, a home oferece criar a partir de um modelo (.env.example,
+.env.sample, .env.template ou .env.dist); o modelo não é apagado.
+
+As opções antigas do terminal (--yes, --no-cofre, --nome, --recipient, --tag e
+o nome do arquivo) ainda funcionam, com aviso, e saem numa próxima versão.
 `,
 	"encrypt": `Uso:
   envguard encrypt [--yes] [-f <destino>] [arquivo]
@@ -206,26 +190,30 @@ Opções:
   --verify          confere a integridade da cadeia de auditoria
   -n <quantidade>   quantos eventos mostrar (padrão: 20)
   --web             abre uma página local, só de leitura, com busca e filtros
-                    (fica no ar por 30 minutos; Ctrl+C encerra antes)
+                    (fica aberta por 30 minutos; Ctrl+C encerra antes)
 `,
 	"home": `Uso:
   envguard home [--scan <pasta>]...
+  envguard home --fechar
 
-Abre a home do EnvGuard numa página local: estado deste computador, índice dos
-projetos com .env.enc, auditoria, recuperação, recipients e configuração. O índice
-vem da auditoria e das pastas varridas; é montado a cada abertura e mostra só nomes
-e estados, nunca valores. Nada é decifrado pela home: "Abrir no editor" e "Baixar
-zip…" abrem uma aprovação própria. A exportação sempre pede login ou código e deixa
-escolher o formato: cifrado com senha (padrão) ou texto puro.
+Abre a home do EnvGuard: projetos, cofre, auditoria e configuração. A home
+mostra só nomes e estados, nunca valores; Editar e Exportar pedem uma
+aprovação própria, que aparece na mesma janela.
 
-No Windows, o instalador cria o atalho "EnvGuard" no Menu Iniciar, que roda este
-comando numa janela do terminal (fechar a janela encerra a home). O atalho usa o
-EnvGuard do Windows: vê a auditoria e os projetos do lado Windows, não os do WSL.
+A home abre na janela do EnvGuard (ou no navegador padrão, se você escolheu
+assim em Configuração). Com a janela, no Linux, no WSL e no macOS, o terminal
+volta na hora e a home fecha quando você fecha a janela; o que ela escreveria
+no terminal vai para o arquivo home.log, ao lado da auditoria. No navegador
+padrão, a home fica aberta por 30 minutos.
+
+No Windows, o atalho "EnvGuard" do Menu Iniciar abre a home sem terminal
+(envguardw.exe), e ela também fecha com a janela. O atalho usa o EnvGuard do
+Windows: vê os projetos do lado Windows, não os do WSL.
 
 Opções:
-  --scan <pasta>    procura arquivos .env.enc nessa pasta (pode repetir); a página
-                    também tem um campo para varrer outra pasta
-                    (fica no ar por 30 minutos; Ctrl+C encerra antes)
+  --scan <pasta>    procura arquivos .env.enc nessa pasta (pode repetir); a
+                    página também tem um campo para procurar em outra pasta
+  --fechar          fecha a home aberta, depois de terminar de enviar o cofre
 `,
 	"config": `Uso:
   envguard config

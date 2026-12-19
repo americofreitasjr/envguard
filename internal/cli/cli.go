@@ -173,10 +173,79 @@ func (a *App) getwd() (string, error) {
 	return os.Getwd()
 }
 
+// flagSet is a flag set whose errors parseFlags prints in Portuguese: the
+// flag package's own messages (in English, with the internal options) never
+// reach the person.
 func (a *App) flagSet(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(a.stderr())
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {}
 	return fs
+}
+
+// parseFlags parses args into fs; on error it prints "erro: …" and the help
+// of the command, in Portuguese.
+func (a *App) parseFlags(fs *flag.FlagSet, args []string) error {
+	err := fs.Parse(args)
+	if err == nil {
+		return nil
+	}
+	cmd, _, _ := strings.Cut(fs.Name(), " ")
+	if !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintf(a.stderr(), "erro: %s\n", flagError(err, args))
+	}
+	if text, ok := commandHelp[cmd]; ok {
+		fmt.Fprint(a.stderr(), "\n"+text)
+	} else {
+		fmt.Fprintln(a.stderr(), "Ajuda: envguard help")
+	}
+	return err
+}
+
+// flagError turns an error of the flag package into Portuguese, naming the
+// option as it was typed (--xyz, not -xyz).
+func flagError(err error, args []string) string {
+	msg := err.Error()
+	typed := func(name string) string {
+		bare := strings.TrimLeft(name, "-")
+		for _, a := range args {
+			if a == "--" {
+				break
+			}
+			k, _, _ := strings.Cut(a, "=")
+			if strings.HasPrefix(k, "-") && strings.TrimLeft(k, "-") == bare {
+				return k
+			}
+		}
+		return "-" + bare
+	}
+	if name, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
+		return "opção desconhecida: " + typed(name)
+	}
+	if name, ok := strings.CutPrefix(msg, "flag needs an argument: "); ok {
+		return "a opção " + typed(name) + " precisa de um valor"
+	}
+	if s, ok := strings.CutPrefix(msg, "bad flag syntax: "); ok {
+		return "opção inválida: " + s
+	}
+	// invalid value "x" for flag -n: …; invalid boolean value "x" for -yes: …
+	if strings.HasPrefix(msg, "invalid ") {
+		if i := strings.Index(msg, " for "); i > 0 {
+			value := msg[:i]
+			if q := strings.Index(value, `"`); q >= 0 {
+				value = value[q:]
+			} else {
+				value = ""
+			}
+			rest := strings.TrimPrefix(msg[i+len(" for "):], "flag ")
+			name, _, _ := strings.Cut(rest, ":")
+			if value != "" {
+				return "valor inválido para " + typed(name) + ": " + strings.Trim(value, `"`)
+			}
+			return "valor inválido para " + typed(name)
+		}
+	}
+	return msg
 }
 
 func (a *App) Main(args []string) int {
@@ -209,7 +278,7 @@ func (a *App) Main(args []string) int {
 		}
 		a.printUsage(a.stdout())
 		return 0
-	case "version":
+	case "version", "--version", "-v":
 		fmt.Fprintf(a.stdout(), "EnvGuard versão %s\n", Version)
 		if DefaultClientID != "" {
 			fmt.Fprintln(a.stdout(), "Login Google oficial: incluído")
@@ -314,7 +383,7 @@ func (a *App) cmdSetup(args []string) int {
 	issuer := fs.String("issuer", googleIssuer, "issuer OIDC")
 	maxAuthAge := fs.Int("max-auth-age", 300, "idade máxima do login em segundos")
 	allowMissing := fs.Bool("allow-missing-auth-time", false, "permitir auth_time ausente")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
@@ -404,7 +473,7 @@ func (a *App) cmdInit(args []string) int {
 	tagFlag := fs.String("tag", "", "tag do arquivo (dev, prd...); padrão: sugerida pelo nome")
 	var recipients stringList
 	fs.Var(&recipients, "recipient", "recipient age adicional (pode repetir)")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	tag, err := envfile.NormalizeTag(*tagFlag)
@@ -625,7 +694,7 @@ func (a *App) cmdEncrypt(args []string) int {
 	fs := a.flagSet("encrypt")
 	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
 	dest := fs.String("f", "", "arquivo .env.enc de destino")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	arquivo := ".env"
@@ -745,7 +814,7 @@ func (a *App) cmdRun(args []string) int {
 
 	fs := a.flagSet("run")
 	file := fs.String("f", ".env.enc", "arquivo .env.enc")
-	if err := fs.Parse(pre); err != nil {
+	if err := a.parseFlags(fs, pre); err != nil {
 		return 2
 	}
 	if fs.NArg() > 1 {
@@ -764,6 +833,15 @@ func (a *App) cmdRun(args []string) int {
 			return 2
 		}
 		tag = t
+	}
+
+	// The command must exist before an approval is spent on it (a.Exec is
+	// the tests' fake runner).
+	if a.Exec == nil {
+		if err := runner.Find(argv[0]); err != nil {
+			fmt.Fprintf(stderr, "erro: %v; nada foi pedido\n", err)
+			return 127
+		}
 	}
 
 	dev := a.loadDevice()
@@ -828,7 +906,7 @@ func (a *App) cmdRun(args []string) int {
 				reason = de.Reason
 			}
 			_ = auditLog.Append("denied", req.ID, map[string]any{"reason": reason})
-			fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
+			fmt.Fprintln(stderr, deniedLine(reason))
 			return 3
 		default:
 			_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
@@ -851,7 +929,7 @@ func (a *App) cmdRun(args []string) int {
 	if hex.EncodeToString(sum[:]) != req.FileSHA256 {
 		reason := "arquivo alterado após a aprovação"
 		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": reason})
-		fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
+		fmt.Fprintln(stderr, deniedLine(reason))
 		return 3
 	}
 
@@ -1017,7 +1095,7 @@ func (a *App) cmdHook(args []string) int {
 	}
 	fs := a.flagSet("hook install")
 	force := fs.Bool("force", false, "substituir hook existente")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := a.parseFlags(fs, args[1:]); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
@@ -1064,7 +1142,7 @@ func (a *App) cmdLog(args []string) int {
 	verify := fs.Bool("verify", false, "verifica a integridade da auditoria")
 	n := fs.Int("n", 20, "número de eventos")
 	web := fs.Bool("web", false, "abre a auditoria numa página local do navegador")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
@@ -1373,6 +1451,16 @@ func isGitIgnored(cwd, file string) (bool, error) {
 		return false, nil
 	}
 	return false, err
+}
+
+// deniedLine is the terminal line of a denied request: "erro: pedido
+// negado." when the person clicked Negar, with the reason otherwise.
+func deniedLine(reason string) string {
+	switch reason {
+	case "", "negado", "negado pelo usuário":
+		return "erro: pedido negado."
+	}
+	return "erro: pedido negado: " + strings.TrimSuffix(reason, ".") + "."
 }
 
 func formatAuditEvent(ev audit.Event) string {

@@ -62,7 +62,7 @@ func (a *App) runHome(args []string, startPath string) int {
 	fs.Var(&scan, "scan", "pasta para procurar arquivos .env.enc (pode repetir)")
 	detached := fs.Bool("janela", false, "home já separada do terminal (uso interno)")
 	closeIt := fs.Bool("fechar", false, "fecha a home aberta")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {

@@ -273,6 +273,7 @@ func TestRunExpired(t *testing.T) {
 	app.Releaser = func(cfg keystore.Config) release.Releaser {
 		return fakeReleaser{err: release.ErrExpired}
 	}
+	app.Exec = func(argv, env []string) (int, error) { t.Fatal("rodou sem aprovação"); return 0, nil }
 	out.Reset()
 	mustRun(t, app, 3, "run", "--", "cmd")
 	events, _ := audit.ReadAll(app.AuditPath)
