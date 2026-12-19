@@ -105,7 +105,7 @@ func TestEditorMethodsAndToken(t *testing.T) {
 		if code, _, _ := e.do(http.MethodGet, p, nil); code != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s: %d", p, code)
 		}
-		for _, tok := range []string{"", "0", strings.Repeat("0", len(s.csrf)), s.csrf + "0"} {
+		for _, tok := range badTokens(s.csrf) {
 			f := sameForm(tok)
 			f.Set("v0", "ENVGUARD_CANARY_gd_novo")
 			if code, _, _ := e.do(http.MethodPost, p, f); code != http.StatusForbidden {
@@ -394,5 +394,55 @@ func TestEditorApplyWithoutRecipients(t *testing.T) {
 	_, _, err := s.apply(postForm(f))
 	if err == nil || !strings.HasPrefix(err.Error(), "A: ") || strings.Contains(err.Error(), "ENVGUARD_CANARY") {
 		t.Fatalf("sem destinatários: %v", err)
+	}
+}
+
+// badTokens are tokens that must never pass: empty, short, all zeros, a
+// prefix of the right one, the right one plus a character, and the right
+// one with only the last character changed.
+func badTokens(csrf string) []string {
+	last := csrf[len(csrf)-1]
+	other := byte('0')
+	if last == other {
+		other = '1'
+	}
+	return []string{"", "0", strings.Repeat("0", len(csrf)), csrf[:len(csrf)-1], csrf[:8], csrf + "0", csrf[:len(csrf)-1] + string(other)}
+}
+
+// A token close to the right one is refused at every action with 403, and
+// neither Save nor Export is called, nor the edit ends.
+func TestEditorRefusesNearTokens(t *testing.T) {
+	s, _ := encSession(t, twoVars)
+	s.Back = "/home"
+	s.Save = func([]byte, Changes) error { t.Error("salvou com token errado"); return nil }
+	s.Export = func() error { t.Error("exportou com token errado"); return nil }
+	e := startEditor(t, context.Background(), s)
+	for _, p := range []string{"/save", "/cancel", "/exportar"} {
+		for _, tok := range badTokens(s.csrf) {
+			f := sameForm(tok)
+			f.Set("v0", "ENVGUARD_CANARY_gd_quase")
+			if code, page, _ := e.do(http.MethodPost, p, f); code != http.StatusForbidden || strings.Contains(page, "ENVGUARD_CANARY") {
+				t.Errorf("POST %s com token %q: %d", p, tok, code)
+			}
+		}
+	}
+	select {
+	case err := <-e.done:
+		t.Fatalf("a edição terminou com token errado: %v", err)
+	default:
+	}
+}
+
+// Without recipients, a NEW variable cannot be encrypted either: the error
+// names it and never carries its value.
+func TestEditorApplyNewVarWithoutRecipients(t *testing.T) {
+	s, _ := encSession(t, twoVars)
+	s.Recips = []age.Recipient{}
+	f := sameForm("")
+	f.Set("nk0", "NOVA")
+	f.Set("nv0", "ENVGUARD_CANARY_gd_nova")
+	_, _, err := s.apply(postForm(f))
+	if err == nil || !strings.HasPrefix(err.Error(), "NOVA: ") || strings.Contains(err.Error(), "ENVGUARD_CANARY") {
+		t.Fatalf("nova sem destinatários: %v", err)
 	}
 }

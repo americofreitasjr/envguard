@@ -151,7 +151,7 @@ func TestExportMethodsAndToken(t *testing.T) {
 		if resp, _ := e.do(http.MethodGet, p, nil); resp.StatusCode != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s: %d", p, resp.StatusCode)
 		}
-		for _, tok := range []string{"", "x", strings.Repeat("0", len(s.csrf))} {
+		for _, tok := range badTokens(s.csrf) {
 			resp, _ := e.do(http.MethodPost, p, url.Values{"csrf": {tok}, "formato": {FormatPlain}, "entendo": {"sim"}})
 			if resp.StatusCode != http.StatusForbidden {
 				t.Errorf("POST %s com token %q: %d", p, tok, resp.StatusCode)
@@ -374,5 +374,51 @@ func TestExportAfterTimeoutIsRefused(t *testing.T) {
 	resp, b := e.do(http.MethodPost, "/baixar", url.Values{"csrf": {s.csrf}, "formato": {FormatPlain}, "entendo": {"sim"}})
 	if resp.StatusCode == http.StatusOK || recorded || bytes.Contains(b, []byte("ENVGUARD_CANARY")) {
 		t.Fatalf("a exportação expirada ainda serviu o download (status %s, registrado %v)", resp.Status, recorded)
+	}
+}
+
+// badTokens are tokens that must never pass: empty, short, all zeros, a
+// prefix of the right one, the right one plus a character, and the right
+// one with only the last character changed.
+func badTokens(csrf string) []string {
+	last := csrf[len(csrf)-1]
+	other := byte('0')
+	if last == other {
+		other = '1'
+	}
+	return []string{"", "x", strings.Repeat("0", len(csrf)), csrf[:len(csrf)-1], csrf[:8], csrf + "0", csrf[:len(csrf)-1] + string(other)}
+}
+
+// A wrong token is refused with 403 at every action, Voltar included, and
+// nothing is downloaded, recorded or closed.
+func TestExportRefusesNearTokens(t *testing.T) {
+	s := &Session{Items: items(), Back: "/home"}
+	s.Done = func(string, string) error { t.Error("exportou com token errado"); return nil }
+	e := startExport(t, context.Background(), s)
+	for _, p := range []string{"/baixar", "/cancelar", "/voltar"} {
+		for _, tok := range badTokens(s.csrf) {
+			resp, b := e.do(http.MethodPost, p, url.Values{"csrf": {tok}, "formato": {FormatPlain}, "entendo": {"sim"}})
+			if resp.StatusCode != http.StatusForbidden || bytes.Contains(b, []byte("ENVGUARD_CANARY")) {
+				t.Errorf("POST %s com token %q: %d", p, tok, resp.StatusCode)
+			}
+		}
+	}
+	select {
+	case err := <-e.done:
+		t.Fatalf("a exportação terminou com token errado: %v", err)
+	default:
+	}
+	if resp, _ := e.do(http.MethodGet, "", nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("a página fechou: %d", resp.StatusCode)
+	}
+}
+
+// A file with no variables shows "0 variáveis", not "0 variável".
+func TestExportPageZeroVariables(t *testing.T) {
+	s := &Session{Items: []Item{{ZipPath: "vazio/.env", Source: "/home/ana/vazio/.env.enc"}}}
+	e := startExport(t, context.Background(), s)
+	resp, b := e.do(http.MethodGet, "", nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "0 variáveis<") || strings.Contains(string(b), "0 variável<") {
+		t.Errorf("página com arquivo vazio: %d", resp.StatusCode)
 	}
 }
