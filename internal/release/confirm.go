@@ -27,6 +27,8 @@ type Confirm struct {
 	Continue    Continuation
 	// Notify shows the approval notice (doc 06 §19).
 	Notify func(ctx context.Context, approvalURL string)
+	// Back: see OIDC.Back.
+	Back func(approvalURL string) string
 }
 
 func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, error) {
@@ -38,6 +40,7 @@ func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, er
 		Now:         o.Now,
 		Continue:    o.Continue,
 		Notify:      o.Notify,
+		Back:        o.Back,
 		decorate: func(d *approveData) {
 			d.Confirm = true
 			d.WindowUntil = until.Local().Format("15:04")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/webui"
 )
@@ -35,6 +36,9 @@ type decision struct {
 	Message      string `json:"mensagem,omitempty"`
 	Next         string `json:"endereco,omitempty"`
 	AttemptsLeft int    `json:"tentativas,omitempty"`
+	// Back is the home's address when the page went to the home's own window
+	// (doc 06 §27.3): the script goes there instead of closing the window.
+	Back string `json:"volta,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -54,7 +58,45 @@ func writeDecision(w http.ResponseWriter, r *http.Request, status int, d decisio
 		http.Redirect(w, r, d.Next, http.StatusSeeOther)
 		return
 	}
-	writeResultPage(w, status, d.Title, d.Message)
+	writeResultPageBack(w, status, d.Title, d.Message, d.Back)
+}
+
+// backTo is the home's address for the page at approvalURL (doc 06 §27.3),
+// set only when that page went to the home's own window; "" otherwise, and
+// the page closes itself as before (§19.3). The address comes from the
+// process that asked (back), never from the page or the request, and only a
+// local address is accepted.
+func backTo(back func(approvalURL string) string, approvalURL string) string {
+	if back == nil {
+		return ""
+	}
+	u := back(approvalURL)
+	if !LocalPage(u) {
+		return ""
+	}
+	return u
+}
+
+// LocalPage says whether u is a page of this computer that the EnvGuard
+// serves: http on 127.0.0.1 or localhost, with a port and a path.
+func LocalPage(u string) bool {
+	for _, p := range []string{"http://127.0.0.1:", "http://localhost:"} {
+		rest, ok := strings.CutPrefix(u, p)
+		if !ok {
+			continue
+		}
+		port, path, ok := strings.Cut(rest, "/")
+		if !ok || port == "" || strings.ContainsAny(path, " \"'<>\\\r\n\t") {
+			return false
+		}
+		for _, c := range port {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // writeStatus is GET …/estado: whether the request still waits. The

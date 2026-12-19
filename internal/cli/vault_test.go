@@ -545,7 +545,9 @@ func TestVaultGrantFromHome(t *testing.T) {
 	// B's setup writes its name and pushes first (achado A1): A's grant must
 	// still reach the repository.
 	appB.setComputerName(appB.vaultRepo(mustDevice(t, appB)), pubB, "NOTEBOOK-CASA")
-	hvA.grant(pubB, "Notebook novo")
+	if _, err := hvA.grant(nil, pubB, "Notebook novo"); err != nil {
+		t.Fatal(err)
+	}
 	if st := app.vaultRepo(mustDevice(t, app)).Status(); st.Pending != 0 {
 		t.Fatalf("dar acesso ficou pendente: %d commits", st.Pending)
 	}
@@ -593,7 +595,9 @@ func TestVaultGrantFromHome(t *testing.T) {
 	}
 
 	// Tirar acesso: B no longer opens the vault, and its name is gone.
-	hvA.revoke(pubB)
+	if _, err := hvA.revoke(nil, pubB); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range hvA.view(nil).Computers {
 		if c.Key == pubB {
 			t.Fatal("B continua com acesso")
@@ -603,7 +607,9 @@ func TestVaultGrantFromHome(t *testing.T) {
 		t.Fatal("nome de B continua no cofre")
 	}
 	// Remover do cofre: approved, files gone, one commit.
-	hvA.removeEntry("github.com/voce/api")
+	if _, err := hvA.removeEntry(nil, "github.com/voce/api"); err != nil {
+		t.Fatal(err)
+	}
 	if files := (&vault.Repo{Dir: app.VaultPath}).Files(); len(files) != 0 {
 		t.Fatalf("arquivos continuam no cofre: %v", files)
 	}

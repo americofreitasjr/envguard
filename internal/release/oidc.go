@@ -240,6 +240,9 @@ type OIDC struct {
 	// ContinueOnLocalhost sends the browser to the continuation on localhost
 	// instead of 127.0.0.1: registering a passkey needs it (doc 06 §21.2).
 	ContinueOnLocalhost bool
+	// Back gives the home's address when the page at approvalURL went to the
+	// home's own window (doc 06 §27.3); nil or "" keeps the window of its own.
+	Back func(approvalURL string) string
 }
 
 // Mount registers a handler under the operation's private prefix; security
@@ -336,10 +339,11 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 		}
 	}
 
+	back := func() string { return backTo(o.Back, approvalURL) }
 	deny := func(w http.ResponseWriter, reason string) {
 		de := &DenyError{Reason: reason}
 		sendOutcome(releaseOutcome{err: de})
-		writeResultPage(w, http.StatusOK, "Pedido negado", denyText(de))
+		writeResultPageBack(w, http.StatusOK, "Pedido negado", denyText(de), back())
 	}
 
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
@@ -412,7 +416,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 		}
 		de := &DenyError{Reason: "negado pelo usuário"}
 		sendOutcome(releaseOutcome{err: de})
-		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
+		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
 	})
 
 	mux.HandleFunc(cbPath, func(w http.ResponseWriter, r *http.Request) {
@@ -522,7 +526,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			path, done, err := o.Continue(ctx, grant, mount, base)
 			if err != nil {
 				sendOutcome(releaseOutcome{err: err})
-				writeResultPage(w, http.StatusInternalServerError, "Erro", "Erro ao continuar a operação: "+err.Error())
+				writeResultPageBack(w, http.StatusInternalServerError, "Erro", "Erro ao continuar a operação: "+err.Error(), back())
 				return
 			}
 			sendOutcome(releaseOutcome{grant: grant, done: done})
@@ -533,7 +537,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			return
 		}
 		sendOutcome(releaseOutcome{grant: grant})
-		writeResultPage(w, http.StatusOK, "Autorizado", oidcDoneMsg)
+		writeResultPageBack(w, http.StatusOK, "Autorizado", oidcDoneMsg, back())
 	})
 
 	server := &http.Server{Handler: instance.Mark(mux)}
@@ -597,13 +601,28 @@ func buildCSP(origin string) string {
 }
 
 func writeResultPage(w http.ResponseWriter, status int, title, message string) {
+	writeResultPageBack(w, status, title, message, "")
+}
+
+// writeResultPageBack is the result page; with back (doc 06 §27.3), the page
+// that went to the home's window goes back to the home by itself (meta
+// refresh, which works without script and is not a form submission, so the
+// form-action of the CSP does not apply) and has the link for the same.
+func writeResultPageBack(w http.ResponseWriter, status int, title, message, back string) {
+	head, tail := "", ""
+	if back != "" {
+		message = strings.TrimSpace(strings.Replace(message, "Pode fechar esta janela.", "", 1))
+		b := template.HTMLEscapeString(back)
+		head = `<meta http-equiv="refresh" content="1;url=` + b + `">`
+		tail = `<p class="back">Voltando à home… <a href="` + b + `">Voltar à home</a></p>`
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard · `+
+	io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`+head+`<title>EnvGuard · `+
 		template.HTMLEscapeString(title)+`</title>`+appwindow.HeadTags+`<style>body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}`+
 		`.card{max-width:520px;margin:72px auto;padding:32px;text-align:center;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}`+
-		`h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}</style></head><body><div class="card"><h1>`+
-		template.HTMLEscapeString(title)+"</h1><p>"+template.HTMLEscapeString(message)+"</p></div></body></html>")
+		`h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}.back{margin-top:14px}.back a{color:#0F766E}</style></head><body><div class="card"><h1>`+
+		template.HTMLEscapeString(title)+"</h1><p>"+template.HTMLEscapeString(message)+"</p>"+tail+"</div></body></html>")
 }
 
 // windowNotice is the notice of a page that opened in the default browser

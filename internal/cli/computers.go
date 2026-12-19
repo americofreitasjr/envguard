@@ -134,26 +134,36 @@ func computers(repo *vault.Repo, files []string, self, recovery string) []homepa
 }
 
 // revoke takes a computer's key out of every vault file (recipients remove
-// --cofre, with approval), then drops its name.
-func (h *homeVault) revoke(pub string) {
-	if code := h.a.cmdRecipients([]string{"remove", pub, "--cofre"}); code != 0 {
-		fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi tirado.")
-		return
-	}
-	if dev := h.device(); dev != nil {
-		h.a.setComputerName(h.a.vaultRepo(dev), pub, "")
-	}
+// --cofre, approved in the home's window, doc 06 §27.3), then drops its name.
+func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
+	return h.a.withHomeWindow(w, "Acesso tirado. Troque também as senhas e chaves na origem.", "o acesso não foi tirado", func(b *App) int {
+		if code := b.cmdRecipients([]string{"remove", pub, "--cofre"}); code != 0 {
+			fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi tirado.")
+			return code
+		}
+		if dev := h.device(); dev != nil {
+			h.a.setComputerName(h.a.vaultRepo(dev), pub, "")
+		}
+		return 0
+	})
 }
 
 // removeEntry takes a project out of the vault (doc 06 §13.2-5): approval with
 // full authentication, then git rm of its files, one commit and the push. The
 // copy in the remote's history stays; the files are only gone from now on.
-func (h *homeVault) removeEntry(entry string) {
-	a := h.a
+// The approval comes in the home's window (doc 06 §27.3).
+func (h *homeVault) removeEntry(w *homepage.Window, entry string) (string, error) {
+	return h.a.withHomeWindow(w, entry+" saiu do cofre.", "o projeto não foi removido do cofre", func(b *App) int {
+		return h.removeFrom(b, entry)
+	})
+}
+
+func (h *homeVault) removeFrom(a *App, entry string) int {
 	stderr := a.stderr()
 	dev := h.device()
 	if dev == nil {
-		return
+		fmt.Fprintln(stderr, "erro: este computador ainda não foi configurado")
+		return 1
 	}
 	repo := a.vaultRepo(dev)
 	var files []string
@@ -163,8 +173,8 @@ func (h *homeVault) removeEntry(entry string) {
 		}
 	}
 	if len(files) == 0 {
-		fmt.Fprintf(stderr, "EnvGuard: %s não está no cofre.\n", entry)
-		return
+		fmt.Fprintf(stderr, "erro: %s não está no cofre\n", entry)
+		return 1
 	}
 	var full []string
 	for _, f := range files {
@@ -173,9 +183,9 @@ func (h *homeVault) removeEntry(entry string) {
 	req, err := request.NewBatch("vault-remove", full, []string{"vault", "remove", entry})
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
-		return
+		return 1
 	}
-	if code := a.authorizeRequest(req, "vault", func() (map[string]any, error) {
+	code := a.authorizeRequest(req, "vault", func() (map[string]any, error) {
 		for _, f := range files {
 			if err := os.Remove(filepath.Join(repo.Dir, filepath.FromSlash(f))); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return nil, err
@@ -186,9 +196,11 @@ func (h *homeVault) removeEntry(entry string) {
 		}
 		_ = repo.PushQuiet()
 		return map[string]any{"action": "remove", "entry": entry, "files": len(files)}, nil
-	}); code != 0 {
+	})
+	if code != 0 {
 		fmt.Fprintln(stderr, "EnvGuard: o projeto não foi removido do cofre.")
 	}
+	return code
 }
 
 // authorizeNoFile asks for a full authentication (like a configuration change)

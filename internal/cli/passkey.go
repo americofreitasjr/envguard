@@ -32,9 +32,9 @@ func (a *App) baseReleaser(cfg keystore.Config, cont release.Continuation, local
 		return a.BaseReleaser(cfg, cont)
 	}
 	if cfg.Method == keystore.MethodTOTP {
-		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Now: a.Now, Localhost: localhost}
+		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now, Localhost: localhost}
 	}
-	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Now: a.Now, ContinueOnLocalhost: localhost}
+	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now, ContinueOnLocalhost: localhost}
 }
 
 // passkeyReleaser is the approval with a passkey, the method configured
@@ -43,7 +43,7 @@ func (a *App) passkeyReleaser(cfg keystore.Config, cont release.Continuation) re
 	if len(cfg.Passkeys) == 0 || len(cfg.PasskeyUser) == 0 {
 		return nil
 	}
-	p := &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Now: a.Now}
+	p := &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now}
 	if cfg.Method != keystore.MethodTOTP {
 		p.Login = a.baseReleaser(cfg, cont, false)
 	}

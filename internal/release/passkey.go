@@ -75,6 +75,8 @@ type Passkey struct {
 	// Login takes the request when the person picks "Entrar com o Google";
 	// nil when the method configured is the authenticator app.
 	Login Releaser
+	// Back: see OIDC.Back.
+	Back func(approvalURL string) string
 }
 
 func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, error) {
@@ -95,6 +97,7 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 		Now:         o.Now,
 		Continue:    o.Continue,
 		Notify:      o.Notify,
+		Back:        o.Back,
 		login:       o.Login != nil,
 		ready: func(port int) error {
 			var err error

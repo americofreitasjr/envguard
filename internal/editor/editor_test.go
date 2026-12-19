@@ -41,3 +41,30 @@ func TestEditorOpensAtKey(t *testing.T) {
 		t.Error("o foco voltou à variável depois de um erro")
 	}
 }
+
+// T117 (doc 06 §27.3, editor): in the home's window, saving or canceling
+// ends on a page that goes back to the home by itself (meta refresh and
+// link), with no "Pode fechar"; without Back, the page is as before.
+func TestEditorResultGoesBack(t *testing.T) {
+	const home = "http://127.0.0.1:47613/h/abc/volta"
+	for _, p := range []resultPage{
+		{Kind: "info", Title: "Edição cancelada", Message: "Nada foi alterado. Pode fechar esta janela."},
+		{Kind: "ok", Title: "Alterações salvas no .env.enc", Message: "Pode fechar esta janela. O terminal mostra o mesmo resumo, só com nomes.", Changes: Changes{Changed: []string{"DB_URL"}}},
+	} {
+		with := p
+		with.back(home)
+		w := httptest.NewRecorder()
+		writeResult(w, with)
+		b := w.Body.String()
+		if !strings.Contains(b, `<meta http-equiv="refresh" content="1;url=`+home+`">`) || !strings.Contains(b, `<a href="`+home+`">Voltar à home</a>`) || strings.Contains(b, "Pode fechar") {
+			t.Errorf("%s: %s", p.Title, b)
+		}
+		without := p
+		without.back("")
+		w = httptest.NewRecorder()
+		writeResult(w, without)
+		if b := w.Body.String(); strings.Contains(b, "refresh") || !strings.Contains(b, "Pode fechar") {
+			t.Errorf("%s sem a home: %s", p.Title, b)
+		}
+	}
+}

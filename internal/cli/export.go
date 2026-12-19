@@ -132,6 +132,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 		s := &export.Session{
 			Items:  items,
 			Single: op == opExport,
+			Back:   a.lend.handed(),
 			Done: func(format, filename string) error {
 				if err := log.Append("exported", req.ID, map[string]any{
 					"format": format, "filename": filename, "files": abs, "vars": dedupeStrings(names),
@@ -176,6 +177,7 @@ func (a *App) recordReleaseError(log *audit.Log, reqID string, err error) {
 			reason = de.Reason
 		}
 		_ = log.Append("denied", reqID, map[string]any{"reason": reason})
+		a.lend.noteDenied(reason)
 	default:
 		_ = log.Append("error", reqID, map[string]any{"error": err.Error()})
 	}

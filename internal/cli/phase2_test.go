@@ -19,7 +19,6 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
-	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -451,7 +450,7 @@ func TestEditFromHomeOpensAtKey(t *testing.T) {
 		}
 		post(t, client, base+"/cancel", url.Values{"csrf": {csrf}})
 	})
-	err := app.editFromHome(homepage.EditTarget(enc, "OTHER"))
+	_, err := app.editFromHome(nil, enc, "OTHER")
 	if !seen {
 		t.Fatalf("o editor não abriu: %v", err)
 	}

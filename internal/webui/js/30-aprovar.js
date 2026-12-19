@@ -4,6 +4,9 @@
 // mudou). Ligado no cartão da página (data-eg="aprovar"). Sem script, os
 // formulários postam como antes e a janela fica com o resultado. Só esta
 // página tem connect-src 'self' no CSP; nas outras, o fetch é bloqueado.
+// Quando a aprovação começou na home e veio na janela dela (doc 06 §27.3), a
+// resposta traz "volta", o endereço da home fixado pelo processo: a página
+// vai para lá em vez de se fechar.
 EG.comportamento("aprovar", function (card) {
   "use strict";
   function decide(action, fields) {
@@ -30,6 +33,7 @@ EG.comportamento("aprovar", function (card) {
       lock(false);
       return;
     }
+    if (d.volta) { location.replace(d.volta); return; }
     end(d.titulo || "Pedido encerrado", d.mensagem);
   }
   function send(action, fields) {

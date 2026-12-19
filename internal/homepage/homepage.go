@@ -188,10 +188,13 @@ type Server struct {
 	Out         io.Writer
 	Timeout     time.Duration // default 30 minutes
 	Summary     func(ev audit.Event) string
-	// Export and Edit run in the background and open their own approval tab;
-	// they return when the operation ends. Nil hides the action.
-	Export func(files []string) error
-	Edit   func(file string) error
+	// Export and Edit run in the background; their approval goes to the
+	// home's window (doc 06 §27.3, see window.go). They return when the
+	// operation ends, with the result for the home ("Negado." when the
+	// approval was denied). Edit opens the editor at key, when set (a name in
+	// "▸ nomes", §27.4). Nil hides the action.
+	Export func(w *Window, files []string) (string, error)
+	Edit   func(w *Window, file, key string) (string, error)
 	// ProtectPlan and Protect are "Proteger um projeto" (doc 06 §13.1): the plan
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
@@ -268,17 +271,17 @@ type Server struct {
 	IncludeRecovery func()
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
-	// remote (the connection asks for a full authentication in a new window), link a
-	// folder and move a project file into the vault.
+	// remote (the connection asks for a full authentication, in the home's
+	// window like Edit), link a folder and move a project file into the vault.
 	Vault          func(scan []string) VaultView
 	VaultSync      func(prefer string) (string, []VaultConflict, error)
 	VaultTest      func(url string) error
-	VaultConnect   func(url string)
-	VaultCreate    func() (string, error) // empty vault, no remote
-	VaultCheckKey  func(pub string) error // validates a public key before VaultGrant
-	VaultGrant     func(pub, name string) // recipients add --cofre, with approval
-	VaultRevoke    func(pub string)       // recipients remove --cofre, with approval
-	VaultRemove    func(entry string)     // a project out of the vault, with approval
+	VaultConnect   func(w *Window, url string) (string, error)
+	VaultCreate    func() (string, error)                            // empty vault, no remote
+	VaultCheckKey  func(pub string) error                            // validates a public key before VaultGrant
+	VaultGrant     func(w *Window, pub, name string) (string, error) // recipients add --cofre, with approval
+	VaultRevoke    func(w *Window, pub string) (string, error)       // recipients remove --cofre, with approval
+	VaultRemove    func(w *Window, entry string) (string, error)     // a project out of the vault, with approval
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
@@ -293,7 +296,11 @@ type Server struct {
 	expires time.Time
 	mu      sync.Mutex
 	busy    bool
-	lateErr string // a background action that failed after its page answered
+	// backURL is the home's /volta (doc 06 §27.3); handed is the last action
+	// that held the home's window, and result its result, shown once.
+	backURL string
+	handed  *handedAction
+	result  *actionResult
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
 	searched  []string // folders of Procurar in this home (memory only)
@@ -460,6 +467,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 	url := "http://" + host + base
+	s.backURL = url + "/volta"
 	s.expires = time.Now().Add(timeout)
 
 	mux := http.NewServeMux()
@@ -499,7 +507,7 @@ func (s *Server) Run(ctx context.Context) error {
 		s.mu.Unlock()
 		return msg, err
 	}))
-	mux.HandleFunc(base+"/cofre/remote", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/cofre/remote", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultTest == nil || s.VaultConnect == nil {
 			return "", errNotFound
 		}
@@ -510,9 +518,9 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultTest(u); err != nil {
 			return "", err
 		}
-		return "O endereço responde. A aprovação para gravar o remote abriu numa nova janela (pede login ou código, como toda mudança de configuração).", s.start(func() { s.VaultConnect(u) })
+		return s.lend(w, base, "/cofre", "O endereço responde. A aprovação para gravar o remote abriu numa nova janela (pede login ou código, como toda mudança de configuração).", func(win *Window) (string, error) { return s.VaultConnect(win, u) })
 	}))
-	mux.HandleFunc(base+"/cofre/acesso", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
 			return "", errNotFound
 		}
@@ -524,9 +532,9 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
-		return "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", s.start(func() { s.VaultGrant(pub, name) })
+		return s.lend(w, base, "/cofre", "A aprovação abriu numa nova janela: confira o final da chave antes de autorizar. Depois, no outro computador, clique em Sincronizar.", func(win *Window) (string, error) { return s.VaultGrant(win, pub, name) })
 	}))
-	mux.HandleFunc(base+"/cofre/tirar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/cofre/tirar", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRevoke == nil {
 			return "", errNotFound
 		}
@@ -537,9 +545,9 @@ func (s *Server) Run(ctx context.Context) error {
 		if st := s.status(); st.DeviceRecipient == pub {
 			return "", fmt.Errorf("este computador não pode tirar o próprio acesso por aqui; use Desinstalar em Configuração")
 		}
-		return "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", s.start(func() { s.VaultRevoke(pub) })
+		return s.lend(w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
 	}))
-	mux.HandleFunc(base+"/cofre/remover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/cofre/remover", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRemove == nil {
 			return "", errNotFound
 		}
@@ -547,7 +555,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if entry == "" || strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") {
 			return "", fmt.Errorf("entrada inválida")
 		}
-		return "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de " + entry + " saem do cofre (o histórico do repositório continua com as versões cifradas).", s.start(func() { s.VaultRemove(entry) })
+		return s.lend(w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+entry+" saem do cofre (o histórico do repositório continua com as versões cifradas).", func(win *Window) (string, error) { return s.VaultRemove(win, entry) })
 	}))
 	mux.HandleFunc(base+"/cofre/criar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultCreate == nil {
@@ -598,7 +606,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.VaultMove(files[0])
 	}))
-	mux.HandleFunc(base+"/exportar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/exportar", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.Export == nil {
 			return "", errNotFound
 		}
@@ -606,7 +614,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", s.startCheck(func() error { return s.Export(files) })
+		return s.lend(w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", func(win *Window) (string, error) { return s.Export(win, files) })
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -793,7 +801,7 @@ func (s *Server) Run(ctx context.Context) error {
 		revoke := all && r.PostFormValue("tirar") == "1"
 		return "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", s.start(func() { s.UninstallRun(all, revoke) })
 	}))
-	mux.HandleFunc(base+"/editar", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/editar", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.Edit == nil {
 			return "", errNotFound
 		}
@@ -810,9 +818,10 @@ func (s *Server) Run(ctx context.Context) error {
 		if !envfile.ValidKey(key) {
 			key = ""
 		}
-		target := EditTarget(files[0], key)
-		return "A aprovação da edição abriu numa nova janela.", s.startCheck(func() error { return s.Edit(target) })
+		file := files[0]
+		return s.lend(w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
+	mux.HandleFunc(base+"/volta", s.back(host, base))
 
 	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(l) }()
@@ -846,39 +855,6 @@ func (s *Server) Run(ctx context.Context) error {
 
 var errNotFound = fmt.Errorf("ação indisponível")
 
-// earlyFail is how long an action that opens its own approval is awaited:
-// what fails before the approval (file, vault) answers on the same page.
-var earlyFail = 3 * time.Second
-
-// startCheck is start for an action that can fail: an error within
-// earlyFail is the answer of the page; a later one shows on the next page.
-func (s *Server) startCheck(fn func() error) error {
-	done := make(chan error, 1)
-	err := s.start(func() {
-		err := fn()
-		if err != nil {
-			s.mu.Lock()
-			s.lateErr = err.Error()
-			s.mu.Unlock()
-		}
-		done <- err
-	})
-	if err != nil {
-		return err
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			s.mu.Lock()
-			s.lateErr = ""
-			s.mu.Unlock()
-		}
-		return err
-	case <-time.After(earlyFail):
-		return nil
-	}
-}
-
 // errBusy is shown when another action is still waiting for its approval.
 var errBusy = fmt.Errorf("outra operação ainda está aberta; conclua ou negue a aprovação dela antes")
 
@@ -904,6 +880,15 @@ func (s *Server) start(fn func()) error {
 // action handles a POST from the index: Host, anti-CSRF, then fn. The answer is the
 // index again, with a notice or an error.
 func (s *Server) action(host, base, page string, fn func(r *http.Request) (string, error)) http.HandlerFunc {
+	return s.actionW(host, base, page, func(_ http.ResponseWriter, r *http.Request) (string, error) { return fn(r) })
+}
+
+// errAnswered: the action already answered (the page that goes to the
+// approval, doc 06 §27.3).
+var errAnswered = fmt.Errorf("respondido")
+
+// actionW is action for a fn that may answer by itself (errAnswered).
+func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter, r *http.Request) (string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		if r.Method != http.MethodPost {
@@ -923,7 +908,10 @@ func (s *Server) action(host, base, page string, fn func(r *http.Request) (strin
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		msg, err := fn(r)
+		msg, err := fn(w, r)
+		if err == errAnswered {
+			return
+		}
 		if err == errNotFound {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -958,23 +946,6 @@ func (s *Server) action(host, base, page string, fn func(r *http.Request) (strin
 }
 
 // validFiles accepts only absolute paths of existing regular .env.enc files.
-// EditTarget is what Server.Edit receives: the file, and, after a line
-// break, the variable the editor opens at (doc 06 §27.4). A file path from
-// validFiles has no line break, and a valid key neither, so SplitEditTarget
-// undoes it exactly. Without a key it is just the file.
-func EditTarget(file, key string) string {
-	if key == "" {
-		return file
-	}
-	return file + "\n" + key
-}
-
-// SplitEditTarget undoes EditTarget.
-func SplitEditTarget(target string) (file, key string) {
-	file, key, _ = strings.Cut(target, "\n")
-	return file, key
-}
-
 func validFiles(in []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
@@ -1099,8 +1070,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	}
 	s.mu.Lock()
-	if s.lateErr != "" {
-		d.Error, s.lateErr = "A última operação não foi concluída: "+s.lateErr, ""
+	if res := s.result; res != nil {
+		s.result = nil
+		if res.err != nil {
+			d.Error = "A última operação não foi concluída: " + res.err.Error()
+		} else if res.msg != "" {
+			d.Notice = res.msg
+		}
 	}
 	s.mu.Unlock()
 	if s.TitleSide {

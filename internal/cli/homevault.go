@@ -434,15 +434,16 @@ func (h *homeVault) test(url string) error {
 	return err
 }
 
-// connect saves the remote after a full authentication; its messages (and the
-// approval link, if the browser does not open) go to the terminal.
-func (h *homeVault) connect(url string) {
-	if code := h.a.vaultRemote(url); code != 0 {
-		fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
-		h.mu.Lock()
-		h.syncNote = "O repositório não foi conectado (aprovação negada ou erro; o motivo está no terminal onde a home foi aberta)."
-		h.mu.Unlock()
-	}
+// connect saves the remote after a full authentication, approved in the
+// home's window (doc 06 §27.3); the result goes back to the home.
+func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
+	return h.a.withHomeWindow(w, "Repositório conectado ao cofre.", "o repositório não foi conectado", func(b *App) int {
+		code := b.vaultRemote(url)
+		if code != 0 {
+			fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
+		}
+		return code
+	})
 }
 
 // checkKey validates a public key pasted in the home.
@@ -457,20 +458,24 @@ func (h *homeVault) checkKey(pub string) error {
 }
 
 // grant gives another device access to every vault file (recipients add
-// --cofre): approval in the browser, re-encryption, one commit and the push.
-func (h *homeVault) grant(pub, name string) {
-	if code := h.a.cmdRecipients([]string{"add", pub, "--cofre"}); code != 0 {
-		fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")
-		return
-	}
-	if dev := h.device(); dev != nil {
-		repo := h.a.vaultRepo(dev)
-		if cleanComputerName(name) != "" {
-			h.a.setComputerName(repo, pub, name)
+// --cofre): approval in the home's window (doc 06 §27.3), re-encryption, one
+// commit and the push.
+func (h *homeVault) grant(w *homepage.Window, pub, name string) (string, error) {
+	return h.a.withHomeWindow(w, "Acesso dado. No outro computador, clique em Sincronizar.", "o acesso não foi dado", func(b *App) int {
+		if code := b.cmdRecipients([]string{"add", pub, "--cofre"}); code != 0 {
+			fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")
+			return code
 		}
-		// The new computer takes the vault's recovery key (achado A2).
-		h.a.setVaultRecovery(repo, dev.Config.RecoveryRecipient)
-	}
+		if dev := h.device(); dev != nil {
+			repo := h.a.vaultRepo(dev)
+			if cleanComputerName(name) != "" {
+				h.a.setComputerName(repo, pub, name)
+			}
+			// The new computer takes the vault's recovery key (achado A2).
+			h.a.setVaultRecovery(repo, dev.Config.RecoveryRecipient)
+		}
+		return 0
+	})
 }
 
 // create makes an empty vault from the home, for a device configured before

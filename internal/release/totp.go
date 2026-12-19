@@ -32,6 +32,8 @@ type TOTP struct {
 	// Localhost serves the page on localhost, so that the continuation can
 	// register a passkey (doc 06 §21.2).
 	Localhost bool
+	// Back: see OIDC.Back.
+	Back func(approvalURL string) string
 }
 
 func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error) {
@@ -50,6 +52,7 @@ func (o *TOTP) Release(ctx context.Context, req *request.Request) (*Grant, error
 		Now:         o.Now,
 		Continue:    o.Continue,
 		Notify:      o.Notify,
+		Back:        o.Back,
 		decorate:    func(d *approveData) { d.TOTP = true },
 		verify: func(r *http.Request, now time.Time) (*Grant, bool) {
 			code := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")

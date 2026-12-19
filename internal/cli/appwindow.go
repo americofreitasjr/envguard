@@ -18,6 +18,11 @@ import (
 // openPage opens url in the EnvGuard window, or in the default browser when
 // the user chose it in Configuração → Janela. App.OpenBrowser replaces it.
 func (a *App) openPage(url string) error {
+	// An action started on the home: its approval goes to the home's window
+	// (doc 06 §27.3), unless the home stopped waiting for it.
+	if a.lend != nil && a.lend.win.Open(url) {
+		return nil
+	}
 	if a.OpenBrowser != nil {
 		return a.OpenBrowser(url)
 	}

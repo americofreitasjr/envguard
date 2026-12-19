@@ -57,6 +57,10 @@ type Session struct {
 	Key string
 	// Save receives the new .env.enc content; it must check the file was not changed meanwhile.
 	Save func(data []byte, ch Changes) error
+	// Back is the home's address when the edit started on the home and its
+	// approval came in the home's window (doc 06 §27.3): saving or canceling
+	// goes back there. Fixed by the process, never read from the page.
+	Back string
 	// Export, when set, starts a separate export request for this file (doc 01
 	// §10.8). It must return at once: the approval opens in a new window.
 	Export func() error
@@ -148,6 +152,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 	closeWith := func(w http.ResponseWriter, p resultPage, err error) {
 		closed = true
 		timer.Stop()
+		p.back(s.Back)
 		writeResult(w, p)
 		s.finish(err)
 	}
@@ -316,10 +321,31 @@ type resultPage struct {
 	Title   string
 	Message string
 	Changes Changes
+	// Back: the page goes back to the home by itself (meta refresh, which is
+	// not a form submission, so the form-action of the CSP does not apply)
+	// and has the link for the same (doc 06 §27.3).
+	Back string
+}
+
+// back points the result page to the home, with the messages of a window
+// that is the home's own and does not close.
+func (p *resultPage) back(home string) {
+	if home == "" {
+		return
+	}
+	p.Back = home
+	switch {
+	case p.Kind == "ok":
+		p.Message = "A home mostra o mesmo resumo, só com nomes."
+	case p.Kind == "info" && p.Title == "Nada alterado":
+		p.Message = "Nenhuma alteração."
+	case p.Kind == "info":
+		p.Message = "Nada foi alterado."
+	}
 }
 
 var resultTmpl = template.Must(template.New("result").Parse(`<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard · {{.Title}}</title>` + appwindow.HeadTags + `
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{{if .Back}}<meta http-equiv="refresh" content="1;url={{.Back}}">{{end}}<title>EnvGuard · {{.Title}}</title>` + appwindow.HeadTags + `
 <style>
 body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;color:#101828;background:#F2F4F7}
 .card{max-width:520px;margin:72px auto;background:#fff;border:1px solid #EAECF0;border-radius:16px;box-shadow:0 8px 24px -4px rgba(16,24,40,.08)}
@@ -329,8 +355,9 @@ body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;
 h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
 .sum{border-top:1px solid #EAECF0;padding:18px 32px 28px;display:grid;grid-template-columns:8px 80px 1fr;gap:10px 12px;align-items:center}
 .dot{width:8px;height:8px;border-radius:999px}.k{color:#667085;font-size:13px}.v{font:500 13px ui-monospace,"JetBrains Mono",Consolas,monospace}
+.back{margin-top:14px}.back a{color:#0F766E}
 </style></head><body><div class="card {{.Kind}}"><div class="top"><div class="ic">{{if eq .Kind "ok"}}✓{{else if eq .Kind "error"}}!{{else}}i{{end}}</div>
-<h1>{{.Title}}</h1><p>{{.Message}}</p></div>
+<h1>{{.Title}}</h1><p>{{.Message}}</p>{{if .Back}}<p class="back">Voltando à home… <a href="{{.Back}}">Voltar à home</a></p>{{end}}</div>
 {{if not .Changes.Empty}}<div class="sum">
 {{range .Changes.Changed}}<span class="dot" style="background:#B54708"></span><span class="k">Alterada</span><span class="v">{{.}}</span>{{end}}
 {{range .Changes.Added}}<span class="dot" style="background:#067647"></span><span class="k">Nova</span><span class="v">{{.}}</span>{{end}}

@@ -67,8 +67,11 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 </div>
 </section>
 <div class="foot">
-<span class="grow">O download acontece uma vez. Depois, esta página não muda: o arquivo está em Downloads, e recarregar a página confirma.</span>
+{{if .Back}}<span class="grow">O download acontece uma vez. Depois, esta página não muda: o arquivo está em Downloads. Volte à home para ver o resultado.</span>
 <button class="btn" type="submit" formaction="{{.Base}}/cancelar" formnovalidate>Cancelar</button>
+<button class="btn" type="submit" formaction="{{.Base}}/voltar" formnovalidate>Voltar à home</button>
+{{else}}<span class="grow">O download acontece uma vez. Depois, esta página não muda: o arquivo está em Downloads, e recarregar a página confirma.</span>
+<button class="btn" type="submit" formaction="{{.Base}}/cancelar" formnovalidate>Cancelar</button>{{end}}
 <button class="btn primary" type="submit">Baixar</button>
 </div>
 </form>

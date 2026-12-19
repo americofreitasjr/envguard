@@ -1,11 +1,8 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,7 +22,8 @@ import (
 )
 
 // cmdHome serves the local home page (doc 04 §4.2). The page never decrypts:
-// editing and exporting start their own request, approved in a new window.
+// editing and exporting start their own request, whose approval page comes in
+// the home's window (doc 06 §27.3, homelend.go).
 // On a computer not yet configured it opens the setup instead, like
 // `envguard` alone: the Start menu shortcut runs `home`.
 func (a *App) cmdHome(args []string) int {
@@ -236,16 +234,10 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 		OpenBrowser:      open,
 		Out:              stderr,
 		Summary:          shortField,
-		Export: func(files []string) error {
-			msg, err := a.exportFiles(ctx, opExportAll, files, "envguard home")
-			if err != nil {
-				fmt.Fprintf(stderr, "exportação: %v\n", err)
-				return err
-			}
-			fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)
-			return nil
+		Export: func(w *homepage.Window, files []string) (string, error) {
+			return a.exportFromHome(ctx, w, files)
 		},
-		Edit: func(file string) error { return a.editFromHome(file) },
+		Edit: a.editFromHome,
 	}
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
@@ -356,19 +348,35 @@ func findRecoveryFile() string {
 	return ""
 }
 
-// editFromHome is Editar on the home: the edit prints its errors, as in the
-// terminal; the home also shows the last one, so a click never ends in silence.
-// target may carry the variable the editor opens at, when the click was on a
-// name in "▸ nomes" (doc 06 §27.4; homepage.EditTarget).
-func (a *App) editFromHome(target string) error {
-	file, key := homepage.SplitEditTarget(target)
-	var buf bytes.Buffer
+// editFromHome is Editar on the home: the approval and the editor come in the
+// home's window (doc 06 §27.3). The edit prints its errors, as in the
+// terminal; the home also shows the result, so a click never ends in
+// silence. key is the variable the editor opens at, when the click was on a
+// name in "▸ nomes" (§27.4).
+func (a *App) editFromHome(w *homepage.Window, file, key string) (string, error) {
+	return a.withHomeWindow(w, "", "a edição não foi concluída", func(b *App) int {
+		return b.editWith(file, "envguard home", false, key)
+	})
+}
+
+// exportFromHome is Exportar on the home: the approval and the export page
+// come in the home's window (doc 06 §27.3); the result goes to the home.
+func (a *App) exportFromHome(ctx context.Context, w *homepage.Window, files []string) (string, error) {
+	stderr := a.stderr()
+	l := &homeLend{win: w}
 	b := *a
-	b.Stderr = io.MultiWriter(a.stderr(), &buf)
-	if b.editWith(file, "envguard home", false, key) == 0 {
-		return nil
+	b.lend = l
+	msg, err := b.exportFiles(ctx, opExportAll, files, "envguard home")
+	if r := l.deniedText(); r != "" {
+		fmt.Fprintln(stderr, "EnvGuard: exportação negada.")
+		return r, nil
 	}
-	return errors.New(lastError(buf.String(), "a edição não foi concluída"))
+	if err != nil {
+		fmt.Fprintf(stderr, "exportação: %v\n", err)
+		return "", err
+	}
+	fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)
+	return sentence(msg), nil
 }
 
 // lastError is the last "erro: …" line of out, without the prefix.

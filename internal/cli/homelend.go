@@ -1,0 +1,118 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/americofreitasjr/envguard/internal/homepage"
+)
+
+// Aprovação na mesma janela (doc 06 §27.3): Editar, Exportar and the Cofre
+// actions that ask for approval run in the home's process with the home's
+// window lent to them. Their approval page goes to that window (openPage)
+// and, after the decision, back to the home (backFor); the editor and the
+// export page that follow go back too (handed). The home never approves: the
+// page is the one the action serves, with its nonce and its click.
+//
+// Requests from the terminal have no loan: their page opens in its own
+// window, which closes itself (§19).
+
+// homeLend is the home's window lent to one action.
+type homeLend struct {
+	win    *homepage.Window
+	mu     sync.Mutex
+	denied string // the reason, once the approval was denied
+}
+
+// noteDenied records a denied approval, for the home's result. Nil-safe.
+func (l *homeLend) noteDenied(reason string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.denied = reason
+	l.mu.Unlock()
+}
+
+// deniedText is the home's result for a denied approval: "Negado." when the
+// person clicked Negar, "Negado: <motivo>." otherwise; "" when not denied.
+func (l *homeLend) deniedText() string {
+	l.mu.Lock()
+	r := l.denied
+	l.mu.Unlock()
+	switch r {
+	case "":
+		return ""
+	case "negado pelo usuário", "negado":
+		return "Negado."
+	}
+	return "Negado: " + strings.TrimSuffix(r, ".") + "."
+}
+
+// handed is the home's address when the approval went to the home's window
+// (the editor and the export page then go back there). Nil-safe.
+func (l *homeLend) handed() string {
+	if l == nil {
+		return ""
+	}
+	return l.win.Handed()
+}
+
+// backFor is release.*.Back: the home's address for the approval page at
+// approvalURL, when it went to the home's window; "" otherwise.
+func (a *App) backFor(approvalURL string) string {
+	if a.lend == nil {
+		return ""
+	}
+	return a.lend.win.Back(approvalURL)
+}
+
+// withHomeWindow runs fn on a copy of the App whose approval page goes to the
+// home's window w, and turns its end into the home's result: "Negado." when
+// the approval was denied; ok (or, without ok, the last line fn wrote to the
+// output) when fn returned 0; otherwise the last error it printed (failed
+// when none). What fn writes still goes where it went before.
+func (a *App) withHomeWindow(w *homepage.Window, ok, failed string, fn func(b *App) int) (string, error) {
+	var out, errs bytes.Buffer
+	l := &homeLend{win: w}
+	b := *a
+	b.lend = l
+	b.Stdout = io.MultiWriter(a.stdout(), &out)
+	b.Stderr = io.MultiWriter(a.stderr(), &errs)
+	code := fn(&b)
+	if r := l.deniedText(); r != "" {
+		return r, nil
+	}
+	if code != 0 {
+		return "", errors.New(lastError(errs.String(), failed))
+	}
+	if ok == "" {
+		ok = lastLine(out.String())
+	}
+	return ok, nil
+}
+
+// lastLine is the last line of out that is not empty.
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// sentence starts msg with a capital letter and ends it with a period.
+func sentence(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return ""
+	}
+	r, n := utf8.DecodeRuneInString(msg)
+	msg = string(unicode.ToUpper(r)) + msg[n:]
+	if !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return msg
+}

@@ -102,6 +102,7 @@ func (a *App) releaseFailed(log *audit.Log, reqID string, err error) int {
 			reason = de.Reason
 		}
 		_ = log.Append("denied", reqID, map[string]any{"reason": reason})
+		a.lend.noteDenied(reason)
 		fmt.Fprintf(stderr, "pedido negado: %s\n", reason)
 		return 3
 	default:
@@ -271,10 +272,14 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 					return errors.New("já existe uma exportação aberta para este arquivo")
 				}
 				exports.Add(1)
+				// The export of the editor opens in a new window, even when
+				// the editor is in the home's window (doc 06 §27.3).
+				own := *a
+				own.lend = nil
 				go func() {
 					defer exports.Done()
 					defer exportBusy.Store(false)
-					msg, err := a.exportFiles(ctx, opExport, []string{absFile}, "envguard edit")
+					msg, err := own.exportFiles(ctx, opExport, []string{absFile}, "envguard edit")
 					if err != nil {
 						fmt.Fprintf(stderr, "exportação: %v\n", err)
 						return
@@ -285,6 +290,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 			},
 			FileLabel: filepath.Base(*file),
 			Key:       key,
+			Back:      a.lend.handed(),
 			File:      enc,
 			Values:    values,
 			Recips:    recips,

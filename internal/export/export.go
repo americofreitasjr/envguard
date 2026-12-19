@@ -61,6 +61,11 @@ type Session struct {
 	Now     func() time.Time
 	// Done records the export before any byte is sent; an error aborts it.
 	Done func(format, filename string) error
+	// Back is the home's address when the export started on the home and its
+	// approval came in the home's window (doc 06 §27.3): the page has "Voltar
+	// à home", and canceling goes back there. Fixed by the process, never
+	// read from the page.
+	Back string
 	// scryptWorkFactor overrides the age default (tests only).
 	scryptWorkFactor int
 
@@ -83,6 +88,7 @@ type fileRow struct {
 }
 
 type pageData struct {
+	Back   string
 	Base   string
 	Csrf   string
 	Files  []fileRow
@@ -205,11 +211,49 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		}
 		closed = true
 		timer.Stop()
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title>`+appwindow.HeadTags+`<body style="font:14px system-ui;padding:48px;text-align:center">Exportação cancelada. Nada foi baixado. Pode fechar esta janela.</body></html>`)
+		s.writeEnd(w, "Exportação cancelada. Nada foi baixado.")
 		s.finish(ErrCancelled)
 	}))
+	// Voltar à home (doc 06 §27.3): after the download, only goes back;
+	// before it, cancels, like Cancelar.
+	mount("/voltar", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if s.Back == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if !s.checkPost(w, r) {
+			return
+		}
+		if closed && downloaded != "" {
+			s.writeEnd(w, downloaded+" foi baixado às "+at+".")
+			return
+		}
+		if closed {
+			http.Error(w, "exportação encerrada", http.StatusGone)
+			return
+		}
+		closed = true
+		timer.Stop()
+		s.writeEnd(w, "Exportação cancelada. Nada foi baixado.")
+		s.finish(ErrCancelled)
+	})
 	return base, s.done, nil
+}
+
+// writeEnd is the page after the export: "Pode fechar esta janela" or, in
+// the home's window, back to the home by itself (meta refresh, not a form
+// submission, so the form-action of the CSP does not apply) with the link.
+func (s *Session) writeEnd(w http.ResponseWriter, text string) {
+	head, tail := "", " Pode fechar esta janela."
+	if s.Back != "" {
+		b := html.EscapeString(s.Back)
+		head = `<meta http-equiv="refresh" content="1;url=` + b + `">`
+		tail = `<p>Voltando à home… <a href="` + b + `">Voltar à home</a></p>`
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8">`+head+`<title>EnvGuard</title>`+appwindow.HeadTags+`<body style="font:14px system-ui;padding:48px;text-align:center">`+html.EscapeString(text)+tail+`</body></html>`)
 }
 
 func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
@@ -230,7 +274,7 @@ func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Session) render(w http.ResponseWriter, base, errMsg string, plain bool, status int) {
-	d := pageData{Base: base, Csrf: s.csrf, Single: s.Single, Error: errMsg, Plain: plain, Min: MinPassphrase}
+	d := pageData{Back: s.Back, Base: base, Csrf: s.csrf, Single: s.Single, Error: errMsg, Plain: plain, Min: MinPassphrase}
 	for _, it := range s.Items {
 		d.Files = append(d.Files, fileRow{ZipPath: it.ZipPath, Source: it.Source, Count: len(it.Values)})
 	}

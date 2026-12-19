@@ -93,6 +93,9 @@ type App struct {
 	// send sends the vault in the background while the home is open (doc 06
 	// §25.2); nil in the other commands.
 	send *vaultSender
+	// lend is the home's window lent to an action started on the home (doc
+	// 06 §27.3): its approval page goes there; nil elsewhere.
+	lend *homeLend
 }
 
 // readPlain reads the plaintext .env named name: from memory when it came from

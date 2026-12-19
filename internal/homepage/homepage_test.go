@@ -259,11 +259,11 @@ func TestHomeActions(t *testing.T) {
 	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
 	release := make(chan struct{})
 	got := make(chan []string, 2)
-	s.Export = func(files []string) error { got <- files; <-release; return nil }
+	s.Export = func(_ *Window, files []string) (string, error) { got <- files; <-release; return "", nil }
 	edited := make(chan string, 1)
-	s.Edit = func(file string) error { edited <- file; return nil }
-	defer func(d time.Duration) { earlyFail = d }(earlyFail)
-	earlyFail = 50 * time.Millisecond
+	s.Edit = func(_ *Window, file, _ string) (string, error) { edited <- file; return "Nenhuma alteração.", nil }
+	defer func(d time.Duration) { approvalWait = d }(approvalWait)
+	approvalWait = 50 * time.Millisecond
 	u, stop := serve(t, s)
 	defer stop()
 	defer close(release)
@@ -358,7 +358,7 @@ func TestHomeVault(t *testing.T) {
 		return "Alterações juntadas.", nil, nil
 	}
 	s.VaultTest = func(string) error { return nil }
-	s.VaultConnect = func(string) {}
+	s.VaultConnect = func(*Window, string) (string, error) { return "Repositório conectado ao cofre.", nil }
 	s.VaultLink = func(entry, folder string) error { linked = append(linked, entry+"="+folder); return nil }
 	s.VaultMove = func(file string) (string, error) { moved = append(moved, file); return "Copiado para o cofre.", nil }
 	s.LinkCandidates = func(entry string, scan []string) []LinkCandidate {
@@ -417,8 +417,8 @@ func TestHomeVault(t *testing.T) {
 	if len(moved) != 1 {
 		t.Fatalf("move = %v", moved)
 	}
-	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}}, http.StatusOK); !strings.Contains(b, "nova janela") {
-		t.Fatal("conectar sem aviso da aprovação")
+	if b := post("/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:voce/cofre.git"}}, http.StatusOK); !strings.Contains(b, "Repositório conectado ao cofre.") {
+		t.Fatal("conectar sem o resultado")
 	}
 }
 
@@ -430,7 +430,7 @@ func TestHomeVaultNotCreated(t *testing.T) {
 	s.Vault = func([]string) VaultView { return VaultView{Dir: "/cofre", Exists: exists} }
 	s.VaultCreate = func() (string, error) { created++; exists = true; return "Cofre criado em /cofre.", nil }
 	s.VaultTest = func(u string) error { tested = u; return nil }
-	s.VaultConnect = func(string) {}
+	s.VaultConnect = func(*Window, string) (string, error) { return "", nil }
 	u, stop := serve(t, s)
 	defer stop()
 
@@ -483,7 +483,12 @@ func TestHomeVaultAccess(t *testing.T) {
 		}
 		return nil
 	}
-	s.VaultGrant = func(pub, _ string) { mu.Lock(); granted = append(granted, pub); mu.Unlock() }
+	s.VaultGrant = func(_ *Window, pub, _ string) (string, error) {
+		mu.Lock()
+		granted = append(granted, pub)
+		mu.Unlock()
+		return "", nil
+	}
 	u, stop := serve(t, s)
 	defer stop()
 
@@ -613,8 +618,18 @@ func TestHomeVaultRevokeRemove(t *testing.T) {
 			Rows:      []VaultRow{{Entry: "github.com/voce/api", Files: []string{".env.enc"}, State: "ok", Class: "ok"}},
 			Computers: []Computer{{Key: self, This: true, Files: 1, Total: 1}, {Key: "age1outro", Short: "age1outro", Name: "Notebook antigo", Files: 1, Total: 1}}}
 	}
-	s.VaultRevoke = func(p string) { mu.Lock(); revoked = append(revoked, p); mu.Unlock() }
-	s.VaultRemove = func(e string) { mu.Lock(); removed = append(removed, e); mu.Unlock() }
+	s.VaultRevoke = func(_ *Window, p string) (string, error) {
+		mu.Lock()
+		revoked = append(revoked, p)
+		mu.Unlock()
+		return "Acesso tirado.", nil
+	}
+	s.VaultRemove = func(_ *Window, e string) (string, error) {
+		mu.Lock()
+		removed = append(removed, e)
+		mu.Unlock()
+		return e + " saiu do cofre.", nil
+	}
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
@@ -654,7 +669,7 @@ func TestHomeVaultRevokeRemove(t *testing.T) {
 	}
 	after, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if strings.Contains(string(after), `id="ligar"`) || !strings.Contains(string(after), "A aprovação abriu") {
+	if strings.Contains(string(after), `id="ligar"`) || !strings.Contains(string(after), "saiu do cofre") {
 		t.Fatal("depois de Remover, a página abriu Escolher a pasta")
 	}
 	if page, _ := do(t, http.MethodGet, u+"/cofre?entrada=github.com/voce/api", http.StatusOK); strings.Contains(page, `id="ligar"`) {
@@ -1017,7 +1032,7 @@ func TestHomeGrantPrefill(t *testing.T) {
 		return VaultView{Exists: true, Readable: 2, Remote: "git@github.com:ana/envguard-cofre.git"}
 	}
 	s.VaultCheckKey = func(string) error { return nil }
-	s.VaultGrant = func(string, string) {}
+	s.VaultGrant = func(*Window, string, string) (string, error) { return "", nil }
 	u, stop := serve(t, s)
 	defer stop()
 	id, _ := age.GenerateX25519Identity()
@@ -1126,16 +1141,16 @@ func TestHomeEditError(t *testing.T) {
 	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
 	late := make(chan struct{})
 	calls := 0
-	s.Edit = func(file string) error {
+	s.Edit = func(_ *Window, file, _ string) (string, error) {
 		calls++
 		if calls == 1 {
-			return errors.New("o arquivo do cofre não foi encontrado")
+			return "", errors.New("o arquivo do cofre não foi encontrado")
 		}
 		<-late
-		return errors.New("aprovação negada")
+		return "", errors.New("aprovação negada")
 	}
-	defer func(d time.Duration) { earlyFail = d }(earlyFail)
-	earlyFail = 200 * time.Millisecond
+	defer func(d time.Duration) { approvalWait = d }(approvalWait)
+	approvalWait = 200 * time.Millisecond
 	u, stop := serve(t, s)
 	defer stop()
 
@@ -1209,7 +1224,7 @@ func TestNamesOpenTheEditor(t *testing.T) {
 	s, dir, _ := setup(t)
 	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
 	edited := make(chan string, 4)
-	s.Edit = func(target string) error { edited <- target; return nil }
+	s.Edit = func(_ *Window, file, key string) (string, error) { edited <- file + "|" + key; return "", nil }
 	u, stop := serve(t, s)
 	defer stop()
 
@@ -1250,14 +1265,11 @@ func TestNamesOpenTheEditor(t *testing.T) {
 			return ""
 		}
 	}
-	if got := post("DB_PASSWORD"); got != EditTarget(enc, "DB_PASSWORD") {
+	if got := post("DB_PASSWORD"); got != enc+"|DB_PASSWORD" {
 		t.Fatalf("Edit recebeu %q", got)
 	}
-	if f, k := SplitEditTarget(EditTarget(enc, "DB_PASSWORD")); f != enc || k != "DB_PASSWORD" {
-		t.Fatalf("SplitEditTarget = %q, %q", f, k)
-	}
 	for _, bad := range []string{"", "DB PASSWORD", "A=B", "X\nY", "1ABC", "<script>"} {
-		if got := post(bad); got != enc {
+		if got := post(bad); got != enc+"|" {
 			t.Errorf("chave %q: Edit recebeu %q, esperado só o arquivo", bad, got)
 		}
 	}

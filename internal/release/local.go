@@ -37,6 +37,8 @@ type localApproval struct {
 	Continue    Continuation
 	// Notify shows the approval notice (doc 06 §19); see OIDC.Notify.
 	Notify func(ctx context.Context, approvalURL string)
+	// Back: see OIDC.Back.
+	Back func(approvalURL string) string
 	// decorate fills the mode-specific fields of the page.
 	decorate func(d *approveData)
 	// verify checks the approve form. ok=false counts as a failed attempt.
@@ -86,6 +88,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	pathBase := "/a/" + pathID
 	approvalURL := fmt.Sprintf("http://%s:%d%s", host, port, pathBase)
 	csp := buildCSP("")
+	back := func() string { return backTo(o.Back, approvalURL) }
 
 	mux := http.NewServeMux()
 	setHeaders := func(w http.ResponseWriter) {
@@ -163,7 +166,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		de := &DenyError{Reason: "negado pelo usuário"}
 		finish(releaseOutcome{err: de})
-		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
+		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
 	})
 	if o.login {
 		mux.HandleFunc(pathBase+"/login", func(w http.ResponseWriter, r *http.Request) {
@@ -178,7 +181,13 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 				return
 			}
 			finish(releaseOutcome{err: errUseLogin})
-			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: "Entrar com o Google", Message: "O login abre em outra janela."})
+			// In the home's window (doc 06 §27.3), the page goes back to the
+			// home, which takes the login page in the same window.
+			msg := "O login abre em outra janela."
+			if back() != "" {
+				msg = "O login abre nesta janela."
+			}
+			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: "Entrar com o Google", Message: msg, Back: back()})
 		})
 	}
 	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +207,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			if o.maxAttempts > 0 && attempts >= o.maxAttempts {
 				de := &DenyError{Reason: o.denyReason}
 				finish(releaseOutcome{err: de})
-				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de)})
+				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
 				return
 			}
 			msg := o.retryMsg
@@ -224,7 +233,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			path, done, err := o.Continue(ctx, grant, mount, base)
 			if err != nil {
 				finish(releaseOutcome{err: err})
-				writeDecision(w, r, http.StatusInternalServerError, decision{Result: "erro", Title: "Erro", Message: "Erro ao continuar a operação: " + err.Error()})
+				writeDecision(w, r, http.StatusInternalServerError, decision{Result: "erro", Title: "Erro", Message: "Erro ao continuar a operação: " + err.Error(), Back: back()})
 				return
 			}
 			finish(releaseOutcome{grant: grant, done: done})
@@ -232,7 +241,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			return
 		}
 		finish(releaseOutcome{grant: grant})
-		writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Autorizado", Message: approvedMsg})
+		writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Autorizado", Message: approvedMsg, Back: back()})
 	})
 
 	server := &http.Server{Handler: instance.Mark(mux)}

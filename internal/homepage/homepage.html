@@ -308,7 +308,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </form>
 </div></div>{{end}}
 {{if .CanExport}}<div class="modal" id="exportar" role="dialog" aria-labelledby="exportar-t"><div class="box">
-<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa numa nova janela; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="exportar-t">Exportar</h2><p>Baixa uma cópia dos arquivos marcados, num zip por projeto. Pede a autenticação completa nesta janela; depois você escolhe o formato: cifrado com senha (padrão) ou texto puro.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/exportar" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <div style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px">{{range .Groups}}<div class="dhead">{{.Name}}{{if .Dir}} <span class="path">{{.Dir}}</span>{{end}}</div>{{range .Rows}}{{if and (not .Missing) (not .Problem) (not .PlainValues)}}<label class="opt"><input type="checkbox" name="f" value="{{.File}}" checked> <span>{{if not .Dir}}<b>{{.Name}}</b> · {{end}}<span class="mono">{{.Base}}</span>{{if .Tag}} <span class="tag env">{{.Tag}}</span>{{end}}{{if .Default}} <span class="tag ok">padrão</span>{{end}}</span></label>{{end}}{{end}}{{end}}</div>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Exportar</button></div></form>

@@ -1,0 +1,242 @@
+package homepage
+
+import (
+	"html/template"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/webui"
+)
+
+// Aprovação na mesma janela (doc 06 §27.3). Editar, Exportar and the Cofre
+// actions that ask for approval run in this process, as before; instead of a
+// new window, the approval page goes to the home's own window:
+//
+//   - the action gets a Window and, when its approval page would open, hands
+//     the address to it (Window.Open) instead of opening a window;
+//   - the home answers the click with a page that goes there by itself (meta
+//     refresh and a link: a 303 from a POST to another port would be blocked
+//     by the form-action 'self' of the CSP in Chromium browsers);
+//   - the approval page is still served by the process that asked, with the
+//     same nonce and the same click per operation (G1, G2); the home never
+//     approves anything, it only lends the window;
+//   - the way back (Window.Back) is fixed here, from the home's own address,
+//     never read from a page or a request. After the decision the page goes
+//     to /volta, which waits for the action and shows its result.
+//
+// Requests from the terminal (run, edit) have no Window: their page opens in
+// its own window, which closes itself (§19).
+
+// approvalWait is how long the click on the home waits for the approval page
+// (the vault is brought up to date and the login provider found before it).
+// Past it, the page opens in a new window, as before.
+var approvalWait = 30 * time.Second
+
+// backWait is how long /volta waits for the action to end after the decision.
+var backWait = 10 * time.Second
+
+// Window is the home's window lent to one action that asks for approval.
+type Window struct {
+	back   string // the home's /volta, fixed by the home
+	mu     sync.Mutex
+	lent   bool        // the home still takes approval pages
+	urls   chan string // handed pages, for whoever waits on the home side
+	handed map[string]bool
+}
+
+func newWindow(back string) *Window {
+	return &Window{back: back, lent: true, urls: make(chan string, 4), handed: map[string]bool{}}
+}
+
+// Open hands the approval page at url to the home's window. False (nil
+// Window, the home no longer waiting, the action over, or an address that is
+// not a local page): the caller opens a window of its own, as before.
+func (w *Window) Open(url string) bool {
+	if w == nil || !release.LocalPage(url) {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.lent {
+		return false
+	}
+	select {
+	case w.urls <- url:
+	default:
+		return false
+	}
+	w.handed[url] = true
+	return true
+}
+
+// Back is the home's address for the page at url: set only when that page
+// went to the home's window. Otherwise "" and the page closes itself.
+func (w *Window) Back(url string) string {
+	if w == nil {
+		return ""
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.handed[url] {
+		return ""
+	}
+	return w.back
+}
+
+// Handed is the home's address when a page of this action went to the home's
+// window: the editor and the export page that follow the approval go back
+// there. "" otherwise.
+func (w *Window) Handed() string {
+	if w == nil {
+		return ""
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.handed) == 0 {
+		return ""
+	}
+	return w.back
+}
+
+// take returns a handed page not yet sent to the window, without waiting.
+func (w *Window) take() (string, bool) {
+	select {
+	case u := <-w.urls:
+		return u, true
+	default:
+		return "", false
+	}
+}
+
+// stop ends the loan: later pages open in a new window. A page handed just
+// before is still returned, so that it is never lost.
+func (w *Window) stop() (string, bool) {
+	w.mu.Lock()
+	w.lent = false
+	w.mu.Unlock()
+	return w.take()
+}
+
+// handed is the action that holds the home's window.
+type handedAction struct {
+	win  *Window
+	page string        // where its result shows: "/projetos" or "/cofre"
+	done chan struct{} // closed when the action ends
+	msg  string
+	err  error
+}
+
+// actionResult is the result of an action that ended away from the click:
+// shown once on the next page of the home.
+type actionResult struct {
+	msg string
+	err error
+}
+
+// lend runs fn in the background with the home's window (see above), one
+// action at a time, and answers the click: the page that goes to the
+// approval, the result of an action that ended before it (an error before the
+// approval, for instance), or, past approvalWait, the notice of a new window.
+func (s *Server) lend(w http.ResponseWriter, base, page, later string, fn func(win *Window) (string, error)) (string, error) {
+	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{})}
+	err := s.start(func() {
+		msg, err := fn(h.win)
+		h.win.stop()
+		s.mu.Lock()
+		h.msg, h.err = msg, err
+		s.result = &actionResult{msg: msg, err: err}
+		s.mu.Unlock()
+		close(h.done)
+	})
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.handed = h
+	s.mu.Unlock()
+	select {
+	case u := <-h.win.urls:
+		writeGo(w, u)
+		return "", errAnswered
+	case <-h.done:
+		return s.claimResult(h)
+	case <-time.After(approvalWait):
+		if u, ok := h.win.stop(); ok {
+			writeGo(w, u)
+			return "", errAnswered
+		}
+		return later, nil
+	}
+}
+
+// claimResult takes the result of h for the page that answers now, so that it does
+// not show again on the next one.
+func (s *Server) claimResult(h *handedAction) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.result != nil && s.result.msg == h.msg && s.result.err == h.err {
+		s.result = nil
+	}
+	return h.msg, h.err
+}
+
+// back is GET /volta: where the approval page, the editor and the export page
+// go after the decision. It waits for the action that holds the window and
+// shows its result on the action's page; a page the action hands meanwhile
+// (the login, after "Entrar com o Google" on the passkey page) goes to the
+// same window.
+func (s *Server) back(host, base string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Host != host {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		s.mu.Lock()
+		h := s.handed
+		s.mu.Unlock()
+		page := ""
+		if h != nil {
+			page = h.page
+			select {
+			case u := <-h.win.urls:
+				writeGo(w, u)
+				return
+			case <-h.done:
+			case <-time.After(backWait):
+				if u, ok := h.win.stop(); ok {
+					writeGo(w, u)
+					return
+				}
+				s.mu.Lock()
+				if s.result == nil {
+					s.result = &actionResult{msg: "A operação continua. O resultado aparece aqui quando ela terminar; recarregue a página em alguns segundos."}
+				}
+				s.mu.Unlock()
+			}
+		}
+		http.Redirect(w, r, base+page, http.StatusSeeOther)
+	}
+}
+
+// goTmpl is the answer to a click on the home whose approval goes to the same
+// window: it goes there by itself, without script (meta refresh), and has
+// the link. Not a 303: a form posted on the home may not be redirected to
+// another port (form-action 'self'), but a page may go there.
+var goTmpl = template.Must(template.New("go").Funcs(webui.Funcs()).Parse(`<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="0;url={{.}}"><title>EnvGuard · Aprovação</title>` + appwindow.HeadTags + `
+<style>{{egStyle}}</style></head>
+<body><main class="solo"><div class="card"><h1>Abrindo a aprovação…</h1><p class="hint">A aprovação abre nesta janela; depois, ela volta para a home.</p><p><a class="btn primary" href="{{.}}">Abrir a aprovação</a></p></div></main></body></html>`))
+
+func writeGo(w http.ResponseWriter, url string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = goTmpl.Execute(w, url)
+}
