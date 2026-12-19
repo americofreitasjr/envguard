@@ -196,6 +196,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T108 | Migração para o registro (doc 06 §24.8) | Um projeto por entrada do cofre, com as pastas e o padrão; `ligacoes.json` e `padroes.json` só apagados depois de gravar e enviar |
 | T109 | Seletor de pastas (doc 06 §24.7) | Lista só pastas (sem arquivos, sem ocultas), navega sem script e escolhe a pasta; no WSL mostra as pastas do Windows |
 | T110 | Projeto na aprovação e na auditoria (doc 06 §24.4) | A aprovação mostra projeto, pasta e arquivo; renomear e juntar projetos ficam na auditoria, só com nomes |
+| T111 | Salvar sem esperar o repositório (doc 06 §25.2, proposta) | Salvar pela home responde sem esperar o repositório; o envio vem depois; salvamentos seguidos viram um envio |
+| T112 | Conflito no envio em segundo plano (doc 06 §25.2, proposta) | O conflito no registro descarta a mudança e o alerta aparece na tela seguinte |
+| T113 | Scripts só pelo hash (doc 06 §25.3, proposta) | O CSP da home tem só o hash do pacote; nada de script inline; os `.js` não usam o proibido |
+| T114 | Indicador "Gravando…" (doc 06 §25.4, proposta) | Sem script, os formulários funcionam; com script, o indicador aparece e some ao voltar |
 
 ## 4. Spikes antes do código
 

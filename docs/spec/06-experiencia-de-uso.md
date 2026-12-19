@@ -176,7 +176,7 @@ Pedido do autor: hoje algumas ações levam a outra página e voltam pelo botão
 - **Setup:** é um passo a passo, e cada passo já ocupa a tela.
 - **Tabelas e auditoria:** conteúdo longo fica na página.
 
-**Como, sem script.** A home não roda JavaScript (CSP `default-src 'none'`, sem `script-src`), e isso deve continuar. O modal usa o seletor CSS `:target`: o botão é um link `#dar-acesso`, o modal é um bloco com esse id que fica visível só quando é o alvo, e fechar é um link `#` (o botão Voltar do navegador também fecha). O formulário dentro do modal envia normalmente; o resultado volta à mesma página com a mensagem. Os modais com dados que dependem de uma busca (pastas encontradas na varredura) abrem pelo endereço com parâmetros, `?entrada=…#ligar`, e a página já vem com o modal aberto.
+**Como, sem script.** A home não roda JavaScript (CSP `default-src 'none'`, sem `script-src`), e isso deve continuar. *(Revisto no §25: a home pode rodar os scripts do pacote único, liberados pelo hash; os modais continuam sem script.)* O modal usa o seletor CSS `:target`: o botão é um link `#dar-acesso`, o modal é um bloco com esse id que fica visível só quando é o alvo, e fechar é um link `#` (o botão Voltar do navegador também fecha). O formulário dentro do modal envia normalmente; o resultado volta à mesma página com a mensagem. Os modais com dados que dependem de uma busca (pastas encontradas na varredura) abrem pelo endereço com parâmetros, `?entrada=…#ligar`, e a página já vem com o modal aberto.
 
 **Acessibilidade.** Título do modal como `h2` com `id` ligado por `aria-labelledby`, `role="dialog"`, o primeiro campo com `autofocus` quando o modal vem aberto do servidor, e um link "Cancelar" visível. Sem script, o foco não fica preso no modal; é aceitável para formulários curtos.
 
@@ -1133,3 +1133,57 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - **Seletor de pastas:** mostra o selo **git**, mas não o remote (seria um `git` por pasta listada). Links e pastas ocultas ficam de fora; no máximo 300 pastas por nível.
 - **Ligar a um projeto** (A organizar) escolhe o projeto pelo nome, com **Projeto novo** para uma pasta deste computador; um projeto sem pasta aqui recebe o arquivo direto no cofre. No **Cofre**, a coluna Projeto mostra o nome, com a entrada embaixo.
 - **Proteger um projeto** ganhou **Escolher a pasta…** e ainda não pergunta o nome: o projeto nasce com o nome do repositório ou da pasta, e **Renomear** troca depois.
+
+## 25. Salvar sem esperar o repositório e scripts da home
+
+> Status: **proposta (18/12/2026)**, aguardando aprovação. Issue [#18](https://github.com/americofreitasjr/envguard/issues/18). Telas na página "#18 · Salvar sem esperar e indicador de carregamento" do Figma. Revê o "Como, sem script" do §6.
+
+### 25.1 Problema
+
+Cada gravação pela home (Renomear, Juntar, Ligar, Usar como padrão, Adicionar pasta, Trocar tag) espera o repositório do cofre duas vezes: traz o que mudou antes e envia depois. Leva alguns segundos, mais no Windows. Na janela de aplicativo (§18) não há aba com o ícone girando, então a tela parece travada e convida a clicar de novo.
+
+### 25.2 Envio em segundo plano
+
+- A home grava, faz o commit no cofre deste computador e responde na hora. O envio ao repositório entra numa fila do processo da home e roda logo depois, um de cada vez; vários pedidos seguidos viram um envio só.
+- Antes de gravar, a home não espera o repositório: ela trabalha sobre o último estado trazido (ao abrir, ao sincronizar, ou pelo último envio).
+- **Conflito no registro (decisão 45):** se o envio achar o `projetos.json` mudado dos dois lados, fica a versão do repositório e a mudança daqui é descartada, como hoje. O alerta "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." aparece na próxima tela da home.
+- **Falha de rede:** o commit fica no cofre deste computador e o Cofre mostra "N pendente(s)", como já acontece; vai no próximo envio.
+- **Fora da home** (`run`, `edit`, `init` no terminal) nada muda: o processo termina logo, então o envio continua no fim do comando.
+- Ao fechar a home, ela espera o envio em andamento terminar, até o limite do `git`.
+
+### 25.3 Scripts da home num ponto só
+
+- **Pacote `internal/webjs`:** os scripts ficam em arquivos `.js` dentro do pacote, embutidos no binário (`go:embed`). Na inicialização, o pacote junta os arquivos numa ordem fixa num único script e calcula o hash SHA-256. O CSP das páginas que o usam ganha `script-src 'sha256-…'` e nada mais: só esse script roda.
+- **Comportamentos:** cada arquivo registra um comportamento com um nome (`EG.comportamento("gravando", fn)`). O HTML liga o comportamento por atributo (`data-eg="gravando"` ou um atributo próprio, como `data-eg-gravando="Gravando…"`). O núcleo (`nucleo.js`, cerca de 30 linhas) procura os atributos ao carregar a página e chama cada comportamento uma vez por elemento.
+- **Regras, conferidas por teste:**
+  - a página funciona sem script: o comportamento só melhora o que já funciona com HTML (formulários continuam postando);
+  - nenhum script inline nas páginas, nem `onclick`, `eval`, `new Function`, `innerHTML` com texto de fora, ou origem externa;
+  - `connect-src` só quando um comportamento precisar de `fetch`, e só `'self'`;
+  - um teste lista os arquivos `.js`, confere que cada um registra um comportamento e que nenhum usa o que está proibido.
+- **Onde vale:** home, setup e editor podem usar o pacote. A janela de aprovação continua com o `approve.js` próprio (§19) e pode migrar depois, sem mudar o que ela faz.
+
+### 25.4 Primeiro comportamento: "Gravando…"
+
+- Ao enviar um formulário que grava (todo `method="post"` da home), o botão clicado mostra um círculo girando e o texto "Gravando…" (ou o do atributo, por exemplo "Procurando…", "Juntando…"), e os botões do formulário ficam desabilitados até a resposta. Isso evita o clique duplo.
+- Ao voltar pelo navegador, a página volta ao normal (evento `pageshow`).
+- Sem script, o botão funciona como hoje, sem indicador.
+- O mesmo vale para os links que demoram, como **Procurar**, marcados com o atributo.
+
+### 25.5 Riscos
+
+- **R18 (a home como canal):** um nome malicioso que escapasse do `html/template` ainda não roda, porque o CSP só aceita o hash do pacote. O risco fica como hoje.
+- **Envio atrasado:** entre o clique e o envio, outro computador não vê a mudança. Sem impacto de segurança: o `run` de cada computador só confia na sua própria seção (§24.3).
+
+### 25.6 Testes
+
+- **T111:** salvar pela home responde sem esperar o repositório (repositório remoto lento no teste); o envio acontece depois; dois salvamentos seguidos viram um envio.
+- **T112:** conflito no registro durante o envio em segundo plano descarta a mudança e mostra o alerta na tela seguinte.
+- **T113:** o CSP da home tem só o hash do pacote; o HTML não tem script inline; os arquivos `.js` não usam o que é proibido.
+- **T114:** sem script, todos os formulários da home funcionam; com script, o indicador aparece no envio e some ao voltar.
+
+### 25.7 Decisões (para aprovar)
+
+- **51. Envio em segundo plano na home.** Recomendado: **sim**, com o alerta de conflito na tela seguinte. Alternativa: continuar esperando o repositório, só com o indicador.
+- **52. Scripts na home.** Recomendado: **sim, só pelo pacote único com hash**, sempre como melhoria de algo que funciona sem script. Alternativa: continuar sem script.
+- **53. Onde o pacote vale.** Recomendado: **home, setup e editor**; a aprovação fica com o `approve.js` por enquanto.
+
