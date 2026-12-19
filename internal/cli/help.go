@@ -13,7 +13,7 @@ import (
 const usageText = `EnvGuard — segredos do .env cifrados num cofre local e liberados só com a sua aprovação.
 
 Uso:
-  envguard                     abre a home no navegador (ou a configuração, na primeira vez)
+  envguard                     abre a home (ou a configuração, na primeira vez)
   envguard run [tag] -- <cmd>  pede aprovação e roda o comando com os segredos
   envguard init                abre "Proteger um projeto" na home, para a pasta atual
   envguard edit [tag]          abre o editor visual dos valores, após aprovação
@@ -83,14 +83,15 @@ Opções (antes do nome do arquivo):
   envguard run [tag] -- <comando> [argumentos...]
   envguard run [-f <arquivo.enc>] -- <comando> [argumentos...]
 
-Abre a aprovação no navegador com o pedido (comando, arquivo e tag, pasta,
-projeto, Git). Se você aprovar, decifra os valores só na memória e roda o
-comando com eles no ambiente. Cada execução pede aprovação de novo.
+Abre a aprovação na janela do EnvGuard (ou no navegador, se você escolheu
+assim em Configuração) com o pedido: comando, arquivo e tag, pasta, projeto e
+Git. Se você aprovar, decifra os valores só na memória e roda o comando com
+eles no ambiente. Cada execução pede aprovação de novo.
 
 A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
-nome dele. Sem tag, usa o arquivo marcado como padrão desta pasta (home:
-Projetos → Usar como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f
-sempre vencem o padrão. A tag de cada arquivo aparece e se troca na home
+nome dele. Sem tag, usa o arquivo padrão do projeto (home: Projetos → Usar
+como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f sempre vencem o
+padrão. Numa subpasta do projeto, vale o mesmo que na pasta do projeto. A tag de cada arquivo aparece e se troca na home
 (Projetos).
 
 Opções (antes do --):
@@ -107,7 +108,7 @@ Exemplos:
 
 Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
 salvar, grava o .env.enc cifrado; nada fica em texto puro no disco. Sem tag nem
-arquivo, abre o mesmo arquivo que envguard run usaria: o padrão desta pasta ou
+arquivo, abre o mesmo arquivo que envguard run usaria: o padrão do projeto ou
 o .env.enc.
 
 Opções:
@@ -118,8 +119,8 @@ Opções:
   envguard recipients add <age1...> [-f <arquivo> | --cofre | --all <diretório>] [--identity <arquivo>]
   envguard recipients remove <age1...> [-f <arquivo> | --cofre | --all <diretório>] [--identity <arquivo>]
 
-Gerencia as chaves age que podem decifrar o arquivo (outro computador seu, a
-chave de recuperação). add e remove pedem aprovação e cifram de novo os valores.
+Gerencia as chaves que podem abrir o arquivo (outro computador seu, a chave de
+recuperação). add e remove pedem aprovação e cifram de novo os valores.
 
 Opções:
   -f <arquivo>           arquivo cifrado (padrão: .env.enc)
@@ -136,21 +137,24 @@ Opções:
   envguard vault link local/<nome> [pasta]
 
 O cofre é um repositório git deste computador com os seus .env.enc. Cada
-alteração feita pelo EnvGuard vira um commit e, se houver remote, um push. No
-projeto, um .env.enc antigo continua valendo e tem precedência.
+alteração feita pelo EnvGuard vira um commit e, se o cofre estiver conectado a
+um repositório privado, é enviada para lá. No projeto, um .env.enc antigo
+continua valendo e tem precedência.
 
-  status   local, remote, último commit, alterações não enviadas ou feitas fora do EnvGuard
-  sync     traz e envia alterações; a mesma variável alterada aqui e no remote
-           para tudo e mostra o conflito, sem escolher por você. Depois,
-           --manter aqui ou --manter remote escolhe o lado só dessas variáveis
-  remote   grava o endereço do repositório privado (pede login ou código)
-  clone    computador novo: clona o cofre do remote e mostra como dar acesso
+  status   estado do cofre: repositório, último commit, alterações não enviadas
+           ou feitas fora do EnvGuard
+  sync     traz e envia alterações; a mesma variável alterada aqui e no
+           repositório para tudo e mostra o conflito, sem escolher por você.
+           Depois, --manter aqui ou --manter remote escolhe o lado só dessas
+           variáveis
+  remote   conecta o cofre a um repositório privado (pede login ou código)
+  clone    computador novo: traz o cofre do repositório e mostra como dar acesso
   move     leva o .env.enc do projeto para o cofre e pergunta se pode tirá-lo do projeto
-  link     liga uma entrada local/<nome> (projeto sem remote) a uma pasta desta máquina
+  link     liga um projeto do cofre sem repositório próprio a uma pasta deste computador
 
-O endereço do remote fica na configuração deste computador e é passado ao git a cada
-vez; trocar o remote no .git/config do cofre não desvia o envio. As credenciais
-são as do seu git (chave SSH, credential helper).
+O endereço do repositório fica na configuração deste computador e é passado ao
+git a cada vez. As credenciais são as do seu git (chave SSH, gerenciador de
+credenciais).
 `,
 	"recovery": `Uso:
   envguard recovery create --out <arquivo> [--force]
@@ -259,6 +263,9 @@ func (a *App) printCommandHelp(w io.Writer, cmd string) bool {
 	text, ok := commandHelp[cmd]
 	if !ok {
 		return false
+	}
+	if page, ok := retired[cmd]; ok {
+		fmt.Fprintf(w, "Este comando sai do terminal numa próxima versão; use a home (envguard) → %s.\n\n", page)
 	}
 	fmt.Fprint(w, text)
 	return true

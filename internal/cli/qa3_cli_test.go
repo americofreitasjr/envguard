@@ -1,0 +1,172 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/americofreitasjr/envguard/internal/audit"
+)
+
+// Terceira rodada da bateria de QA (grupo cli).
+
+func outOf(app *App) *bytes.Buffer { return app.Stdout.(*bytes.Buffer) }
+
+// Novo 11: run -f and edit <arquivo> in a subfolder find the file of the
+// project folder, as run without -f does.
+func TestRunNamedFileFromSubfolder(t *testing.T) {
+	canary := "EGCAN-qa3-11aa22bb"
+	app, tmp := vaultProject(t, "git@github.com:voce/loja-api.git", "SECRET="+canary+"\n")
+	mustRun(t, app, 0, "init", "--yes")
+	deep := filepath.Join(tmp, "src", "deep")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	chdirTemp(t, deep)
+	app.Getwd = func() (string, error) { return deep, nil }
+	approveAll(app)
+	_, env := captureRun(app)
+	mustRun(t, app, 0, "run", "-f", ".env.enc", "--", "node")
+	if !envContains(*env, "SECRET", canary) {
+		t.Fatal("run -f na subpasta não usou o arquivo do projeto")
+	}
+
+	// Novo 17: a name that is not in the project names the project and its
+	// files, never the vault's inner path, and does not suggest init.
+	out := outOf(app)
+	out.Reset()
+	mustRun(t, app, 1, "run", "-f", "nada.enc", "--", "node")
+	msg := out.String()
+	if !strings.Contains(msg, "nada.enc não existe em loja-api") || !strings.Contains(msg, "os arquivos deste projeto: .env.enc") {
+		t.Fatalf("mensagem: %q", msg)
+	}
+	if strings.Contains(msg, "github.com/") || strings.Contains(msg, "envguard init") {
+		t.Fatalf("mensagem com caminho do cofre ou init: %q", msg)
+	}
+}
+
+// Novo 13: in a subfolder, the approval of run without a tag has the
+// "padrão" mark, as in the project folder.
+func TestRunFromSubfolderKeepsDefaultMark(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja-api.git", "SECRET=EGCAN-qa3-13\n")
+	mustRun(t, app, 0, "init", "--yes")
+	deep := filepath.Join(tmp, "src")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	chdirTemp(t, deep)
+	app.Getwd = func() (string, error) { return deep, nil }
+	got, _ := captureRun(app)
+	mustRun(t, app, 0, "run", "--", "node")
+	if !got.Default {
+		t.Fatalf("pedido sem a marca de padrão: %+v", got)
+	}
+}
+
+// Novo 15: check with an unknown option says so, in lower case, with the help.
+func TestCheckUnknownOption(t *testing.T) {
+	app, out, _ := newTestApp(t, t.TempDir())
+	mustRun(t, app, 2, "check", "--xyz")
+	s := out.String()
+	if !strings.HasPrefix(s, "erro: opção desconhecida: --xyz") || !strings.Contains(s, "envguard check [arquivos...]") {
+		t.Fatalf("saída: %q", s)
+	}
+	if strings.Contains(s, "ERRO") || strings.Contains(s, "no such file") {
+		t.Fatalf("erro cru: %q", s)
+	}
+}
+
+// Novo 16: run -f without a value, run without "--" and init with an unknown
+// option.
+func TestOptionErrors(t *testing.T) {
+	app, out, _ := newTestApp(t, t.TempDir())
+	mustRun(t, app, 2, "run", "-f")
+	if s := out.String(); !strings.HasPrefix(s, "erro: a opção -f precisa de um valor") {
+		t.Fatalf("run -f: %q", s)
+	}
+	out.Reset()
+	mustRun(t, app, 2, "run", "dev")
+	if s := out.String(); !strings.Contains(s, "falta o -- antes do comando") {
+		t.Fatalf("run dev: %q", s)
+	}
+	out.Reset()
+	mustRun(t, app, 2, "init", "--xyz")
+	if s := out.String(); strings.Contains(s, "aviso:") || !strings.HasPrefix(s, "erro: opção desconhecida: --xyz") {
+		t.Fatalf("init --xyz: %q", s)
+	}
+}
+
+// Novo 14: the terminal help speaks of the EnvGuard window and of the
+// project's default, and the commands that are leaving say so.
+func TestHelpTexts(t *testing.T) {
+	app, out, _ := newTestApp(t, t.TempDir())
+	mustRun(t, app, 0, "help")
+	if strings.Contains(out.String(), "abre a home no navegador") {
+		t.Errorf("ajuda geral: %q", out.String())
+	}
+	for _, cmd := range []string{"run", "edit"} {
+		out.Reset()
+		mustRun(t, app, 0, "help", cmd)
+		if s := out.String(); strings.Contains(s, "padrão desta pasta") || strings.Contains(s, "aprovação no navegador com") {
+			t.Errorf("help %s: %q", cmd, s)
+		}
+	}
+	for cmd, page := range retired {
+		out.Reset()
+		mustRun(t, app, 0, "help", cmd)
+		if s := out.String(); !strings.HasPrefix(s, "Este comando sai do terminal numa próxima versão; use a home (envguard) → "+page) {
+			t.Errorf("help %s sem aviso de saída: %q", cmd, s)
+		}
+	}
+}
+
+// Novo 17 (log): each event on one line, with the command as the shell
+// reads it.
+func TestLogCommandLine(t *testing.T) {
+	ev := audit.Event{Type: "executed", Time: time.Now(), Fields: map[string]any{
+		"argv": []any{"printf", "%s|", "a b", "c'd", "", "x\ny $HOME"},
+	}}
+	got := formatAuditEvent(ev)
+	if strings.Contains(got, "\n") {
+		t.Fatalf("quebra de linha: %q", got)
+	}
+	want := `printf '%s|' 'a b' 'c'\''d' '' $'x\ny $HOME'`
+	if !strings.HasSuffix(got, want) {
+		t.Fatalf("linha: %q, queria terminar com %q", got, want)
+	}
+	ev = audit.Event{Type: "executed", Time: time.Now(), Fields: map[string]any{
+		"argv": []any{"sh", "-c", `test -n "$API_KEY" && echo tem`},
+	}}
+	if got := formatAuditEvent(ev); !strings.HasSuffix(got, `sh -c 'test -n "$API_KEY" && echo tem'`) {
+		t.Fatalf("aspas: %q", got)
+	}
+	ev = audit.Event{Type: "denied", Time: time.Now(), Fields: map[string]any{"reason": "a\nb"}}
+	if got := formatAuditEvent(ev); strings.Contains(got, "\n") {
+		t.Fatalf("motivo em duas linhas: %q", got)
+	}
+}
+
+// Novo 21: the errors of Proteger are whole sentences; init in a folder
+// already protected says so in the terminal, without opening the home.
+func TestProtectErrorsAreSentences(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja-api.git", "SECRET=EGCAN-qa3-21\n")
+	mustRun(t, app, 0, "init", "--yes")
+	_, err := app.protectPlan(tmp)
+	if err == nil || !strings.HasPrefix(err.Error(), "Este projeto já está protegido") || !strings.HasSuffix(err.Error(), ".") {
+		t.Fatalf("erro: %v", err)
+	}
+	empty := t.TempDir()
+	if _, err := app.protectPlan(empty); err == nil || !strings.HasPrefix(err.Error(), "Não há .env") || !strings.HasSuffix(err.Error(), ".") {
+		t.Fatalf("erro: %v", err)
+	}
+	app.Getwd = func() (string, error) { return tmp, nil }
+	out := outOf(app)
+	out.Reset()
+	mustRun(t, app, 1, "init")
+	if s := out.String(); !strings.Contains(s, "já está protegido") {
+		t.Fatalf("init: %q", s)
+	}
+}

@@ -189,6 +189,24 @@ func (a *App) filesDir() string {
 	}
 }
 
+// resolveNamed is resolveEnc for a file given by name (-f, edit <arquivo>): in
+// a subfolder of a project without files of its own, a relative name is also
+// looked up in the folder run and edit use without -f (filesDir).
+func (a *App) resolveNamed(file string) (encTarget, error) {
+	t, err := a.resolveEnc(file)
+	if err == nil || filepath.IsAbs(file) {
+		return t, err
+	}
+	if d := a.filesDir(); d != "" && d != a.cwd() {
+		if t2, err2 := a.inDir(d).resolveEnc(file); err2 == nil {
+			return t2, nil
+		} else {
+			return t2, err2
+		}
+	}
+	return t, err
+}
+
 // inDir is a copy of the App working in dir (a itself when dir is already
 // the working folder).
 func (a *App) inDir(dir string) *App {
@@ -208,7 +226,7 @@ func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget,
 		return encTarget{}, false, tamperedError()
 	}
 	if explicit {
-		t, err = a.resolveEnc(file)
+		t, err = a.resolveNamed(file)
 		return t, false, err
 	}
 	a = a.inDir(a.filesDir())

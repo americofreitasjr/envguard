@@ -158,8 +158,17 @@ func (a *App) cmdEdit(args []string) int {
 			fmt.Fprintf(stderr, "erro: %s\n", hint)
 			return 1
 		}
+		return a.editFile(*file, "")
 	}
-	return a.editFile(*file, "")
+	if a.loadDevice() == nil {
+		return 1
+	}
+	t, err := a.resolveNamed(*file)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	return a.editFile(editPath(t), "")
 }
 
 // editPath is the path to give editFile for t: the place in the project, so the

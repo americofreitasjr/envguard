@@ -295,7 +295,6 @@ func (a *App) Main(args []string) int {
 		if len(args) == 1 {
 			return a.initFromHome()
 		}
-		fmt.Fprintln(a.stderr(), "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.")
 		return a.cmdInit(args[1:])
 	case "encrypt":
 		return a.cmdEncrypt(args[1:])
@@ -479,6 +478,7 @@ func (a *App) cmdInit(args []string) int {
 	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
+	fmt.Fprintln(stderr, "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.")
 	tag, err := envfile.NormalizeTag(*tagFlag)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
@@ -805,7 +805,13 @@ func (a *App) cmdRun(args []string) int {
 		}
 	}
 	if idx < 0 {
-		fmt.Fprintln(stderr, "erro: uso: envguard run [tag] -- <comando> [argumentos...]")
+		// An option error (run -f without a value) says so first.
+		fs := a.flagSet("run")
+		fs.String("f", ".env.enc", "arquivo .env.enc")
+		if err := a.parseFlags(fs, args); err != nil {
+			return 2
+		}
+		fmt.Fprintln(stderr, "erro: falta o -- antes do comando; uso: envguard run [tag] -- <comando> [argumentos...]")
 		return 2
 	}
 	pre := args[:idx]
@@ -993,7 +999,17 @@ func (a *App) cmdCheck(args []string) int {
 		a2, _ := filepath.Glob(".env.*.enc")
 		files = append(a1, a2...)
 	} else {
-		files = append([]string(nil), args...)
+		for i, arg := range args {
+			if arg == "--" {
+				files = append(files, args[i+1:]...)
+				break
+			}
+			if len(arg) > 1 && strings.HasPrefix(arg, "-") {
+				fmt.Fprintf(stderr, "erro: opção desconhecida: %s\n\n%s", arg, commandHelp["check"])
+				return 2
+			}
+			files = append(files, arg)
+		}
 	}
 
 	var errs []string
@@ -1025,7 +1041,7 @@ func (a *App) cmdCheck(args []string) int {
 				for _, f := range files {
 					if filepath.Base(f) == filepath.Base(v) {
 						twin = true
-						fmt.Fprintf(stderr, "AVISO: %s\n", twinWarning(encTarget{ProjectFile: f}))
+						fmt.Fprintf(stderr, "aviso: %s\n", twinWarning(encTarget{ProjectFile: f}))
 					}
 				}
 				if !twin {
@@ -1037,7 +1053,7 @@ func (a *App) cmdCheck(args []string) int {
 	for _, f := range vaultFiles {
 		data, err := os.ReadFile(f)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("falha ao ler %s: %v", f, err))
+			errs = append(errs, readErr(f, err))
 			continue
 		}
 		enc, err := envfile.ParseEnc(data)
@@ -1056,7 +1072,7 @@ func (a *App) cmdCheck(args []string) int {
 		}
 		data, err := os.ReadFile(f)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("falha ao ler %s: %v", f, err))
+			errs = append(errs, readErr(f, err))
 			continue
 		}
 		enc, err := envfile.ParseEnc(data)
@@ -1070,17 +1086,17 @@ func (a *App) cmdCheck(args []string) int {
 	}
 
 	if _, err := os.Stat(".env"); err == nil {
-		fmt.Fprintln(stderr, "AVISO: arquivo .env em texto puro existe no diretório")
+		fmt.Fprintln(stderr, "aviso: arquivo .env em texto puro existe no diretório")
 	}
 	matches, _ := filepath.Glob(".env.*")
 	for _, m := range matches {
 		if !strings.HasSuffix(m, ".enc") && !isEnvTemplate(m) {
-			fmt.Fprintf(stderr, "AVISO: arquivo %s em texto puro existe no diretório\n", m)
+			fmt.Fprintf(stderr, "aviso: arquivo %s em texto puro existe no diretório\n", m)
 		}
 	}
 
 	for _, e := range errs {
-		fmt.Fprintf(stderr, "ERRO: %s\n", e)
+		fmt.Fprintf(stderr, "erro: %s\n", e)
 	}
 	if len(errs) > 0 {
 		return 1
@@ -1470,7 +1486,7 @@ func formatAuditEvent(ev audit.Event) string {
 	ts := ev.Time.Local().Format("02/01/2006 15:04:05")
 	line := ts + "  " + eventLabel(ev.Type)
 	if s := shortField(ev); s != "" {
-		line += ": " + s
+		line += ": " + oneLine(s)
 	}
 	return line
 }
@@ -1491,9 +1507,9 @@ func shortField(ev audit.Event) string {
 		if op, _ := ev.Fields["op"].(string); op != "" && op != "run" {
 			return opSummary(op, ev.Fields)
 		}
-		return joinAny(ev.Fields["argv"])
+		return argvLine(ev.Fields["argv"])
 	case "executed":
-		return joinAny(ev.Fields["argv"])
+		return argvLine(ev.Fields["argv"])
 	case "edited", "exported", "deleted", "init", "tag", "organize", "vault", "encrypt":
 		if n, ok := ev.Fields["files"].([]any); ok {
 			return count(len(n), "arquivo", "arquivos")

@@ -132,9 +132,26 @@ func (a *App) resolveEnc(name string) (encTarget, error) {
 		if hint := a.otherFolderHint(vt, p); hint != "" {
 			return encTarget{}, fmt.Errorf("%s não existe nesta pasta; %s", name, hint)
 		}
-		return encTarget{}, fmt.Errorf("%s não existe no projeto nem no cofre (%s); crie com: envguard init", name, vt.VaultRel)
+		return encTarget{}, a.missingInProject(name, vt)
 	}
 	return encTarget{}, fmt.Errorf("%s não existe; crie com: envguard init", name)
+}
+
+// missingInProject explains that name is not one of the files of the project
+// of vt, naming the project and its files, never the vault's inner path.
+func (a *App) missingInProject(name string, vt encTarget) error {
+	project := filepath.Base(vt.ProjectDir)
+	if lk := a.regFind(vt.ProjectDir); lk.Project != nil && lk.Project.Name != "" {
+		project = lk.Project.Name
+	}
+	var names []string
+	for _, f := range a.inDir(vt.ProjectDir).projectFiles(vt.ProjectDir) {
+		names = append(names, f.Name)
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja na home: Projetos → Proteger", name, project)
+	}
+	return fmt.Errorf("%s não existe em %s; os arquivos deste projeto: %s", name, project, strings.Join(names, ", "))
 }
 
 // otherFolderHint names the folders of this project that do have protected

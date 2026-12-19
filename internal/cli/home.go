@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -51,6 +52,14 @@ func (a *App) initFromHome() int {
 	if a.loadDeviceQuiet() == nil {
 		fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado. Comece com: envguard (num terminal fora do agente de IA)")
 		return 1
+	}
+	// Already protected, with no .env to add: said in the terminal at once,
+	// without opening the home for it.
+	if a.cwd() != "" {
+		if _, err := a.planProtect(a.cwd()); errors.Is(err, errAlreadyProtected) {
+			fmt.Fprintln(a.stderr(), "erro: este projeto já está protegido. Para mudar valores: envguard edit, ou Editar na home (envguard).")
+			return 1
+		}
 	}
 	return a.runHome(nil, homepage.ProtectStart(a.cwd()))
 }
