@@ -105,19 +105,56 @@ func configKind(req *request.Request) string {
 }
 
 // configChange is what a configuration change sets, to show on the page.
-func configChange(req *request.Request) (key, value string) {
+// words names how this computer authenticates ("código ou passkey"), the
+// same words the home uses for the interval (achados 0, 4 e 6 da quarta
+// rodada de QA).
+func configChange(req *request.Request, words string) (key, value string) {
 	switch configKind(req) {
 	case "remote":
 		return "ENDEREÇO DO REPOSITÓRIO", hidePassword(req.Argv[2])
 	case "reauth":
-		// "0" is asking at every request: the same words as the home's
-		// choice, without the number (achado 92 da QA).
-		if v := strings.TrimSpace(req.Argv[2]); v == "0" || strings.HasPrefix(v, "0 ") {
-			return "NOVO CÓDIGO OU LOGIN", "A cada pedido"
+		// Asking at every request ("0", or "a cada pedido" as the CLI
+		// writes it) reads "NOVO CÓDIGO: A cada pedido", never "sem novo
+		// código por a cada pedido".
+		if everyRequest(req.Argv[2]) {
+			return "NOVO " + strings.ToUpper(words), "A cada pedido"
 		}
-		return "SEM NOVO CÓDIGO OU LOGIN POR", req.Argv[2]
+		return "SEM NOVO " + strings.ToUpper(words) + " POR", req.Argv[2]
 	}
 	return "", ""
+}
+
+// everyRequest says whether an interval asks at every request: "0", "0s",
+// "a cada pedido", "a cada solicitação".
+func everyRequest(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	return v == "0" || strings.HasPrefix(v, "0 ") || v == "0s" || strings.HasPrefix(v, "a cada")
+}
+
+// authWords names, in the order código, login, passkey, the ways the page
+// accepts: "código", "login", "código ou passkey".
+func authWords(d *approveData) string {
+	var w []string
+	if d.TOTP || d.PasskeyCode {
+		w = append(w, "código")
+	}
+	if !d.TOTP && (len(d.Passkeys) == 0 || d.PasskeyLogin) {
+		w = append(w, "login")
+	}
+	if len(d.Passkeys) > 0 {
+		w = append(w, "passkey")
+	}
+	return strings.Join(w, " ou ")
+}
+
+// setAuthWords writes the configuration change and the subject with the
+// words of the methods the page shows: called after the page is decorated.
+func setAuthWords(d *approveData, req *request.Request) {
+	words := authWords(d)
+	d.ChangeKey, d.ChangeValue = configChange(req, words)
+	if configKind(req) == "reauth" {
+		d.Subject = "Mudar o tempo sem novo " + words
+	}
 }
 
 // hidePassword hides a password written in the address (https://nome:senha@…).
@@ -132,32 +169,73 @@ func hidePassword(addr string) string {
 	return addr
 }
 
-// cmdline writes the command as a shell would read it: each argument with
-// spaces or special characters goes in single quotes, so that the person sees
-// where each one begins and ends ('test -n "$TOKEN" && echo tem' is one).
+// cmdline writes the command as a shell would read it, as envguard log
+// does: each argument with spaces or special characters goes in single
+// quotes, so that the person sees where each one begins and ends ('test -n
+// "$TOKEN" && echo tem' is one), and one with a control character (a new
+// line) in the $'…' form of bash and zsh: $'x\ny' (achado 11 da quarta
+// rodada de QA).
 func cmdline(argv []string) string {
 	parts := make([]string, len(argv))
 	for i, a := range argv {
-		parts[i] = shellQuote(visible(a))
+		parts[i] = shellWord(a)
 	}
 	return strings.Join(parts, " ")
 }
 
-func shellQuote(s string) string {
+// shellWord is the same as the CLI's (internal/cli/messages.go).
+func shellWord(s string) string {
 	if s == "" {
 		return "''"
 	}
-	plain := true
+	plain, control := true, false
 	for _, r := range s {
-		if !(unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_@%+=:,./-", r)) {
+		switch {
+		case isLineBreaker(r):
+			control, plain = true, false
+		case !(unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_@%+=:,./-", r)):
 			plain = false
-			break
 		}
 	}
 	if plain {
 		return s
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	if !control {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	var b strings.Builder
+	b.WriteString("$'")
+	for _, r := range s {
+		switch {
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == '\\':
+			b.WriteString(`\\`)
+		case r == '\'':
+			b.WriteString(`\'`)
+		case isLineBreaker(r):
+			b.WriteString(escapeRune(r))
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteString("'")
+	return b.String()
+}
+
+func isLineBreaker(r rune) bool {
+	return r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == 0x2028 || r == 0x2029
+}
+
+func escapeRune(r rune) string {
+	if r < 0x80 {
+		return fmt.Sprintf(`\x%02X`, r)
+	}
+	return fmt.Sprintf(`\u%04X`, r)
 }
 
 // fileLabel names a file of a list by its project (the folder that holds it)
@@ -175,6 +253,9 @@ func fileLabel(path string) string {
 	}
 	if dir == "" {
 		return visible(base)
+	}
+	if dir == "a-organizar" {
+		dir = "A organizar" // the vault's folder of files without a project
 	}
 	return visible(dir + " · " + base)
 }

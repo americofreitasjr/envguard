@@ -38,7 +38,7 @@ func TestApprovePageCommandArgs(t *testing.T) {
 	if got := cmdline([]string{"npm", "run", "dev", "--port=3000", "ação"}); got != "npm run dev --port=3000 ação" {
 		t.Fatalf("argumentos simples ganharam aspas: %q", got)
 	}
-	if got := cmdline([]string{"a\nb"}); got != `'a\x0Ab'` {
+	if got := cmdline([]string{"a\nb"}); got != `$'a\nb'` {
 		t.Fatalf("caractere de controle visível: %q", got)
 	}
 }
@@ -138,7 +138,7 @@ func TestApprovePageConfigChange(t *testing.T) {
 	}
 	req = &request.Request{Op: "config", Argv: []string{"config", "reauth", "15 minutos"}}
 	page = renderPage(t, pageData(req, "x", "y"))
-	for _, want := range []string{"Mudar o tempo sem novo código ou login", "SEM NOVO CÓDIGO OU LOGIN POR", ">15 minutos<"} {
+	for _, want := range []string{"Mudar o tempo sem novo login", "SEM NOVO LOGIN POR", ">15 minutos<"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("intervalo: página sem %q", want)
 		}

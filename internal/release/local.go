@@ -112,6 +112,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		if o.decorate != nil {
 			o.decorate(&data)
 		}
+		setAuthWords(&data, req)
 		data.Error = errMsg
 		data.AttemptsLeft = o.maxAttempts - attempts
 		data.Back = back()
