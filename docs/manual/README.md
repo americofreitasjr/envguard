@@ -38,7 +38,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - **App autenticador.** Todas as aprovações usaram o código de 6 dígitos, menos as da passkey (UC-34). O login Google aparece desativado nas imagens porque o binário de teste não é o oficial; no binário publicado ele vem habilitado, como segunda opção.
 - **Caminhos de exemplo.** O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
 - **Janela própria.** As telas mostram o conteúdo da janela própria do EnvGuard (doc 06 §18), sem a moldura da janela.
-- **Telas.** Todas foram refeitas em 19/12/2026 com o visual único (doc 06 §27), menos duas que dependem de um ambiente que o teste não tinha e continuam **da versão anterior**: [Usar o mesmo cofre do Windows](#windows-com-wsl) (só no WSL com o Windows) e [Seus projetos no novo formato](#5-projetos-tags-nomes-e-a-organizar) (só ao atualizar de uma versão anterior à v0.5.0).
+- **Telas.** Todas foram refeitas em 19/12/2026 com o visual único (doc 06 §27), menos duas que dependem de um ambiente que o teste não tinha e continuam **da versão anterior**: [Usar o mesmo cofre do Windows](#windows-com-wsl) (só no WSL com o Windows) e [Seus projetos no novo formato](#5-projetos-tags-nomes-e-a-organizar) (só ao atualizar de uma versão anterior à v0.5.0). A tela [Aprovação sem código](#15-configuração) (112) também é da versão anterior: o texto do intervalo passou a usar as palavras do método deste computador.
 - **"Pedido por".** Nas aprovações de `run`, "pedido por sh node sh" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
 
 ## Conceitos
@@ -558,7 +558,7 @@ A linha da Configuração e o modal usam as palavras dos métodos deste computad
 
 ![Escolher o intervalo](img/111-intervalo.png)
 
-Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique: "Sem novo código ou login até 14:44: você se autenticou há pouco. Confira o pedido."
+Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique, com as palavras do método deste computador: "Sem novo código até 14:44: você se autenticou há pouco. Confira o pedido." (com passkey, "Sem novo código ou passkey até…"; com o Google, "Sem novo login até…"). A tela abaixo é da versão anterior, que dizia sempre "Sem novo código ou login".
 
 ![Aprovação sem código](img/112-aprovar-sem-codigo.png)
 
@@ -638,7 +638,9 @@ A página lista os projetos que ainda usam o EnvGuard, com **Remover hook** (o h
 
 **UC-28 · Consultar a auditoria.** A página **Auditoria** mostra cada operação deste computador, da mais recente para a mais antiga: pedidos, aprovações, negações, expirações, execuções, edições, exportações, exclusões, trocas de tag, de projetos e de configuração. Ela confere a cadeia de hashes ("Auditoria íntegra: N eventos, cadeia de hashes conferida."). Busca e filtro por tipo de evento estão no topo; **Detalhes** abre os campos de cada evento (numa edição, os nomes das variáveis alteradas); as listas aparecem separadas por vírgula. Nunca há valores.
 
-O resumo nomeia o projeto pelo nome atual ("editar · loja-api · .env.enc", "protegido: pagamentos · .env.enc"). A mudança do intervalo aparece como "sem novo código por 15 minutos" ou "novo código a cada pedido", juntar projetos, como "novo-a juntado a painel-web · 1 arquivo movido" (no `envguard log`, "projetos: novo-a juntado a painel-web"), e a exportação de um arquivo pelo editor, como "exportar · loja-api · .env.enc". Os detalhes do juntar usam rótulos ("projeto juntado (nome)", "movidos de"), sem os nomes internos dos campos. Pedidos com lista de arquivos (excluir, dar e tirar acesso) não quebram mais a conferência da cadeia.
+O resumo nomeia o projeto pelo nome atual ("editar · loja-api · .env.enc", "protegido: pagamentos · .env.enc"). A mudança do intervalo aparece como "sem novo código por 15 minutos" ou "novo código a cada pedido", juntar projetos, como "novo-a juntado a painel-web · 1 arquivo movido" (no `envguard log`, "projetos: novo-a juntado a painel-web"), e a exportação de um arquivo pelo editor, como "exportar · loja-api · .env.enc". Os detalhes do juntar usam rótulos ("projeto juntado (nome)", "movidos de"), sem os nomes internos dos campos. Pedidos com lista de arquivos (excluir, dar e tirar acesso) não quebram mais a conferência da cadeia. Conectar o repositório aparece no resumo como "conectar o repositório do cofre", e não só como "configuração". Uma operação cancelada aparece com o motivo "cancelada na home" (**Cancelar essa operação**) ou "cancelada no terminal" (Ctrl+C), nunca "context canceled". Nos detalhes, o organizar diz "somado a um arquivo com o mesmo nome: sim/não" e a sincronização, "alterações dos dois lados combinadas: sim/não"; antes os dois diziam "juntado", que se confundia com Juntar projetos.
+
+Se outro processo do EnvGuard estiver gravando na auditoria por mais de 10 segundos (raro: a home e um `envguard run` ao mesmo tempo esperam um pelo outro), o terminal diz "a auditoria está ocupada por outro processo do EnvGuard; tente de novo" e a operação é cancelada. Rode de novo.
 
 ![Auditoria](img/100-auditoria.png)
 
