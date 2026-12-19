@@ -151,11 +151,17 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		return func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			defer mu.Unlock()
-			if closed && downloaded != "" && r.Method == http.MethodGet {
-				// The page does not change after the download (no script);
-				// reloading it confirms (achado A13 do manual).
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>EnvGuard</title>`+appwindow.HeadTags+`<body style="font:14px system-ui;padding:48px;text-align:center">`+html.EscapeString(downloaded)+` foi baixado às `+at+`. Ele não pode ser baixado de novo. Pode fechar esta janela.</body></html>`)
+			if closed && downloaded != "" {
+				// The page does not change after the download (no script):
+				// reloading it, or clicking Baixar or Cancelar again,
+				// confirms the download, with "Voltar à home" in the home's
+				// window (achado A13 do manual; QA achados 58 e 59). A new
+				// Baixar or Cancelar gets the same page with 410 Gone.
+				status := http.StatusOK
+				if r.Method != http.MethodGet {
+					status = http.StatusGone
+				}
+				s.renderDone(w, base, downloaded, at, status)
 				return
 			}
 			if closed {
@@ -264,6 +270,26 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		s.finish(ErrCancelled)
 	})
 	return base, s.done, nil
+}
+
+var doneTmpl = template.Must(template.New("done").Funcs(webui.Funcs()).Parse(`<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EnvGuard · Arquivo baixado</title>` + appwindow.HeadTags + `
+<style>
+{{egStyle}}
+.card { max-width:520px; margin:72px auto; padding:32px; text-align:center; box-shadow:var(--shadow-lg); }
+h1 { font-size:18px; margin-bottom:6px; } p { color:var(--muted); margin:0 0 16px; }
+@media (max-width:560px) { .card { margin:16px; padding:24px 16px; } }
+</style></head><body><div class="card"><h1>{{.Name}} foi baixado às {{.At}}</h1>
+<p>Ele está em Downloads e não pode ser baixado de novo.{{if not .Back}} Pode fechar esta janela.{{end}}</p>
+{{if .Back}}<form method="post" action="{{.Base}}/voltar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Voltar à home</button></form>{{end}}
+</div></body></html>`))
+
+// renderDone is the page after the download, for a reload or another click.
+func (s *Session) renderDone(w http.ResponseWriter, base, name, at string, status int) {
+	w.Header().Set("Content-Security-Policy", CSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_ = doneTmpl.Execute(w, struct{ Name, At, Back, Base, Csrf string }{name, at, s.Back, base, s.csrf})
 }
 
 // writeEnd is the page after the export: "Pode fechar esta janela" or, in

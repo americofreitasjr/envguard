@@ -213,3 +213,76 @@ func TestExportBackAfterDownloadWithServerDown(t *testing.T) {
 		t.Fatal("sem a home, a exportação não terminou com o download")
 	}
 }
+
+// QA achados 54 e 73: Enter in the passphrase downloads (the form's first
+// submit button is a hidden Baixar, never Cancelar), and the page opens with
+// the passphrase in focus.
+func TestExportPageEnterAndFocus(t *testing.T) {
+	for _, back := range []string{"", "http://127.0.0.1:47613/h/abc/volta"} {
+		s := &Session{Single: true, Back: back, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_enter"}}}}}
+		w := httptest.NewRecorder()
+		s.render(w, "/e/x", "", false, http.StatusOK)
+		page := w.Body.String()
+		first := regexp.MustCompile(`<button[^>]*type="submit"[^>]*>`).FindString(page)
+		if !strings.Contains(first, `class="padrao"`) || strings.Contains(first, "formaction") || strings.Contains(first, "disabled") {
+			t.Errorf("Back %q: o botão do Enter é %s", back, first)
+		}
+		if strings.Count(page, " autofocus") != 1 || !strings.Contains(page, `name="senha" minlength="10" autocomplete="new-password" autofocus>`) {
+			t.Errorf("Back %q: a senha não está em foco", back)
+		}
+		w = httptest.NewRecorder()
+		s.render(w, "/e/x", "erro", true, http.StatusBadRequest)
+		if strings.Contains(w.Body.String(), " autofocus") {
+			t.Error("com texto puro escolhido, o foco não devia ir à senha")
+		}
+	}
+}
+
+// QA achados 58 e 59: after the download, reloading the page or clicking
+// Baixar or Cancelar again shows that the file was downloaded, with "Voltar
+// à home" in the home's window (never "Pode fechar", which would close the
+// home), and never a bare "exportação encerrada" (a new Baixar or Cancelar
+// gets the page with 410 Gone).
+func TestExportAfterDownload(t *testing.T) {
+	for _, back := range []string{"http://127.0.0.1:47613/h/abc/volta", ""} {
+		mux := http.NewServeMux()
+		srv := httptest.NewServer(mux)
+		s := &Session{Single: true, Back: back, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_after"}}}}}
+		path, _, err := s.Continue(context.Background(), nil, func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/x"+p, h) }, "/e/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := srv.Client()
+		form := url.Values{"csrf": {s.csrf}, "formato": {FormatPlain}, "entendo": {"sim"}}
+		resp, err := c.PostForm(srv.URL+"/e/x/baixar", form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		check := func(what string, status int, resp *http.Response, err error) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			page := string(b)
+			ok := resp.StatusCode == status && strings.Contains(page, "api.env.txt foi baixado às") && !strings.Contains(page, "ENVGUARD_CANARY")
+			if back != "" {
+				ok = ok && strings.Contains(page, `action="/e/x/voltar"`) && strings.Contains(page, "Voltar à home") && !strings.Contains(page, "Pode fechar")
+			} else {
+				ok = ok && strings.Contains(page, "Pode fechar esta janela")
+			}
+			if !ok {
+				t.Errorf("Back %q, %s: %d %s", back, what, resp.StatusCode, page)
+			}
+		}
+		resp, err = c.Get(srv.URL + path)
+		check("recarregar", http.StatusOK, resp, err)
+		resp, err = c.PostForm(srv.URL+"/e/x/baixar", form)
+		check("baixar de novo", http.StatusGone, resp, err)
+		resp, err = c.PostForm(srv.URL+"/e/x/cancelar", url.Values{"csrf": {s.csrf}})
+		check("cancelar depois", http.StatusGone, resp, err)
+		srv.Close()
+	}
+}

@@ -28,6 +28,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 .plainalert label { display:flex; gap:10px; align-items:center; color:var(--text); font-weight:600; margin-top:8px; }
 .foot { display:flex; gap:12px; align-items:center; padding:16px 28px; background:#FCFCFD; flex-wrap:wrap; }
 .foot .grow { font-size:12px; color:var(--soft); }
+.padrao { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip:rect(0 0 0 0); }
 @media (max-width:640px) { form.card { margin:16px; } }
 @media (max-width:560px) { section, .foot { padding-left:16px; padding-right:16px; } .fields, .plainalert { margin-left:0; } }
 </style>
@@ -35,6 +36,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 <body>
 <form class="card" method="post" action="{{.Base}}/baixar" autocomplete="off">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
+<button type="submit" class="padrao" tabindex="-1" aria-hidden="true">Baixar</button>
 <section class="head">
 <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div><h1>Exportar segredos de {{len .Files}} arquivo{{if gt (len .Files) 1}}s{{end}}</h1><div class="sub">aprovado; escolha o formato e baixe uma vez</div></div>
@@ -51,7 +53,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 <div class="label">FORMATO</div>
 <label class="opt"><input type="radio" name="formato" value="cifrado"{{if not .Plain}} checked{{end}}><div><b>Cifrado com senha (recomendado)</b><span>Cifrado com age (scrypt). Abre com <code>age -d</code> e a senha. Nada fica legível no disco.</span></div></label>
 <div class="fields">
-<label>Senha<input type="password" name="senha" minlength="{{.Min}}" autocomplete="new-password"></label>
+<label>Senha<input type="password" name="senha" minlength="{{.Min}}" autocomplete="new-password"{{if not .Plain}} autofocus{{end}}></label>
 <label>Repita a senha<input type="password" name="senha2" minlength="{{.Min}}" autocomplete="new-password"></label>
 <div class="hint">Pelo menos {{.Min}} caracteres. A senha não é guardada nem registrada; sem ela, o arquivo não abre.</div>
 </div>
