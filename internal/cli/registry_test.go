@@ -295,7 +295,7 @@ func TestHomeSendsInBackground(t *testing.T) {
 	before := remoteHead()
 
 	app.send = newVaultSender(app)
-	app.send.delay = 200 * time.Millisecond
+	app.send.delay = 3 * time.Second // folga para o Windows do CI, onde cada commit local é lento
 	start := time.Now()
 	if _, err := app.renameProject(id, "Loja nova"); err != nil {
 		t.Fatal(err)
