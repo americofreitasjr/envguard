@@ -149,7 +149,7 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 	if d.Project == "" && req.Vault != "" {
 		d.Project = projectName(req)
 	}
-	d.ChangeKey, d.ChangeValue = configChange(req)
+	setAuthWords(&d, req)
 	if req.File != "" && len(req.Files) == 0 {
 		d.FileName = filepath.Base(req.File)
 	}
@@ -419,6 +419,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			return
 		}
 		data := pageData(req, pathID, csrf)
+		setAuthWords(&data, req)
 		data.Back = back()
 		data.ExpiresSec = secondsLeft(deadline)
 		_ = approveTmpl.Execute(w, data)

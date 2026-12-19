@@ -371,9 +371,13 @@ func (s *Server) row(ev audit.Event) row {
 	if s.Summary != nil {
 		rw.Summary = s.Summary(ev)
 	}
+	if w := windowSummary(ev); w != "" {
+		rw.Summary = w
+	}
 	if rw.Summary == "" {
 		rw.Summary = fallbackSummary(ev)
 	}
+	rw.Summary = vaultParts(rw.Summary)
 	if l := valueLabels[rw.Summary]; l != "" {
 		rw.Summary = l
 	}
@@ -429,6 +433,42 @@ func fallbackSummary(ev audit.Event) string {
 	return strings.Join(parts, " · ")
 }
 
+// windowSummary is the Resumo of a change of the interval without a new
+// code: "sem novo código por 5 minutos", "novo código a cada pedido" (never
+// "reautenticar depois de a cada pedido"; B7 do manual).
+func windowSummary(ev audit.Event) string {
+	if ev.Type != "config" {
+		return ""
+	}
+	v, ok := ev.Fields["reauth_window_sec"].(float64)
+	if !ok {
+		return ""
+	}
+	if v <= 0 {
+		return "novo código a cada pedido"
+	}
+	return "sem novo código por " + DurationLabel(time.Duration(v)*time.Second)
+}
+
+// vaultParts names each part of a summary that is a place in the vault of a
+// project without a registry ("local/loja-api/.env.enc") by the project and
+// the file: "loja-api · .env.enc" (achado 12 da quarta rodada de QA).
+func vaultParts(text string) string {
+	parts := strings.Split(text, " · ")
+	for i, part := range parts {
+		rest, ok := strings.CutPrefix(part, "local/")
+		if !ok || rest == "" || strings.Contains(part, " ") {
+			continue
+		}
+		if name, file, ok := strings.Cut(rest, "/"); ok && name != "" && file != "" {
+			parts[i] = name + " · " + file
+		} else {
+			parts[i] = strings.TrimSuffix(rest, "/")
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -436,6 +476,9 @@ func plural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
+// fieldValue writes a field for people: a list as its items separated by
+// commas, an object as "nome: valor" pairs, a number without exponent (never
+// JSON; B7 do manual and achado 12 da quarta rodada de QA).
 func fieldValue(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -447,6 +490,35 @@ func fieldValue(v any) string {
 			return "sim"
 		}
 		return "não"
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case []string:
+		return strings.Join(x, ", ")
+	case []any:
+		items := make([]string, 0, len(x))
+		for _, it := range x {
+			if s := fieldValue(it); s != "" {
+				items = append(items, s)
+			}
+		}
+		return strings.Join(items, ", ")
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		items := make([]string, 0, len(keys))
+		for _, k := range keys {
+			label := fieldLabels[k]
+			if label == "" {
+				label = k
+			}
+			if s := fieldValue(x[k]); s != "" {
+				items = append(items, label+": "+s)
+			}
+		}
+		return strings.Join(items, "; ")
 	}
 	b, err := json.Marshal(v)
 	if err != nil {

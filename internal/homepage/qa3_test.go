@@ -119,25 +119,13 @@ func TestAddFolderRefusesParentOfProjects(t *testing.T) {
 	}
 }
 
-// Novo 3: Juntar diz antes e depois qual padrão fica.
+// Novo 3: Juntar diz antes qual padrão fica; a mensagem depois é a da CLI.
 func TestJoinSaysWhichDefaultStays(t *testing.T) {
-	into := &RegProject{Name: "Pasta com espaço", Default: "stage.env.enc"}
-	from := &RegProject{Name: "painel-web"}
-	got := joinDefaultNote("painel-web foi juntado a Pasta com espaço (3 arquivos).", into, from)
-	if !strings.Contains(got, "Só um padrão fica: stage.env.enc") || !strings.Contains(got, ".env.enc, que era o padrão de painel-web") {
-		t.Errorf("nota: %s", got)
-	}
-	if got := joinDefaultNote("ok.", &RegProject{Name: "a"}, &RegProject{Name: "b", Default: "dev.env.enc"}); !strings.Contains(got, "Só um padrão fica: dev.env.enc") {
-		t.Errorf("padrão do outro: %s", got)
-	}
-	if got := joinDefaultNote("ok.", &RegProject{Name: "a"}, &RegProject{Name: "b"}); got != "ok." {
-		t.Errorf("mesmo padrão: %s", got)
-	}
 	s, _ := regServer(t)
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos?juntar=1111111111111111", http.StatusOK)
-	if !strings.Contains(page, "Só um padrão fica.") || !strings.Contains(page, "Fica o de painel: <code>stage.env.enc</code>") || !strings.Contains(page, "padrão: .env.enc") {
+	if !strings.Contains(page, "Só um padrão fica.") || !strings.Contains(page, "Fica o de painel: <code>stage.env.enc</code>") || !strings.Contains(page, "padrão: nenhum") {
 		t.Error("o modal Juntar não diz qual padrão fica")
 	}
 }

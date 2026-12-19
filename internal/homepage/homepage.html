@@ -36,7 +36,7 @@ h1 { font-size:24px; } .sub { color:var(--muted); font-size:14px; margin:4px 0 2
 .dhead { font-size:12px; font-weight:600; margin-top:6px; } .dhead .path { font-weight:400; }
 .warnbox label.opt { margin-top:8px; background:#fff; }
 a.danger-link { color:var(--bad); }
-#excluir form { counter-reset:marcados; } #excluir .dellist label.opt:has(> input[name=f]:checked) { counter-increment:marcados; } #excluir .marcados::after { content:counter(marcados); font-weight:600; }
+#excluir form { counter-reset:marcados; } #excluir .dellist label.opt:has(> input[name=f]:checked) { counter-increment:marcados; } #excluir .marcados::after { content:counter(marcados); font-weight:600; } #excluir form.contado .marcados::after { content:none; }
 .dellist { max-height:340px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
 .dellist .opt { align-items:center; padding:10px 14px; }
 .dellist .grow { flex:1; } .dellist .bad { color:var(--bad); } .dellist .where { width:220px; font-size:12px; color:var(--muted); }
@@ -45,7 +45,7 @@ form.bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bo
 .bar input[name=q] { width:320px; } .bar input[name=pasta] { width:220px; font-family:var(--mono); }
 .seg { display:inline-flex; gap:4px; padding:4px; background:#fff; border:1px solid var(--border); border-radius:8px; }
 .seg a { padding:5px 10px; border-radius:6px; color:#475467; font-weight:500; font-size:13px; text-decoration:none; } .seg a.on { background:var(--primary-bg); color:var(--primary); font-weight:600; }
-.name { font-weight:600; } .path { font:12px var(--mono); color:var(--muted); word-break:break-all; }
+.name { font-weight:600; overflow-wrap:anywhere; } .path { font:12px var(--mono); color:var(--muted); word-break:break-all; }
 .mono { font:13px var(--mono); } tr.missing td { opacity:.6; }
 details summary { cursor:pointer; color:var(--primary); font-size:12px; font-weight:500; margin-top:6px; }
 .names { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; } .names span, .names button { font:12px var(--mono); padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--text); }
@@ -246,15 +246,15 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="top"><div><h2 id="ren-t">Renomear o projeto</h2><p>O nome aparece em todos os computadores e na aprovação. Os arquivos não mudam.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
 {{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/projeto/renomear" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.ID}}">
-<label class="field">Nome<input type="text" name="nome" value="{{.Name}}" maxlength="80" required autofocus></label>
+<label class="field">Nome<input type="text" name="nome" value="{{.Name}}" required autofocus></label>
 <div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Renomear</button></div></form>
 </div></div>{{end}}
 {{with .Join}}<div class="modal open" id="juntar" role="dialog" aria-labelledby="jun-t"><div class="box">
 <div class="top"><div><h2 id="jun-t">Juntar com outro projeto</h2><p>Para quando dois projetos são o mesmo (por exemplo, o mesmo repositório com nomes diferentes). Os arquivos e as pastas do outro passam para <b>{{.Name}}</b>. Nada é decifrado.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
 {{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/projeto/juntar" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{.ID}}">
-<div style="display:flex;flex-direction:column;gap:8px">{{range $.JoinOthers}}<label class="opt"><input type="radio" name="outro" value="{{.ID}}" required> <span><b>{{.Name}}</b> <span class="path">{{template "pastas" .}} · padrão: {{if .Default}}{{.Default}}{{else}}.env.enc{{end}}</span></span></label>{{end}}</div>
-<p class="note" style="margin:0"><b>Só um padrão fica.</b> {{if .Default}}Fica o de {{.Name}}: <code>{{.Default}}</code>. O padrão do outro projeto deixa de ser usado sem tag.{{else}}{{.Name}} não tem padrão marcado: fica o do outro projeto, se ele tiver um; senão, <code>.env.enc</code>.{{end}}</p>
+<div style="display:flex;flex-direction:column;gap:8px">{{range $.JoinOthers}}<label class="opt"><input type="radio" name="outro" value="{{.ID}}" required> <span><b>{{.Name}}</b> <span class="path">{{template "pastas" .}} · padrão: {{if .Effective}}{{.Effective}}{{else}}nenhum{{end}}</span></span></label>{{end}}</div>
+<p class="note" style="margin:0"><b>Só um padrão fica.</b> {{if .Effective}}Fica o de {{.Name}}: <code>{{.Effective}}</code>. O padrão do outro projeto deixa de ser usado sem tag.{{else}}{{.Name}} não tem padrão: fica o do outro projeto.{{end}}</p>
 <p class="note" style="margin:0">Se os dois tiverem um arquivo com o mesmo nome, nada muda: antes, exclua um deles (Excluir… na linha do arquivo).</p>
 <div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Juntar</button></div></form>
 </div></div>{{end}}
@@ -338,12 +338,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .CanDelete}}<div class="modal{{if .DeleteOpen}} open{{end}}" id="excluir" role="dialog" aria-labelledby="excluir-t"><div class="box wide">
 <div class="top"><div><h2 id="excluir-t">Excluir arquivos</h2><p>Marque os arquivos. Nada vem marcado: escolha um por um. A busca e os filtros da página valem aqui.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
 {{if and .DeleteOpen .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
-<form method="post" action="{{.Base}}/excluir" style="display:flex;flex-direction:column;gap:14px">
+<form method="post" action="{{.Base}}/excluir" style="display:flex;flex-direction:column;gap:14px" data-eg="marcados">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <div class="dellist">{{range .DeleteList}}{{if .Head}}<div class="dhead">{{.Head}}{{if .HeadPath}} <span class="path">{{.HeadPath}}</span>{{end}}</div>{{end}}<label class="opt"><input type="checkbox" name="f" value="{{.File}}"{{if .Checked}} checked{{end}}><span class="grow"><b>{{.Project}}</b><br><span class="mono">{{.Name}}</span></span><span>{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}</span><span class="where">{{.Where}}{{if .Warn}}<br><span class="bad">{{.Warn}}</span>{{end}}</span></label>{{else}}<p class="note">Nenhum arquivo nesta lista.</p>{{end}}</div>
 <div class="warnbox"><b>No cofre, os arquivos saem com um commit: as versões anteriores ficam no histórico do cofre.</b><br>Na pasta do projeto, o arquivo é apagado e só volta se estiver no git do projeto.</div>
 <p class="marcados note" style="margin:0" aria-live="polite">Marcados: </p>
-<label class="field">Para confirmar mais de um arquivo, digite: excluir N (N = quantos marcou)<input type="text" name="confirmar" autocomplete="off" placeholder="excluir 2" style="max-width:240px;font-family:var(--mono)"></label>
+<label class="field">Para confirmar mais de um arquivo, digite: excluir N (N = quantos marcou)<input type="text" name="confirmar" autocomplete="off"{{if gt .DeleteChecked 1}} placeholder="excluir {{.DeleteChecked}}"{{end}} style="max-width:240px;font-family:var(--mono)"></label>
 <div class="actions"><span class="grow">Pede autenticação completa. Nada é decifrado.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a><button class="btn danger" type="submit" data-eg-texto="Pedindo aprovação…">Excluir</button></div>
 </form>
 </div></div>{{end}}
@@ -515,7 +515,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="cfg">
 <section><h2>Aprovação</h2>
 <div class="crow"><div class="grow"><b>Método</b><div>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}{{if .Status.Emails}} · {{join .Status.Emails ", "}}{{end}}</div></div>{{if .Status.TOTP}}<span class="tag ok">mais seguro</span>{{end}}</div>
-<div class="crow"><div class="grow"><b>Sem novo código ou passkey por</b><div>Depois de um código, login ou passkey, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.WindowLabel}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
+<div class="crow"><div class="grow"><b>{{if and .Status.Configured (eq .Status.WindowSec 0)}}Novo {{.AuthWords}}{{else}}Sem novo {{.AuthWords}} por{{end}}</b><div>Depois de um código, login ou passkey, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.WindowLabel}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
 {{if .CanPasskey}}<div class="crow" id="passkeys"><div class="grow"><b>Passkeys</b><div>{{if .Status.Passkeys}}Aprovam com {{.Status.PasskeyComputer}}, o celular ou uma chave física, sem digitar o código. O {{.Status.Method}} continua como alternativa.{{else}}Aprovar mais rápido com {{.Status.PasskeyComputer}}, o celular ou uma chave física. Cadastrar pede o código do app ou o login.{{end}}</div></div><a class="btn" href="#passkey-cadastrar">{{if .Status.Passkeys}}Cadastrar outra{{else}}Cadastrar{{end}}</a></div>
 {{range $i, $p := .Status.Passkeys}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Preferred}} <span class="tag ok">preferida na aprovação</span>{{end}}<div>{{$p.KindLabel}} · cadastrada em {{$p.Created}}{{if eq $p.Kind "computador"}}. Só com PIN, a proteção é menor que a do app autenticador.{{end}}</div></div>
 {{if not $p.Preferred}}<form method="post" action="{{$.Base}}/config/passkey/preferida"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><button class="btn ghost" type="submit">Usar como preferida</button></form>{{end}}
@@ -570,7 +570,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 
 {{if .CanConfig}}<div class="modal" id="intervalo" role="dialog" aria-labelledby="intervalo-t"><div class="box">
-<div class="top"><div><h2 id="intervalo-t">Sem novo código ou passkey por</h2><p>Pede o código do app ou o login para mudar.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="intervalo-t">Sem novo {{.AuthWords}} por</h2><p>Para mudar, pede {{.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/config/intervalo" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 {{range .Windows}}<label class="opt"><input type="radio" name="segundos" value="{{.Sec}}"{{if eq .Sec $.Status.WindowSec}} checked{{end}}> {{.Label}}</label>{{end}}
 <p class="note" style="margin:0">Com um intervalo, um agente que controle o navegador consegue clicar em Autorizar sem o código. Nunca vale para dar acesso, exportar ou mudar a configuração.</p>

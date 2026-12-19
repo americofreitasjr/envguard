@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// maxProjectName is the longest project name, the maxlength of Renomear.
+// maxProjectName is the longest project name Renomear accepts.
 const maxProjectName = 80
 
 // Projetos com nome, pastas por máquina e registro no cofre (doc 06 §24):
@@ -32,6 +32,11 @@ type RegProject struct {
 	Machines        int  // machines with a folder
 	Here            bool // this machine has a folder
 	Unsigned        bool // the project's signature does not check: warn
+	// Effective is the file envguard run uses without a tag: the marked
+	// default, else the project's .env.enc, else none. Filled by the page
+	// for the Juntar modal, as the CLI decides it (achados 1 e 3 da quarta
+	// rodada de QA).
+	Effective string
 }
 
 // MigrateRow is one project the migration will write (doc 06 §24.8).
@@ -106,12 +111,7 @@ func (s *Server) fillRegistryModals(d *pageData, r *http.Request) {
 		}
 	case "juntar":
 		if p := s.regProject(id); p != nil {
-			d.Join, d.JoinOthers = p, nil
-			for _, o := range s.regView().Projects {
-				if o.ID != p.ID {
-					d.JoinOthers = append(d.JoinOthers, o)
-				}
-			}
+			d.setJoin(p, s.regView().Projects)
 		}
 	case "pasta":
 		d.Picker = s.buildPicker(url.Values{"escolher": {"projeto"}, "projeto": {id}, "em": {r.PostFormValue("pasta")}})
@@ -128,8 +128,9 @@ func (s *Server) renameProject(host, base string) http.HandlerFunc {
 			return "", errors.New("projeto fora da lista")
 		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
-		// The field stops at 80 characters; a longer name is refused, not
-		// cut without a word (achado novo 7).
+		// A longer name is refused with the reason; the field has no
+		// maxlength, which would cut a pasted name without a word (achados
+		// novo 7 e 9 da quarta rodada de QA).
 		if utf8.RuneCountInString(name) > maxProjectName {
 			return "", fmt.Errorf("o nome pode ter até %d caracteres; este tem %d", maxProjectName, utf8.RuneCountInString(name))
 		}
@@ -139,6 +140,11 @@ func (s *Server) renameProject(host, base string) http.HandlerFunc {
 			if p.ID != id && strings.EqualFold(strings.TrimSpace(p.Name), name) {
 				return "", errors.New("já existe um projeto chamado " + p.Name + "; escolha outro nome")
 			}
+		}
+		// The same name again (a second click, a form sent twice) changes
+		// nothing: never "X agora se chama X" (achado 15 da quarta rodada).
+		if p := s.regProject(id); p != nil && p.Name == name {
+			return "O projeto já se chama " + name + ".", nil
 		}
 		return s.RenameProject(id, name)
 	})
@@ -156,50 +162,41 @@ func (s *Server) joinProject(host, base string) http.HandlerFunc {
 		if into == from {
 			return "", errors.New("escolha outro projeto")
 		}
-		pi, pf := s.regProject(into), s.regProject(from)
-		msg, err := s.JoinProject(into, from)
-		if err != nil {
-			return "", err
-		}
-		return joinDefaultNote(msg, pi, pf), nil
+		// The CLI's message already says which default stayed (one project
+		// has one default, doc 06 §24.5); the page adds nothing, so that the
+		// two never disagree (achados 1 e 3 da quarta rodada de QA).
+		return s.JoinProject(into, from)
 	})
 }
 
-// effectiveDefault is the file envguard run uses without a tag in p.
-func effectiveDefault(p *RegProject) string {
-	if p.Default != "" {
-		return p.Default
-	}
-	return ".env.enc"
-}
-
-// joinedDefault is the default left after joining from into into: the one
-// of into, or the one of from when into had none marked (as the registry
-// does it).
-func joinedDefault(into, from *RegProject) string {
-	if into.Default == "" && from.Default != "" {
-		return from.Default
-	}
-	return effectiveDefault(into)
-}
-
-// joinDefaultNote says, after Juntar, which default stayed when the joined
-// project used another one (achado novo 3): only one is kept.
-func joinDefaultNote(msg string, into, from *RegProject) string {
-	if into == nil || from == nil {
-		return msg
-	}
-	final := joinedDefault(into, from)
-	note := ""
-	for _, p := range []*RegProject{from, into} {
-		if old := effectiveDefault(p); old != final {
-			note += " O " + old + ", que era o padrão de " + p.Name + ", deixa de ser usado sem tag."
+// setJoin opens the Juntar modal for p, with the default each project uses
+// now: the marked one, else its .env.enc listed on the page.
+func (d *pageData) setJoin(p *RegProject, all []RegProject) {
+	enc := map[string]bool{}
+	for _, g := range d.Groups {
+		if g.Project == nil {
+			continue
+		}
+		for _, rw := range g.Rows {
+			if rw.Base == ".env.enc" && !rw.Missing {
+				enc[g.Project.ID] = true
+			}
 		}
 	}
-	if note == "" {
-		return msg
+	effective := func(p RegProject) RegProject {
+		p.Effective = p.Default
+		if p.Effective == "" && enc[p.ID] {
+			p.Effective = ".env.enc"
+		}
+		return p
 	}
-	return strings.TrimSpace(msg) + " Só um padrão fica: " + final + "." + note
+	j := effective(*p)
+	d.Join, d.JoinOthers = &j, nil
+	for _, o := range all {
+		if o.ID != p.ID {
+			d.JoinOthers = append(d.JoinOthers, effective(o))
+		}
+	}
 }
 
 func (s *Server) addFolder(host, base string) http.HandlerFunc {

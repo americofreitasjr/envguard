@@ -78,7 +78,8 @@ th { background:var(--surface2); color:var(--muted); font-size:11px; font-weight
 .modal:target, .modal.open { display:grid; place-items:center; padding:24px; }
 .modal .box { background:var(--surface); border-radius:var(--radius-xl); width:min(600px, 100%); max-width:calc(100vw - 32px); padding:24px 28px; display:flex; flex-direction:column; gap:16px; box-shadow:var(--shadow-modal); }
 .modal .box.wide { width:min(980px, 100%); }
-.modal .top { display:flex; gap:12px; align-items:flex-start; } .modal .top div { flex:1; } .modal .top p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+.modal .box { overflow-wrap:anywhere; }
+.modal .top { display:flex; gap:12px; align-items:flex-start; } .modal .top div { flex:1; min-width:0; } .modal .top p { margin:4px 0 0; color:var(--muted); font-size:13px; }
 .modal .x { color:var(--muted); text-decoration:none; font-size:18px; line-height:1; }
 .modal .actions { display:flex; gap:12px; justify-content:flex-end; align-items:center; flex-wrap:wrap; } .modal .actions .grow { color:var(--muted); font-size:12px; }
 .modal input[type=text], .modal input[type=password] { height:40px; width:100%; }

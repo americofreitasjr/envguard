@@ -119,7 +119,7 @@ type Cleanup struct {
 	Scripts bool // package.json mentions "envguard run"
 }
 
-// WindowChoice is one option of "sem novo código ou passkey por".
+// WindowChoice is one option of "sem novo código por" (see authWords).
 type WindowChoice struct {
 	Sec   int
 	Label string
@@ -397,38 +397,41 @@ type pageData struct {
 	LastEvent   string
 
 	// Projetos
-	Protect     string // folder chosen in the Proteger modal
-	Plan        *ProtectPlan
-	PlanError   string
-	CanProtect  bool
-	CanUpload   bool
-	UploadOpen  bool           // reopen "Enviar arquivos" after an error
-	Upload      *uploadView    // screens 2 and 3 of the upload
-	Organize    []OrganizeFile // "A organizar" (doc 06 §15.3)
-	Link        *linkView      // "Ligar a um projeto" modal
-	TagEdit     *tagView       // "Trocar tag" modal
-	CanTag      bool
-	CanDelete   bool
-	DeleteList  []deleteItem // "Excluir…" (doc 06 §16): nothing checked
-	DeleteOne   *deleteItem  // "Excluir…" of one row
-	DeleteOpen  bool         // reopen the list after an error
-	Rows        []row
-	Groups      []group     // Rows by project, or by folder of this computer (doc 06 §22.1, §24.6)
-	Reg         RegView     // the registry of the vault (doc 06 §24)
-	Picker      *pickerView // "Adicionar pasta…", "Procurar a pasta" (doc 06 §24.7)
-	Rename      *RegProject // "Renomear" modal
-	Join        *RegProject // "Juntar com outro projeto…" modal
-	JoinOthers  []RegProject
-	CanDefault  bool
-	Query       string
-	Filter      string
-	Folder      string
-	Scanned     []string
-	Notes       []string
-	Total       int
-	Shown       int  // distinct files listed: a vault file under two clones counts once
-	Missing     int  // files from the audit that no longer exist
-	ShowMissing bool // ?ausentes=1 lists them; hidden by default
+	Protect    string // folder chosen in the Proteger modal
+	Plan       *ProtectPlan
+	PlanError  string
+	CanProtect bool
+	CanUpload  bool
+	UploadOpen bool           // reopen "Enviar arquivos" after an error
+	Upload     *uploadView    // screens 2 and 3 of the upload
+	Organize   []OrganizeFile // "A organizar" (doc 06 §15.3)
+	Link       *linkView      // "Ligar a um projeto" modal
+	TagEdit    *tagView       // "Trocar tag" modal
+	CanTag     bool
+	CanDelete  bool
+	DeleteList []deleteItem // "Excluir…" (doc 06 §16): nothing checked
+	DeleteOne  *deleteItem  // "Excluir…" of one row
+	DeleteOpen bool         // reopen the list after an error
+	// DeleteChecked counts the files checked when the list reopens: the
+	// "excluir N" hint starts from it (B8 do manual).
+	DeleteChecked int
+	Rows          []row
+	Groups        []group     // Rows by project, or by folder of this computer (doc 06 §22.1, §24.6)
+	Reg           RegView     // the registry of the vault (doc 06 §24)
+	Picker        *pickerView // "Adicionar pasta…", "Procurar a pasta" (doc 06 §24.7)
+	Rename        *RegProject // "Renomear" modal
+	Join          *RegProject // "Juntar com outro projeto…" modal
+	JoinOthers    []RegProject
+	CanDefault    bool
+	Query         string
+	Filter        string
+	Folder        string
+	Scanned       []string
+	Notes         []string
+	Total         int
+	Shown         int  // distinct files listed: a vault file under two clones counts once
+	Missing       int  // files from the audit that no longer exist
+	ShowMissing   bool // ?ausentes=1 lists them; hidden by default
 
 	// Início: what is left to do, pending first
 	Checklist []checkItem
@@ -468,8 +471,11 @@ type pageData struct {
 	LinkName      string // project name of LinkEntry
 	LinkOther     string
 	UninstallForm *uninstallForm
-	// WindowLabel is the interval of Configuração with the modal's words.
-	WindowLabel string
+	// WindowLabel is the interval of Configuração with the modal's words;
+	// AuthWords and AuthAsk name the methods of this computer ("código ou
+	// passkey", "o código do app ou a passkey"), as the approval does.
+	WindowLabel        string
+	AuthWords, AuthAsk string
 	// SendAlert is the last alert of the sending of the vault, while there are
 	// changes still to send.
 	SendAlert string
@@ -753,7 +759,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if !ok {
 			return "", fmt.Errorf("escolha um intervalo da lista")
 		}
-		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.startResult("mudar o intervalo", func() (string, error) {
+		return "A aprovação abriu numa nova janela (pede " + authAsk(s.status()) + ").", s.startResult("mudar o intervalo", func() (string, error) {
 			s.SetWindow(sec)
 			return windowResult(sec, s.status())
 		})
@@ -774,7 +780,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", errNotFound
 		}
 		id := r.PostFormValue("id")
-		return "A aprovação abriu numa nova janela (pede o código ou o login).", s.startOp("remover uma passkey", nil, func() { s.PasskeyRemove(id) })
+		return "A aprovação abriu numa nova janela (pede " + authAsk(s.status()) + ").", s.startOp("remover uma passkey", nil, func() { s.PasskeyRemove(id) })
 	}))
 	mux.HandleFunc(base+"/config/passkey/preferida", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.PasskeyPreferred == nil {
@@ -1088,8 +1094,35 @@ func (s *Server) startResult(what string, fn func() (string, error)) error {
 // approval was denied or expired, or the access could not be taken out).
 var errUninstallNotDone = fmt.Errorf("nada foi removido e o EnvGuard continua instalado. Se a aprovação foi negada ou expirou, peça de novo")
 
-// windowResult says whether "Sem novo código ou passkey por" changed to sec,
-// read back from the configuration (SetWindow answers nothing).
+// authWords names the ways this computer authenticates, as the approval page
+// names them (achado 6 da quarta rodada de QA): "código", "login",
+// "código ou passkey", "login ou passkey".
+func authWords(st Status) string {
+	w := "login"
+	if st.TOTP {
+		w = "código"
+	}
+	if len(st.Passkeys) > 0 {
+		w += " ou passkey"
+	}
+	return w
+}
+
+// authAsk is what the approval asks, with the article: "o código do app",
+// "o login ou a passkey".
+func authAsk(st Status) string {
+	w := "o login"
+	if st.TOTP {
+		w = "o código do app"
+	}
+	if len(st.Passkeys) > 0 {
+		w += " ou a passkey"
+	}
+	return w
+}
+
+// windowResult says whether "Sem novo código por" changed to sec, read back
+// from the configuration (SetWindow answers nothing).
 func windowResult(sec int, st Status) (string, error) {
 	label := ""
 	for _, c := range WindowChoices {
@@ -1104,9 +1137,9 @@ func windowResult(sec int, st Status) (string, error) {
 		return "", fmt.Errorf("o intervalo não mudou; continua %s", strings.ToLower(label))
 	}
 	if sec == 0 {
-		return "Pronto: cada pedido volta a pedir o código, o login ou a passkey.", nil
+		return "Pronto: cada pedido volta a pedir " + authAsk(st) + ".", nil
 	}
-	return "Pronto: sem novo código ou passkey por " + label + ".", nil
+	return "Pronto: sem novo " + authWords(st) + " por " + label + ".", nil
 }
 
 // flash is a notice waiting for the GET that follows a POST.
@@ -1521,12 +1554,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			d.Rename = p
 		}
 		if p := s.regProject(q.Get("juntar")); p != nil {
-			d.Join = p
-			for _, o := range d.Reg.Projects {
-				if o.ID != p.ID {
-					d.JoinOthers = append(d.JoinOthers, o)
-				}
-			}
+			d.setJoin(p, d.Reg.Projects)
 		}
 		d.Rows = d.Rows[:0]
 		shown := map[string]bool{}
@@ -1677,7 +1705,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			if s.Summary == nil {
 				return ""
 			}
-			return s.vaultPlace(s.Summary(ev))
+			return s.auditSummary(ev, s.Summary(ev))
 		}
 		d.Audit = (&logpage.Server{Path: s.AuditPath, Summary: summary}).Data(r, base+"/auditoria")
 	case "/desinstalar":
@@ -1697,6 +1725,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices
 		d.WindowLabel = st.Window
+		d.AuthWords, d.AuthAsk = authWords(st), authAsk(st)
 		for _, c := range WindowChoices {
 			if c.Sec == st.WindowSec {
 				d.WindowLabel = c.Label
@@ -2040,6 +2069,30 @@ func (s *Server) entryName(entry string) string {
 		return entry[i+1:]
 	}
 	return entry
+}
+
+// auditSummary is the Resumo of an event on the Auditoria page: each part
+// that is a place in the vault named by its project ("editar · loja-api ·
+// .env.enc", not "editar · local/loja-api/.env.enc"), and a join names the
+// project that received the files (achado 12 da quarta rodada de QA).
+func (s *Server) auditSummary(ev audit.Event, text string) string {
+	if ev.Type == "projects" && ev.Fields["action"] == "join" {
+		id, _ := ev.Fields["project_id"].(string)
+		for _, p := range s.regView().Projects {
+			if p.ID == id && id != "" {
+				text = "projetos juntados em " + p.Name
+			}
+		}
+		if n, ok := ev.Fields["moved"].(float64); ok && n > 0 {
+			text += " · " + plural(int(n), "arquivo movido", "arquivos movidos")
+		}
+		return text
+	}
+	parts := strings.Split(text, " · ")
+	for i, part := range parts {
+		parts[i] = s.vaultPlace(part)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // vaultPlace names a place in the vault by its project (achado 44):

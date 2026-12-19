@@ -89,7 +89,7 @@ func TestApprovePageReauthEveryRequest(t *testing.T) {
 	}
 	req.Argv[2] = "15 minutos"
 	page = render(t, pageData(req, "x", "y"))
-	if !strings.Contains(page, "SEM NOVO CÓDIGO OU LOGIN POR") || !strings.Contains(page, "15 minutos") {
+	if !strings.Contains(page, "SEM NOVO LOGIN POR") || !strings.Contains(page, "15 minutos") {
 		t.Fatal("intervalo de 15 minutos")
 	}
 }
