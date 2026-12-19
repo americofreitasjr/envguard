@@ -12,7 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/americofreitasjr/envguard/internal/webjs"
+	"github.com/americofreitasjr/envguard/internal/webui"
 	"html/template"
 	"net/http"
 	"sort"
@@ -50,6 +50,11 @@ type Session struct {
 	Values    map[string]string // decrypted values, by name
 	Recips    []age.Recipient
 	Timeout   time.Duration // 0 => 10 minutes
+	// Key, when set, is the variable the page opens at (doc 06 §27.4): its
+	// row is scrolled into view and its value gets the focus. It is a name
+	// chosen by the process (from the home's "▸ nomes"), never a value and
+	// never read from the editor page.
+	Key string
 	// Save receives the new .env.enc content; it must check the file was not changed meanwhile.
 	Save func(data []byte, ch Changes) error
 	// Export, when set, starts a separate export request for this file (doc 01
@@ -67,22 +72,23 @@ var pageHTML string
 //go:embed editor.js
 var pageJS string
 
-var pageTmpl = template.Must(template.New("editor").Funcs(template.FuncMap{"egScript": webjs.Script, "egStyle": webjs.Style}).Parse(pageHTML))
+var pageTmpl = template.Must(template.New("editor").Funcs(template.FuncMap{"egScript": webui.Script, "egStyle": webui.Style}).Parse(pageHTML))
 
 // scriptCSP allows only the embedded editor script, by hash (no inline handlers, no external code).
 var scriptCSP = func() string {
 	sum := sha256.Sum256([]byte(pageJS))
 	return "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-" +
-		base64.StdEncoding.EncodeToString(sum[:]) + "' " + webjs.Source() + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		base64.StdEncoding.EncodeToString(sum[:]) + "' " + webui.Source() + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
 // ScriptCSP returns the Content-Security-Policy of the editor page (for tests).
 func ScriptCSP() string { return scriptCSP }
 
 type row struct {
-	Index int
-	Key   string
-	Value string
+	Index  int
+	Key    string
+	Value  string
+	Target bool // the variable the editor opens at (Session.Key)
 }
 
 type pageData struct {
@@ -224,7 +230,7 @@ func (s *Session) render(w http.ResponseWriter, base, errMsg string, status int)
 func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, status int) {
 	data := pageData{FileLabel: s.FileLabel, Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS)}
 	for i, l := range s.File.Vars() {
-		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key]})
+		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key], Target: s.Key != "" && l.Key == s.Key && errMsg == "" && info == ""})
 	}
 	w.Header().Set("Content-Security-Policy", scriptCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

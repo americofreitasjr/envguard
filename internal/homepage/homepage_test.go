@@ -20,7 +20,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
-	"github.com/americofreitasjr/envguard/internal/webjs"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 const canary = "ENVGUARD_CANARY_home_7d1f"
@@ -108,16 +108,17 @@ func TestHomeIndex(t *testing.T) {
 		if strings.Contains(body, canary) || strings.Contains(body, "envguard:v1:") {
 			t.Fatalf("%s mostra valor ou cifra", p)
 		}
-		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != webjs.CSP() || h.Get("Referrer-Policy") != "no-referrer" {
+		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != webui.CSP() || h.Get("Referrer-Policy") != "no-referrer" {
 			t.Errorf("%s: cabeçalhos = %v", p, h)
 		}
-		// T113: the only script is the webjs bundle, allowed by its hash.
-		if strings.Count(body, "<script") != 1 || !strings.Contains(body, "<script>"+string(webjs.Script())+"</script>") ||
+		// T113: the only script is the webui bundle, allowed by its hash.
+		if strings.Count(body, "<script") != 1 || !strings.Contains(body, "<script>"+string(webui.Script())+"</script>") ||
 			strings.Contains(body, " onclick=") || strings.Contains(body, " onsubmit=") || strings.Contains(body, "http://") || strings.Contains(body, "https://") {
 			t.Errorf("%s: script fora do pacote ou recurso externo", p)
 		}
-		if !strings.Contains(body, `<body data-eg="gravando">`) {
-			t.Errorf("%s: sem o Gravando…", p)
+		// T114 and T119: Gravando… and the modal behavior on every page.
+		if !strings.Contains(body, `<body data-eg="gravando modal">`) {
+			t.Errorf("%s: sem o Gravando… ou sem o comportamento dos modais", p)
 		}
 		do(t, http.MethodPost, u+p, http.StatusMethodNotAllowed)
 	}
@@ -1171,4 +1172,93 @@ func TestHomeEditError(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("erro tardio da edição não apareceu na home")
+}
+
+// T119 (doc 06 §27.5, presence): the home turns on the "modal" behavior, and
+// every modal still works without script: it opens by :target (or comes open
+// from the server) and has the ✕ to close.
+func TestModalsWorkWithoutScript(t *testing.T) {
+	s, _, _ := setup(t)
+	s.ProtectPlan = func(d string) (ProtectPlan, error) { return ProtectPlan{Dir: d}, nil }
+	s.Protect = func(d string) (string, error) { return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	modal := regexp.MustCompile(`(?s)<div class="modal( open)?" id="([^"]+)" role="dialog"(.*?)</div>\s*</div>`)
+	seen := 0
+	for _, p := range []string{"", "/projetos", "/cofre", "/configuracao"} {
+		body, _ := do(t, http.MethodGet, u+p, http.StatusOK)
+		if !strings.Contains(body, `<body data-eg="gravando modal">`) || !strings.Contains(body, ".modal:target") {
+			t.Errorf("%s: sem o comportamento dos modais ou sem :target", p)
+		}
+		for _, m := range modal.FindAllStringSubmatch(body, -1) {
+			seen++
+			if !strings.Contains(m[3], `class="x"`) {
+				t.Errorf("%s: o modal %s não tem o ✕", p, m[2])
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("nenhum modal encontrado")
+	}
+}
+
+// T118 (doc 06 §27.4, home): in "▸ nomes", each name is a form button (works
+// without script) that posts Editar of that file plus chave=<name>; the home
+// passes the name on to the editor only when it is a valid variable name.
+func TestNamesOpenTheEditor(t *testing.T) {
+	s, dir, _ := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	edited := make(chan string, 4)
+	s.Edit = func(target string) error { edited <- target; return nil }
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	btn := regexp.MustCompile(`<button type="submit" form="(ed-\d+-\d+)" name="chave" value="DB_PASSWORD" title="Editar DB_PASSWORD" data-eg-texto="Abrindo…">DB_PASSWORD</button>`).FindStringSubmatch(body)
+	if btn == nil {
+		t.Fatal("o nome não virou botão")
+	}
+	form := regexp.MustCompile(`<form id="` + btn[1] + `" method="post" action="[^"]*/editar" hidden><input type="hidden" name="csrf" value="([0-9a-f]+)"><input type="hidden" name="pasta_busca" value=""><input type="hidden" name="editar" value="([^"]+)"></form>`).FindStringSubmatch(body)
+	if form == nil || form[2] != enc {
+		t.Fatalf("formulário do nome ausente ou de outro arquivo: %v", form)
+	}
+	if strings.Contains(body, canary) {
+		t.Fatal("a página mostra valor")
+	}
+	post := func(chave string) string {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			resp, err := http.PostForm(u+"/editar", url.Values{"csrf": {form[1]}, "editar": {enc}, "chave": {chave}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("POST /editar = %d", resp.StatusCode)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		select {
+		case got := <-edited:
+			return got
+		case <-time.After(5 * time.Second):
+			t.Fatal("a edição não começou")
+			return ""
+		}
+	}
+	if got := post("DB_PASSWORD"); got != EditTarget(enc, "DB_PASSWORD") {
+		t.Fatalf("Edit recebeu %q", got)
+	}
+	if f, k := SplitEditTarget(EditTarget(enc, "DB_PASSWORD")); f != enc || k != "DB_PASSWORD" {
+		t.Fatalf("SplitEditTarget = %q, %q", f, k)
+	}
+	for _, bad := range []string{"", "DB PASSWORD", "A=B", "X\nY", "1ABC", "<script>"} {
+		if got := post(bad); got != enc {
+			t.Errorf("chave %q: Edit recebeu %q, esperado só o arquivo", bad, got)
+		}
+	}
 }

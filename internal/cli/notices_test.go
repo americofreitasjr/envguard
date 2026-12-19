@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,10 +33,9 @@ func denyingTOTP(t *testing.T) func(cfg keystore.Config, cont release.Continuati
 					t.Error(err)
 					return
 				}
-				b := make([]byte, 64<<10)
-				n, _ := resp.Body.Read(b)
+				b, _ := io.ReadAll(resp.Body)
 				resp.Body.Close()
-				page := string(b[:n])
+				page := string(b)
 				i := strings.Index(page, `name="csrf" value="`)
 				if i < 0 {
 					t.Error("página sem csrf")

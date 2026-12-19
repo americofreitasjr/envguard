@@ -1,16 +1,24 @@
-(function () {
+// Aprovar: a página de aprovação (e o cadastro de passkey) envia Autorizar e
+// Negar por fetch, sem trocar de página, para poder fechar a própria janela
+// no fim (doc 06 §19.3: uma janela só se fecha sozinha se o endereço nunca
+// mudou). Ligado no cartão da página (data-eg="aprovar"). Sem script, os
+// formulários postam como antes e a janela fica com o resultado. Só esta
+// página tem connect-src 'self' no CSP; nas outras, o fetch é bloqueado.
+EG.comportamento("aprovar", function (card) {
   "use strict";
-  var card = document.querySelector(".card");
   function decide(action, fields) {
     return fetch(action, { method: "POST", body: new URLSearchParams(fields), headers: { "X-EnvGuard": "fetch" }, credentials: "same-origin" })
       .then(function (r) { return r.json(); });
   }
   function end(title, text) {
-    card.innerHTML = "";
+    while (card.firstChild) { card.removeChild(card.firstChild); }
     var h = document.createElement("h1"), p = document.createElement("p");
     h.textContent = title; p.className = "sub"; p.textContent = "Esta janela fecha em instantes.";
     card.appendChild(h); card.appendChild(p);
     setTimeout(function () { window.close(); p.textContent = text || "Pode fechar esta janela."; }, 2000);
+  }
+  function lock(on) {
+    document.querySelectorAll("button").forEach(function (b) { b.disabled = on; });
   }
   function answer(d) {
     if (d.resultado === "continuar") { location.href = d.endereco; return; }
@@ -24,15 +32,12 @@
     }
     end(d.titulo || "Pedido encerrado", d.mensagem);
   }
-  function lock(on) {
-    document.querySelectorAll("button").forEach(function (b) { b.disabled = on; });
-  }
-  window.envguardDecide = function (action, fields) {
+  function send(action, fields) {
     lock(true);
     return decide(action, fields).then(answer, function () { end("Pedido encerrado", "Este pedido já foi respondido ou terminou. Veja o terminal."); });
-  };
-  // Passkey (doc 06 §21): the button carries the publicKey options made by
-  // the EnvGuard; the answer goes by the same envguardDecide.
+  }
+  // Passkey (doc 06 §21): o botão traz as opções publicKey feitas pelo
+  // EnvGuard; a resposta vai pelo mesmo send.
   function b64u(buf) {
     var s = "", b = new Uint8Array(buf);
     for (var i = 0; i < b.length; i++) { s += String.fromCharCode(b[i]); }
@@ -78,7 +83,7 @@
         var ask = pk.hasAttribute("data-cadastro") ? navigator.credentials.create({ publicKey: opts }) : navigator.credentials.get({ publicKey: opts });
         lock(true);
         ask.then(function (c) {
-          return window.envguardDecide(pk.getAttribute("data-action"), { csrf: pk.getAttribute("data-csrf"), passkey: pkJSON(c) });
+          return send(pk.getAttribute("data-action"), { csrf: pk.getAttribute("data-csrf"), passkey: pkJSON(c) });
         }, function () {
           lock(false);
           showErr("A passkey foi cancelada ou não respondeu. Tente de novo.");
@@ -89,7 +94,7 @@
   document.querySelectorAll("form[data-decide]").forEach(function (f) {
     f.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      window.envguardDecide(f.action, new FormData(f));
+      send(f.action, new FormData(f));
     });
   });
-})();
+});

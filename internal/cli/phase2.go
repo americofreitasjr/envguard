@@ -151,7 +151,7 @@ func (a *App) cmdEdit(args []string) int {
 		// decision 41: run and edit behave the same).
 		t, byDefault, err := a.pickEnc(*file, "", false, "edit")
 		if err == nil {
-			return a.editWith(editPath(t), "", byDefault)
+			return a.editWith(editPath(t), "", byDefault, "")
 		}
 		if hint := a.noDefaultHint("edit"); hint != "" {
 			fmt.Fprintf(stderr, "erro: %s\n", hint)
@@ -172,11 +172,12 @@ func editPath(t encTarget) string {
 
 // editFile runs the edit flow for one file; origin, when set, is shown first in
 // the heuristic origin (e.g. "envguard home").
-func (a *App) editFile(path, origin string) int { return a.editWith(path, origin, false) }
+func (a *App) editFile(path, origin string) int { return a.editWith(path, origin, false, "") }
 
 // editWith is editFile; byDefault says the file is the folder's default,
-// chosen by edit without a tag (doc 06 §22.4).
-func (a *App) editWith(path, origin string, byDefault bool) int {
+// chosen by edit without a tag (doc 06 §22.4). key, when set, is the variable
+// the editor opens at (doc 06 §27.4): a name, passed by the process.
+func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	stderr, stdout := a.stderr(), a.stdout()
 	dev := a.loadDevice()
 	if dev == nil {
@@ -283,6 +284,7 @@ func (a *App) editWith(path, origin string, byDefault bool) int {
 				return nil
 			},
 			FileLabel: filepath.Base(*file),
+			Key:       key,
 			File:      enc,
 			Values:    values,
 			Recips:    recips,

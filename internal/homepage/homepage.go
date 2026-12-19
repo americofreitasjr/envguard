@@ -27,7 +27,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/projects"
-	"github.com/americofreitasjr/envguard/internal/webjs"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 //go:embed homepage.html
@@ -35,8 +35,8 @@ var pageHTML string
 
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	"join":     strings.Join,
-	"egScript": webjs.Script,
-	"egStyle":  webjs.Style,
+	"egScript": webui.Script,
+	"egStyle":  webui.Style,
 }).Parse(pageHTML + logpage.Fragments))
 
 // Status is the device state shown on the page. It never carries secrets.
@@ -801,7 +801,17 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return "A aprovação da edição abriu numa nova janela.", s.startCheck(func() error { return s.Edit(files[0]) })
+		if strings.ContainsAny(files[0], "\r\n") {
+			return "", fmt.Errorf("arquivo inválido: %s", files[0])
+		}
+		// A name clicked in "▸ nomes" (doc 06 §27.4): only a valid variable
+		// name goes on; anything else is ignored and the editor opens at the top.
+		key := r.PostFormValue("chave")
+		if !envfile.ValidKey(key) {
+			key = ""
+		}
+		target := EditTarget(files[0], key)
+		return "A aprovação da edição abriu numa nova janela.", s.startCheck(func() error { return s.Edit(target) })
 	}))
 
 	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
@@ -948,6 +958,23 @@ func (s *Server) action(host, base, page string, fn func(r *http.Request) (strin
 }
 
 // validFiles accepts only absolute paths of existing regular .env.enc files.
+// EditTarget is what Server.Edit receives: the file, and, after a line
+// break, the variable the editor opens at (doc 06 §27.4). A file path from
+// validFiles has no line break, and a valid key neither, so SplitEditTarget
+// undoes it exactly. Without a key it is just the file.
+func EditTarget(file, key string) string {
+	if key == "" {
+		return file
+	}
+	return file + "\n" + key
+}
+
+// SplitEditTarget undoes EditTarget.
+func SplitEditTarget(target string) (file, key string) {
+	file, key, _ = strings.Cut(target, "\n")
+	return file, key
+}
+
 func validFiles(in []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
@@ -1464,8 +1491,8 @@ func containsString(list []string, s string) bool {
 }
 
 // setHeaders sets the headers of the local pages, with the CSP that allows
-// only the script of internal/webjs (doc 06 §25.3).
+// only the script of internal/webui (doc 06 §25.3).
 func setHeaders(w http.ResponseWriter) {
 	logpage.SetHeaders(w)
-	w.Header().Set("Content-Security-Policy", webjs.CSP())
+	w.Header().Set("Content-Security-Policy", webui.CSP())
 }

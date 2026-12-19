@@ -1,21 +1,19 @@
 {{define "audit-css"}}
-.audit .status { padding:10px 14px; border-radius:10px; font-size:13px; margin-bottom:16px; border:1px solid; }
-.audit .status.ok { background:var(--primary-bg); color:var(--primary); border-color:#99F6E4; }
-.audit .status.bad { background:var(--bad-bg); color:var(--bad); border-color:#FECDCA; }
-.audit form.filters { display:flex; flex-wrap:wrap; gap:8px; align-items:end; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+.audit .status { padding:10px 14px; border-radius:var(--radius); font-size:13px; margin-bottom:16px; border:1px solid; }
+.audit .status.ok { background:var(--primary-bg); color:var(--primary); border-color:var(--primary-line); }
+.audit .status.bad { background:var(--bad-bg); color:var(--bad-ink); border-color:var(--bad-line); }
+.audit form.filters { display:flex; flex-wrap:wrap; gap:8px; align-items:end; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); padding:12px; margin-bottom:12px; }
 .audit .filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
-.audit .filters input, .audit .filters select { font:inherit; font-size:14px; height:36px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--text); }
-.audit .filters input[type=search] { width:280px; } .audit .filters input[type=number] { width:90px; }
-.audit .btn { font:inherit; font-size:14px; font-weight:600; height:36px; padding:0 14px; border-radius:8px; border:1px solid var(--primary); background:var(--primary); color:#fff; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; }
-.audit .btn.ghost { background:#fff; color:var(--text); border-color:var(--border); }
+.audit .filters input, .audit .filters select { font-size:14px; height:36px; padding:0 10px; }
+.audit .filters input[type=search] { width:280px; max-width:100%; } .audit .filters input[type=number] { width:90px; }
+.audit .btn { height:36px; padding:0 14px; } .audit .filters .btn { align-self:flex-end; }
 .audit .count { font-size:13px; color:var(--muted); margin:0 0 8px; }
-.audit table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-.audit th, .audit td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; font-size:13px; }
-.audit th { background:#F9FAFB; color:var(--muted); font-weight:600; font-size:12px; }
+.audit th, .audit td { padding:8px 12px; font-size:13px; }
+.audit th { font-size:12px; letter-spacing:0; }
 .audit td.time { white-space:nowrap; font-family:var(--mono); font-size:12px; }
 .audit td.id a { font-family:var(--mono); font-size:12px; color:var(--primary); }
-.audit .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; background:#F2F4F7; color:#344054; white-space:nowrap; }
-.audit .tag.ok { background:var(--primary-bg); color:var(--primary); } .audit .tag.bad { background:var(--bad-bg); color:var(--bad); } .audit .tag.warn { background:var(--warn-bg); color:var(--warn); }
+.audit .tag { border:0; padding:1px 8px; font-weight:600; background:var(--bg); color:var(--ink2); }
+.audit .tag.ok { background:var(--primary-bg); color:var(--primary); } .audit .tag.bad { background:var(--bad-bg); color:var(--bad-ink); } .audit .tag.warn { background:var(--warn-bg); color:var(--warn); }
 .audit .summary { font-family:var(--mono); font-size:12px; word-break:break-all; }
 .audit details summary { cursor:pointer; color:var(--muted); font-size:12px; }
 .audit dl { display:grid; grid-template-columns: max-content 1fr; gap:2px 12px; margin:6px 0 0; }
@@ -31,8 +29,8 @@
 <label>Evento<select name="tipo"><option value="">Todos</option>{{range .Types}}<option value="{{.Key}}"{{if eq .Key $.Type}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
 <label>Mostrar<input type="number" name="n" min="1" value="{{.Limit}}"></label>
 {{if .Request}}<input type="hidden" name="pedido" value="{{.Request}}">{{end}}
-<button class="btn" type="submit">Filtrar</button>
-<a class="btn ghost" href="{{.Base}}">Limpar</a>
+<button class="btn primary" type="submit">Filtrar</button>
+<a class="btn" href="{{.Base}}">Limpar</a>
 </form>
 <p class="count">{{.Shown}} de {{.Total}} eventos, do mais recente para o mais antigo{{if .Request}} · só o pedido <code>{{.Request}}</code>{{end}}.</p>
 

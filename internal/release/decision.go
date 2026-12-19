@@ -2,12 +2,10 @@ package release
 
 import (
 	"context"
-	"crypto/sha256"
-	_ "embed"
-	"encoding/base64"
 	"encoding/json"
-	"html/template"
 	"net/http"
+
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 // The approval page sends Autorizar and Negar by fetch, without changing page,
@@ -15,20 +13,13 @@ import (
 // only closes itself if its address never changed). Without the script, the
 // forms post as before and the window stays with the result.
 //
-// The script is the only one on the page and is allowed in the CSP by its
-// hash. decide (in approve.js) and writeDecision are the reusable point: the
-// passkey (§21) sends its answer the same way.
+// The script is the webui bundle (doc 06 §27.2), turned on by
+// data-eg="aprovar", the only script on the page and allowed in the CSP by
+// its hash. The "aprovar" behavior and writeDecision are the reusable point:
+// the passkey (§21) sends its answer the same way.
 
-//go:embed approve.js
-var approveJS string
-
-// approveScriptHash is the CSP source that allows approve.js and nothing else.
-var approveScriptHash = func() string {
-	sum := sha256.Sum256([]byte(approveJS))
-	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
-
-func approveScript() template.JS { return template.JS(approveJS) }
+// approveScriptHash is the CSP source that allows the webui bundle and nothing else.
+var approveScriptHash = webui.Source()
 
 // fetchHeader marks a decision sent by the page's script; the answer is JSON.
 const fetchHeader = "X-EnvGuard"

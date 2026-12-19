@@ -20,6 +20,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/passkey"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/totp"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 // errUseLogin ends a passkey page when the person picks "Entrar com o Google".
@@ -170,9 +171,7 @@ func passkeyButtons(cfg keystore.Config, login *passkey.Login) []passkeyButton {
 //go:embed passkey_register.html
 var registerHTML string
 
-var registerTmpl = template.Must(template.New("passkey").Funcs(template.FuncMap{
-	"script": approveScript,
-}).Parse(registerHTML))
+var registerTmpl = template.Must(template.New("passkey").Funcs(webui.Funcs()).Parse(registerHTML))
 
 type registerData struct {
 	Action, Cancel string

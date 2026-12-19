@@ -6,34 +6,25 @@
 <title>EnvGuard · Cadastrar passkey</title>
 <meta name="theme-color" content="#0F766E">
 <style>
-:root { --text:#101828; --muted:#667085; --border:#D0D5DD; --line:#EAECF0; --bg:#F9FAFB; --primary:#0F766E; --warn:#B54708; --warn-bg:#FFFAEB; }
-* { box-sizing: border-box; }
-body { margin:0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; color:var(--text); background:var(--bg); }
-.card { max-width: 560px; margin: 48px auto; background:#fff; border:1px solid var(--line); border-radius:16px; padding:28px 32px; display:flex; flex-direction:column; gap:16px;
-  box-shadow: 0 8px 24px -4px rgba(16,24,40,.08), 0 2px 6px -2px rgba(16,24,40,.04); }
-h1 { font-size:20px; font-weight:600; margin:0; }
-.sub { font-size:13px; color:var(--muted); }
+{{egStyle}}
+.solo { max-width:560px; gap:16px; }
 .facts { display:flex; gap:24px; flex-wrap:wrap; } .facts .k { font-size:12px; font-weight:500; color:var(--muted); } .facts .v { font-size:13px; }
-.warn { padding:10px 14px; border-radius:10px; background:var(--warn-bg); border:1px solid #FEDF89; color:var(--warn); font-size:13px; }
-.err { padding:10px 14px; border-radius:10px; background:#FEF3F2; color:#B42318; font-size:13px; }
-.foot { display:flex; gap:12px; align-items:center; } .foot .grow { flex:1; }
-form { margin:0; }
-.btn { font-family:inherit; font-size:14px; font-weight:600; height:40px; padding:0 16px; border-radius:8px; border:1px solid var(--border); background:#fff; color:var(--text); cursor:pointer; }
-.btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+.err-msg { margin:0; }
+.foot { display:flex; gap:12px; align-items:center; }
 </style>
 </head>
 <body>
-<div class="card">
+<div class="card solo" data-eg="aprovar">
 <div><h1>Cadastrar a passkey</h1><div class="sub">Aprovado. Agora confirme no {{if .Computer}}computador{{else if eq .Kind "celular"}}celular (escaneie o QR que o navegador mostrar){{else}}navegador e toque na chave{{end}}.</div></div>
 <div class="facts"><div><div class="k">Tipo</div><div class="v">{{.Label}}</div></div><div><div class="k">Nome</div><div class="v">{{.Name}}</div></div></div>
-{{if .Computer}}<div class="warn">Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar.</div>{{end}}
-<noscript><div class="warn">A passkey precisa de JavaScript neste navegador.</div></noscript>
-<div class="err" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
+{{if .Computer}}<div class="warnbox">Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar.</div>{{end}}
+<noscript><div class="warnbox">A passkey precisa de JavaScript neste navegador.</div></noscript>
+<div class="err-msg" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
 <div class="foot" id="passkey" data-cadastro data-action="{{.Action}}" data-csrf="{{.Csrf}}"><span class="grow"></span>
 <form method="post" action="{{.Cancel}}" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Cancelar</button></form>
 <button class="btn primary" type="button" data-passkey="{{.Options}}">Criar a passkey</button>
 </div>
 </div>
-<script>{{script}}</script>
+<script>{{egScript}}</script>
 </body>
 </html>

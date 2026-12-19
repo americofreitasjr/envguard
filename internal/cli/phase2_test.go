@@ -19,6 +19,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -274,7 +275,7 @@ func TestEditSaveChangesAddDelete(t *testing.T) {
 		resp.Body.Close()
 		csp := resp.Header.Get("Content-Security-Policy")
 		// Every script of the page is pinned by its hash: the editor's own and
-		// the webjs bundle (doc 06 §25.3); nothing else.
+		// the webui bundle (doc 06 §25.3); nothing else.
 		scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(string(body), -1)
 		if len(scripts) != 2 || strings.Count(string(body), "<script") != 2 {
 			t.Fatalf("editor page has %d scripts", len(scripts))
@@ -430,5 +431,28 @@ func TestSetupUsesEmbeddedClient(t *testing.T) {
 	}
 	if dev.Config.ClientID != "own" {
 		t.Fatal("explicit client not used")
+	}
+}
+
+// T118 (doc 06 §27.4, process): Editar from the home with a name opens the
+// editor at that variable; the name goes from the home to the editor inside
+// the process, never through the editor page.
+func TestEditFromHomeOpensAtKey(t *testing.T) {
+	tmp := t.TempDir()
+	app, _, _ := newTestApp(t, tmp)
+	setupInit(t, tmp, app, "ENVGUARD_CANARY_edit_key_5a1c") // SECRET, OTHER
+	enc, _ := filepath.Abs(".env.enc")
+	seen := false
+	app.EditReleaser = editReleaserWith(t, func(t *testing.T, client *http.Client, base string) {
+		seen = true
+		page, csrf := getPage(t, client, base)
+		if !strings.Contains(page, `aria-label="Valor de OTHER" autofocus>`) || strings.Count(page, " autofocus") != 1 {
+			t.Error("o editor não abriu na variável escolhida")
+		}
+		post(t, client, base+"/cancel", url.Values{"csrf": {csrf}})
+	})
+	err := app.editFromHome(homepage.EditTarget(enc, "OTHER"))
+	if !seen {
+		t.Fatalf("o editor não abriu: %v", err)
 	}
 }

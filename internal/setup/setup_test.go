@@ -434,3 +434,55 @@ func TestSameVaultNoRemote(t *testing.T) {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
+
+// T115 (doc 06 §26): in step 2, the repository address shows only with
+// "Já uso" or "Perdi" and the recovery fields only with "Perdi", by CSS
+// :has() (no script); without :has() everything shows, with the old hint.
+// The server still ignores an address typed with "Primeiro computador".
+func TestVaultStepShowsOnlyChosenFields(t *testing.T) {
+	var b strings.Builder
+	if err := pageTmpl.Execute(&b, pageData{State: stVault, VaultMode: "novo", VaultChoice: true}); err != nil {
+		t.Fatal(err)
+	}
+	page := b.String()
+	for _, want := range []string{
+		`<label class="field so-repo" for="cofre_url">`,
+		`<span class="field so-perdi"`, `<span class="so-perdi"`,
+		`@supports selector(:has(*))`, `.so-repo, .so-perdi { display:none !important; }`,
+		`form:has(input[name=cofre][value=existente]:checked) .so-repo`,
+		`form:has(input[name=cofre][value=perdi]:checked) .so-repo`,
+		`form:has(input[name=cofre][value=perdi]:checked) .so-perdi`,
+		`@supports not selector(:has(*)) { .so-sem-has { display:inline; } }`,
+		`<span class="so-sem-has">Só para as duas últimas opções. </span>Usa as credenciais do seu git; nenhum token é pedido nem guardado.`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("passo 2 sem %q", want)
+		}
+	}
+	if strings.Count(page, "so-perdi") != 4 || strings.Count(page, "so-repo") != 4 {
+		t.Error("campos marcados a mais ou a menos")
+	}
+	// The recovery fields live inside the "Perdi" option, and the address after the options.
+	perdi := strings.Index(page, `value="perdi"`)
+	if perdi < 0 || strings.Index(page, `name="recuperacao"`) < perdi || strings.Index(page, `name="trocar"`) < perdi || strings.Index(page, `name="cofre_url"`) < perdi {
+		t.Error("ordem dos campos mudou")
+	}
+
+	now := time.Unix(1_800_000_000, 0)
+	var prepared []string
+	srv := &Server{Now: func() time.Time { return now },
+		TestVault:    func(string) error { return nil },
+		PrepareVault: func(remote string) (int, error) { prepared = append(prepared, remote); return 0, nil },
+	}
+	res, err := run(t, srv, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+		h.post("totp", url.Values{"code": {code}})
+		h.post("vault", url.Values{"cofre": {"novo"}, "cofre_url": {"git@github.com:voce/envguard-cofre.git"}, "recuperacao": {"/media/pendrive/recuperacao-envguard.txt"}})
+		h.post("recovery", url.Values{"action": {"finish"}})
+	})
+	if err != nil || res.VaultRemote != "" || len(prepared) != 1 || prepared[0] != "" || res.RecoverWith != "" {
+		t.Fatalf("o endereço com 'Primeiro computador' não foi ignorado: res=%+v prepared=%q err=%v", res, prepared, err)
+	}
+}

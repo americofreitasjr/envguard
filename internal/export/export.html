@@ -6,48 +6,42 @@
 <title>EnvGuard · Exportar segredos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
-:root { --text:#101828; --muted:#667085; --soft:#98A2B3; --border:#D0D5DD; --line:#EAECF0; --bg:#F2F4F7; --primary:#0F766E; --primary-bg:#ECFDF5;
-  --warn:#B54708; --warn-bg:#FFFAEB; --bad:#D92D20; --bad-bg:#FEF3F2; --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
-* { box-sizing: border-box; }
-body { margin:0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; color:var(--text); background:var(--bg); }
-form { max-width:600px; margin:40px auto; background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 8px 24px -4px rgba(16,24,40,.08); }
+{{egStyle}}
+form.card { max-width:600px; margin:40px auto; overflow:hidden; box-shadow:var(--shadow-lg); }
 section { padding:20px 28px; border-bottom:1px solid var(--line); }
 .head { display:flex; gap:14px; align-items:center; }
-.ic { width:40px; height:40px; border-radius:10px; background:var(--primary-bg); display:grid; place-items:center; flex:none; }
-h1 { font-size:18px; font-weight:600; margin:0; } .sub { font:12px var(--mono); color:var(--muted); }
+h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 .label { font-size:11px; font-weight:600; letter-spacing:.06em; color:var(--muted); margin-bottom:10px; }
-.band { padding:10px 14px; border-radius:10px; border:1px solid #FEDF89; background:var(--warn-bg); color:var(--warn); font-weight:500; font-size:13px; }
-.err { padding:10px 14px; border-radius:10px; background:var(--bad-bg); color:var(--bad); margin-bottom:12px; }
+.warnbox { font-weight:500; }
+.err-msg { margin-bottom:12px; }
 .file { display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .file b { font:500 13px var(--mono); } .file .src { font:12px var(--mono); color:var(--muted); word-break:break-all; } .file .n { font-size:12px; color:var(--soft); white-space:nowrap; }
-.opt { display:flex; gap:12px; padding:12px 14px; border:1px solid var(--border); border-radius:10px; margin-bottom:10px; cursor:pointer; }
-.opt input { margin-top:3px; accent-color:var(--primary); }
+.opt { border-color:var(--border); margin-bottom:10px; }
 .opt b { display:block; } .opt span { color:var(--muted); font-size:13px; }
-.opt:has(input:checked) { border:2px solid var(--primary); background:var(--primary-bg); }
-.opt.plain:has(input:checked) { border-color:var(--bad); background:var(--bad-bg); }
+.opt.plain:has(> input:checked) { border-color:var(--bad); background:var(--bad-bg); box-shadow:inset 0 0 0 1px var(--bad); }
 .fields { margin:4px 0 14px 32px; display:grid; gap:10px; }
-.fields label { display:grid; gap:6px; font-size:13px; font-weight:500; color:#344054; }
-.fields input { height:38px; border:1px solid var(--border); border-radius:8px; padding:0 12px; font:14px var(--mono); }
-.hint { font-size:12px; color:var(--muted); }
-.alert { margin:4px 0 0 32px; padding:14px 16px; border-radius:10px; background:var(--bad-bg); border:1px solid #FECDCA; color:#912018; font-size:13px; }
-.alert b { color:#B42318; font-size:14px; } .alert ul { margin:8px 0; padding-left:18px; }
-.alert label { display:flex; gap:10px; align-items:center; color:var(--text); font-weight:600; margin-top:8px; }
-.foot { display:flex; gap:12px; align-items:center; padding:16px 28px; background:#FCFCFD; }
-.grow { flex:1; font-size:12px; color:var(--soft); }
-.btn { font:inherit; font-size:14px; font-weight:600; height:40px; padding:0 16px; border-radius:8px; border:1px solid var(--border); background:#fff; color:var(--text); cursor:pointer; }
-.btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+.fields label { display:grid; gap:6px; font-size:13px; font-weight:500; color:var(--ink2); }
+.fields input { font:14px var(--mono); }
+.hint { font-size:12px; }
+.plainalert { margin:4px 0 0 32px; padding:14px 16px; border-radius:var(--radius); background:var(--bad-bg); border:1px solid var(--bad-line); color:#912018; font-size:13px; }
+.plainalert b { color:var(--bad-ink); font-size:14px; } .plainalert ul { margin:8px 0; padding-left:18px; }
+.plainalert label { display:flex; gap:10px; align-items:center; color:var(--text); font-weight:600; margin-top:8px; }
+.foot { display:flex; gap:12px; align-items:center; padding:16px 28px; background:#FCFCFD; flex-wrap:wrap; }
+.foot .grow { font-size:12px; color:var(--soft); }
+@media (max-width:640px) { form.card { margin:16px; } }
+@media (max-width:560px) { section, .foot { padding-left:16px; padding-right:16px; } .fields, .plainalert { margin-left:0; } }
 </style>
 </head>
 <body>
-<form method="post" action="{{.Base}}/baixar" autocomplete="off">
+<form class="card" method="post" action="{{.Base}}/baixar" autocomplete="off">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <section class="head">
-<div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div><h1>Exportar segredos de {{len .Files}} arquivo{{if gt (len .Files) 1}}s{{end}}</h1><div class="sub">aprovado; escolha o formato e baixe uma vez</div></div>
 </section>
 <section>
-{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
-<div class="band">O arquivo baixado tem os valores de {{if .Single}}todas as variáveis deste arquivo{{else}}todos os arquivos abaixo{{end}}. Se não foi você que pediu, clique em Cancelar.</div>
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+<div class="warnbox">O arquivo baixado tem os valores de {{if .Single}}todas as variáveis deste arquivo{{else}}todos os arquivos abaixo{{end}}. Se não foi você que pediu, clique em Cancelar.</div>
 </section>
 <section>
 <div class="label">{{if .Single}}ARQUIVO{{else}}ARQUIVOS NO ZIP{{end}}</div>
@@ -62,7 +56,7 @@ h1 { font-size:18px; font-weight:600; margin:0; } .sub { font:12px var(--mono); 
 <div class="hint">Pelo menos {{.Min}} caracteres. A senha não é guardada nem registrada; sem ela, o arquivo não abre.</div>
 </div>
 <label class="opt plain"><input type="radio" name="formato" value="texto_puro"{{if .Plain}} checked{{end}}><div><b>Texto puro</b><span>Os valores ficam legíveis em Downloads, ao alcance de qualquer programa do seu usuário, inclusive agentes de IA.</span></div></label>
-<div class="alert"><b>Alerta de segurança</b>
+<div class="plainalert"><b>Alerta de segurança</b>
 <ul>
 <li>O arquivo volta a ser um .env em texto puro no disco, exatamente o que o EnvGuard remove.</li>
 <li>Qualquer programa do seu usuário lê o arquivo, sem aprovação e sem registro.</li>

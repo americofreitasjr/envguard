@@ -1,0 +1,6 @@
+/* Gravando…: o botão clicado mostra um círculo girando (doc 06 §25.4). */
+.eg-busy{pointer-events:none;opacity:.85}
+.eg-busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:eg-spin .7s linear infinite}
+form.eg-sending button:not(.eg-busy),form.eg-sending .btn:not(.eg-busy){pointer-events:none;opacity:.55}
+@keyframes eg-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.eg-busy::before{animation:none;border-right-color:currentColor;opacity:.6}}

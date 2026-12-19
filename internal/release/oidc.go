@@ -26,14 +26,14 @@ import (
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
 //go:embed approve.html
 var approveHTML string
 
-var approveTmpl = template.Must(template.New("approve").Funcs(template.FuncMap{
+var approveTmpl = template.Must(template.New("approve").Funcs(webui.Funcs()).Funcs(template.FuncMap{
 	"visible": visible,
-	"script":  approveScript,
 }).Parse(approveHTML))
 
 type approveData struct {
