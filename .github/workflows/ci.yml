@@ -29,6 +29,17 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test -count=1 ./...
+      # No macOS a pasta temporária (/var/folders/…) é um link para
+      # /private/var: os.Getwd dá um caminho e o git outro. Aqui o Linux
+      # imita isso, para não depender do macOS para achar o problema.
+      - name: go test com a pasta temporária por link (como no macOS)
+        if: runner.os == 'Linux'
+        run: |
+          real="$RUNNER_TEMP/tmp-real"
+          link="$RUNNER_TEMP/tmp-link"
+          mkdir -p "$real"
+          ln -sfn "$real" "$link"
+          TMPDIR="$link" go test -count=1 ./internal/cli
       - name: go test -race
         if: runner.os == 'Linux'
         run: go test -race -count=1 ./...
