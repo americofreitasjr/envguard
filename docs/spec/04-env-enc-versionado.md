@@ -60,6 +60,8 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 
 **Hash da cadeia (quarta rodada de QA, 19/12/2026).** Antes de calcular o hash de um evento, a auditoria normaliza os campos para a forma em que a conferência os lê de volta (um mapa JSON, com as chaves em ordem). Um campo gravado como struct, com as chaves em outra ordem (por exemplo a lista de arquivos de um pedido com o nome do projeto), dava outro hash na conferência e acusava "hash não confere" sem que nada tivesse sido alterado (achado B10 do manual). Teste: T129 (`TestAppendStructFieldsVerify`).
 
+**Trava entre processos (rede de testes, 19/12/2026).** A gravação na auditoria é exclusiva entre processos. O `audit.Append` abre o `audit.jsonl`, trava o próprio arquivo e só então lê o último hash e grava a linha; dentro do mesmo processo, um mutex ordena as gravações. A trava é `flock` no Unix e `LockFileEx` no Windows, neste num byte muito além do fim do arquivo para não bloquear a leitura por outros processos. Nenhum arquivo novo fica na pasta de estado (sem `.lock`). O `Append` espera até 10 s; depois disso falha com "a auditoria está ocupada por outro processo do EnvGuard; tente de novo" e não grava nada, e a operação é cancelada como em qualquer falha da auditoria. Antes, a home em segundo plano e um `envguard run` gravando ao mesmo tempo podiam gerar dois eventos com o mesmo `prev`, e a cadeia ficava quebrada para sempre (G4, R10). A pasta de estado é criada com `0700` e o `audit.jsonl` com `0600` (fora do Windows). Testes: T131 a T133.
+
 **A config OIDC não pode ficar no `.env.enc`.** O agente pode editar o repositório; trocar o issuer por um provedor controlado por ele daria liberações falsas.
 
 ## 4. Comandos revisados
