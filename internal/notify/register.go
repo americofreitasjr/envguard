@@ -268,8 +268,9 @@ func exists(p string) bool {
 
 // RegisterFromWSL is "Ligar avisos do Windows" (§19.4, only WSL without the
 // Windows installation): it writes the icons in %LOCALAPPDATA%\EnvGuard, the
-// Start menu shortcut (it opens the home through wsl.exe) and the envguard:
-// link, which calls this WSL's envguard to open an approval page.
+// Start menu shortcut (it opens the home through wslg.exe, or wsl.exe in an
+// older WSL) and the envguard: link, which calls this WSL's envguard to open
+// an approval page.
 func RegisterFromWSL(ctx context.Context, f WindowsFolders, distro, exe string) error {
 	if distro == "" || exe == "" {
 		return fmt.Errorf("distribuição do WSL ou executável não encontrados")
@@ -287,7 +288,7 @@ func RegisterFromWSL(ctx context.Context, f WindowsFolders, distro, exe string) 
 	if err := os.WriteFile(filepath.Join(dir, "envguard.png"), IconPNG(), 0o644); err != nil {
 		return err
 	}
-	return RunPowerShell(ctx, WSLRegistration(winDir, distro, exe).Script())
+	return RunPowerShell(ctx, WSLRegistration(winDir, distro, exe, FindWSLG()).Script())
 }
 
 // WindowsRegistration is the registration of the Windows installation at exe
@@ -314,10 +315,37 @@ func WindowsRegistration(exe string) Registration {
 	return r
 }
 
-// WSLRegistration is the registration that points to wsl.exe. The WSL has
-// no envguardw.exe: the shortcut still goes through cmd.exe and wsl.exe, and
-// a terminal window stays open with the home (doc 06 §27.12).
-func WSLRegistration(winIconDir, distro, exe string) Registration {
+// WSLGWindowsPath is where the WSL from the Microsoft Store installs
+// wslg.exe: wsl.exe built as a Windows program, which runs a command with no
+// console window.
+const WSLGWindowsPath = `C:\Program Files\WSL\wslg.exe`
+
+// FindWSLG returns WSLGWindowsPath when wslg.exe is there, seen from this
+// WSL; "" otherwise (an older WSL, built into Windows).
+func FindWSLG() string {
+	here, err := wslpath(WSLGWindowsPath)
+	if err != nil || !exists(here) {
+		return ""
+	}
+	return WSLGWindowsPath
+}
+
+// WSLRegistration is the registration that points to this WSL. With wslg
+// (the path of wslg.exe), the shortcut and the link run envguard with no
+// terminal window (doc 06 §27.12): the shortcut runs `home --janela`, the
+// home in the foreground of that hidden session, writing to home.log, and
+// closing with the window. Without wslg (older WSL), the shortcut goes
+// through cmd.exe and wsl.exe, and a terminal window stays open with the home.
+func WSLRegistration(winIconDir, distro, exe, wslg string) Registration {
+	if wslg != "" {
+		run := `"` + wslg + `" -d ` + winArg(distro) + ` -e ` + winArg(exe)
+		return Registration{
+			Icon:    winIconDir + `\envguard.ico`,
+			Target:  wslg,
+			Args:    `-d ` + winArg(distro) + ` -e ` + winArg(exe) + ` home --janela`,
+			Command: run + ` __abrir "%1"`,
+		}
+	}
 	wsl := `C:\Windows\System32\wsl.exe`
 	cmdExe := `C:\Windows\System32\cmd.exe`
 	return Registration{

@@ -141,6 +141,8 @@ func (u *homeUpdate) install() {
 	if code == 0 {
 		if runtime.GOOS == "windows" {
 			refreshWindowsRegistration(paths[0], stderr)
+		} else if notify.IsWSL() {
+			refreshWSLRegistration(paths[0], stderr)
 		}
 		u.mu.Lock()
 		u.installed = exe
@@ -183,6 +185,20 @@ func refreshWindowsRegistration(cli string, stderr io.Writer) {
 		return
 	}
 	if err := notify.RunPowerShell(context.Background(), reg.Script()); err != nil {
+		fmt.Fprintf(stderr, "EnvGuard: o atalho não foi atualizado: %v\n", err)
+	}
+}
+
+// refreshWSLRegistration rewrites the shortcut and the envguard: link that
+// "Ligar avisos do Windows" made, so that a registration from before §27.12
+// (through cmd.exe and wsl.exe, with a terminal) goes through wslg.exe, with
+// no terminal. Only when this WSL made them; a failure only warns.
+func refreshWSLRegistration(exe string, stderr io.Writer) {
+	f, err := notify.FindWindowsFolders()
+	if err != nil || !notify.StateOf(f).FromWSL {
+		return
+	}
+	if err := notify.RegisterFromWSL(context.Background(), f, os.Getenv("WSL_DISTRO_NAME"), exe); err != nil {
 		fmt.Fprintf(stderr, "EnvGuard: o atalho não foi atualizado: %v\n", err)
 	}
 }

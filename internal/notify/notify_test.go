@@ -335,7 +335,7 @@ func TestInstallScripts(t *testing.T) {
 }
 
 func TestWSLRegistration(t *testing.T) {
-	r := WSLRegistration(`C:\Users\ana\AppData\Local\EnvGuard`, "Ubuntu", "/home/ana/.local/bin/envguard")
+	r := WSLRegistration(`C:\Users\ana\AppData\Local\EnvGuard`, "Ubuntu", "/home/ana/.local/bin/envguard", "")
 	if r.Command != `"C:\Windows\System32\wsl.exe" -d Ubuntu -e /home/ana/.local/bin/envguard __abrir "%1"` {
 		t.Errorf("comando: %s", r.Command)
 	}
@@ -345,8 +345,25 @@ func TestWSLRegistration(t *testing.T) {
 			t.Errorf("script sem %q", want)
 		}
 	}
-	r = WSLRegistration(`C:\x`, "Ubuntu 24", "/home/a b/envguard")
+	r = WSLRegistration(`C:\x`, "Ubuntu 24", "/home/a b/envguard", "")
 	if !strings.Contains(r.Command, `-d "Ubuntu 24" -e "/home/a b/envguard"`) {
 		t.Errorf("sem aspas: %s", r.Command)
+	}
+}
+
+// §27.12: with wslg.exe, the shortcut and the link of the WSL open no
+// terminal window; the home runs in the foreground of the hidden session.
+func TestWSLRegistrationWithoutTerminal(t *testing.T) {
+	r := WSLRegistration(`C:\x`, "Ubuntu 24", "/home/a b/envguard", WSLGWindowsPath)
+	if r.Target != WSLGWindowsPath || r.Args != `-d "Ubuntu 24" -e "/home/a b/envguard" home --janela` {
+		t.Errorf("atalho: %s %s", r.Target, r.Args)
+	}
+	if r.Command != `"C:\Program Files\WSL\wslg.exe" -d "Ubuntu 24" -e "/home/a b/envguard" __abrir "%1"` {
+		t.Errorf("link: %s", r.Command)
+	}
+	for _, s := range []string{r.Target, r.Args, r.Command} {
+		if strings.Contains(strings.ToLower(s), "cmd.exe") || strings.Contains(s, `System32\wsl.exe`) {
+			t.Errorf("ainda passa por um terminal: %s", s)
+		}
 	}
 }

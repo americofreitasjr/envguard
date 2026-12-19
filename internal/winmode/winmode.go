@@ -42,13 +42,14 @@ func SetForTest(v bool) (restore func()) {
 
 // Allowed reports whether args can run without a terminal: the home
 // (`envguard` alone or `home`, with its options), the setup page (`setup`
-// alone) and the link of the approval notices (`__abrir`, doc 06 §19.3).
+// alone), the link of the approval notices (`__abrir`, doc 06 §19.3) and
+// the home opened on a page for the WSL setup (`__home-em`, §20.3).
 func Allowed(args []string) bool {
 	if len(args) == 0 {
 		return true
 	}
 	switch args[0] {
-	case "home", "__abrir":
+	case "home", "__abrir", "__home-em":
 		return true
 	case "setup":
 		return len(args) == 1

@@ -11,7 +11,7 @@ import (
 
 // T120: in window mode only the home, the setup page and the notice link run.
 func TestT120Allowed(t *testing.T) {
-	for _, args := range [][]string{nil, {"home"}, {"home", "--fechar"}, {"home", "--janela"}, {"setup"}, {"__abrir", "envguard:http://127.0.0.1:1/a/x"}} {
+	for _, args := range [][]string{nil, {"home"}, {"home", "--fechar"}, {"home", "--janela"}, {"setup"}, {"__abrir", "envguard:http://127.0.0.1:1/a/x"}, {"__home-em", "/dar-acesso"}} {
 		if !Allowed(args) {
 			t.Errorf("%q recusado", args)
 		}
