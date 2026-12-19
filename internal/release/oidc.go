@@ -215,6 +215,9 @@ func subject(req *request.Request) string {
 	case "recipients-add":
 		return "Dar acesso ao cofre para outro computador"
 	case "recipients-remove":
+		if len(req.Argv) > 3 && req.Argv[3] == "este-computador" {
+			return "Tirar o acesso deste computador ao cofre"
+		}
 		return "Tirar o acesso de um computador"
 	case "recovery-new":
 		return "Trocar a chave de recuperação"

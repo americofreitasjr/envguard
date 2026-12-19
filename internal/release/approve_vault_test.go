@@ -178,3 +178,16 @@ func TestApprovePageSide(t *testing.T) {
 		t.Fatal("a linha Pasta não mostra a instalação")
 	}
 }
+
+// Achado 79 da QA: tirar o acesso da chave deste computador (na desinstalação)
+// diz que é deste computador.
+func TestSubjectThisComputer(t *testing.T) {
+	req := &request.Request{Op: "recipients-remove", Argv: []string{"recipients", "remove", "age1x", "este-computador"}}
+	if got := subject(req); got != "Tirar o acesso deste computador ao cofre" {
+		t.Errorf("título: %q", got)
+	}
+	req.Argv = req.Argv[:3]
+	if got := subject(req); got != "Tirar o acesso de um computador" {
+		t.Errorf("título sem a marca: %q", got)
+	}
+}

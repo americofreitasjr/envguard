@@ -47,7 +47,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 </section>
 <section>
 <div class="label">{{if .Single}}ARQUIVO{{else}}ARQUIVOS NO ZIP{{end}}</div>
-{{range .Files}}<div class="file"><div><b>{{.ZipPath}}</b><div class="src">de {{.Source}}</div></div><div class="n">{{.Count}} variáveis</div></div>{{end}}
+{{range .Files}}<div class="file"><div><b>{{.ZipPath}}</b></div><div class="n">{{.Count}} {{if eq .Count 1}}variável{{else}}variáveis{{end}}</div></div>{{end}}
 </section>
 <section>
 <div class="label">FORMATO</div>
