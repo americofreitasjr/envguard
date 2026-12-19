@@ -165,6 +165,41 @@ func looksLikeTag(arg string) bool {
 	return !strings.ContainsAny(arg, `./\`) && envfile.IsTag(strings.ToLower(arg))
 }
 
+// filesDir is the folder whose protected files run and edit use without -f:
+// the current folder or, in a subfolder of a project that has no files of
+// its own (src/, a folder without git), the nearest folder above it, up to
+// the project folder, that has them.
+func (a *App) filesDir() string {
+	cwd := a.cwd()
+	if cwd == "" || len(a.projectFiles(cwd)) > 0 {
+		return cwd
+	}
+	_, root := a.projectEntry(cwd)
+	root, here := filepath.Clean(root), filepath.Clean(cwd)
+	if root == "" || root == here || !strings.HasPrefix(here, root+string(filepath.Separator)) {
+		return cwd
+	}
+	for d := filepath.Dir(here); ; d = filepath.Dir(d) {
+		if len(a.projectFiles(d)) > 0 {
+			return d
+		}
+		if d == root || filepath.Dir(d) == d {
+			return cwd
+		}
+	}
+}
+
+// inDir is a copy of the App working in dir (a itself when dir is already
+// the working folder).
+func (a *App) inDir(dir string) *App {
+	if dir == "" || dir == a.cwd() {
+		return a
+	}
+	b := *a
+	b.Getwd = func() (string, error) { return dir, nil }
+	return &b
+}
+
 // pickEnc chooses the file of run and edit (doc 06 §22.2): by tag, by -f, or,
 // without either, the default marked for the folder, else .env.enc. byDefault
 // tells the file came from the default.
@@ -172,12 +207,13 @@ func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget,
 	if a.regTampered() {
 		return encTarget{}, false, tamperedError()
 	}
-	if tag != "" {
-		t, err = a.resolveTag(tag)
-		return t, false, err
-	}
 	if explicit {
 		t, err = a.resolveEnc(file)
+		return t, false, err
+	}
+	a = a.inDir(a.filesDir())
+	if tag != "" {
+		t, err = a.resolveTag(tag)
 		return t, false, err
 	}
 	fd := a.folderDefault(a.cwd())

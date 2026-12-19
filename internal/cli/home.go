@@ -61,9 +61,13 @@ func (a *App) runHome(args []string, startPath string) int {
 	var scan stringList
 	fs.Var(&scan, "scan", "pasta para procurar arquivos .env.enc (pode repetir)")
 	detached := fs.Bool("janela", false, "home já separada do terminal (uso interno)")
+	start := fs.String("inicio", "", "tela em que a home separada abre (uso interno)")
 	closeIt := fs.Bool("fechar", false, "fecha a home aberta")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
+	}
+	if *detached && *start != "" {
+		startPath = *start
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "erro: argumentos inesperados")
@@ -80,24 +84,44 @@ func (a *App) runHome(args []string, startPath string) int {
 	}
 	// Doc 06 §27.7: on WSL, Linux and macOS, with the application window,
 	// the home runs apart and the terminal comes back.
-	if !*detached && startPath == "" && a.givesTerminalBack() {
-		return a.startDetachedHome(scan)
+	if !*detached && a.givesTerminalBack() {
+		return a.startDetachedHome(scan, startPath)
+	}
+	if !*detached && a.reopenedOpenHome(startPath) {
+		return 0
 	}
 	if *detached && !a.Window {
 		// Apart from the terminal, what would go there goes to home.log.
 		out := winmode.Open(a.auditPath())
 		a.Stdout, a.Stderr = out, out
-		code := a.serveHome(args, scan, startPath)
+		code := a.serveHome(args, scan, startPath, true)
 		out.Finish(code)
 		return code
 	}
-	return a.serveHome(args, scan, startPath)
+	return a.serveHome(args, scan, startPath, false)
+}
+
+// reopenedOpenHome asks the home already open on this computer to show
+// startPath again, and says where it opened: in its window or in the
+// browser (achados 12 e 115 da bateria de QA).
+func (a *App) reopenedOpenHome(startPath string) bool {
+	port := a.homePort()
+	if port <= 0 || !homepage.OpenExisting(port, startPath, install.Current().ID) {
+		return false
+	}
+	where := "no navegador"
+	if a.tracksWindow() {
+		where = "na janela do EnvGuard"
+	}
+	fmt.Fprintf(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo %s.\n", where)
+	return true
 }
 
 // serveHome serves the home until it closes: Ctrl+C, the time limit, the
 // window closing (doc 06 §27.7), `envguard home --fechar`, an update or
-// Desinstalar.
-func (a *App) serveHome(args []string, scan stringList, startPath string) int {
+// Desinstalar. detached is the home apart from the terminal (home --janela),
+// started because the window is there: its page says so from the start.
+func (a *App) serveHome(args []string, scan stringList, startPath string, detached bool) int {
 	stderr := a.stderr()
 	path := a.auditPath()
 	if path == "" {
@@ -130,9 +154,11 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 	windowGone := make(chan struct{})
 	closedWhy := make(chan string, 2) // printed after the page closes
 	tracked := a.tracksWindow()
+	assumeWindow := detached && tracked
 	srvc := make(chan *homepage.Server, 1) // the page, for the watch below
 	if tracked {
 		watch := newWindowWatch()
+		watch.assumed = assumeWindow
 		var page *homepage.Server
 		watch.expire = func(t time.Time, inWindow bool) {
 			if page == nil {
@@ -261,6 +287,12 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 			return a.exportFromHome(ctx, w, files)
 		},
 		Edit: a.editFromHome,
+	}
+	if assumeWindow {
+		// The window is opening: the page starts saying so; the watch puts
+		// it back if the window never shows (windowWatch.assumed).
+		srv.SetInWindow(true)
+		srv.SetExpires(time.Now().Add(trackedHomeTimeout))
 	}
 	srvc <- srv
 	if err := srv.Run(ctx); err != nil {

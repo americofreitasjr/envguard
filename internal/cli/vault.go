@@ -313,27 +313,27 @@ func (a *App) vaultStatus() int {
 	st := repo.Status()
 	fmt.Fprintf(out, "Cofre:          %s\n", st.Dir)
 	if !st.Exists && dev == nil {
-		fmt.Fprintln(out, "                ainda não criado. Comece configurando este computador: envguard setup")
+		fmt.Fprintln(out, "                ainda não criado. Comece configurando este computador: envguard")
 		return 0
 	}
 	if !st.Exists {
-		fmt.Fprintln(out, "                ainda não criado: o envguard init cria; para usar o cofre de outro computador, envguard vault remote <url>")
+		fmt.Fprintln(out, "                ainda não criado: proteger um projeto cria; para usar o cofre de outro computador, abra a home (envguard) → Cofre → Conectar repositório")
 		return 0
 	}
 	if st.Remote == "" {
-		fmt.Fprintln(out, "Remote:         nenhum")
+		fmt.Fprintln(out, "Repositório:    nenhum")
 		fmt.Fprintln(out, "                Se perder este computador, perde os arquivos do cofre; a chave de recuperação sozinha não basta.")
-		fmt.Fprintln(out, "                Conecte um repositório privado: envguard vault remote <url>")
+		fmt.Fprintln(out, "                Conecte um repositório privado na home (envguard) → Cofre → Conectar repositório")
 	} else {
-		fmt.Fprintf(out, "Remote:         %s\n", st.Remote)
+		fmt.Fprintf(out, "Repositório:    %s\n", st.Remote)
 		switch {
 		case st.Pending > 0:
-			fmt.Fprintf(out, "Envio:          %d alteração(ões) não enviada(s) (envguard vault sync)\n", st.Pending)
+			fmt.Fprintf(out, "Envio:          %d alteração(ões) não enviada(s) (home → Cofre → Sincronizar)\n", st.Pending)
 		default:
 			fmt.Fprintln(out, "Envio:          em dia")
 		}
 		if st.Behind > 0 {
-			fmt.Fprintf(out, "                %d alteração(ões) no remote ainda não trazida(s)\n", st.Behind)
+			fmt.Fprintf(out, "                %d alteração(ões) no repositório ainda não trazida(s)\n", st.Behind)
 		}
 	}
 	if st.LastCommit != "" {
@@ -360,7 +360,7 @@ func (a *App) vaultSync(args []string) int {
 	stderr, out := a.stderr(), a.stdout()
 	fs := a.flagSet("vault sync")
 	keep := fs.String("manter", "", "num conflito, fica com os valores daqui (aqui) ou do remote (remote)")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	prefer := ""
@@ -399,12 +399,12 @@ func (a *App) vaultSync(args []string) int {
 			_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "sync", "result": "conflito", "files": len(ce.Conflicts)})
 			return 1
 		}
-		fmt.Fprintf(stderr, "erro: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 		return 1
 	}
 	switch {
 	case res.UpToDate:
-		fmt.Fprintln(out, "Cofre em dia com o remote.")
+		fmt.Fprintln(out, "Cofre em dia com o repositório privado.")
 	case res.Merged:
 		fmt.Fprintln(out, "Alterações daqui e do remote juntadas.")
 	case res.Pulled:
@@ -442,7 +442,7 @@ func (a *App) vaultRemote(url string) int {
 	defer stop()
 	empty, err := vault.LsRemote(ctx, url)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 		return 1
 	}
 	// The remote is already the one on the device: only the folder is missing,
@@ -464,7 +464,7 @@ func (a *App) vaultRemote(url string) int {
 		// remote, or create it and send it there.
 		if !empty {
 			if err := vault.Clone(ctx, url, repo.Dir); err != nil {
-				fmt.Fprintf(stderr, "erro: %v\n", err)
+				fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 				return 1
 			}
 			files := repo.Files()
@@ -578,7 +578,7 @@ func (a *App) vaultMove(args []string) int {
 	stderr, out := a.stderr(), a.stdout()
 	fs := a.flagSet("vault move")
 	yes := fs.Bool("yes", false, "tira o arquivo do projeto sem perguntar")
-	if err := fs.Parse(args); err != nil {
+	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
 	name := ".env.enc"

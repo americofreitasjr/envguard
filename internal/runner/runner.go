@@ -2,6 +2,8 @@
 package runner
 
 import (
+	"fmt"
+	"os/exec"
 	"runtime"
 	"strings"
 
@@ -41,4 +43,14 @@ func MergeEnv(base []string, vars []envfile.KV) []string {
 		out[i] = e.key + "=" + e.value
 	}
 	return out
+}
+
+// Find checks, before any approval, that the command exists: a name that is
+// not on the PATH (or a path that does not run) would only fail after the
+// approval. The error is for people, in Portuguese.
+func Find(name string) error {
+	if _, err := exec.LookPath(name); err != nil {
+		return fmt.Errorf("comando não encontrado: %s", name)
+	}
+	return nil
 }

@@ -54,7 +54,7 @@ func (h *homeVault) startSync() {
 		case errors.As(err, &ce):
 			note = "A sincronização ao abrir a home parou num conflito. Clique em Tentar de novo, no topo, para ver as variáveis e escolher o lado."
 		case err != nil:
-			note = "Não foi possível sincronizar ao abrir a home: " + err.Error()
+			note = "Não foi possível sincronizar ao abrir a home: " + plainGitError(err).Error()
 		}
 		h.mu.Lock()
 		h.syncNote = note
@@ -157,7 +157,7 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 				named, row.Name = e, n
 			}
 		}
-		row.State, row.Class = "ligado pelo remote", "ok"
+		row.State, row.Class = "ligado pelo git do projeto", "ok"
 		if strings.HasPrefix(dir, "local/") {
 			row.State = "ligação manual"
 		}
@@ -340,7 +340,7 @@ func (h *homeVault) linkCandidates(entry string, scan []string) []homepage.LinkC
 			continue // the vault itself is never a project folder
 		}
 		seen[root] = true
-		note := "sem remote"
+		note := "sem repositório remoto no git"
 		if _, err := os.Stat(filepath.Join(root, ".env.example")); err == nil {
 			note += " · tem .env.example"
 		}
@@ -399,7 +399,7 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 		return "", out, errors.New("a sincronização parou num conflito; nada foi alterado")
 	}
 	if err != nil {
-		return "", nil, err
+		return "", nil, plainGitError(err)
 	}
 	h.mu.Lock()
 	h.syncNote = ""
@@ -411,13 +411,13 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 	_ = audit.Open(h.a.auditPath()).Append("vault", "", fields)
 	switch {
 	case res.UpToDate:
-		return "Cofre em dia com o remote.", nil, nil
+		return "Cofre em dia com o repositório privado.", nil, nil
 	case res.Merged:
-		return "Alterações daqui e do remote juntadas e enviadas.", nil, nil
+		return "Alterações daqui e do repositório privado juntadas e enviadas.", nil, nil
 	case res.Pulled:
-		return "Alterações do remote trazidas.", nil, nil
+		return "Alterações do repositório privado trazidas.", nil, nil
 	default:
-		return "Alterações enviadas ao remote.", nil, nil
+		return "Alterações enviadas ao repositório privado.", nil, nil
 	}
 }
 
@@ -431,7 +431,7 @@ func (h *homeVault) test(url string) error {
 		return errors.New("o cofre já usa esse repositório")
 	}
 	_, err := vault.LsRemote(context.Background(), url)
-	return err
+	return plainGitError(err)
 }
 
 // connect saves the remote after a full authentication, approved in the
@@ -440,7 +440,7 @@ func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
 	return h.a.withHomeWindow(w, "Repositório conectado ao cofre.", "o repositório não foi conectado", func(b *App) int {
 		code := b.vaultRemote(url)
 		if code != 0 {
-			fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
+			fmt.Fprintln(h.a.stderr(), "EnvGuard: o repositório do cofre não foi gravado.")
 		}
 		return code
 	})
@@ -451,16 +451,52 @@ func (h *homeVault) checkKey(pub string) error {
 	if _, err := age.ParseX25519Recipient(pub); err != nil {
 		return errors.New("chave pública inválida: ela começa com age1 e aparece em Configuração no outro computador")
 	}
-	if dev := h.device(); dev != nil && dev.Recipient() == pub {
+	dev := h.device()
+	if dev != nil && dev.Recipient() == pub {
 		return errors.New("essa é a chave deste computador; cole a do outro")
 	}
+	if dev != nil && dev.Config.RecoveryRecipient == pub {
+		return errRecoveryKey
+	}
+	if files := h.vaultFiles(); len(files) > 0 && countWith(files, pub) == len(files) {
+		return errors.New("essa chave já tem acesso ao cofre; nada foi feito")
+	}
 	return nil
+}
+
+// errRecoveryKey refuses the recovery key in Dar acesso and Tirar acesso: it
+// is not a computer, and it changes only by Criar outra.
+var errRecoveryKey = errors.New("essa é a chave de recuperação, não a de um computador; para trocá-la, use Configuração → Recuperação → Criar outra chave de recuperação")
+
+// vaultFiles are the vault's files, full paths.
+func (h *homeVault) vaultFiles() []string {
+	repo := &vault.Repo{Dir: h.a.vaultDir()}
+	var out []string
+	for _, rel := range repo.Files() {
+		out = append(out, filepath.Join(repo.Dir, filepath.FromSlash(rel)))
+	}
+	return out
+}
+
+// countWith counts the files that open with the key pub.
+func countWith(files []string, pub string) int {
+	n := 0
+	for _, f := range files {
+		if hasRecipient(f, pub) {
+			n++
+		}
+	}
+	return n
 }
 
 // grant gives another device access to every vault file (recipients add
 // --cofre): approval in the home's window (doc 06 §27.3), re-encryption, one
 // commit and the push.
 func (h *homeVault) grant(w *homepage.Window, pub, name string) (string, error) {
+	// The same checks as the form: nothing is written without an approval.
+	if err := h.checkKey(pub); err != nil {
+		return "", err
+	}
 	return h.a.withHomeWindow(w, "Acesso dado. No outro computador, clique em Sincronizar.", "o acesso não foi dado", func(b *App) int {
 		if code := b.cmdRecipients([]string{"add", pub, "--cofre"}); code != 0 {
 			fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")

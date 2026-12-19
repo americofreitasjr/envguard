@@ -3,7 +3,9 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
@@ -23,7 +25,9 @@ func (a *App) setWindowFromHome(sec int) {
 // newRecoveryKey creates a recovery key in Downloads and, with one approval,
 // re-encrypts every vault file for it, dropping the previous one. Only then
 // the configuration points to the new key: a denied approval changes nothing
-// but leaves the unused file, which the message names.
+// but leaves the unused file, which the message names. The result, for the
+// page, says where the new key is and asks to delete the previous one
+// (achado 89 da bateria de QA).
 func (a *App) newRecoveryKey() (string, error) {
 	dev := a.loadDevice()
 	if dev == nil {
@@ -67,7 +71,44 @@ func (a *App) newRecoveryKey() (string, error) {
 	if len(files) > 0 {
 		a.setVaultRecovery(a.vaultRepo(dev), pub)
 	}
-	return path, nil
+	msg := recoveryCreatedText(path, otherRecoveryFiles(path), old != "")
+	fmt.Fprintln(a.stderr(), "EnvGuard: "+msg)
+	return msg, nil
+}
+
+// recoveryCreatedText is the result of Criar outra chave de recuperação.
+// The previous key no longer opens the files of now, but the history of the
+// vault keeps versions encrypted for it too: it must go as well.
+func recoveryCreatedText(path string, old []string, hadOld bool) string {
+	msg := "Chave de recuperação nova em " + path + ". Guarde-a fora do computador e apague o arquivo daqui."
+	const history = "ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do cofre"
+	switch {
+	case len(old) > 0:
+		msg += " Apague também a chave anterior (" + strings.Join(old, ", ") + "): " + history + "."
+	case hadOld:
+		msg += " Se você guardou uma cópia da chave anterior, apague: " + history + "."
+	}
+	return msg
+}
+
+// otherRecoveryFiles are the recovery keys left on this computer (Downloads
+// and the home folder) other than the new one at path. Only names are
+// checked; no file is read.
+func otherRecoveryFiles(path string) []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, dir := range []string{filepath.Join(home, "Downloads"), home} {
+		matches, _ := filepath.Glob(filepath.Join(dir, "recuperacao-envguard*.txt"))
+		for _, m := range matches {
+			if !samePath(m, path) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
 }
 
 // includeRecovery adds the recovery key to vault files that do not open with

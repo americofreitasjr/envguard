@@ -136,6 +136,12 @@ func computers(repo *vault.Repo, files []string, self, recovery string) []homepa
 // revoke takes a computer's key out of every vault file (recipients remove
 // --cofre, approved in the home's window, doc 06 §27.3), then drops its name.
 func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
+	if dev := h.device(); dev != nil && dev.Config.RecoveryRecipient == pub {
+		return "", errRecoveryKey
+	}
+	if countWith(h.vaultFiles(), pub) == 0 {
+		return "", errors.New("essa chave não tem acesso ao cofre; nada foi feito")
+	}
 	return h.a.withHomeWindow(w, "Acesso tirado. Troque também as senhas e chaves na origem.", "o acesso não foi tirado", func(b *App) int {
 		if code := b.cmdRecipients([]string{"remove", pub, "--cofre"}); code != 0 {
 			fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi tirado.")
