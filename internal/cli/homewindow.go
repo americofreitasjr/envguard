@@ -216,7 +216,7 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 		fmt.Fprintf(a.stderr(), "erro: a home não abriu (%v). Detalhes em %s\n", err, log)
 		return 1
 	}
-	fmt.Fprintf(a.stderr(), "EnvGuard: a home de %s abriu na janela do EnvGuard (registro em %s).\n", inst.Name(), log)
+	fmt.Fprintf(a.stderr(), "EnvGuard: a home de %s abriu na janela do EnvGuard (registro em %s).\n", a.machineName(), log)
 	fmt.Fprintln(a.stderr(), "Feche a janela do EnvGuard para encerrar. Para fechar por aqui: "+instance.Command()+" home --fechar")
 	return 0
 }

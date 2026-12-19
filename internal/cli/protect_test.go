@@ -105,6 +105,10 @@ func TestOrganizeFromHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The final name and the project's name, never local/… (achados 44 e 105).
+	if msg != "dev.env.enc ligado a loja" {
+		t.Fatalf("mensagem do Ligar: %q", msg)
+	}
 	dst := filepath.Join(app.VaultPath, "local", "loja", "dev.env.enc")
 	moved, err := os.ReadFile(dst)
 	if err != nil {
