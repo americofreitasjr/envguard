@@ -208,6 +208,11 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T120 | Sem terminal no Windows (doc 06 §27.6) | `envguardw.exe` sem console; atalho e link dos avisos apontam para ele |
 | T121 | A home fecha com a janela (doc 06 §27.7) | Fecha quando a janela de aplicativo fecha; no WSL devolve o terminal; no navegador padrão, como hoje |
 | T122 | Homebrew e Scoop (doc 06 §28) | O gerador produz a fórmula e o manifesto a partir do `SHA256SUMS`; plataforma faltando é erro |
+| T123 | Operação aberta na home (doc 06 §27.13, revisão de QA) | Uma operação abandonada não trava a home; Cancelar encerra a aprovação, o editor ou a exportação sem liberar nem gravar nada |
+| T124 | Desinstalar tirando o acesso (doc 06 §11, revisão de QA) | A retirada do acesso é enviada antes de apagar o cofre local; com o repositório fora do ar, nada é removido; negada qualquer aprovação, nada é removido |
+| T125 | Resumo do editor (doc 06 §27.11, revisão de QA) | As alterações são a diferença antes e depois; renomear conta como "renomeada"; trocar dois nomes preserva as duas variáveis; Enter não envia; envio depois do prazo não grava |
+| T126 | Pedido já decidido ou expirado (doc 06 §27.13, revisão de QA) | Abrir ou clicar de novo responde 409 "encerrado"; o prazo vencido mostra "Pedido expirado" e nada é liberado |
+| T127 | Pastas recusadas como projeto (doc 06 §24.12, revisão de QA) | O seletor e o servidor recusam a raiz, a pasta pessoal, as acima delas e uma pasta com outros projetos dentro; pasta de outro projeto pede confirmação |
 
 ## 4. Spikes antes do código
 

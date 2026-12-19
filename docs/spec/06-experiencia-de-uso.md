@@ -226,6 +226,13 @@ Antes da opção 2, uma **lista de verificação** que bloqueia o botão até se
 
 **Limites.** O Event Log do Windows pede administrador e fica como comando para copiar. O repositório remoto do cofre e o acesso do Google são apagados pela pessoa, com os links. No Windows, o executável em uso é apagado depois que a home fecha (um comando agendado para o fim do processo). O README mantém só o caminho manual curto, em `docs/instalacao.md`.
 
+**Revisão de QA (19/12/2026).**
+
+- **Ordem das aprovações:** com "Tirar também o acesso deste computador", a desinstalação é aprovada primeiro e a retirada do acesso (segunda aprovação) vem depois. Negada ou expirada qualquer uma das duas, nada é removido: o computador nunca fica com o EnvGuard instalado e sem acesso. A segunda aprovação só é pedida se a chave deste computador ainda abre algum arquivo, e o pedido leva a marca `este-computador` depois da chave, para a página dizer "Tirar o acesso deste computador".
+- **Acesso tirado antes de apagar:** a chave sai dos arquivos do cofre e do `computadores.json`, e o cofre é enviado ao repositório na hora (esperando o envio em segundo plano da home, §25.2). O cofre local só é apagado depois de confirmar que não ficou nada por enviar; se o envio falhar, nada é removido.
+- **"Remover tudo"** também apaga o `home.log` (e o `home.log.old`), a chave do `home --fechar` (`home-controle-<porta>`, §27.12) e a pasta de estado vazia; no Windows, o `home.log` em uso sai depois que a home fecha. Tira o hook de pre-commit do EnvGuard (só o que tem a marca `# envguard-hook`) de todos os projetos que a auditoria cita, inclusive os que saíram do cofre; os scripts do `package.json` continuam listados para a pessoa.
+- **Página final:** diz "Pode fechar esta janela." ou "Pode fechar esta aba.", sem citar o terminal.
+
 ## 12. Decisões novas para o autor
 
 6. **Assinar os releases** com uma chave Ed25519 do projeto (secret do GitHub Actions; a pública embutida no binário). Sem assinatura, a atualização pela home fica só em "verificar e mostrar o comando". Recomendação: assinar; é o que torna o botão Atualizar seguro.
@@ -280,6 +287,11 @@ Caminho comum resultante: instalar → `envguard` (configurar em 2 passos) → *
 19. **Duas homes**: `envguard` com a home aberta abre a mesma aba, sem subir outro servidor.
 20. **Vocabulário**: "Exportar" é o único nome do fluxo de baixar valores (entra no glossário do §4).
 
+
+**Revisão de QA (19/12/2026).**
+
+- `envguard init` num projeto já protegido e sem `.env` avisa no terminal e não abre a home. Sem opções, num projeto a proteger, a home separada (§27.7) abre direto em **Proteger um projeto** (opção interna `--inicio`, fora da ajuda).
+- **Perdi meu computador (item 2):** ao terminar, a home abre no **Cofre** (Computadores com acesso), onde fica o próximo passo: tirar o acesso do computador perdido.
 
 ## 14. Enviar arquivos .env pelo navegador (aprovado e implementado, 16/12/2026)
 
@@ -347,6 +359,13 @@ O envio deixa de esperar 10 minutos na memória entre os passos 1 e 3, porque ci
 - Arquivos antigos, sem tag, aparecem como "sem tag". O "Trocar tag…" já vem com a sugestão do nome (`.env.production` → `prd`).
 - "A organizar" fica no cofre, então aparece nos outros computadores ligados a ele.
 
+**Revisão de QA (19/12/2026).**
+
+- **Ligar** não vem com projeto escolhido: é preciso marcar um projeto ou **Projeto novo**. No **Conferir**, a pasta do projeto novo é conferida na própria linha e aceita `~`. Em "Projeto novo, numa pasta…" (Ligar e Conferir), a pasta não pode ser a de um projeto que já existe nem uma subpasta dela: o arquivo vai para esse projeto, escolhido na lista. Um caminho que é um arquivo responde "… não é uma pasta". As regras de pasta do seletor (§24.12) valem também aqui.
+- **Nome do arquivo:** ao guardar num projeto, o arquivo leva o nome com que foi enviado, não o sufixo `-2` de A organizar; se o projeto já tem esse nome, o arquivo fica em A organizar. A tela final nomeia o projeto pelo nome. Se nenhum arquivo enviado é válido, ela diz "Nada foi guardado" e oferece **Enviar outros arquivos**.
+- **Padrão no Conferir:** com o registro (§24.5), um por projeto, não por pasta.
+- **Pendência:** o Início mostra "N arquivos em A organizar" (singular com 1), com link para Projetos. A organizar é um bloco recolhível, aberto com até 3 arquivos ou durante uma busca.
+
 ### 15.4 Usar pela tag
 
 - `envguard run dev -- nest start` e `envguard edit dev` procuram, no projeto da pasta atual (cofre e pasta do projeto, com a precedência do doc 05 §4), o arquivo com a tag `dev`.
@@ -392,6 +411,8 @@ Os projetos em que o `prd.env` substituiu o `dev.env` têm a versão anterior no
 - **Na linha do arquivo** (Projetos): **Excluir…**, ao lado de Trocar tag. Abre o modal com aquele arquivo já marcado.
 - **Vários de uma vez**: botão **Excluir…** ao lado de Exportar…, com a mesma lista de caixas do Exportar, todas **desmarcadas** (excluir nunca vem pré-selecionado). Busca e filtros da página valem para a lista.
 - **A organizar**: cada linha ganha **Excluir…**, para descartar um envio que não serve.
+
+**Revisão de QA (19/12/2026).** A busca de Projetos vale também para A organizar (nome ou tag) e para a lista do **Excluir**. Com o filtro "Com aviso", A organizar não aparece. O Excluir mostra quantos arquivos estão marcados, e a linha de um projeto do registro mostra o nome do projeto.
 
 ### 16.2 Confirmação e aprovação
 
@@ -742,6 +763,8 @@ O caso de uso "Windows com WSL" é parte desta entrega, não um passo posterior:
 - **Mesmo cofre (§20.3):** comandos internos, fora da ajuda: `__info-publica` (instalação, nome, se está configurado e o remote sem usuário ou senha), `__dar-acesso <chave pública> <nome>` (pede à home da própria instalação que abra `/cofre?chave=…&nome=…#dar-acesso`; sem home aberta, abre uma numa janela de console própria) e `__home-em <caminho>`. A home só preenche o modal com uma chave pública bem formada; dar o acesso continua exigindo o clique e a aprovação. Se a interop falha (o S12 viu o socket de interop travar numa sessão longa, com 10 s de espera), a opção some. T88.
 - **Fora desta entrega:** o segundo atalho "EnvGuard (WSL Ubuntu)" (decisão 31); o lado no título da janela do Windows; o caminho inverso (setup do Windows usando o cofre do WSL); sincronizar sozinho depois da aprovação no Windows (o setup termina pedindo **Sincronizar** na home do WSL); as remissões do §18 e do §19 a esta seção; as telas do manual.
 
+- **Revisão de QA (19/12/2026):** a linha **Pasta** e o **Computador** dos detalhes da aprovação usam o nome dado ao computador no setup, o mesmo da home ("Notebook da Ana · /home/ana/…"; "Notebook da Ana · DEV-2024 / ana"), e o título da janela também; sem nome, ficam com o da instalação ("DEV-2024 · Linux"). Num `run` fora da raiz do projeto, **Pasta** mostra onde o comando roda e **Pasta do projeto**, a raiz. A home usa o mesmo nome na barra lateral e no título das páginas.
+
 ## 21. Aprovar com passkey (aprovado em 17/12/2026)
 
 > Status: **aprovado e implementado em 17/12/2026** (notas no §21.11). Testes manuais com o autor pendentes. Issue [#6](https://github.com/americofreitasjr/envguard/issues/6). Spike S10 ([`docs/spikes/S10-passkey.md`](../spikes/S10-passkey.md)). Telas na página "Passkey (doc 06 §21)" do Figma. As quatro perguntas da issue foram respondidas pelo autor em 17/12/2026 (§21.9).
@@ -921,6 +944,9 @@ Depois de implementar: refazer a tela 19 (Projetos) e o caso de uso de tags com 
 - **Não há "desmarcar"**: para voltar ao `.env.enc`, marque-o como padrão.
 - A auditoria registra a troca como `config` com `default_folder`, `from` e `to` (só nomes). O pedido de `run`/`edit` sem tag leva `by_default` e, quando o arquivo mudou, `default_was`, que alimentam o alerta da próxima vez.
 - Padrão de arquivo inexistente: a home mostra o aviso na pasta, e a CLI avisa no terminal e segue para o `.env.enc`.
+
+- **Revisão de QA (19/12/2026), subpastas:** sem `-f`, numa subpasta do projeto sem arquivos próprios, `run` e `edit` usam os arquivos da pasta mais próxima acima, até a pasta do projeto. Nessa subpasta, `-f` e `edit <arquivo>` com nome relativo também procuram na pasta do projeto, e a marca de padrão vale como lá. Um nome que não existe cita o projeto e os arquivos dele.
+- **Revisão de QA (19/12/2026), mensagens da CLI:** `envguard run` confere se o comando existe antes de pedir aprovação ("erro: comando não encontrado: X; nada foi pedido", código 127). Negado aparece como "erro: pedido negado." (com o motivo quando não foi o clique em Negar). Opção desconhecida: "erro: opção desconhecida: --x" e a ajuda do comando. `--version` e `-v` valem como `version`. Plurais sem "(s)"; as mensagens do cofre dizem "repositório privado", nunca "remote"; quando o acesso muda, aparece "<arquivo>: acesso atualizado (N chaves com acesso)".
 
 ## 23. Instalação de teste ao lado da principal (aprovado em 18/12/2026)
 
@@ -1135,6 +1161,14 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - **Proteger um projeto** ganhou **Escolher a pasta…** e ainda não pergunta o nome: o projeto nasce com o nome do repositório ou da pasta, e **Renomear** troca depois.
 - **Enviar arquivos → Conferir: tag e projeto** (19/12/2026): o projeto de cada arquivo também é escolhido pelo nome, numa lista, com **Escolher depois** (A organizar) e **Projeto novo, numa pasta…**, que mostra o campo da pasta (CSS `:has()`; sem ele, o campo fica sempre visível). O **Padrão** usa a pasta do projeto neste computador; projeto sem pasta aqui não pode ser padrão. Sem projetos no registro, continua o campo da pasta.
 
+- **Revisão de QA (19/12/2026):**
+  - **Seletor:** não aceita como pasta de projeto a raiz, a pasta pessoal nem as pastas acima delas (nem `/mnt/c/Users` ou `C:\`), nem uma pasta que tenha dentro pastas de outros projetos: tudo abaixo delas cairia no projeto. O botão **Escolher** some e o servidor também recusa. Links e pastas ocultas não abrem nem pelo endereço (`?em=`) nem por **Colar um caminho** (R35), a não ser os do caminho até a pasta pessoal e os do nível de topo do sistema (por exemplo `/tmp` e `/var` no macOS). **Colar um caminho** aceita `~`. Se a pasta já é de outro projeto neste computador, o seletor avisa ("Esta pasta já é de X. Se escolher, ela sai de X e o `envguard run` nela passa a usar os arquivos de Y") e o botão vira **Tirar de X e escolher**; sem essa confirmação, o servidor recusa. Na linha de um projeto sem pasta aqui, **Escolher a pasta** abre o seletor de Adicionar pasta.
+  - **Nomes:** dois projetos não podem ter o mesmo nome (sem diferença de maiúsculas), porque Ligar e Conferir escolhem pelo nome. Um projeto criado sem repositório (Proteger, Ligar, Conferir, Usar como padrão) recebe o nome da pasta como ela é, com espaços e acentos; a entrada no cofre continua sanitizada (`local/<nome>`). No Cofre, o modal Remover, o resultado de Remover e o "Último" do cartão Auditoria usam o nome do projeto; a entrada no cofre só aparece embaixo quando não é `local/…`.
+  - **Juntar:** só um padrão fica. Fica o do projeto que recebe (o marcado ou o `.env.enc`); o do juntado só passa quando o que fica não tem nenhum. O modal e a mensagem final dizem qual arquivo continua padrão e qual deixou de ser usado sem tag. A auditoria grava os caminhos novos (`files`) e os antigos (`moved_from`), e o índice da home lista o arquivo pelo caminho novo. O conflito de nomes diz "exclua um deles antes de juntar (Excluir… na linha do arquivo)".
+  - **Remover do cofre** tira o projeto do `projetos.json`, junto com os projetos juntados nele e as pastas deste computador. Nos outros computadores, as pastas apontam para um projeto que não existe mais e são ignoradas. Ligar a mesma pasta de novo não muda nada nem grava na auditoria.
+  - **Modais de projeto:** um erro em Renomear, Juntar ou Adicionar pasta mantém o modal aberto, com o que foi digitado e o erro dentro dele, sem repetir o erro no topo.
+  - **Lista:** com busca ou filtro, os projetos sem arquivo que combine não aparecem; sem resultado, "Nenhum arquivo com esses filtros.". Sem filtro, um projeto sem arquivos mostra "Nenhum arquivo neste projeto…" em vez de uma tabela vazia.
+
 ## 25. Salvar sem esperar o repositório e scripts da home
 
 > Status: **aprovado e implementado em 18/12/2026** (decisões 51–53; notas no §25.8). Issue [#18](https://github.com/americofreitasjr/envguard/issues/18). Telas na página "#18 · Salvar sem esperar e indicador de carregamento" do Figma. Revê o "Como, sem script" do §6.
@@ -1194,6 +1228,12 @@ Cada gravação pela home (Renomear, Juntar, Ligar, Usar como padrão, Adicionar
 - **Scripts:** `internal/webjs` com `js/00-nucleo.js` (registra e liga os comportamentos) e `js/10-gravando.js`. O CSS do indicador vem do mesmo pacote (`webjs.Style`). Home e setup usam só o pacote; o editor tem dois hashes no CSP, o do `editor.js` dele e o do pacote. O `TestScriptRules` proíbe `eval`, `new Function`, `innerHTML`, `document.write`, atributos `on…`, `fetch` e endereços externos; o `fetch` entra quando um comportamento precisar, com `connect-src 'self'`.
 - **Gravando…:** vale para todo formulário `method="post"` dentro do `<body data-eg="gravando">` e para os `GET` marcados. Uma resposta que não troca de página solta o botão depois de 20 s.
 
+- **Revisão de QA (19/12/2026):**
+  - **Resposta das ações:** uma ação da home que deu certo responde com redirecionamento 303 para a página, com o aviso guardado em memória por até 2 minutos e mostrado uma vez (recarregar não repete o formulário). Com erro, responde com a página (400) e reabre o modal com o que foi digitado (Conectar, Dar acesso, Ligar, Trocar tag, Excluir, Remover tudo).
+  - **Comportamento `atual`** (`js/15-atual.js`): recarrega a página da home quando ela volta do cache de voltar do navegador. As páginas continuam com `Cache-Control: no-store`.
+  - **Comportamento `acompanhar`** (`js/50-acompanhar.js`): as operações aprovadas numa janela própria, iniciadas pela Configuração (Criar outra chave de recuperação, Sem novo código por, Desinstalar), mostram o resultado uma vez na próxima página da home ("…" ou "A última operação (…) não foi concluída: …"). Com script, a página recarrega quando a pessoa volta à janela da home enquanto a operação está aberta, mas não com um modal aberto, com um campo em foco ou logo depois de abrir ou fechar uma seção. Sem script, recarregar mostra o resultado.
+  - **Página não encontrada:** `webui.WriteNotFound` é a página 404 comum, em português e sem script, usada pela home, pelo setup e pelo servidor da aprovação.
+
 ## 26. Setup: só os campos da opção escolhida
 
 > Status: **aprovada e implementada em 19/12/2026** (decisão 54: esconder). Issue [#13](https://github.com/americofreitasjr/envguard/issues/13). Telas na página "#13 · Setup: mostrar só os campos da opção escolhida" do Figma.
@@ -1225,6 +1265,13 @@ No passo 2 do setup ("Seus segredos"), os campos aparecem com qualquer opção m
 - **Dica:** "Só para as duas últimas opções. " ficou num `<span class="so-sem-has">`, escondido por padrão e mostrado só com `@supports not selector(:has(*))`; o resto da dica é sempre "Usa as credenciais do seu git; nenhum token é pedido nem guardado."
 - **Servidor:** igual. O campo escondido continua sendo enviado; o servidor já ignorava o endereço em "Primeiro computador" e "Usar o mesmo cofre" e a chave fora de "Perdi".
 - **T115:** `TestVaultStepShowsOnlyChosenFields` (pacote `setup`) confere as classes, as regras `:has()`, a dica e que o endereço e a chave enviados com "Primeiro computador" são ignorados (o cofre novo é criado sem endereço). A conferência no navegador (com "Primeiro computador" nada aparece, com "Já uso" só o endereço, com "Perdi" os três) foi feita no Chrome sem interface; falta no Edge/WebView do Windows.
+
+- **Revisão de QA (19/12/2026):**
+  - **Passo 1:** o app autenticador vem primeiro, marcado e com o selo "Recomendado"; o Login Google vem em segundo, sem selo. Sem o cliente oficial no binário, ou com o Google sem resposta, a opção Google aparece desabilitada com o motivo. Nenhuma opção desabilitada leva selo.
+  - **Passo 2:** os erros aparecem sem detalhe técnico: "Não achei a chave de recuperação em <caminho>.", "Este arquivo não é uma chave de recuperação do EnvGuard.", "Não foi possível acessar o repositório do cofre. Confira o endereço e se o git deste computador tem acesso a ele.", "Esse repositório ainda não tem um cofre. Se este é o seu primeiro computador, escolha Primeiro computador.". As mensagens da chave de recuperação no terminal seguem a mesma regra.
+  - **Passo 3:** deixar o nome vazio mantém o nome sugerido (o da instalação, §20.4).
+  - **Um setup por instalação:** enquanto a página de configuração está aberta, ela também escuta na porta fixa da home, com o protocolo do §20.5. Um segundo `envguard` (ou `envguard setup`) da mesma instalação reabre essa página e sai com código 0. Se o computador for configurado em outra janela, esta mostra "Este computador já está configurado", não salva nada e termina; o terminal diz "Este computador foi configurado em outra janela; nada foi salvo nesta." (código 1).
+  - **Fim:** a página diz que a home abre em seguida (em "Perdi meu computador", primeiro a aprovação que devolve o cofre, depois a home, no Cofre) e a home abre no mesmo processo. A página não manda voltar ao terminal. Os instaladores indicam `envguard` como próximo passo, não `envguard setup`.
 
 ## 27. Experiência v0.6: visual único, aprovação na mesma janela e sem terminal
 
@@ -1315,6 +1362,19 @@ Esta parte cobre o §27.2 (visual único), o §27.4 (nomes que abrem a edição)
 - **Testes:** T116 em `TestPagesUseCommonStyle` (pacote `webui`, lê os sete HTML e o fragmento da auditoria: o `<style>` começa com `{{egStyle}}`, ninguém define `:root` nem variável, e toda variável usada existe no bloco comum); T119 em `TestModalBehavior` (regras do `20-modal.js`) e `TestModalsWorkWithoutScript` (home: comportamento ligado, `:target` e ✕ em todo modal); T118 em `TestNamesOpenTheEditor` (home), `TestEditorOpensAtKey` (editor) e `TestEditFromHomeOpensAtKey` (da home ao editor no processo). Dois testes que liam a página da aprovação com um único `Read` ou procuravam uma palavra na página inteira passaram a ler tudo e a olhar só o HTML (o script do pacote tem comentários).
 - **Conferência no navegador:** as páginas foram renderizadas com dados fictícios e abertas no Chrome sem interface em 420, 900 e 1280 px: nenhuma passa da largura da janela (home em Início, Projetos, Cofre, Configuração, Auditoria e com modal aberto; setup, aprovação, passkey, editor e exportação). O comportamento dos modais foi exercitado lá (Esc, clique fora, ✕, Tab, foco de volta). Falta repetir no Edge/WebView do Windows, com a home de verdade; o manual e o Figma não foram refeitos.
 
+- **Revisão de QA (19/12/2026), editor:**
+  - **Resumo:** as alterações são a diferença entre os nomes e valores antes e depois de salvar. Uma variável que só muda de nome, para um nome novo no arquivo, conta como uma "renomeada" no rodapé e na página de resultado ("1 alteração · 1 renomeada"; "Renomeada A → B"); o terminal e a auditoria continuam listando como adicionada mais removida. Um nome que sai e volta (renomear X e adicionar outro X) com outro valor conta como alterada; trocar dois nomes entre si conta como duas alteradas e preserva as duas variáveis. Cada variável mantém a sua linha no arquivo, e renomear sem mudar o valor mantém o valor cifrado.
+  - **Cabeçalho:** quando a CLI informa o projeto (`editor.Session.Project`), o título e o subtítulo mostram "projeto · arquivo · N variáveis", e o contador acompanha a edição.
+  - **Enter e descartar:** Enter num campo não envia o formulário (o primeiro botão é um botão oculto e desativado). Cancelar e "Baixar…" com alterações não salvas pedem confirmação ("Descartar as alterações?" / "Baixar sem salvar?"); sem alterações, seguem direto. Sair, recarregar ou fechar com alterações faz o navegador perguntar (`beforeunload`). Os modais do editor fecham com Esc e com clique fora. A linha nova vazia não mostra selo.
+  - **Tempo:** a página avisa dois minutos antes de fechar ("A edição fecha às HH:MM. Salve antes disso, ou as alterações se perdem."). Ao fechar, diz "A edição fechou por tempo e nada foi salvo." com **Voltar à home** (na janela da home) e desativa o Salvar. Um envio que chegue depois do prazo não grava e recebe a mesma explicação.
+- **Revisão de QA (19/12/2026), exportação:**
+  - A página abre com o foco na senha, e Enter baixa (o primeiro botão é um Baixar oculto); Enter nunca cancela.
+  - **Comportamento `baixar`** (`js/40-baixar.js`, o mesmo CSP das outras páginas com script, sem `fetch`, sem ler valores): ao baixar, Baixar e Cancelar ficam desativados e a página diz "Baixado. O arquivo está em Downloads. Volte à home para ver o resultado."; **Voltar à home** continua ativo. Sem script, nada muda na página; recarregar ou clicar de novo mostra "<arquivo> foi baixado às HH:MM. Ele está em Downloads e não pode ser baixado de novo.", com **Voltar à home** na janela da home.
+  - As páginas do fim ("Exportação cancelada…", "… foi baixado às HH:MM", "Voltando à home…") usam o cartão do visual único. Pelo editor, a aprovação e o arquivo baixado levam o nome do projeto (`loja-api.env.age`).
+  - O **Último uso** do índice só mostra "exportado" depois do download (evento `exported`); um pedido negado, cancelado ou expirado não conta. O modal Exportar diz "num único zip".
+  - Nenhuma garantia (G1–G4) nem risco (R1–R18) muda.
+- **Revisão de QA (19/12/2026), modais:** nos modais abertos pelo servidor, com a página recarregada (`?param#id`), o foco vai para o primeiro campo depois do carregamento; sem campo visível, para a caixa do modal.
+
 ### 27.12 Notas de implementação (distribuição e processo)
 
 Itens §27.6 e §27.7 (o resto do §27 tem notas próprias).
@@ -1336,6 +1396,10 @@ Itens §27.6 e §27.7 (o resto do §27 tem notas próprias).
 - **Para as telas (outra parte):** o rodapé da home ("encerra às …", "Fechar o terminal encerra a home") vem do `homepage.html` e não mudou aqui; com a janela, a hora mostrada é a do teto de 12 h. Revisão de 19/12/2026: a home começa sempre com o tempo de hoje (30 minutos, também na mensagem "A página fica disponível por …") e só passa ao teto de 12 h quando a janela aparece (`windowWatch.expire` → `homepage.Server.SetExpires`, que também move o prazo interno da página). Se a página cai no navegador padrão depois de a janela ter aparecido, a hora volta ao tempo de hoje contado da abertura, que é quando a home encerra; se a janela não aparece, a hora fica a de hoje. Antes, nesses casos a página mostrava as 12 h e encerrava aos 30 minutos sem aviso.
 - **Testes (T120, T121):** `cmd/envguard` (argumentos do build no `release.yml` e subsistema de janela do executável compilado para Windows), `internal/winmode` (comandos permitidos, `home.log`, caixa de mensagem), `internal/instance` (nomes dos dois executáveis, porta de controle), `internal/notify` (registro e `install.ps1`), `internal/update` (os dois arquivos, recusa de um adulterado, volta em caso de falha), `internal/cli` (comandos em modo janela, alvos da atualização, desinstalação dos dois, acompanhamento da janela com relógio simulado, terminal devolvido e `--fechar`). Ficam para o teste manual no Windows: o atalho sem terminal, a caixa de mensagem, a atualização dos dois arquivos e a home fechando com a janela (inclusive se o Edge, em segundo plano, segura o perfil).
 
+- **Revisão de QA (19/12/2026):**
+  - **Mensagens ao abrir:** a home escreve o endereço e quanto tempo fica aberta, em palavras ("30 minutos", "12 horas"). A home separada (`home --janela`) já começa dizendo que está na janela (rodapé "Fechar esta janela encerra a home", prazo de 12 h) e só volta ao tempo de hoje se a janela não aparece no primeiro minuto ou se a página caiu no navegador padrão antes de a janela aparecer. Depois que a janela aparece, só o fechamento dela encerra a home: abrir outra página no navegador padrão (por exemplo, depois de "Usar o navegador padrão") não tira a home da janela. Ctrl+C só é citado quando a saída é um terminal. Com a home já aberta, o terminal diz "a home já estava aberta; abri de novo na janela do EnvGuard" (ou "no navegador").
+  - **Encerramento:** a tela final diz o prazo real ("por até 30 minutos" ou "por até 12 horas" na janela própria).
+
 ### 27.13 Notas de implementação (mesma janela)
 
 Item §27.3 (o resto do §27 tem notas próprias no §27.11 e no §27.12).
@@ -1355,6 +1419,15 @@ Item §27.3 (o resto do §27 tem notas próprias no §27.11 e no §27.12).
 - **R18:** a home não ganha poder de aprovar: a `Window` só leva, dentro do processo, o endereço que a própria ação abriria; a aprovação é a mesma página, na porta da ação, com o mesmo `nonce`, CSRF e clique. A `Window.Open` recusa endereço que não seja página local.
 - **Testes (T117):** `TestSameWindowFromHome` (cli, de ponta a ponta com a página real do app autenticador: Editar responde com a página que leva à aprovação e nenhuma janela abre; o `volta` do formulário é ignorado; Negar volta à home com "Negado."; Autorizar vai ao editor na variável clicada e Cancelar volta à home; `envguard edit` no terminal abre a própria janela, sem `volta`), `TestHomeLendsItsWindow` e `TestHomeWindowTimeout` (homepage: página com refresh e link, CSP com `form-action 'self'`, volta fixada pela home, resultado uma vez, login na mesma janela, fim do empréstimo, espera esgotada), `TestSameWindowGoesBack` e `TestSameWindowOnlyWhenHanded` (release: JSON com `volta`, página sem script com refresh, endereço não local recusado, sem a home nada muda), `TestExportGoesBackToHome` (export) e `TestEditorResultGoesBack` (editor). Os testes antigos da home passaram para as assinaturas novas.
 - **Falta conferir à mão:** no Edge/Chrome da janela de aplicativo do Windows, com a home de verdade, o login Google dentro da janela da home, a passkey seguida de "Entrar com o Google" e a exportação (botão "Voltar à home" depois do download). O manual e o Figma não foram refeitos.
+
+- **Revisão de QA (19/12/2026), operação aberta:** a home faz uma operação por vez. Enquanto uma operação iniciada nela estiver aberta (aprovação sem decisão, editor ou exportação ainda abertos), toda página da home mostra "Operação aberta: <o quê> (esperando a aprovação | já aprovada)", com o projeto ("editar painel-web · .env.enc"), até quando ela se encerra sozinha (estimativa: 2 min para a aprovação, 10 min para o editor ou a exportação), o link **Voltar à operação aberta** (a aprovação; depois de aprovada, o editor ou a exportação no mesmo endereço) e o botão **Cancelar essa operação**. Cancelar encerra o contexto da ação (`Window.Context`): a aprovação deixa de valer, o editor e a exportação fecham, nada é liberado nem gravado, e o resultado da ação não aparece na home; depois da aprovação, a mensagem é "Editor fechado…" ou "Exportação encerrada…". Se a ação não terminar em 5 s, a home é liberada mesmo assim e a página antiga se encerra no prazo dela. O estado vem do `/estado` da aprovação (o mesmo do clique no aviso, §19). As operações de Configuração, com janela própria, dizem qual operação está aberta e têm **Voltar à operação aberta** (`Server.OwnWindow`), mas não **Cancelar**, porque a ação não tem contexto: a home diz para aprovar ou negar lá. T123.
+- **Revisão de QA (19/12/2026), página de aprovação:**
+  - **Pedido da home, na janela dela:** o bloco escuro é "PEDIDO", com a operação, o arquivo e o projeto ("Editar dev.env.enc · loja-api") e a linha "pedido pela home, nesta janela". O rodapé diz "Negar volta para a home." e há o link "← Voltar para a home (sem aprovar)", que nega (POST com CSRF) e volta com "Negado.". O endereço de volta continua vindo só do processo (`release.LocalPage`), levado na página como `data-volta`. Os pedidos que começam numa página têm a origem "home do EnvGuard" ou "editor do EnvGuard", e o `cwd` da auditoria é a pasta do projeto (ou vazio).
+  - **Prazo:** a página recebe `data-expira` (segundos que faltam). Quando acaba, o script mostra "Pedido expirado. O tempo para responder acabou. Nada foi liberado." e, na janela da home, **Voltar à home**; a home mostra "A última operação não foi concluída: pedido expirou sem resposta". Sem servidor (o `fetch` falhou): "Este pedido já foi respondido ou expirou.", sem "Veja o terminal".
+  - **Pedido já decidido:** abrir a página de novo ou clicar de novo responde 409 "Pedido encerrado / Este pedido já foi respondido." (JSON com resultado `encerrado`); o formulário não volta.
+  - **Negado:** a página diz o motivo ("Código do app autenticador incorreto (3 tentativas). Nada foi liberado."); o clique em Negar mostra só "Nada foi liberado." (`release.ReasonUser`).
+  - **Textos:** o título é "Aprovar <operação>" (edição, exportação, uso dos segredos, mudança de configuração…), e Detalhes > Operação usa o mesmo nome; termos internos (`edit`, `export`, `update`) não aparecem. A lista de arquivos mostra "projeto · arquivo · tag" e os caminhos completos ficam em Detalhes > Caminhos; o fato "No cofre" saiu. O comando do `run` mostra cada argumento entre aspas simples quando precisa. A desinstalação tem título próprio ("Desinstalar o EnvGuard deste computador (remover tudo | só o programa)"). Mudanças de configuração mostram o que mudam: "ENDEREÇO DO REPOSITÓRIO" (senha escondida) ou "SEM NOVO CÓDIGO OU LOGIN POR" e o novo tempo; o intervalo 0 aparece como "A cada pedido". Endereço desconhecido no servidor da aprovação responde "Página não encontrada" (404). Na edição pela home aparecem "Salvo <projeto> · <arquivo>" e, na aprovação, Projeto e Pasta.
+  - **Testes** em `internal/release/page_test.go`: `TestApprovePageCommandArgs`, `TestApprovePageOperationName`, `TestApprovePagePlurals`, `TestApprovePageFileLabel`, `TestApprovePageUninstall`, `TestApprovePageConfigChange`, `TestApprovePageBackLink`, `TestDenyText`, `TestApprovePageAfterDecision`.
 
 ## 28. Homebrew e Scoop
 

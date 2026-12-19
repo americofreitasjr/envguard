@@ -91,6 +91,13 @@ Nova página da home (doc 04 §4.2), sem valores:
 - aviso permanente quando **não há remote**: "se perder este computador, perde os arquivos do cofre; a chave de recuperação sozinha não basta".
 - lista de entradas do cofre e a pasta ligada a cada uma nesta máquina (§7).
 
+**Revisão de QA (19/12/2026).**
+
+- **Procurar** aceita `~`, exige uma pasta que exista e recusa o disco inteiro (`/`, `C:\`, `/mnt`, `/mnt/<letra>`). Tem um prazo de 3 s, somado entre as pastas procuradas, e um limite de 20.000 pastas; mostra o que achou até ali e quantos projetos do cofre têm pasta lá. A home guarda as 5 últimas pastas procuradas e o resultado de cada busca por 5 minutos, só os caminhos e só em memória (não é estado novo); uma nova busca da mesma pasta nesse prazo usa o resultado guardado. O caminho digitado em "Ou informe o caminho" vale no lugar da pasta sugerida.
+- **Dar acesso** recusa a chave de recuperação e uma chave que já abre todos os arquivos ("essa chave já tem acesso ao cofre"); **Tirar acesso** recusa a chave de recuperação (trocá-la é em Configuração → Recuperação → Criar outra chave de recuperação) e uma chave que não abre nenhum arquivo ("essa chave não tem acesso ao cofre"). Tudo antes da aprovação e sem gravar o nome; vale também para `recipients add|remove --cofre`.
+- **Criar outra chave de recuperação:** o resultado diz onde ficou a chave nova e, se houver chaves de recuperação antigas em Downloads ou na pasta pessoal (conferidas só pelo nome), pede para apagá-las: a anterior não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do cofre.
+- **Sincronização:** o conflito continua na página e no Início até ser resolvido. Depois de um Sincronizar com erro, o repositório aparece como "sem resposta" e o envio como "não conferido" até um Sincronizar dar certo, e o Início mostra um item pendente. A coluna "Pasta neste computador" lista todas as pastas do projeto.
+
 ## 7. Máquina nova e ligação de projetos
 
 1. `envguard setup` (método de aprovação, como hoje). Na mesma página: **"Já tenho um cofre"** → URL do remote → clone. No WSL de um Windows que já tem o EnvGuard com repositório privado, a opção recomendada é **"Usar o mesmo cofre do Windows deste computador"**: o endereço vem do Windows e o pedido de acesso abre já preenchido na home do Windows (doc 06 §20.3).

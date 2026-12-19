@@ -102,6 +102,8 @@ Mesmas proteções do `log --web`: `127.0.0.1` com porta aleatória, caminho imp
 - **O que a tabela mostra:** projeto, arquivo, remote, número e nomes das variáveis (já legíveis no `.env.enc`, R16), estado do `check` (`.env` em texto puro, `.env.enc` não commitado, `.gitignore` incompleto) e último uso segundo a auditoria. **Nunca valores**, nem mascarados. Só o cabeçalho e os nomes de cada `.env.enc` são lidos.
 - **Seleção e zip:** o usuário marca arquivos na tabela e clica em "Baixar zip…"; a seleção vive só no formulário. O zip é organizado por projeto (`<projeto>/.env`, `<projeto>/.env.staging`) e segue o doc 01 §10.8.
 
+- **Revisão de QA (19/12/2026):** no `envguard log`, o comando aparece como o shell lê, com aspas simples, e um argumento com caractere de controle no formato `$'…'`; cada evento ocupa uma linha. O último uso "exportado" só conta depois do download (evento `exported`).
+
 Saem: `import` (virou `init`/`encrypt`) e `keys` (os nomes já são legíveis no `.env.enc`).
 
 ## 5. Editor visual
