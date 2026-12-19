@@ -35,7 +35,7 @@ func TestRegistryRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, File))
-	for _, want := range []string{`"nome": "Loja"`, `"entrada": "github.com/ana/loja"`, `"padrao": "dev.env.enc"`, "/home/ana/src/loja"} {
+	for _, want := range []string{`"nome": "Loja"`, `"entrada": "github.com/ana/loja"`, `"padrao": "dev.env.enc"`, strings.ReplaceAll(filepath.Clean("/home/ana/src/loja"), `\`, `\\`)} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("faltou %s em %s", want, data)
 		}
