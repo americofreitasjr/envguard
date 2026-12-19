@@ -32,7 +32,7 @@ func TestDeleteFiles(t *testing.T) {
 		}
 	}
 	for _, n := range []string{"dev", "prd"} {
-		if _, err := app.organizeLink("a-organizar/"+n+".env.enc", proj, "", n, false); err != nil {
+		if _, err := app.organizeLink("a-organizar/"+n+".env.enc", "", proj, "", n, false); err != nil {
 			t.Fatal(err)
 		}
 	}

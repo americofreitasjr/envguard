@@ -244,3 +244,38 @@ func TestRealPathMissingFolder(t *testing.T) {
 		t.Fatalf("realPath = %s", got)
 	}
 }
+
+// Ligar a um projeto by name (doc 06 §24): into the project's folder here, or
+// straight into its vault folder when this computer has none.
+func TestOrganizeLinkByProject(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24ol00aa11bb22cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	id := app.regFind(tmp).ID
+	rel, _, err := app.uploadStore("hml.env", []byte("A=EGCAN-24ol00aa11bb22dd\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.organizeLink(rel, id, "", "", "hml", false); err != nil {
+		t.Fatal(err)
+	}
+	entry := filepath.Join(app.VaultPath, "github.com", "voce", "loja")
+	if _, err := os.Stat(filepath.Join(entry, "hml.env.enc")); err != nil {
+		t.Fatal("não foi para o projeto")
+	}
+	if _, err := app.removeProjectFolder(tmp); err != nil {
+		t.Fatal(err)
+	}
+	rel, _, _ = app.uploadStore("prd.env", []byte("A=EGCAN-24ol00aa11bb22ee\n"))
+	if _, err := app.organizeLink(rel, id, "", "", "hml", false); err == nil || !strings.Contains(err.Error(), "já é de hml.env.enc") {
+		t.Fatalf("tag repetida sem pasta aqui: %v", err)
+	}
+	if _, err := app.organizeLink(rel, id, "", "", "prd", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(entry, "prd.env.enc")); err != nil {
+		t.Fatal("sem pasta aqui, não foi para o cofre do projeto")
+	}
+	if _, err := app.organizeLink(rel, "ffffffffffffffff", "", "", "", false); err == nil {
+		t.Fatal("projeto inexistente aceito")
+	}
+}

@@ -208,7 +208,7 @@ A lista vem do registro, da auditoria e das pastas que você varrer (campo **Pro
 
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
 
-**UC-07 · Ligar um arquivo de "A organizar".** **Ligar a um projeto…** move o arquivo para a pasta do projeto no cofre, sem decifrar, e permite ajustar a tag. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
+**UC-07 · Ligar um arquivo de "A organizar".** **Ligar a um projeto…** lista os projetos pelo nome; escolha um, ou **Projeto novo** com a pasta deste computador. O arquivo vai para o projeto no cofre, sem decifrar, e dá para ajustar a tag. Um projeto que ainda não tem pasta neste computador também serve: o arquivo vai direto para o cofre. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
 
 ![Ligar a um projeto](img/20-ligar-modal.png)
 

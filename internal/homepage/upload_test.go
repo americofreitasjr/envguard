@@ -53,7 +53,7 @@ func uploadServer(t *testing.T) (*Server, string, *fakeOrganize) {
 		}
 		return out
 	}
-	s.OrganizeLink = func(rel, d, name, tag string, merge bool) (string, error) {
+	s.OrganizeLink = func(rel, project, d, name, tag string, merge bool) (string, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if _, ok := f.stored[rel]; !ok {

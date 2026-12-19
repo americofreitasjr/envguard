@@ -172,16 +172,42 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 	return vt, entry, nil
 }
 
-// organizeLink moves a file of a-organizar/ to the project in dir, as name and
-// with tag (doc 06 §15.3). A file with the same name in the project is a
+// organizeLink moves a file of a-organizar/ to a project, as name and with
+// tag (doc 06 §15.3): the registry project, when given (doc 06 §24), or the
+// project in dir. A file with the same name in the project is a
 // *homepage.NameConflict unless merge; a tag already used is an error.
-func (a *App) organizeLink(rel, dir, name, tag string, merge bool) (string, error) {
+func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (string, error) {
 	src, enc, err := a.organizeSource(rel)
 	if err != nil {
 		return "", err
 	}
-	if dir, err = checkFolder(dir); err != nil {
-		return "", err
+	entry := ""
+	if project != "" {
+		reg, _, err := a.loadRegistry()
+		if err != nil {
+			return "", err
+		}
+		id, p := reg.Resolve(project)
+		if p == nil {
+			return "", errors.New("esse projeto não existe mais; escolha outro")
+		}
+		dir = ""
+		if _, mine := a.myRegistry(); mine != nil {
+			for _, f := range sortedKeys(mine.Folders) {
+				if rid, _ := reg.Resolve(mine.Folders[f]); rid == id {
+					dir = f
+					break
+				}
+			}
+		}
+		if dir == "" {
+			entry = p.Entry // no folder here: straight into the vault
+		}
+	}
+	if entry == "" {
+		if dir, err = checkFolder(dir); err != nil {
+			return "", err
+		}
 	}
 	if name == "" {
 		name = filepath.Base(src)
@@ -199,14 +225,19 @@ func (a *App) organizeLink(rel, dir, name, tag string, merge bool) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-		return "", fmt.Errorf("a pasta do projeto já tem %s fora do cofre; guarde com outro nome", name)
+	var vt encTarget
+	newLink := ""
+	if entry != "" {
+		vt = encTarget{Path: (&vault.Repo{Dir: a.vaultDir()}).Path(entry, name), InVault: true, VaultRel: entry + "/" + name}
+	} else {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return "", fmt.Errorf("a pasta do projeto já tem %s fora do cofre; guarde com outro nome", name)
+		}
+		if vt, newLink, err = a.vaultPlace(filepath.Join(dir, name)); err != nil {
+			return "", err
+		}
 	}
-	vt, newLink, err := a.vaultPlace(filepath.Join(dir, name))
-	if err != nil {
-		return "", err
-	}
-	if other := a.tagOwner(dir, tag, name); other != "" {
+	if other := a.tagOwnerIn(vt, dir, tag, name); other != "" {
 		return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, other)
 	}
 	out := enc
@@ -240,7 +271,10 @@ func (a *App) organizeLink(rel, dir, name, tag string, merge bool) (string, erro
 	if newLink != "" {
 		_, _ = a.registerFolder(dev, newLink, vt.ProjectDir, "")
 	}
-	fields := map[string]any{"file": absPath(vt.Path), "from": rel, "vault": vt.VaultRel, "project": vt.ProjectDir, "merged": merged}
+	fields := map[string]any{"file": absPath(vt.Path), "from": rel, "vault": vt.VaultRel, "merged": merged}
+	if vt.ProjectDir != "" {
+		fields["project"] = vt.ProjectDir
+	}
 	if tag != "" {
 		fields["tag"] = tag
 	}
@@ -374,4 +408,25 @@ func (a *App) setTag(file, tag string) (string, error) {
 		return name + " ficou sem tag", nil
 	}
 	return fmt.Sprintf("%s agora tem a tag %s", name, tag), nil
+}
+
+// tagOwnerIn is tagOwner for a project that may have no folder here: then the
+// files are those of its vault folder.
+func (a *App) tagOwnerIn(vt encTarget, dir, tag, except string) string {
+	if dir != "" {
+		return a.tagOwner(dir, tag, except)
+	}
+	if tag == "" {
+		return ""
+	}
+	vdir := filepath.Dir(vt.Path)
+	for _, n := range encNames(vdir) {
+		if n == except {
+			continue
+		}
+		if f, _, err := readEnc(filepath.Join(vdir, n)); err == nil && f.Tag() == tag {
+			return n
+		}
+	}
+	return ""
 }

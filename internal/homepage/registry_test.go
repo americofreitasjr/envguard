@@ -137,3 +137,42 @@ func TestFolderPicker(t *testing.T) {
 		t.Error("Procurar nesta pasta ausente no Cofre")
 	}
 }
+
+// Ligar a um projeto lists the projects by name; the choice goes by id.
+func TestOrganizeLinkByName(t *testing.T) {
+	s, _, _ := uploadServer(t)
+	var mu sync.Mutex
+	var got [2]string
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{{ID: "0123456789abcdef", Name: "Loja", Entry: "github.com/acme/loja"}}}
+	}
+	s.OrganizeLink = func(rel, project, dir, name, tag string, merge bool) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = [2]string{project, dir}
+		return "ligado", nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	_, _, _ = s.UploadStore(".env", []byte("A="+canary+"\n"))
+	body, _ := do(t, http.MethodGet, u+"/projetos?ligar=a-organizar/.env.enc", http.StatusOK)
+	for _, want := range []string{"<b>Loja</b>", "sem pasta neste computador", `name="projeto" value="0123456789abcdef" checked`, "Projeto novo"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("modal sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}, "projeto": {"0123456789abcdef"}, "pasta": {"/ignorada"}}
+	if code, _ := postValues(t, u+"/organizar/ligar", form); code != http.StatusOK {
+		t.Fatalf("ligar = %d", code)
+	}
+	mu.Lock()
+	if got != [2]string{"0123456789abcdef", ""} {
+		t.Errorf("chamada: %v", got)
+	}
+	mu.Unlock()
+	form.Set("projeto", "ffffffffffffffff")
+	if code, _ := postValues(t, u+"/organizar/ligar", form); code != http.StatusBadRequest {
+		t.Errorf("projeto desconhecido = %d", code)
+	}
+}

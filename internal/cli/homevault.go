@@ -99,8 +99,18 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 	for e, f := range a.loadLinks() {
 		entries[e] = f
 	}
-	// "Pasta neste computador" comes from the registry (doc 06 §24.6).
-	if reg, mine := a.myRegistry(); mine != nil {
+	// "Pasta neste computador" and the project name come from the registry
+	// (doc 06 §24.6).
+	names := map[string]string{}
+	reg, mine := a.myRegistry()
+	if reg != nil {
+		for _, id := range reg.IDs() {
+			if _, p := reg.Resolve(id); p != nil && names[p.Entry] == "" {
+				names[p.Entry] = p.Name
+			}
+		}
+	}
+	if mine != nil {
 		for _, f := range sortedKeys(mine.Folders) {
 			if _, p := reg.Resolve(mine.Folders[f]); p != nil {
 				entries[p.Entry] = f
@@ -136,6 +146,12 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 			if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(best) {
 				best = e
 				row.Folder = filepath.Join(folder, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(dir, e), "/")))
+			}
+		}
+		named := ""
+		for e, n := range names {
+			if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(named) {
+				named, row.Name = e, n
 			}
 		}
 		row.State, row.Class = "ligado pelo remote", "ok"

@@ -32,6 +32,8 @@ func (c *NameConflict) Error() string {
 // linkView feeds the "Ligar a um projeto" modal.
 type linkView struct {
 	File     OrganizeFile
+	Projects []RegProject // registry projects, chosen by name (doc 06 §24)
+	Project  string       // chosen project id; "" with a folder for a new one
 	Folder   string
 	Tag      string
 	Conflict *NameConflict
@@ -55,7 +57,15 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 			return "", errNotFound
 		}
 		rel := r.PostFormValue("arquivo")
-		dir := strings.TrimSpace(r.PostFormValue("pasta"))
+		project, dir := r.PostFormValue("projeto"), strings.TrimSpace(r.PostFormValue("pasta"))
+		if project == "nova" {
+			project = ""
+		} else if project != "" {
+			if !s.knownProject(project) {
+				return "", errors.New("esse projeto não existe mais; escolha outro")
+			}
+			dir = ""
+		}
 		tag := r.PostFormValue("tag")
 		name, merge := "", false
 		switch r.PostFormValue("conflito") {
@@ -64,7 +74,7 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 		case "renomear":
 			name = strings.TrimSpace(r.PostFormValue("nome"))
 		}
-		msg, err := s.OrganizeLink(rel, dir, name, tag, merge)
+		msg, err := s.OrganizeLink(rel, project, dir, name, tag, merge)
 		if err != nil {
 			return "", err
 		}
@@ -110,7 +120,14 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 			continue
 		}
 		v := &linkView{File: f, Tag: f.Tag, Folders: s.folders()}
+		if s.Registry != nil {
+			v.Projects = s.Registry().Projects
+		}
+		if len(v.Projects) > 0 {
+			v.Project = v.Projects[0].ID
+		}
 		if post {
+			v.Project = r.PostFormValue("projeto")
 			v.Folder = strings.TrimSpace(r.PostFormValue("pasta"))
 			v.Tag = r.PostFormValue("tag")
 			var c *NameConflict
@@ -122,4 +139,17 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 		d.Link = v
 		return
 	}
+}
+
+// knownProject says whether id is a project of the registry shown here.
+func (s *Server) knownProject(id string) bool {
+	if s.Registry == nil {
+		return false
+	}
+	for _, p := range s.Registry().Projects {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
 }

@@ -154,6 +154,7 @@ type Computer struct {
 // VaultRow is one folder of the vault, or a project file still outside it.
 type VaultRow struct {
 	Entry  string   // folder in the vault (entry and subfolder)
+	Name   string   // project name in the registry (doc 06 §24)
 	Files  []string // file names
 	Folder string   // project folder on this machine, if known
 	State  string
@@ -197,7 +198,7 @@ type Server struct {
 	// project; OrganizeTag and SetTag change a tag (§15.3).
 	UploadStore  func(name string, data []byte) (rel, tag string, err error)
 	Organize     func() []OrganizeFile
-	OrganizeLink func(rel, dir, name, tag string, merge bool) (string, error)
+	OrganizeLink func(rel, project, dir, name, tag string, merge bool) (string, error)
 	OrganizeTag  func(rel, tag string) (string, error)
 	SetTag       func(file, tag string) (string, error)
 	// FolderDefault and SetDefault: the default file of a folder (doc 06 §22).

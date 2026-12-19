@@ -361,7 +361,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			continue
 		}
 		if f.Dir != "" {
-			msg, err := s.OrganizeLink(f.Rel, f.Dir, "", f.Tag, false)
+			msg, err := s.OrganizeLink(f.Rel, "", f.Dir, "", f.Tag, false)
 			if err == nil {
 				p.done = append(p.done, "✓ "+msg)
 				p.ok++

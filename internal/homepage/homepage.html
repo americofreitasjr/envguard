@@ -140,6 +140,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
   .pagehead > :first-child { flex:1 1 100%; }
   .crow { flex-wrap:wrap; } .crow > .grow { flex:1 1 100%; }
 }
+.pickproj { border:0; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow:auto; } .pickproj legend { font-weight:600; font-size:13px; margin-bottom:6px; }
 .regp a, .crumbs a, .chips a { color:var(--primary); text-decoration:none; font-weight:500; } .regp a:hover, .crumbs a:hover { text-decoration:underline; }
 .chips a.tag { font-weight:500; } .chips a.tag.neutral { color:var(--text); }
 .fold { width:16px; height:16px; flex:none; color:var(--soft); }
@@ -311,7 +312,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <form method="post" action="{{$.Base}}/organizar/ligar" style="display:flex;flex-direction:column;gap:12px">
 <input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="arquivo" value="{{.File.Rel}}">
 <datalist id="pastas-ligar">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
-<label class="field">Pasta do projeto<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" required placeholder="Escolha ou escreva a pasta" style="font-family:var(--mono)"></label>
+{{if .Projects}}<fieldset class="pickproj"><legend>Projeto</legend>
+{{range .Projects}}<label class="opt"><input type="radio" name="projeto" value="{{.ID}}"{{if eq $.Link.Project .ID}} checked{{end}}> <span><b>{{.Name}}</b>{{if not .Here}} <span class="tag neutral">sem pasta neste computador</span>{{end}}<br><span class="path">{{.Entry}}</span></span></label>{{end}}
+<label class="opt"><input type="radio" name="projeto" value="nova"{{if eq .Project ""}} checked{{end}}> <span class="grow"><b>Projeto novo</b>, numa pasta deste computador:<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" placeholder="Escolha ou escreva a pasta" aria-label="Pasta do projeto novo" style="font-family:var(--mono);margin-top:6px;width:100%"></span></label>
+</fieldset>{{else}}
+<label class="field">Pasta do projeto<input type="text" name="pasta" value="{{.Folder}}" list="pastas-ligar" required placeholder="Escolha ou escreva a pasta" style="font-family:var(--mono)"></label>{{end}}
 <label class="field">Tag<input type="text" name="tag" value="{{.Tag}}" maxlength="32" pattern="[A-Za-z0-9_\-]*" placeholder="dev, prd, cliente-x"><span class="note">a-z, 0-9, - e _ · vazio: sem tag</span></label>
 {{with .Conflict}}<div class="warnbox"><b>O projeto já tem {{.Name}}.</b> Escolha o que fazer:
 <label class="opt"><input type="radio" name="conflito" value="renomear" checked> <span>Guardar com outro nome: <input type="text" name="nome" value="{{.Suggest}}" aria-label="Outro nome" style="font-family:var(--mono)"></span></label>
@@ -418,7 +423,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <thead><tr><th>PROJETO</th><th>ARQUIVOS</th><th>PASTA NESTE COMPUTADOR</th><th>ESTADO</th><th></th></tr></thead>
 <tbody>
 {{range $i, $r := .Vault.Rows}}<tr>
-<td class="mono">{{$r.Entry}}</td>
+<td>{{if $r.Name}}<b>{{$r.Name}}</b><div class="path">{{$r.Entry}}</div>{{else}}<span class="mono">{{$r.Entry}}</span>{{end}}</td>
 <td class="mono">{{join $r.Files ", "}}</td>
 <td class="path">{{if $r.Folder}}{{$r.Folder}}{{else}}—{{end}}</td>
 <td><span class="tag {{$r.Class}}">{{$r.State}}</span></td>
