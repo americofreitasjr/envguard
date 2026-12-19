@@ -172,7 +172,7 @@ Em **Projetos**, o botão **Proteger um projeto** abre um modal com duas abas: *
 
 ![Plano antes de proteger](img/13-proteger-plano.png)
 
-Em **Proteger**, o arquivo vai para o cofre: "Feito: loja-api · .env.enc no cofre, com 4 variáveis." Um projeto com remote git fica no caminho do remote (`github.com/ana-exemplo/loja-api/.env.enc`); um projeto sem remote fica em `local/<nome>`. O projeto nasce com o nome da pasta (ou do repositório), como ela é, com espaços e acentos; **Renomear** troca depois. O aviso lembra quando o cofre ainda não tem cópia fora do computador e sugere o próximo passo: `envguard run -- <comando>` nos scripts do `package.json`.
+Em **Proteger**, o arquivo vai para o cofre: "Feito: loja-api · .env.enc no cofre, com 4 variáveis." Um projeto com remote git fica no caminho do remote (`github.com/ana-exemplo/loja-api/.env.enc`); um projeto sem remote fica em `local/<nome>`. O projeto nasce com o nome da pasta (ou do repositório), como ela é, com espaços e acentos; **Renomear** troca depois. O aviso lembra, numa frase, quando o cofre ainda não tem cópia fora do computador ("Conecte um repositório privado na home: Cofre.") ou quando falta a chave de recuperação ("Sem chave de recuperação; se perder este computador, perde os segredos. Crie na home: Configuração → Recuperação.") e sugere o próximo passo: `envguard run -- <comando>` nos scripts do `package.json`.
 
 ![Projeto protegido](img/14-proteger-feito.png)
 
@@ -211,6 +211,8 @@ A lista de **Projetos** mostra um bloco por **projeto**, com o nome que você es
 
 No cabeçalho do bloco ficam **Renomear** (o nome aparece em todos os computadores e na aprovação; dois projetos não podem ter o mesmo nome) e **Juntar com outro…**, para quando dois projetos são o mesmo. Um projeto com até 3 arquivos vem aberto.
 
+**Renomear** responde "site agora se chama site-institucional.", também se o formulário for enviado duas vezes; o mesmo nome de novo responde "O projeto já se chama site-institucional.". O campo aceita qualquer tamanho, mas o nome pode ter até 80 caracteres: acima disso, o modal mostra "o nome pode ter até 80 caracteres; este tem N". Em tela estreita, um nome longo sem espaço quebra na lista e nos modais.
+
 A lista vem do registro, da auditoria e das pastas que você varrer (campo **Procurar**, por exemplo `~/source`). A busca filtra por projeto, arquivo ou variável, vale também para "A organizar" e para a lista do **Excluir…**, e **Com aviso** mostra só o que precisa de atenção. Com busca ou filtro, os projetos sem arquivo que combine somem; sem resultado, aparece "Nenhum arquivo com esses filtros.". Um projeto sem pasta neste computador mostra **Escolher a pasta**, que abre o seletor. **Excluir…** e **Exportar…**, no topo, listam os arquivos agrupados por projeto. "A organizar" fica separado, acima da lista, num bloco que vem aberto com até 3 arquivos ou durante uma busca.
 
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
@@ -225,7 +227,7 @@ O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas a
 
 ![Seletor de pastas](img/170-seletor-pastas.png)
 
-**Juntar com outro…** lista os outros projetos, com a pasta e o padrão de cada um; o escolhido passa para este, com os arquivos e as pastas, sem decifrar nada. Só um padrão fica: o deste projeto, ou, se ele não tiver um marcado, o do outro. O modal e a mensagem final dizem qual ficou. Se os dois têm um arquivo com o mesmo nome, nada muda: antes, exclua um deles (**Excluir…** na linha do arquivo).
+**Juntar com outro…** lista os outros projetos, com a pasta e o padrão de cada um ("padrão: .env.enc" ou "padrão: nenhum"); o escolhido passa para este, com os arquivos e as pastas, sem decifrar nada. Só um padrão fica: o deste projeto, ou, se ele não tiver um marcado, o do outro. A nota do modal diz qual ("Fica o de loja-api: .env.enc.", o marcado ou, sem marcado, o `.env.enc` do projeto; ou "loja-api não tem padrão: fica o do outro projeto."). A mensagem final repete a da linha de comando: "O arquivo padrão do projeto continua .env.enc; o dev.env.enc de novo-a deixou de ser o padrão (troque em Usar como padrão)." ou "O padrão do projeto passa a ser dev.env.enc, que era o de novo-a.". Se os dois têm um arquivo com o mesmo nome, nada muda: antes, exclua um deles (**Excluir…** na linha do arquivo).
 
 ![Juntar com outro projeto](img/172-juntar.png)
 
@@ -259,11 +261,13 @@ O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas a
 
 `run` acha o projeto pela pasta: a pasta mais específica deste computador no registro que contém a pasta atual (num monorepo, `loja/api` vence `loja`). Numa subpasta sem arquivos próprios, `run`, `edit` e o `-f` usam os arquivos da pasta do projeto. Se a parte deste computador no registro foi alterada fora do EnvGuard, `run` e `edit` param e a home pede para conferir as pastas e gravar de novo, com aprovação.
 
-A página de aprovação diz o que será liberado ("Usar os segredos de loja-api"), o comando (cada argumento entre aspas simples quando precisa), o projeto, o arquivo com a tag e o selo **padrão** quando ele é o padrão (".env.enc · sem tag · padrão") e a **Pasta**, com o nome deste computador ("Notebook da Ana · /home/ana/projetos/loja-api"). Num `run` fora da raiz do projeto, **Pasta** mostra onde o comando roda e **Pasta do projeto**, a raiz. Se o arquivo usado sem tag mudou desde o último uso, ela destaca a troca (UC-32). Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
+A página de aprovação diz o que será liberado ("Usar os segredos de loja-api"), o comando (cada argumento entre aspas simples quando precisa; um argumento com quebra de linha aparece como `$'x\ny'`, igual ao `envguard log`), o projeto, o arquivo com a tag e o selo **padrão** quando ele é o padrão (".env.enc · sem tag · padrão") e a **Pasta**, com o nome deste computador ("Notebook da Ana · /home/ana/projetos/loja-api"). Num `run` fora da raiz do projeto, **Pasta** mostra onde o comando roda e **Pasta do projeto**, a raiz. Se o arquivo usado sem tag mudou desde o último uso, ela destaca a troca (UC-32). Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
 
 ![Aprovação de run](img/30-aprovar-run.png)
 
 **Detalhes do pedido** mostra a operação, o arquivo no cofre, o diretório, o remote git, o estado do git (com os arquivos alterados), o computador ("Notebook da Ana · DEV-2024 / ana"), quem pediu e o identificador, que é o mesmo da auditoria.
+
+**Pedidos que começam na home.** Quando a aprovação de algo pedido na home abre numa janela própria (mudar o intervalo, excluir, recuperar), o topo mostra **PEDIDO POR** "home do EnvGuard", e **Quem pediu**, nos detalhes, diz o mesmo. Esses pedidos não têm pasta: a linha **Diretório** vem vazia. Nas listas de arquivos das aprovações (excluir, dar e tirar acesso, remover do cofre, recuperar), cada arquivo aparece pelo nome atual do projeto ("site-institucional · .env.enc") ou como "A organizar · dev-2.env.enc", nunca pelo caminho no cofre.
 
 ![Detalhes do pedido](img/31-aprovar-detalhes.png)
 
@@ -349,7 +353,7 @@ O download acontece uma vez. A CLI monta o arquivo na memória e não grava nada
 **UC-16 · Excluir um ou vários.** Para reimportar arquivos, primeiro exclua os antigos.
 
 - **Excluir…** na linha de um arquivo exclui só aquele. O modal diz onde ele está (por exemplo, "no cofre (A organizar)") e o que acontece.
-- **Excluir…** no topo lista todos os arquivos, agrupados por projeto, e **nada vem marcado**. Para mais de um, digite `excluir N`, com N igual ao número de marcados.
+- **Excluir…** no topo lista todos os arquivos, agrupados por projeto, e **nada vem marcado**. Abaixo da lista, o modal conta os marcados ("Nenhum arquivo marcado.", "Marcado: 1 arquivo.", "Marcados: 3 arquivos."). Para mais de um, digite `excluir N`, com N igual ao número de marcados; a partir de dois, o campo já mostra a dica com o número certo.
 
 ![Excluir um arquivo](img/60-excluir-um.png)
 
@@ -360,7 +364,7 @@ O que acontece com o arquivo depende de onde ele está:
 - **No cofre:** sai com um commit; as versões anteriores ficam no histórico do cofre.
 - **Na pasta do projeto:** é apagado, e só volta se estiver no git do projeto. O modal avisa em vermelho quando não está.
 
-A aprovação, com autenticação completa, abre numa janela própria e lista os arquivos e as tags. Nada é decifrado. Um arquivo que mudou depois do pedido não é excluído. Para reimportar, use **Proteger um projeto → Enviar arquivos**.
+A aprovação, com autenticação completa, abre numa janela própria, diz que o pedido veio da home (**PEDIDO POR** "home do EnvGuard") e lista os arquivos pelo projeto e as tags ("A organizar · dev.env.enc · tag dev"). Nada é decifrado. Um arquivo que mudou depois do pedido não é excluído. Para reimportar, use **Proteger um projeto → Enviar arquivos**.
 
 ![Aprovação da exclusão](img/63-excluir-aprovar.png)
 
@@ -382,7 +386,7 @@ Depois, cada mudança vira um commit e é enviada. O commit registra só a opera
 
 **UC-18 · Sincronizar.** A home sincroniza ao abrir. **Sincronizar** traz e envia na hora ("Alterações do repositório privado trazidas.", "Cofre em dia com o repositório privado."). Mudanças em variáveis diferentes se juntam sozinhas. Se um envio falha, o Cofre mostra "N alterações ainda não enviadas" e o botão **Tentar de novo**; depois de um erro, o repositório aparece como "sem resposta" até um Sincronizar dar certo, e o Início mostra o pendente. Ao fechar, a home espera o envio em andamento. Se outro computador tiver mudado o registro de projetos ao mesmo tempo, a mudança daqui é descartada e a tela seguinte avisa: "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." Os comandos no terminal (`run`, `edit`, `init`) continuam enviando no fim.
 
-**Procurar** (no fim da página) acha as pastas dos projetos com remote git: informe onde ficam os seus projetos (por exemplo, `~/projetos`; o disco inteiro não vale). A resposta diz quantos projetos do cofre têm pasta lá ("Procurei em /home/ana/projetos: 2 projetos do cofre têm pasta lá."). A busca para em 3 segundos ou 20.000 pastas e mostra o que achou até ali.
+**Procurar** (no fim da página) acha as pastas dos projetos com remote git: informe onde ficam os seus projetos (por exemplo, `~/projetos`; o disco inteiro não vale). A resposta diz quantos projetos do cofre têm pasta lá ("Procurei em /home/ana/projetos: 2 projetos do cofre têm pasta lá."). A primeira busca numa pasta grande leva alguns segundos: ela para em 3 segundos ou 20.000 pastas e mostra o que achou até ali. Depois disso, por 5 minutos, a página do Cofre abre na hora, sem buscar de novo.
 
 ## 11. Outro computador
 
@@ -400,7 +404,7 @@ O fim do setup mostra a chave deste computador, quantos arquivos vieram do repos
 
 ![Setup concluído, falta acesso](img/82-outro-concluido.png)
 
-Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar.
+Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com a chave pronta para copiar. Em **Computadores com acesso**, ele lista só os computadores: a chave de recuperação do cofre não aparece como um computador "Sem nome" nem tem **Tirar acesso**. Para isso, o primeiro computador precisa ter registrado a chave de recuperação no repositório, o que ele faz ao abrir a home com o repositório já conectado ou ao dar acesso; logo depois de conectar o repositório, na mesma home, ela ainda aparece como "Sem nome" (achado B9).
 
 ![Computador novo ainda sem acesso](img/86-b-cofre-antes.png)
 
@@ -408,7 +412,7 @@ No computador que já lê o cofre: **Cofre → Dar acesso a outro computador**, 
 
 ![Dar acesso](img/83-dar-acesso.png)
 
-A aprovação mostra a **CHAVE QUE VAI RECEBER ACESSO** e destaca o final: só autorize se acabou de colar a chave e o final é o mesmo que aparece no outro computador. Todos os arquivos do cofre, listados na página, são cifrados de novo, também para essa chave. Dar acesso recusa a chave de recuperação e uma chave que já abre todos os arquivos ("essa chave já tem acesso ao cofre"), antes de pedir aprovação.
+A aprovação mostra a **CHAVE QUE VAI RECEBER ACESSO** e destaca o final (os arquivos aparecem pelo nome do projeto, como "site-institucional · .env.enc" e "A organizar · dev-2.env.enc"): só autorize se acabou de colar a chave e o final é o mesmo que aparece no outro computador. Todos os arquivos do cofre, listados na página, são cifrados de novo, também para essa chave. Dar acesso recusa a chave de recuperação e uma chave que já abre todos os arquivos ("essa chave já tem acesso ao cofre"), antes de pedir aprovação.
 
 ![Aprovação de dar acesso](img/84-dar-acesso-aprovar.png)
 
@@ -516,6 +520,8 @@ Agora tire o acesso do computador perdido: home → Cofre → Computadores com a
 Abrindo a home no Cofre: em Computadores com acesso, tire o acesso do computador perdido.
 ```
 
+Antes disso, o terminal lista cada arquivo cifrado de novo pelo projeto, por exemplo "A organizar · .env.example.enc: acesso atualizado (…)", sem o caminho no cofre.
+
 ![Cofre do computador recuperado](img/124-c-cofre.png)
 
 ## 14. Tirar acesso e remover do cofre
@@ -544,7 +550,9 @@ A página **Configuração** reúne a aprovação (método, intervalo sem novo c
 
 ![Configuração](img/110-configuracao.png)
 
-**UC-25 · Sem novo código ou passkey por.** Depois de um código, login ou passkey, `run` e `edit` podem pedir só o clique em Autorizar por 5 minutos a 8 horas. O padrão é **A cada pedido**, o mais seguro. Nesse tempo, um agente que controle o navegador consegue clicar. O intervalo nunca vale para dar acesso, exportar, excluir ou mudar a configuração. A aprovação da mudança mostra o novo tempo ("SEM NOVO CÓDIGO OU LOGIN POR 15 minutos"), e o resultado é "Pronto: sem novo código ou passkey por 15 minutos."
+**UC-25 · Tempo sem novo código.** Depois de um código, login ou passkey, `run` e `edit` podem pedir só o clique em Autorizar por 5 minutos a 8 horas. O padrão é **A cada pedido**, o mais seguro. Nesse tempo, um agente que controle o navegador consegue clicar. O intervalo nunca vale para dar acesso, exportar, excluir ou mudar a configuração.
+
+A linha da Configuração e o modal usam as palavras dos métodos deste computador: com o app autenticador, **Sem novo código por** ("Para mudar, pede o código do app."); com passkey, **Sem novo código ou passkey por**; com o Google, **Sem novo login por**. Com o intervalo em zero, a linha diz **Novo código**, com o valor "A cada pedido (mais seguro)". **Mudar** abre a aprovação numa nova janela ("A aprovação abriu numa nova janela (pede o código do app)."). Ela tem o título "Mudar o tempo sem novo código" (ou "… código ou passkey"), mostra o novo tempo numa caixa escura ("SEM NOVO CÓDIGO POR 15 minutos", ou "NOVO CÓDIGO A cada pedido") e diz que o pedido veio da home. O resultado é "Pronto: sem novo código por 15 minutos." ou "Pronto: cada pedido volta a pedir o código do app.". O terminal e a auditoria dizem "sem novo código por 15 minutos" ou "novo código a cada pedido".
 
 ![Escolher o intervalo](img/111-intervalo.png)
 
@@ -622,11 +630,13 @@ Em **Configuração → Avisos**:
 - **Remover só o programa:** apaga o executável e os atalhos; mantém a chave deste computador, o cofre e a auditoria. Reinstalar continua de onde parou.
 - **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, a auditoria, o registro da home (`home.log`) e a pasta da janela própria. Antes, a página confere a chave de recuperação e as cópias fora do computador e pede para digitar **remover**. Com repositório privado, **Tirar também o acesso deste computador do cofre** vem marcado: a desinstalação é aprovada primeiro e a retirada do acesso pede uma segunda aprovação; a retirada é enviada ao repositório antes de apagar o cofre local. Negada ou expirada qualquer uma das duas, ou sem conseguir enviar, nada é removido.
 
-A página lista os projetos que ainda usam o EnvGuard, com **Remover hook** (o hook de pre-commit faria todo commit falhar sem o programa) e os scripts do `package.json` que chamam `envguard run --`, para você tirar. "Remover tudo" também tira o hook do EnvGuard dos projetos que a auditoria cita. No fim, a página diz "Pode fechar esta janela." (ou "esta aba"). O caminho manual está em [Instalação e desinstalação](../instalacao.md#desinstalação). *(Sem tela neste manual: o binário de teste não estava instalado no lugar padrão.)*
+A página lista os projetos que ainda usam o EnvGuard, com **Remover hook** (o hook de pre-commit faria todo commit falhar sem o programa) e os scripts do `package.json` que chamam `envguard run --`, para você tirar. "Remover tudo" também tira o hook do EnvGuard dos projetos que a auditoria cita. No fim, a página diz "Pode fechar esta janela." (ou "esta aba"). Feito pela janela do EnvGuard, "Remover tudo" termina com "A pasta da janela do EnvGuard sai quando você fechar esta janela.": a pasta está em uso enquanto a janela está aberta e é apagada logo depois que ela fecha. O caminho manual está em [Instalação e desinstalação](../instalacao.md#desinstalação). *(Sem tela neste manual: o binário de teste não estava instalado no lugar padrão.)*
 
 ## 16. Auditoria
 
-**UC-28 · Consultar a auditoria.** A página **Auditoria** mostra cada operação deste computador, da mais recente para a mais antiga: pedidos, aprovações, negações, expirações, execuções, edições, exportações, exclusões, trocas de tag, de projetos e de configuração. Ela confere a cadeia de hashes ("Auditoria íntegra: N eventos, cadeia de hashes conferida."). Busca e filtro por tipo de evento estão no topo; **Detalhes** abre os campos de cada evento (numa edição, os nomes das variáveis alteradas). Nunca há valores.
+**UC-28 · Consultar a auditoria.** A página **Auditoria** mostra cada operação deste computador, da mais recente para a mais antiga: pedidos, aprovações, negações, expirações, execuções, edições, exportações, exclusões, trocas de tag, de projetos e de configuração. Ela confere a cadeia de hashes ("Auditoria íntegra: N eventos, cadeia de hashes conferida."). Busca e filtro por tipo de evento estão no topo; **Detalhes** abre os campos de cada evento (numa edição, os nomes das variáveis alteradas); as listas aparecem separadas por vírgula. Nunca há valores.
+
+O resumo nomeia o projeto pelo nome atual ("editar · loja-api · .env.enc", "protegido: pagamentos · .env.enc"). A mudança do intervalo aparece como "sem novo código por 15 minutos" ou "novo código a cada pedido", e juntar projetos, como "projetos juntados em pagamentos · 1 arquivo movido" (no `envguard log`, "novo-a juntado a pagamentos"). *A tela da lista é da versão anterior: ao refazê-la, a auditoria mostrou o achado B10.*
 
 ![Auditoria](img/100-auditoria.png)
 
@@ -726,15 +736,17 @@ Pontos encontrados durante o primeiro teste. Nenhum expõe valores. Todos foram 
 
 ### Telas refeitas em 19/12/2026
 
-Pontos vistos ao refazer as telas, ainda abertos. Nenhum expõe valores.
+Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigidos na quarta rodada de correções (19/12/2026) e conferidos ao refazer as telas 14, 61, 63, 84, 101, 110, 111, 126, 129 e 172; as telas 112, 146 e 147 (B5) e 100 e 102 (auditoria) ainda são da versão anterior. A descrição é a do comportamento encontrado.
 
 | # | Onde | O que acontece |
 |---|---|---|
-| B1 | Proteger um projeto → resultado | A mensagem de "Feito" termina com "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.", um aviso do terminal que não cabe na home (tela 14). |
-| B2 | Renomear | Ao renomear `site` para `site-institucional`, o aviso diz "site-institucional agora se chama site-institucional." |
-| B3 | Aprovações de dar e tirar acesso, remover do cofre, excluir e recuperar | A lista de arquivos usa o caminho no cofre ("site · .env.enc", "a-organizar · dev-2.env.enc") em vez do nome do projeto depois de renomeado e de "A organizar" (telas 63, 84, 126, 129). |
-| B4 | Cofre do computador novo, antes de receber acesso | A lista de computadores com acesso mostra a chave de recuperação como "Sem nome", com **Tirar acesso** (como o A3). Depois de sincronizar, ela some. |
-| B5 | Aprovação de `run` | A linha **Pasta** passou a mostrar o nome da instalação ("DEV-2024 · Linux") em vez do nome do setup ("Notebook da Ana") depois de conectar o repositório e de outro computador entrar no cofre (telas 112, 146 e 147). |
-| B6 | Terminal da recuperação | Um arquivo de "A organizar" aparece com o caminho completo no cofre: "/home/ana/.local/share/envguard/cofre/a-organizar/dev-2.env.enc: acesso atualizado (4 chaves com acesso)". |
-| B7 | Auditoria | O resumo da mudança do intervalo para zero diz "reautenticar depois de a cada pedido". |
-| B8 | Excluir vários | O contador "Marcados:" ficou vazio com três arquivos marcados no teste sem interface. |
+| B1 · corrigido | Proteger um projeto → resultado | A mensagem de "Feito" termina com "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.", um aviso do terminal que não cabe na home (tela 14). |
+| B2 · corrigido | Renomear | Ao renomear `site` para `site-institucional`, o aviso diz "site-institucional agora se chama site-institucional." |
+| B3 · corrigido | Aprovações de dar e tirar acesso, remover do cofre, excluir e recuperar | A lista de arquivos usa o caminho no cofre ("site · .env.enc", "a-organizar · dev-2.env.enc") em vez do nome do projeto depois de renomeado e de "A organizar" (telas 63, 84, 126, 129). |
+| B4 · corrigido | Cofre do computador novo, antes de receber acesso | A lista de computadores com acesso mostra a chave de recuperação como "Sem nome", com **Tirar acesso** (como o A3). Depois de sincronizar, ela some. |
+| B5 · corrigido | Aprovação de `run` | A linha **Pasta** passou a mostrar o nome da instalação ("DEV-2024 · Linux") em vez do nome do setup ("Notebook da Ana") depois de conectar o repositório e de outro computador entrar no cofre (telas 112, 146 e 147). |
+| B6 · corrigido | Terminal da recuperação | Um arquivo de "A organizar" aparece com o caminho completo no cofre: "/home/ana/.local/share/envguard/cofre/a-organizar/dev-2.env.enc: acesso atualizado (4 chaves com acesso)". |
+| B7 · corrigido | Auditoria | O resumo da mudança do intervalo para zero diz "reautenticar depois de a cada pedido". |
+| B8 · corrigido | Excluir vários | O contador "Marcados:" ficou vazio com três arquivos marcados no teste sem interface. |
+| B9 · aberto | Cofre do computador novo, antes de receber acesso | Se o primeiro computador conectou o repositório e o segundo foi configurado sem que a home do primeiro fosse reaberta, o repositório ainda não registra a chave de recuperação: o computador novo a mostra como "Sem nome", com **Tirar acesso**. Some depois que o primeiro computador reabre a home ou dá acesso. |
+| B10 · aberto | Auditoria | Depois de um pedido com lista de arquivos (excluir, dar ou tirar acesso), a página mostra "Auditoria inválida: linha N: hash não confere (evento alterado)". O pedido grava os arquivos com o novo campo do nome do projeto, e a conferência da cadeia, ao ler a linha de novo, monta o evento com os campos em outra ordem. Nada foi alterado de fato. |
