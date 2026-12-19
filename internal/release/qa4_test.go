@@ -83,3 +83,16 @@ func TestQA4FileLabelOrganize(t *testing.T) {
 		t.Errorf("fileLabel = %q", got)
 	}
 }
+
+// Verificação da 4ª rodada: a lista da aprovação usa o nome que a CLI manda
+// (nome atual do projeto), e não a pasta antiga do cofre.
+func TestRefLabelUsesCLILabel(t *testing.T) {
+	f := request.FileRef{Path: "/cofre/painel-web/.env.enc", Label: "site-institucional · .env.enc"}
+	if got := refLabel(f); got != "site-institucional · .env.enc" {
+		t.Errorf("refLabel = %q", got)
+	}
+	f.Label = ""
+	if got := refLabel(f); got != "painel-web · .env.enc" {
+		t.Errorf("refLabel sem Label = %q", got)
+	}
+}

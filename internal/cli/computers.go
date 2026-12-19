@@ -140,7 +140,11 @@ func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
 	if dev := h.device(); dev != nil && dev.Config.RecoveryRecipient == pub {
 		return "", errRecoveryKey
 	}
-	if repo := (&vault.Repo{Dir: h.a.vaultDir()}); vaultRecovery(repo.Dir) == pub && opensAll(repo, pub) {
+	// computadores.json comes from the repository and is not signed: its
+	// recovery key counts only while this computer's own recovery key does not
+	// open the files, as in adoptVaultRecovery. Otherwise a computer with
+	// access could hide itself from Tirar acesso by writing its key there.
+	if repo := (&vault.Repo{Dir: h.a.vaultDir()}); vaultRecovery(repo.Dir) == pub && opensAll(repo, pub) && !h.ownRecoveryOpens(repo) {
 		return "", errRecoveryKey
 	}
 	if countWith(h.vaultFiles(), pub) == 0 {
@@ -364,4 +368,11 @@ func opensAll(repo *vault.Repo, key string) bool {
 		}
 	}
 	return true
+}
+
+// ownRecoveryOpens tells whether this computer's own recovery key opens every
+// vault file; then the one recorded in the repository is not trusted.
+func (h *homeVault) ownRecoveryOpens(repo *vault.Repo) bool {
+	dev := h.device()
+	return dev != nil && dev.Config.RecoveryRecipient != "" && opensAll(repo, dev.Config.RecoveryRecipient)
 }

@@ -197,8 +197,10 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 	// A computer that has not received access yet does not know the
 	// recovery key: the one the vault records counts when it opens every
 	// file, as in adoptVaultRecovery (B4 do manual, regressão do A3).
+	// Not when this computer's own recovery key opens the files: the
+	// repository's computadores.json is not signed (see revoke).
 	vr := vaultRecovery(repo.Dir)
-	if vr == "" || vr == recovery || !opensAll(repo, vr) {
+	if vr == "" || vr == recovery || !opensAll(repo, vr) || (recovery != "" && opensAll(repo, recovery)) {
 		vr = ""
 	}
 	v.Computers = computers(repo, st.Files, self, recovery, vr)

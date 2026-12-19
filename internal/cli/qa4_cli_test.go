@@ -8,10 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
+
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 // Quarta rodada da bateria de QA (grupo cli).
@@ -270,5 +273,33 @@ func TestWindowSentenceInTerminal(t *testing.T) {
 	}
 	if dev, _ := keystore.Load(app.DevicePath); dev.Config.ReauthWindowSec != 300 {
 		t.Fatal("intervalo não gravado")
+	}
+}
+
+// Verificação da 4ª rodada: com a própria chave de recuperação abrindo os
+// arquivos, a chave que o repositório registra como recuperação (não
+// assinada) não esconde um computador nem impede Tirar acesso.
+func TestVaultRecoveryCannotHideComputer(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-qa4-hide\n")
+	approveAll(app)
+	mustRun(t, app, 0, "recovery", "create", "--out", filepath.Join(t.TempDir(), "rec.txt"))
+	mustRun(t, app, 0, "init", "--yes")
+	other, _ := age.GenerateX25519Identity()
+	pub := other.Recipient().String()
+	mustRun(t, app, 0, "recipients", "add", pub, "--cofre")
+	app.updateNames(&vault.Repo{Dir: app.VaultPath}, func(n map[string]string) { n[recoveryEntry] = pub })
+	if vaultRecovery(app.VaultPath) != pub || !opensAll(&vault.Repo{Dir: app.VaultPath}, pub) {
+		t.Fatal("cenário: a chave do outro computador devia estar registrada e abrir tudo")
+	}
+	hv := &homeVault{a: app}
+	found := false
+	for _, c := range hv.view(nil).Computers {
+		found = found || c.Key == pub
+	}
+	if !found {
+		t.Fatal("o computador sumiu de Computadores com acesso")
+	}
+	if _, err := hv.revoke(nil, pub); errors.Is(err, errRecoveryKey) {
+		t.Fatalf("Tirar acesso recusado: %v", err)
 	}
 }

@@ -260,6 +260,15 @@ func fileLabel(path string) string {
 	return visible(dir + " · " + base)
 }
 
+// refLabel names a file of a list: the label the CLI sent ("Projeto ·
+// arquivo", with the project's current name), or else fileLabel of the path.
+func refLabel(f request.FileRef) string {
+	if strings.TrimSpace(f.Label) != "" {
+		return visible(f.Label)
+	}
+	return fileLabel(f.Path)
+}
+
 // secondsLeft is how long, in whole seconds, until deadline (0 if past).
 func secondsLeft(deadline time.Time) int {
 	s := int(time.Until(deadline) / time.Second)
@@ -279,7 +288,7 @@ func requestLine(d *approveData) string {
 	verb := homeVerbs[d.Op]
 	name := d.FileName
 	if name == "" && len(d.Files) == 1 {
-		name = fileLabel(d.Files[0].Path)
+		name = refLabel(d.Files[0])
 	} else if name == "" && len(d.Files) > 1 {
 		name = fmt.Sprintf("%d arquivos", len(d.Files))
 	}

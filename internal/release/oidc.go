@@ -35,6 +35,7 @@ var approveTmpl = template.Must(template.New("approve").Funcs(webui.Funcs()).Fun
 	"visible":   visible,
 	"cmdline":   cmdline,
 	"fileLabel": fileLabel,
+	"refLabel":  refLabel,
 }).Parse(approveHTML))
 
 type approveData struct {
