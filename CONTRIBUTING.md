@@ -43,6 +43,11 @@ sh scripts/coverage.sh               # roda os testes e confere os pisos
 sh scripts/coverage.sh -p perfil.out # confere um perfil já gerado com go test -coverprofile
 ```
 
+A CI também roda `sh scripts/coverage_test.sh`, que testa o próprio `coverage.sh` (piso atingido e furado, pacote sem dados, arquivo de pisos inválido, erros de uso). Se mexer no script, rode os dois.
+
+**Invariantes.** Todo teste da CLI, da home e da página de aprovação confere, ao terminar, que a auditoria está íntegra e que nenhum valor canário (`ENVGUARD_CANARY…`, `EGCAN-…`, `FICTICIO_canario_…`) apareceu na saída, nas respostas HTTP, na auditoria ou num arquivo deixado para trás. As funções ficam em `internal/testinv` e são ligadas pelo `TestMain` (`testinv.Main`) de cada pacote e, na CLI, pelos helpers de `invariants_test.go`; teste novo nesses pacotes usa os mesmos helpers (por exemplo `newTestApp`), sem montar o ambiente à mão. A jornada de ponta a ponta (`TestSmokeJourney`, em `internal/cli`) passa pelos mesmos invariantes.
+
+- **Toda correção vem com um teste que falha sem ela.** Escreva o teste antes, veja-o falhar e só então corrija.
 - Quando um PR subir a cobertura de um pacote, suba o piso dele no mesmo PR (a cobertura atual arredondada para baixo, menos 2 pontos de folga).
 - Não baixe um piso sem motivo escrito na mensagem do commit (por exemplo, código de plataforma que a CI não executa). Código novo ou corrigido vem com teste; uma correção vem com o teste de regressão que falharia sem ela.
 - Pacote novo com lógica de segurança (cifra, auditoria, aprovação) entra na lista com piso.
