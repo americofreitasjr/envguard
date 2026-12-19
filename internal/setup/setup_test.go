@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -20,6 +23,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/totp"
+	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
 // fakeGoogle signs ID tokens for the next email in emails (verified unless listed in unverified).
@@ -312,7 +316,7 @@ func TestExistingVault(t *testing.T) {
 		if _, p := h.post("vault", url.Values{"cofre": {"existente"}}); !strings.Contains(p, "Informe o endereço") {
 			t.Error("aceitou cofre existente sem endereço")
 		}
-		if _, p := h.post("vault", url.Values{"cofre": {"existente"}, "cofre_url": {"git@x:y/z.git"}}); !strings.Contains(p, "Não foi possível acessar o cofre") {
+		if _, p := h.post("vault", url.Values{"cofre": {"existente"}, "cofre_url": {"git@x:y/z.git"}}); !strings.Contains(p, "Não foi possível acessar o repositório do cofre") || strings.Contains(p, "repositório não encontrado") {
 			t.Error("endereço inválido não avisou")
 		}
 		h.post("vault", url.Values{"cofre": {"existente"}, "cofre_url": {"git@github.com:voce/envguard-cofre.git"}})
@@ -337,12 +341,20 @@ func TestExistingVault(t *testing.T) {
 // checked by default (§13.2-2).
 func TestLostComputer(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
+	dir := t.TempDir()
+	key := filepath.Join(dir, "recuperacao-envguard.txt")
+	other := filepath.Join(dir, ".env")
+	for _, f := range []string{key, other} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	srv := &Server{Now: func() time.Time { return now },
 		TestVault:    func(string) error { return nil },
 		PrepareVault: func(string) (int, error) { return 3, nil },
 		CheckRecovery: func(p string) error {
-			if p != "/media/pendrive/recuperacao-envguard.txt" {
-				return errors.New("não foi possível ler a chave de recuperação")
+			if p != key {
+				return errors.New("open: arquivo de identidade inválido")
 			}
 			return nil
 		},
@@ -360,14 +372,18 @@ func TestLostComputer(t *testing.T) {
 		if _, p := h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}}); !strings.Contains(p, "Informe onde está a chave") {
 			t.Error("aceitou sem a chave de recuperação")
 		}
-		if _, p := h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {"/tmp/x"}}); !strings.Contains(p, "não foi possível ler") || h.saved != nil {
-			t.Error("chave inválida aceita ou configuração salva antes")
+		missing := filepath.Join(dir, "nao-existe.txt")
+		if _, p := h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {missing}}); !strings.Contains(p, "Não achei a chave de recuperação em "+missing+".") || strings.Contains(p, "no such file") || h.saved != nil {
+			t.Error("caminho inexistente sem a mensagem certa, ou configuração salva antes")
 		}
-		h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {"/media/pendrive/recuperacao-envguard.txt"}, "trocar": {"1"}})
+		if _, p := h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {other}}); !strings.Contains(p, "Este arquivo não é uma chave de recuperação do EnvGuard.") || strings.Contains(p, "identidade") || h.saved != nil {
+			t.Error("arquivo que não é a chave sem a mensagem certa, ou configuração salva antes")
+		}
+		h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {key}, "trocar": {"1"}})
 		h.post("recovery", url.Values{"action": {"finish"}})
 	})
 	_ = created
-	if err != nil || res.RecoverWith != "/media/pendrive/recuperacao-envguard.txt" || !res.Rotate || res.RecoveryPath != "" {
+	if err != nil || res.RecoverWith != key || !res.Rotate || res.RecoveryPath != "" {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
@@ -485,4 +501,193 @@ func TestVaultStepShowsOnlyChosenFields(t *testing.T) {
 	if err != nil || res.VaultRemote != "" || len(prepared) != 1 || prepared[0] != "" || res.RecoverWith != "" {
 		t.Fatalf("o endereço com 'Primeiro computador' não foi ignorado: res=%+v prepared=%q err=%v", res, prepared, err)
 	}
+}
+
+// enrollTOTP goes through step 1 with the authenticator app.
+func enrollTOTP(t *testing.T, h *harness, now time.Time) string {
+	t.Helper()
+	h.post("choose", url.Values{"method": {"totp"}})
+	m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+	if m == nil {
+		t.Fatal("chave manual ausente")
+	}
+	code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+	_, page := h.post("totp", url.Values{"code": {code}})
+	return page
+}
+
+// The authenticator app is the recommended option (doc 06 §21.2); a disabled
+// option never carries a badge.
+func TestChooseRecommendsAuthenticator(t *testing.T) {
+	_, err := run(t, &Server{}, func(h *harness) {
+		page := h.get()
+		i, j := strings.Index(page, `value="totp" checked`), strings.Index(page, `value="google"`)
+		if i < 0 || j < 0 || i > j {
+			t.Error("o app autenticador deveria vir primeiro e marcado")
+		}
+		if strings.Count(page, "Recomendado") != 1 || strings.Index(page, "Recomendado") > j {
+			t.Error("o selo Recomendado deveria estar só no app autenticador")
+		}
+		if strings.Contains(page[j:], "badge") && strings.Index(page[j:], "badge") < strings.Index(page[j:], "</label>") {
+			t.Error("selo numa opção desabilitada")
+		}
+		h.post("cancel", nil)
+	})
+	if !IsCanceled(err) {
+		t.Fatal(err)
+	}
+}
+
+// The QR and the steps sit side by side (the list shrinks), and the text does
+// not depend on where the QR is.
+func TestTOTPEnrollLayout(t *testing.T) {
+	_, _ = run(t, &Server{}, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		page := h.get()
+		if strings.Contains(page, "ao lado") || !strings.Contains(page, ".enroll ol { flex:1 1 240px; min-width:0; }") {
+			t.Error("cadastro do app sem a lista que encolhe ou com 'ao lado'")
+		}
+		h.post("cancel", nil)
+	})
+}
+
+// An empty name keeps the suggested one, so the computer is never "Sem nome".
+func TestEmptyNameKeepsSuggested(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	res, err := run(t, &Server{Now: func() time.Time { return now }, Hostname: "DEV-2024 · Linux"}, func(h *harness) {
+		enrollTOTP(t, h, now)
+		if _, p := h.post("recovery", url.Values{"action": {"finish"}, "nome": {"   "}}); !strings.Contains(p, "<dt>Nome</dt><dd>DEV-2024 · Linux</dd>") {
+			t.Error("página final sem o nome sugerido")
+		}
+	})
+	if err != nil || res.Name != "DEV-2024 · Linux" {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
+
+// Configured in another window meanwhile: a clear page in Portuguese, the
+// setup ends and nothing is saved here.
+func TestConfiguredElsewhere(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	srv := &Server{Now: func() time.Time { return now }}
+	h := &harness{t: t, client: &http.Client{Timeout: 10 * time.Second}}
+	srv.Save = func(keystore.Config) (string, error) {
+		return "", &os.PathError{Op: "open", Path: "/x", Err: os.ErrExist}
+	}
+	srv.CreateRecovery = func() (string, error) { return "", nil }
+	srv.Out, srv.Timeout = io.Discard, 10*time.Second
+	done := make(chan struct{})
+	srv.OpenBrowser = func(u string) error {
+		h.page = u
+		go func() {
+			defer close(done)
+			h.post("choose", url.Values{"method": {"totp"}})
+			m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+			code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+			_, p := h.post("totp", url.Values{"code": {code}})
+			if !strings.Contains(p, "Este computador já está configurado") || strings.Contains(p, "file already exists") {
+				t.Errorf("página sem o aviso claro: %s", p)
+			}
+		}()
+		return nil
+	}
+	res, err := srv.Run(context.Background())
+	<-done
+	if res != nil || !errors.Is(err, ErrConfiguredElsewhere) {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
+
+// Step 2 errors in plain Portuguese, without git's or the CLI's detail.
+func TestVaultErrorMessages(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{vault.ErrNoGit, "instale o git"},
+		{ErrVaultEmpty, "ainda não tem um cofre"},
+		{errors.New("o remote está vazio; num primeiro computador, escolha começar um cofre novo"), "ainda não tem um cofre"},
+		{errors.New("não foi possível acessar git@x:y.git: Could not read from remote repository."), "Confira o endereço"},
+	} {
+		got := vaultErrMsg(c.err)
+		if !strings.Contains(got, c.want) || strings.Contains(got, "remote") || strings.Contains(got, "Could not") {
+			t.Errorf("vaultErrMsg(%v) = %q", c.err, got)
+		}
+	}
+}
+
+// A wrong path shows a page of the EnvGuard, not the browser's.
+func TestNotFoundPage(t *testing.T) {
+	_, _ = run(t, &Server{}, func(h *harness) {
+		resp, err := h.client.Get(h.page + "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(b), "Página não encontrada") || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+			t.Errorf("404 = %d %s", resp.StatusCode, b)
+		}
+		h.post("cancel", nil)
+	})
+}
+
+// With HomeNext the last page says the home opens next, instead of asking to
+// type envguard in a terminal; without it, it names the shortcut too.
+func TestDoneHomeNext(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	for _, next := range []bool{true, false} {
+		_, err := run(t, &Server{Now: func() time.Time { return now }, HomeNext: next}, func(h *harness) {
+			enrollTOTP(t, h, now)
+			_, p := h.post("recovery", url.Values{"action": {"finish"}})
+			if next && (!strings.Contains(p, "A home abre em seguida") || strings.Contains(p, `class="code-box"`)) {
+				t.Error("HomeNext: página final sem 'A home abre em seguida' ou ainda com o comando")
+			}
+			if !next && (!strings.Contains(p, "atalho EnvGuard") || strings.Contains(p, "terminal:")) {
+				t.Error("sem HomeNext: página final sem o atalho")
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// One setup per installation: a second one asks the first to open its page
+// again and returns ErrAlreadyOpen; another installation is not answered.
+func TestSingleSetup(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	reopened := make(chan string, 4)
+	first := &Server{SinglePort: port, Install: "wsl:Ubuntu"}
+	_, _ = run(t, first, func(h *harness) {
+		page := h.page
+		defer h.post("cancel", nil)
+		h.get()
+		// A second setup of the same installation.
+		second := &Server{SinglePort: port, Install: "wsl:Ubuntu", Out: io.Discard,
+			Save:           func(keystore.Config) (string, error) { return "", errors.New("não deveria salvar") },
+			CreateRecovery: func() (string, error) { return "", nil },
+			OpenBrowser:    func(string) error { t.Error("o segundo setup abriu uma página própria"); return nil },
+		}
+		first.OpenBrowser = func(u string) error { reopened <- u; return nil }
+		if res, err := second.Run(context.Background()); res != nil || !errors.Is(err, ErrAlreadyOpen) {
+			t.Errorf("segundo setup: res=%+v err=%v", res, err)
+		}
+		select {
+		case u := <-reopened:
+			if u != page {
+				t.Errorf("reabriu %q, queria %q", u, page)
+			}
+		default:
+			t.Error("o primeiro setup não reabriu a página")
+		}
+		if askOpen(port, "windows") {
+			t.Error("respondeu a outra instalação")
+		}
+	})
 }
