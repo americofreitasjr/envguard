@@ -1464,8 +1464,20 @@ func deniedLine(reason string) string {
 }
 
 func formatAuditEvent(ev audit.Event) string {
-	ts := ev.Time.Format(time.RFC3339)
-	return fmt.Sprintf("%s %s %s %s", ts, ev.Type, ev.RequestID, shortField(ev))
+	ts := ev.Time.Local().Format("02/01/2006 15:04:05")
+	line := ts + "  " + eventLabel(ev.Type)
+	if s := shortField(ev); s != "" {
+		line += ": " + s
+	}
+	return line
+}
+
+// eventLabel names an audit event type for people, as the Auditoria page does.
+func eventLabel(t string) string {
+	if t == "projects" {
+		return "projetos"
+	}
+	return logpage.TypeLabel(t)
 }
 
 func shortField(ev audit.Event) string {
@@ -1552,6 +1564,23 @@ func shortField(ev audit.Event) string {
 			return "app autenticador"
 		}
 		return joinAny(ev.Fields["emails"])
+	case "projects":
+		folder, _ := ev.Fields["folder"].(string)
+		switch ev.Fields["action"] {
+		case "migrate":
+			return "projetos no formato novo"
+		case "rename":
+			return fmt.Sprintf("nome trocado: %v → %v", ev.Fields["from"], ev.Fields["to"])
+		case "join":
+			return "projetos juntados"
+		case "add_folder":
+			return "pasta incluída: " + folder
+		case "remove_folder":
+			return "pasta retirada: " + folder
+		}
+		return ""
+	case "recovery_created":
+		return "chave de recuperação nova"
 	case "exited":
 		return fmt.Sprint(ev.Fields["code"])
 	case "error":

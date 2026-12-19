@@ -157,7 +157,7 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 				named, row.Name = e, n
 			}
 		}
-		row.State, row.Class = "ligado pelo remote", "ok"
+		row.State, row.Class = "ligado pelo git do projeto", "ok"
 		if strings.HasPrefix(dir, "local/") {
 			row.State = "ligação manual"
 		}
@@ -340,7 +340,7 @@ func (h *homeVault) linkCandidates(entry string, scan []string) []homepage.LinkC
 			continue // the vault itself is never a project folder
 		}
 		seen[root] = true
-		note := "sem remote"
+		note := "sem repositório remoto no git"
 		if _, err := os.Stat(filepath.Join(root, ".env.example")); err == nil {
 			note += " · tem .env.example"
 		}
@@ -411,13 +411,13 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 	_ = audit.Open(h.a.auditPath()).Append("vault", "", fields)
 	switch {
 	case res.UpToDate:
-		return "Cofre em dia com o remote.", nil, nil
+		return "Cofre em dia com o repositório privado.", nil, nil
 	case res.Merged:
-		return "Alterações daqui e do remote juntadas e enviadas.", nil, nil
+		return "Alterações daqui e do repositório privado juntadas e enviadas.", nil, nil
 	case res.Pulled:
-		return "Alterações do remote trazidas.", nil, nil
+		return "Alterações do repositório privado trazidas.", nil, nil
 	default:
-		return "Alterações enviadas ao remote.", nil, nil
+		return "Alterações enviadas ao repositório privado.", nil, nil
 	}
 }
 
@@ -440,7 +440,7 @@ func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
 	return h.a.withHomeWindow(w, "Repositório conectado ao cofre.", "o repositório não foi conectado", func(b *App) int {
 		code := b.vaultRemote(url)
 		if code != 0 {
-			fmt.Fprintln(h.a.stderr(), "EnvGuard: o remote do cofre não foi gravado.")
+			fmt.Fprintln(h.a.stderr(), "EnvGuard: o repositório do cofre não foi gravado.")
 		}
 		return code
 	})

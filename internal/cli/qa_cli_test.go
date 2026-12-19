@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
@@ -181,5 +182,27 @@ func TestInitDetachedOpensProtect(t *testing.T) {
 	}
 	if s := out.String(); strings.Contains(s, "navegador") || strings.Contains(s, "30m0s") || strings.Contains(s, "outro terminal") {
 		t.Fatalf("mensagem: %q", s)
+	}
+}
+
+// Achado 17: o log mostra tipos em português e o vault aponta para a home.
+func TestLogAndVaultTexts(t *testing.T) {
+	ev := audit.Event{Type: "projects", Time: time.Now(), Fields: map[string]any{"action": "add_folder", "folder": "/home/ana/loja"}}
+	if got := formatAuditEvent(ev); !strings.Contains(got, "projetos: pasta incluída: /home/ana/loja") {
+		t.Errorf("projects: %q", got)
+	}
+	if got := formatAuditEvent(audit.Event{Type: "recovery_created", Time: time.Now()}); !strings.Contains(got, "recuperação criada: chave de recuperação nova") || strings.Contains(got, "recovery_created") {
+		t.Errorf("recovery_created: %q", got)
+	}
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	if err := os.MkdirAll(filepath.Join(app.VaultPath, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	app.Main([]string{"vault"})
+	if s := out.String(); strings.Contains(s, "vault remote") || strings.Contains(s, "Remote:") {
+		t.Errorf("vault: %q", s)
 	}
 }
