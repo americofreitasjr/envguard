@@ -50,6 +50,15 @@ input.code:focus { outline:none; border-color:var(--teal); box-shadow:0 0 0 3px 
 .done { text-align:center; } .done svg { display:block; margin:0 auto 8px; }
 dl { display:grid; grid-template-columns:120px 1fr; gap:8px 12px; margin:0; padding:16px; border:1px solid var(--line); border-radius:10px; font-size:13px; }
 dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all; } dd.mono { font:13px var(--mono); }
+/* Passo 2: só os campos da opção escolhida (doc 06 §26). Sem :has(), tudo à vista, como antes. */
+.so-sem-has { display:none; }
+@supports not selector(:has(*)) { .so-sem-has { display:inline; } }
+@supports selector(:has(*)) {
+  .so-repo, .so-perdi { display:none !important; }
+  form:has(input[name=cofre][value=existente]:checked) .so-repo,
+  form:has(input[name=cofre][value=perdi]:checked) .so-repo,
+  form:has(input[name=cofre][value=perdi]:checked) .so-perdi { display:flex !important; }
+}
 </style>
 </head>
 <body data-eg="gravando">
@@ -125,12 +134,12 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <span><b>Já uso o EnvGuard em outro computador</b><p>Traz o cofre do repositório privado. Depois, o outro computador dá acesso a este.</p></span></label>
 <label class="opt"><input type="radio" name="cofre" value="perdi"{{if eq .VaultMode "perdi"}} checked{{end}}>
 <span><b>Perdi meu computador</b><p>Traz o cofre e o abre com a chave de recuperação.</p>
-<span class="field" style="margin-top:10px"><b>Onde está a chave de recuperação</b><input name="recuperacao" value="{{.RecoverPath}}" placeholder="/media/pendrive/recuperacao-envguard.txt" autocomplete="off" spellcheck="false" style="width:100%;font:13px var(--mono);height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px"></span>
-<span style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" name="trocar" value="1"{{if .Rotate}} checked{{end}} style="margin:0;width:16px;height:16px">Trocar a chave de recuperação depois (recomendado)</span></span></label>
+<span class="field so-perdi" style="margin-top:10px"><b>Onde está a chave de recuperação</b><input name="recuperacao" value="{{.RecoverPath}}" placeholder="/media/pendrive/recuperacao-envguard.txt" autocomplete="off" spellcheck="false" style="width:100%;font:13px var(--mono);height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px"></span>
+<span class="so-perdi" style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" name="trocar" value="1"{{if .Rotate}} checked{{end}} style="margin:0;width:16px;height:16px">Trocar a chave de recuperação depois (recomendado)</span></span></label>
 </div>
-<label class="field" for="cofre_url"><b>Endereço do repositório do cofre</b>
+<label class="field so-repo" for="cofre_url"><b>Endereço do repositório do cofre</b>
 <input id="cofre_url" name="cofre_url" value="{{.VaultURL}}" placeholder="git@github.com:voce/envguard-cofre.git" autocomplete="off" spellcheck="false">
-<span class="hint">Só para as duas últimas opções. Usa as credenciais do seu git; nenhum token é pedido nem guardado.</span></label>
+<span class="hint"><span class="so-sem-has">Só para as duas últimas opções. </span>Usa as credenciais do seu git; nenhum token é pedido nem guardado.</span></label>
 </form>
 <div class="foot">
 <form method="post" action="{{.Base}}/back"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
