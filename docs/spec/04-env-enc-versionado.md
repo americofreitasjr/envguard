@@ -58,6 +58,8 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 | Dispositivo: **um único arquivo** | Identidade age + config de liberação (método; para o Google: issuer, client_id, e-mails permitidos; para o app autenticador: a chave TOTP; e a janela sem reautenticação, doc 01 §10.7), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
 | Dispositivo: auditoria | `audit.jsonl` (+ Event Log). É um log só de acréscimo, não uma base de dados; continua por ser requisito da especificação inicial |
 
+**Hash da cadeia (quarta rodada de QA, 19/12/2026).** Antes de calcular o hash de um evento, a auditoria normaliza os campos para a forma em que a conferência os lê de volta (um mapa JSON, com as chaves em ordem). Um campo gravado como struct, com as chaves em outra ordem (por exemplo a lista de arquivos de um pedido com o nome do projeto), dava outro hash na conferência e acusava "hash não confere" sem que nada tivesse sido alterado (achado B10 do manual). Teste: T129 (`TestAppendStructFieldsVerify`).
+
 **A config OIDC não pode ficar no `.env.enc`.** O agente pode editar o repositório; trocar o issuer por um provedor controlado por ele daria liberações falsas.
 
 ## 4. Comandos revisados
