@@ -12,6 +12,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -234,5 +235,69 @@ func TestExportVaultFileNamesProject(t *testing.T) {
 	}
 	if zp := app.zipPath(filepath.Join(app.VaultPath, "github.com", "voce", "api", "web", ".env.enc")); zp != "api/web/.env" {
 		t.Fatalf("zipPath remoto = %q", zp)
+	}
+}
+
+// Achado 74: com "Tirar também o acesso", a desinstalação é aprovada antes;
+// negada, o acesso deste computador fica como estava.
+func TestUninstallApprovedBeforeRevoke(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-74un00aa11bb22cc\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	dev := app.loadDeviceQuiet()
+	dev.Config.VaultRemote = filepath.Join(t.TempDir(), "remoto.git")
+	if err := keystore.Update(app.devicePath(), dev); err != nil {
+		t.Fatal(err)
+	}
+	var ops []string
+	app.Releaser = func(keystore.Config) release.Releaser {
+		return fakeReleaser{fn: func(_ context.Context, r *request.Request) (*release.Grant, error) {
+			ops = append(ops, r.Op)
+			return nil, &release.DenyError{Reason: "negado pelo usuário"}
+		}}
+	}
+	u := newHomeUninstall(app)
+	bin := filepath.Join(t.TempDir(), "envguard")
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	u.exe = func() (string, error) { return bin, nil }
+	u.run(true, true)
+	if len(ops) != 1 || ops[0] != "uninstall" {
+		t.Fatalf("aprovações pedidas: %v", ops)
+	}
+	enc := filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc")
+	if !hasRecipient(enc, dev.Recipient()) || !fileExists(bin) || u.finished() != "" {
+		t.Fatal("negada a desinstalação, mexeu no acesso ou removeu")
+	}
+}
+
+// Achado 88: Desinstalar → tudo também leva o home.log e a chave do
+// home --fechar.
+func TestUninstallRemovesHomeFiles(t *testing.T) {
+	tmp := t.TempDir()
+	app, _, _ := newTestApp(t, tmp)
+	app.AuditPath = filepath.Join(tmp, "estado", "audit.jsonl")
+	_ = os.MkdirAll(filepath.Dir(app.AuditPath), 0o700)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	approveAll(app)
+	app.HomePort = 47990
+	logf := filepath.Join(tmp, "estado", "home.log")
+	ctl := app.controlFile(instance.ControlPort(app.homePort()))
+	for _, p := range []string{logf, logf + ".old", ctl} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u := newHomeUninstall(app)
+	bin := filepath.Join(t.TempDir(), "envguard")
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	u.exe = func() (string, error) { return bin, nil }
+	u.run(true, false)
+	for _, p := range []string{logf, logf + ".old", ctl, filepath.Join(tmp, "estado")} {
+		if fileExists(p) {
+			t.Errorf("ficou %s", p)
+		}
+	}
+	if strings.Contains(u.finished(), "terminal") {
+		t.Errorf("mensagem final: %q", u.finished())
 	}
 }

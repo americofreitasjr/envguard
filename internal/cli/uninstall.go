@@ -160,21 +160,17 @@ func (u *homeUninstall) removeHook(dir string) error {
 }
 
 // run removes the program (all=false) or everything on this computer. It asks
-// for the code or the login first; with revoke, this computer's key also
+// for the code or the login first; with revoke, this computer's key then
 // leaves the vault files (one more approval), so the remote copy no longer
-// opens with it.
+// opens with it. The uninstall is approved before the access changes: a
+// denied or expired approval never leaves EnvGuard installed on a computer
+// that lost its access (achado 74 da bateria de QA).
 func (u *homeUninstall) run(all, revoke bool) {
 	a := u.a
 	stderr := a.stderr()
 	dev := a.loadDevice()
 	if dev == nil {
 		return
-	}
-	if all && revoke && dev.Config.VaultRemote != "" && len((&vault.Repo{Dir: a.vaultDir()}).Files()) > 0 {
-		if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
-			fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
-			return
-		}
 	}
 	mode := "programa"
 	if all {
@@ -184,7 +180,14 @@ func (u *homeUninstall) run(all, revoke bool) {
 		return map[string]any{"mode": mode}, nil
 	})
 	if code != 0 {
+		fmt.Fprintln(stderr, "EnvGuard: a desinstalação não foi aprovada; nada foi removido.")
 		return
+	}
+	if all && revoke && dev.Config.VaultRemote != "" && len((&vault.Repo{Dir: a.vaultDir()}).Files()) > 0 {
+		if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
+			fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
+			return
+		}
 	}
 	var removed, failed []string
 	rm := func(p string, dir bool) {
@@ -252,11 +255,7 @@ func (u *homeUninstall) run(all, revoke bool) {
 				removed = append(removed, p)
 			} else if runtime.GOOS == "windows" {
 				// The running executable cannot be deleted: delete it after the home closes.
-				// ping waits without reading the input: timeout.exe exits at once
-				// when its input is not a console, before the home has closed.
-				del := exec.Command("cmd", "/c", "ping -n 11 127.0.0.1 >nul & del /f /q \""+p+"\"")
-				winmode.HideConsole(del)
-				_ = del.Start()
+				deleteAfterHome(p)
 				removed = append(removed, p)
 			} else {
 				failed = append(failed, p)
@@ -269,12 +268,18 @@ func (u *homeUninstall) run(all, revoke bool) {
 	for _, p := range failed {
 		fmt.Fprintf(stderr, "EnvGuard: não foi possível remover %s\n", p)
 	}
+	if all {
+		// Last, so the lines above still go to home.log: the log of the home
+		// apart from the terminal and the key of home --fechar (doc 06
+		// §27.12), with the folder of the audit if it is left empty.
+		u.removeHomeFiles()
+	}
 	msg := "O EnvGuard foi removido deste computador."
 	if !all {
 		msg = "O programa foi removido. A chave deste computador, o cofre e a auditoria continuam; reinstalar continua de onde parou."
 	}
 	if len(failed) > 0 {
-		msg += " Alguns itens não puderam ser removidos; veja o terminal."
+		msg += " Não foi possível remover: " + strings.Join(failed, "; ") + "."
 	}
 	u.mu.Lock()
 	u.done = msg
@@ -283,6 +288,37 @@ func (u *homeUninstall) run(all, revoke bool) {
 		time.Sleep(time.Minute)
 		u.once.Do(func() { close(u.stopped) })
 	}()
+}
+
+// removeHomeFiles removes home.log (and home.log.old) and the key of the
+// control port of home --fechar. The home still running may hold home.log
+// open: on Windows it is deleted after the home closes.
+func (u *homeUninstall) removeHomeFiles() {
+	a := u.a
+	auditFile := a.auditPath()
+	if auditFile == "" {
+		return
+	}
+	if port := instance.ControlPort(a.homePort()); port > 0 {
+		_ = os.Remove(a.controlFile(port))
+	}
+	if log := winmode.LogPath(auditFile); log != "" {
+		for _, p := range []string{log, log + ".old"} {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) && runtime.GOOS == "windows" {
+				deleteAfterHome(p)
+			}
+		}
+	}
+	_ = os.Remove(filepath.Dir(auditFile)) // only if empty
+}
+
+// deleteAfterHome deletes p on Windows once the home has closed. ping waits
+// without reading the input: timeout.exe exits at once when its input is
+// not a console, before the home has closed.
+func deleteAfterHome(p string) {
+	del := exec.Command("cmd", "/c", "ping -n 11 127.0.0.1 >nul & del /f /q \""+p+"\"")
+	winmode.HideConsole(del)
+	_ = del.Start()
 }
 
 // noticeReg is what the approval notices registered (doc 06 §19.4, §19.6):
