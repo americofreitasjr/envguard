@@ -98,7 +98,7 @@ func TestT121WindowWatchExpires(t *testing.T) {
 	watch := func(f *fakeWatch) (windowWatch, *[]time.Time) {
 		var got []time.Time
 		w := f.watch()
-		w.expire = func(t time.Time) { got = append(got, t) }
+		w.expire = func(t time.Time, _ bool) { got = append(got, t) }
 		return w, &got
 	}
 

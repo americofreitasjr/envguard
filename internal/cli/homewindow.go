@@ -56,8 +56,9 @@ type windowWatch struct {
 	wait func(d time.Duration, stop <-chan struct{}) bool
 	// expire moves the time the home closes by itself (shown on the page):
 	// trackedHomeTimeout from now when the window shows, the time of today
-	// again when the page goes to the default browser. Nil: nothing.
-	expire func(time.Time)
+	// again when the page goes to the default browser. inWindow says which.
+	// Nil: nothing.
+	expire func(t time.Time, inWindow bool)
 
 	poll, startWait, limit time.Duration
 }
@@ -91,9 +92,9 @@ func sleepOrStop(d time.Duration, stop <-chan struct{}) bool {
 func (w windowWatch) run(stop <-chan struct{}) watchEnd {
 	start := w.now()
 	seen, misses, fell := false, 0, false
-	expire := func(t time.Time) {
+	expire := func(t time.Time, inWindow bool) {
 		if w.expire != nil {
-			w.expire(t)
+			w.expire(t, inWindow)
 		}
 	}
 	for {
@@ -103,7 +104,7 @@ func (w windowWatch) run(stop <-chan struct{}) watchEnd {
 		elapsed := w.now().Sub(start)
 		if w.fellBack() || (!seen && elapsed >= w.startWait) {
 			if !fell && seen {
-				expire(start.Add(w.limit)) // it had grown when the window showed
+				expire(start.Add(w.limit), false) // it had grown when the window showed
 			}
 			fell = true
 			if elapsed >= w.limit {
@@ -113,7 +114,7 @@ func (w windowWatch) run(stop <-chan struct{}) watchEnd {
 		}
 		if w.inUse() {
 			if !seen {
-				expire(w.now().Add(trackedHomeTimeout))
+				expire(w.now().Add(trackedHomeTimeout), true)
 			}
 			seen, misses = true, 0
 			continue

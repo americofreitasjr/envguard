@@ -301,6 +301,7 @@ type Server struct {
 	csrf    string
 	expires time.Time
 	extend  chan struct{} // SetExpires moved expires
+	window  bool          // shown in the application window it follows
 	mu      sync.Mutex
 	busy    bool
 	actions sync.WaitGroup // the action started by start, while it runs
@@ -345,13 +346,14 @@ type checkItem struct {
 }
 
 type pageData struct {
-	Audit   any // logpage data for the Auditoria page
-	Page    string
-	Title   string
-	Base    string
-	Nav     []nav
-	Expires string
-	Status  Status
+	Audit    any // logpage data for the Auditoria page
+	Page     string
+	Title    string
+	Base     string
+	Nav      []nav
+	Expires  string
+	InWindow bool // the home closes with the application window
+	Status   Status
 	// GrantKey and GrantName prefill "Dar acesso a outro computador" (doc 06
 	// §20.3).
 	GrantKey, GrantName string
@@ -907,6 +909,15 @@ func (s *Server) SetExpires(t time.Time) {
 	}
 }
 
+// SetInWindow says whether the page is in the application window that the
+// home follows: the side bar then says that closing the window closes the
+// home, instead of the terminal (doc 06 §27.7).
+func (s *Server) SetInWindow(on bool) {
+	s.mu.Lock()
+	s.window = on
+	s.mu.Unlock()
+}
+
 func (s *Server) expiresAt() time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1136,6 +1147,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		Base:         base,
 		Status:       st,
 		Expires:      s.expiresAt().Format("15:04"),
+		InWindow:     s.inWindow(),
 		Install:      s.InstallName,
 		Csrf:         s.csrf,
 		CanExport:    s.Export != nil && st.Configured,
@@ -1556,4 +1568,10 @@ func containsString(list []string, s string) bool {
 func setHeaders(w http.ResponseWriter) {
 	logpage.SetHeaders(w)
 	w.Header().Set("Content-Security-Policy", webui.CSP())
+}
+
+func (s *Server) inWindow() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.window
 }

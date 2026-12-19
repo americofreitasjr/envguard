@@ -317,3 +317,20 @@ func TestHomeSetExpires(t *testing.T) {
 		t.Fatal("a home não encerrou na hora nova")
 	}
 }
+
+// In the application window it follows, the side bar says that closing the
+// window closes the home; elsewhere, the time and the terminal (doc 06 §27.7).
+func TestFooterInWindow(t *testing.T) {
+	s, _, _ := setup(t)
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(body, "Fechar o terminal encerra a home") || strings.Contains(body, "Fechar esta janela") {
+		t.Fatal("fora da janela, o rodapé deveria falar do terminal")
+	}
+	s.SetInWindow(true)
+	body, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(body, "Fechar esta janela encerra a home") || strings.Contains(body, "Fechar o terminal") {
+		t.Fatal("na janela, o rodapé deveria falar da janela")
+	}
+}

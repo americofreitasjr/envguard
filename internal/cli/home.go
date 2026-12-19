@@ -131,10 +131,11 @@ func (a *App) serveHome(args []string, scan stringList, startPath string) int {
 	if tracked {
 		watch := newWindowWatch()
 		var page *homepage.Server
-		watch.expire = func(t time.Time) {
+		watch.expire = func(t time.Time, inWindow bool) {
 			if page == nil {
 				page = <-srvc
 			}
+			page.SetInWindow(inWindow)
 			page.SetExpires(t)
 		}
 		go func() {
