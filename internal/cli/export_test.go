@@ -163,7 +163,7 @@ func TestExportSingleEncrypted(t *testing.T) {
 			}
 		}
 	})
-	msg, err := app.exportFiles(context.Background(), opExport, []string{file}, "envguard edit")
+	msg, err := app.exportFiles(context.Background(), opExport, []string{file}, originEditor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestExportZipPlain(t *testing.T) {
 		}
 		zipData, header = b, resp.Header
 	})
-	if _, err := app.exportFiles(context.Background(), opExportAll, []string{f1, f2}, "envguard home"); err != nil {
+	if _, err := app.exportFiles(context.Background(), opExportAll, []string{f1, f2}, originHome); err != nil {
 		t.Fatal(err)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
@@ -281,7 +281,7 @@ func TestExportZipPlain(t *testing.T) {
 	if format != "texto_puro" {
 		t.Errorf("format = %v", format)
 	}
-	if list, ok := origin.([]any); !ok || len(list) == 0 || list[0] != "envguard home" {
+	if list, ok := origin.([]any); !ok || len(list) == 0 || list[0] != originHome {
 		t.Errorf("origin = %v", origin)
 	}
 }

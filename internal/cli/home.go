@@ -433,7 +433,7 @@ func findRecoveryFile() string {
 // name in "▸ nomes" (§27.4).
 func (a *App) editFromHome(w *homepage.Window, file, key string) (string, error) {
 	return a.withHomeWindow(w, "", "a edição não foi concluída", func(b *App) int {
-		return b.editWith(file, "envguard home", false, key)
+		return b.editWith(file, originHome, false, key)
 	})
 }
 
@@ -449,7 +449,7 @@ func (a *App) exportFromHome(ctx context.Context, w *homepage.Window, files []st
 	defer cancel()
 	stopCancel := context.AfterFunc(w.Context(), cancel)
 	defer stopCancel()
-	msg, err := b.exportFiles(ctx, opExportAll, files, "envguard home")
+	msg, err := b.exportFiles(ctx, opExportAll, files, originHome)
 	if r := l.deniedText(); r != "" {
 		fmt.Fprintln(stderr, "EnvGuard: exportação negada.")
 		return r, nil

@@ -181,7 +181,7 @@ func editPath(t encTarget) string {
 }
 
 // editFile runs the edit flow for one file; origin, when set, is shown first in
-// the heuristic origin (e.g. "envguard home").
+// the heuristic origin (e.g. originHome).
 func (a *App) editFile(path, origin string) int { return a.editWith(path, origin, false, "") }
 
 // editWith is editFile; byDefault says the file is the folder's default,
@@ -241,6 +241,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	}
 	if origin != "" {
 		req.Origin = append([]string{origin}, req.Origin...)
+		req.Cwd = req.ProjectRoot // the home's own folder says nothing here
 	}
 	absFile, _ := filepath.Abs(*file)
 	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
@@ -288,7 +289,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 				go func() {
 					defer exports.Done()
 					defer exportBusy.Store(false)
-					msg, err := own.exportFiles(ctx, opExport, []string{absFile}, "envguard edit")
+					msg, err := own.exportFiles(ctx, opExport, []string{absFile}, originEditor)
 					if err != nil {
 						fmt.Fprintf(stderr, "exportação: %v\n", err)
 						return
