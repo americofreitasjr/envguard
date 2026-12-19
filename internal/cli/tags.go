@@ -175,18 +175,66 @@ func (a *App) filesDir() string {
 		return cwd
 	}
 	_, root := a.projectEntry(cwd)
-	root, here := filepath.Clean(root), filepath.Clean(cwd)
-	if root == "" || root == here || !strings.HasPrefix(here, root+string(filepath.Separator)) {
+	// Compare by the resolved form: the project folder may come from git or
+	// the registry resolved (/private/var on macOS) and the current folder
+	// by a link (/var). The folders returned keep the form of cwd.
+	rel, ok := relInside(root, cwd)
+	if !ok || rel == "." {
 		return cwd
 	}
-	for d := filepath.Dir(here); ; d = filepath.Dir(d) {
+	d := filepath.Clean(cwd)
+	for range strings.Split(rel, string(filepath.Separator)) {
+		d = filepath.Dir(d)
 		if len(a.projectFiles(d)) > 0 {
 			return d
 		}
-		if d == root || filepath.Dir(d) == d {
-			return cwd
+	}
+	return cwd
+}
+
+// relInside is the path of dir relative to root when dir is root or a folder
+// inside it, comparing the link-resolved forms of both.
+func relInside(root, dir string) (string, bool) {
+	if root == "" || dir == "" {
+		return "", false
+	}
+	rel, err := filepath.Rel(canonDir(root), canonDir(dir))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return rel, true
+}
+
+// canonDir is the absolute, link-resolved form of a folder, for comparing
+// folders reached by different paths. It is never shown.
+func canonDir(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	return filepath.Clean(p)
+}
+
+// sameForm is root (a folder that contains dir, as git gives it, resolved)
+// in the form of dir, so the path shown is the one the person used; root
+// itself when dir is not inside it.
+func sameForm(dir, root string) string {
+	rel, ok := relInside(root, dir)
+	if !ok {
+		return root
+	}
+	d := filepath.Clean(dir)
+	if rel != "." {
+		for range strings.Split(rel, string(filepath.Separator)) {
+			d = filepath.Dir(d)
 		}
 	}
+	if canonDir(d) != canonDir(root) {
+		return root
+	}
+	return d
 }
 
 // resolveNamed is resolveEnc for a file given by name (-f, edit <arquivo>): in

@@ -103,10 +103,16 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 	seen := map[string]bool{}
 	var dirs []string
 	add := func(d string) {
-		if d == "" || seen[d] || !filepath.IsAbs(d) {
+		if d == "" || !filepath.IsAbs(d) {
 			return
 		}
-		seen[d] = true
+		// The same folder by a link and by its resolved path (/var and
+		// /private/var on macOS) is listed once, in the first form seen.
+		k := canonDir(d)
+		if seen[k] {
+			return
+		}
+		seen[k] = true
 		dirs = append(dirs, d)
 	}
 	for _, r := range roots {
@@ -119,7 +125,7 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 			for _, k := range []string{"project_root", "project", "cwd", "folder", "previous_folder"} {
 				if s, ok := ev.Fields[k].(string); ok && s != "" {
 					if r := gitRoot(s); r != "" {
-						add(r)
+						add(sameForm(s, r))
 					} else {
 						add(s)
 					}

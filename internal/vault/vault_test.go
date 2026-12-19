@@ -391,3 +391,21 @@ func TestGitErrorLine(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// A path reached by a link to a file that does not exist yet, in folders
+// that do not exist yet, is inside the vault (/var -> /private/var on macOS).
+func TestContainsThroughLinkNotYetCreated(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("sem link simbólico: %v", err)
+	}
+	r := &Repo{Dir: filepath.Join(real, "cofre")}
+	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(link, "cofre", "github.com", "voce", "api", "web", ".env.enc")
+	if rel, ok := r.Contains(p); !ok || rel != "github.com/voce/api/web/.env.enc" {
+		t.Fatalf("Contains = %q, %v", rel, ok)
+	}
+}

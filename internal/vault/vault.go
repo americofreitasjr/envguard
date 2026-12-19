@@ -248,15 +248,21 @@ func realPath(p string) string {
 	if abs, err := filepath.Abs(p); err == nil {
 		p = abs
 	}
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		p = r
-	} else if d, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
-		// A file just removed (a commit of a deletion) no longer resolves:
-		// resolve its folder, or /var vs /private/var (macOS) and short names
-		// (Windows) put it outside the vault.
-		p = filepath.Join(d, filepath.Base(p))
+	p = filepath.Clean(p)
+	// A file just removed (a commit of a deletion) or not yet created no
+	// longer resolves: resolve its nearest existing folder and keep the rest,
+	// or /var vs /private/var (macOS) and short names (Windows) put it
+	// outside the vault.
+	rest := ""
+	for d := p; ; d = filepath.Dir(d) {
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			return filepath.Join(r, rest)
+		}
+		if filepath.Dir(d) == d {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(d), rest)
 	}
-	return filepath.Clean(p)
 }
 
 // ---------------------------------------------------------------- repository
