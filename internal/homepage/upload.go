@@ -42,6 +42,9 @@ type upFile struct {
 	Tag    string
 	Dir    string
 	DirErr string
+	// Project is the registry project chosen by name (doc 06 §24); empty
+	// with Dir, a folder of this machine, or with neither: A organizar.
+	Project string
 	// Default marks the file as the folder's default (doc 06 §22.2).
 	Default bool
 }
@@ -61,6 +64,7 @@ type uploadView struct {
 	Rows     []upFile
 	Valid    int
 	Folders  []string
+	Projects []RegProject // registry projects, chosen by name (doc 06 §24)
 	Done     []string
 	OK, Left int
 }
@@ -326,7 +330,19 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			continue
 		}
 		f.DirErr = ""
-		f.Dir = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))
+		f.Dir, f.Project = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i))), ""
+		// With projects in the registry, the project is chosen by name; a
+		// folder is typed only for a new project ("nova").
+		if pick := r.PostFormValue(fmt.Sprintf("projeto-%d", i)); pick != "nova" && s.hasProjects() {
+			f.Dir = ""
+			if pick != "" {
+				if !s.knownProject(pick) {
+					f.DirErr, bad = "esse projeto não existe mais; escolha outro", true
+					continue
+				}
+				f.Project = pick
+			}
+		}
 		tag, err := envfile.NormalizeTag(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		if err != nil {
@@ -341,15 +357,22 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		if f.Err != "" || !f.Default {
 			continue
 		}
-		if f.Dir == "" {
+		dir := f.Dir
+		if f.Project != "" {
+			if dir = s.projectFolderHere(f.Project); dir == "" {
+				f.DirErr, bad = "para ser o padrão, o projeto precisa de uma pasta neste computador", true
+				continue
+			}
+		}
+		if dir == "" {
 			f.DirErr, bad = "para ser o padrão, escolha o projeto", true
 			continue
 		}
-		if other, ok := marked[filepath.Clean(f.Dir)]; ok {
+		if other, ok := marked[filepath.Clean(dir)]; ok {
 			f.DirErr, bad = "só um padrão por pasta (já marcado: "+other+")", true
 			continue
 		}
-		marked[filepath.Clean(f.Dir)] = f.Name
+		marked[filepath.Clean(dir)] = f.Name
 	}
 	if bad {
 		s.put(p)
@@ -359,13 +382,17 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		if f.Err != "" {
 			continue
 		}
-		if f.Dir != "" {
-			msg, err := s.OrganizeLink(f.Rel, "", f.Dir, "", f.Tag, false)
+		if f.Dir != "" || f.Project != "" {
+			msg, err := s.OrganizeLink(f.Rel, f.Project, f.Dir, "", f.Tag, false)
 			if err == nil {
 				p.done = append(p.done, "✓ "+msg)
 				p.ok++
 				if f.Default {
-					if _, err := s.SetDefault(f.Dir, path.Base(f.Rel)); err != nil {
+					dir := f.Dir
+					if f.Project != "" {
+						dir = s.projectFolderHere(f.Project)
+					}
+					if _, err := s.SetDefault(dir, path.Base(f.Rel)); err != nil {
 						p.done = append(p.done, fmt.Sprintf("  %s não virou o padrão: %v", f.Name, err))
 					} else {
 						p.done = append(p.done, fmt.Sprintf("  %s é o padrão da pasta", path.Base(f.Rel)))
@@ -430,12 +457,38 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project})
 		if f.Err == "" {
 			v.Valid++
 		}
 	}
 	s.mu.Unlock()
 	v.Folders = s.folders()
+	if s.Registry != nil {
+		v.Projects = s.Registry().Projects
+	}
 	return v
+}
+
+// hasProjects says whether the registry has projects to choose by name.
+func (s *Server) hasProjects() bool {
+	return s.Registry != nil && len(s.Registry().Projects) > 0
+}
+
+// projectFolderHere is the first folder of project id on this machine, or "".
+func (s *Server) projectFolderHere(id string) string {
+	if s.Registry == nil {
+		return ""
+	}
+	for _, p := range s.Registry().Projects {
+		if p.ID != id {
+			continue
+		}
+		for _, f := range p.Folders {
+			if f.Mine {
+				return f.Path
+			}
+		}
+	}
+	return ""
 }

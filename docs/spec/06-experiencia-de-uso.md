@@ -1133,6 +1133,7 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - **Seletor de pastas:** mostra o selo **git**, mas não o remote (seria um `git` por pasta listada). Links e pastas ocultas ficam de fora; no máximo 300 pastas por nível.
 - **Ligar a um projeto** (A organizar) escolhe o projeto pelo nome, com **Projeto novo** para uma pasta deste computador; um projeto sem pasta aqui recebe o arquivo direto no cofre. No **Cofre**, a coluna Projeto mostra o nome, com a entrada embaixo.
 - **Proteger um projeto** ganhou **Escolher a pasta…** e ainda não pergunta o nome: o projeto nasce com o nome do repositório ou da pasta, e **Renomear** troca depois.
+- **Enviar arquivos → Conferir: tag e projeto** (19/12/2026): o projeto de cada arquivo também é escolhido pelo nome, numa lista, com **Escolher depois** (A organizar) e **Projeto novo, numa pasta…**, que mostra o campo da pasta (CSS `:has()`; sem ele, o campo fica sempre visível). O **Padrão** usa a pasta do projeto neste computador; projeto sem pasta aqui não pode ser padrão. Sem projetos no registro, continua o campo da pasta.
 
 ## 25. Salvar sem esperar o repositório e scripts da home
 

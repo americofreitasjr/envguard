@@ -182,7 +182,9 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Enviar arquivos](img/16-enviar-modal.png)
 
-Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e informar a pasta do projeto. Sem pasta, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar na pasta (UC-32): um por pasta, e só com a pasta preenchida.
+Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e escolher o projeto pelo nome, na lista. Para um projeto que ainda não existe, escolha **Projeto novo, numa pasta…** e informe a pasta. Com **Escolher depois**, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar na pasta (UC-32): um por pasta, e só com um projeto que tenha pasta neste computador.
+
+> A tela abaixo ainda mostra o campo antigo, em que se escrevia a pasta; agora o projeto é escolhido pelo nome.
 
 ![Conferir tag e projeto](img/17-enviar-conferir.png)
 

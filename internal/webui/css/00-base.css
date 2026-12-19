@@ -109,3 +109,11 @@ dialog::backdrop { background:rgba(16,24,40,.45); }
   .solo { margin:16px; padding:20px; }
   .modal:target, .modal.open { padding:12px; } .modal .box { padding:18px; }
 }
+
+/* Projeto no envio de arquivos: escolhido pelo nome; a pasta só para um projeto novo */
+.upproj { display:flex; flex-direction:column; gap:6px; }
+.upproj select { height:40px; width:100%; }
+@supports selector(:has(*)) {
+  .upproj .upnova { display:none; }
+  .upproj:has(option[value=nova]:checked) .upnova { display:block; }
+}

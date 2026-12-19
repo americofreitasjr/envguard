@@ -67,6 +67,9 @@ func uploadServer(t *testing.T) (*Server, string, *fakeOrganize) {
 				return "", &NameConflict{Name: ".env.enc", Suggest: ".env-2.enc", Added: 1, Replaced: 1}
 			}
 		}
+		if project != "" {
+			d = "projeto:" + project
+		}
 		f.linked[rel], f.tags[rel] = d, tag
 		return filepath.Base(rel) + " ligado a " + filepath.Base(d), nil
 	}
@@ -425,4 +428,85 @@ func TestUploadMarksDefault(t *testing.T) {
 		t.Fatalf("padrão marcado = %v", marked)
 	}
 	_ = dir
+}
+
+// With projects in the registry, the Conferir screen chooses the project by
+// name, like Ligar; a folder is typed only for a new project.
+func TestUploadProjectByName(t *testing.T) {
+	s, _, f := uploadServer(t)
+	here := t.TempDir()
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{
+			{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/voce/loja", Folders: []RegFolder{{Machine: "este", Path: here, Mine: true}}, Here: true},
+			{ID: "bbbb2222bbbb2222", Name: "Pagamentos", Entry: "github.com/voce/pagamentos"},
+		}}
+	}
+	var marked []string
+	var mu sync.Mutex
+	s.SetDefault = func(d, file string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		marked = append(marked, d+"|"+file)
+		return "ok", nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_nm_d1\n"}, part{"prd.env", "A=ENVGUARD_CANARY_nm_p1\n"}, part{"hml.env", "A=ENVGUARD_CANARY_nm_h1\n"})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)[1]
+	if !strings.Contains(page, `<select name="projeto-0"`) || !strings.Contains(page, `<option value="aaaa1111aaaa1111">Loja</option>`) ||
+		!strings.Contains(page, `>Pagamentos</option>`) || !strings.Contains(page, `<option value="nova"`) {
+		t.Fatal("projeto não é escolhido pelo nome")
+	}
+	if strings.Contains(page, `placeholder="Escolher depois"`) {
+		t.Fatal("ainda pede o caminho da pasta")
+	}
+	proj := t.TempDir()
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"},
+		"projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"dev"}, "padrao-0": {"1"},
+		"projeto-1": {"bbbb2222bbbb2222"}, "tag-1": {"prd"}, "padrao-1": {"1"},
+		"projeto-2": {"nova"}, "pasta-2": {proj}, "tag-2": {"hml"}}
+	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "precisa de uma pasta neste computador") ||
+		!strings.Contains(page, `<option value="bbbb2222bbbb2222" selected>`) {
+		t.Fatalf("padrão sem pasta aqui = %d", code)
+	}
+	form.Del("padrao-1")
+	form.Set("projeto-3", "cccc")
+	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
+		t.Fatalf("guardar = %d", code)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.linked["a-organizar/dev.env.enc"] != "projeto:aaaa1111aaaa1111" || f.linked["a-organizar/prd.env.enc"] != "projeto:bbbb2222bbbb2222" || f.linked["a-organizar/hml.env.enc"] != proj {
+		t.Fatalf("ligações = %v", f.linked)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(marked) != 1 || marked[0] != here+"|dev.env.enc" {
+		t.Fatalf("padrão = %v", marked)
+	}
+}
+
+// A project that left the registry is refused, and nothing moves.
+func TestUploadUnknownProject(t *testing.T) {
+	s, _, f := uploadServer(t)
+	s.Registry = func() RegView { return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja"}}} }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_nm_x1\n"})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)[1]
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"ffffffffffffffff"}, "tag-0": {"dev"}}
+	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "não existe mais") {
+		t.Fatalf("projeto inexistente = %d", code)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.linked) != 0 {
+		t.Fatal("ligou a projeto inexistente")
+	}
 }
