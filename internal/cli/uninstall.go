@@ -355,6 +355,13 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) {
 			}
 		}
 	}
+	if err == nil && runtime.GOOS != "windows" {
+		// The PATH line of install.sh (doc 06 §30.2), only this
+		// installation's and only if no EnvGuard is left in that folder.
+		for _, rc := range removePathLines(filepath.Dir(exe), instance.Display()) {
+			removed = append(removed, rc+" (linha do PATH)")
+		}
+	}
 	for _, p := range removed {
 		fmt.Fprintf(stderr, "EnvGuard: removido %s\n", p)
 	}
@@ -580,4 +587,58 @@ func fileExists(p string) bool {
 func isEmptyDir(p string) bool {
 	entries, err := os.ReadDir(p)
 	return err == nil && len(entries) == 0
+}
+
+// removePathLines takes out of ~/.bashrc and ~/.zshrc the line install.sh
+// added for dir with this installation's mark (doc 06 §30.2): exactly
+// `export PATH="<dir>:$PATH" # <mark>`, so the line of the other installation
+// (EnvGuard or EnvGuard RC) and the user's own lines stay. Nothing is touched
+// while another EnvGuard executable is still in dir. It returns the files
+// changed.
+func removePathLines(dir, mark string) []string {
+	for _, name := range []string{"envguard", "envguard-rc", "envguardw", "envguard-rcw"} {
+		for _, ext := range []string{"", ".exe"} {
+			if fileExists(filepath.Join(dir, name+ext)) {
+				return nil
+			}
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	line := `export PATH="` + dir + `:$PATH" # ` + mark
+	var changed []string
+	for _, rc := range []string{".bashrc", ".zshrc"} {
+		p := filepath.Join(home, rc)
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		lines := strings.SplitAfter(string(data), "\n")
+		out := make([]string, 0, len(lines))
+		found := false
+		for i, l := range lines {
+			if strings.TrimRight(l, "\r\n") == line {
+				found = true
+				// The blank line install.sh put before it goes too.
+				if n := len(out); n > 0 && strings.TrimSpace(out[n-1]) == "" && i > 0 {
+					out = out[:n-1]
+				}
+				continue
+			}
+			out = append(out, l)
+		}
+		if !found {
+			continue
+		}
+		if os.WriteFile(p, []byte(strings.Join(out, "")), info.Mode().Perm()) == nil {
+			changed = append(changed, p)
+		}
+	}
+	return changed
 }

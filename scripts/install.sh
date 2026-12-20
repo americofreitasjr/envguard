@@ -1,8 +1,9 @@
 #!/bin/sh
 # Instalador do EnvGuard para Linux, WSL e macOS.
 #   curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh
-# Variáveis opcionais: ENVGUARD_VERSION (ex.: v0.1.2; padrão: última) e
-# ENVGUARD_INSTALL_DIR (padrão: ~/.local/bin). Não usa sudo.
+# Variáveis opcionais: ENVGUARD_VERSION (ex.: v0.1.2; padrão: última),
+# ENVGUARD_INSTALL_DIR (padrão: ~/.local/bin) e ENVGUARD_NO_MODIFY_PATH=1 (não
+# pergunta se acrescenta a pasta ao PATH). Não usa sudo.
 # A instalação de teste (doc 06 §23) usa install-rc.sh, que chama este
 # instalador com ENVGUARD_INSTALACAO=teste: comando envguard-rc, separado do
 # envguard.
@@ -60,12 +61,62 @@ mv "$tmp/$bin" "$dir/$cmd"
 echo "Instalado em $dir/$cmd"
 "$dir/$cmd" version
 
+# ---- seção 30.2: PATH (doc 06 §30.2) ----
+# Sem a pasta no PATH, pergunta (padrão N) se acrescenta uma linha marcada ao
+# ~/.bashrc (~/.zshrc no zsh). A pergunta lê de /dev/tty, porque a entrada do
+# curl | sh é o próprio script, e só aparece com a saída num terminal; sem
+# resposta em 30 s, vale N. ENVGUARD_NO_MODIFY_PATH=1 não pergunta. O
+# Desinstalar da home remove só a linha com a marca desta instalação.
+run="$cmd"
 case ":$PATH:" in
   *":$dir:"*) ;;
-  *) echo
-     echo "aviso: $dir não está no PATH. Adicione ao seu ~/.bashrc ou ~/.zshrc:"
-     echo "  export PATH=\"$dir:\$PATH\"" ;;
+  *)
+    case "$dir" in
+      "$HOME"/*) run="~${dir#"$HOME"}/$cmd" ;;
+      *) run="$dir/$cmd" ;;
+    esac
+    case "${SHELL:-}" in
+      */zsh) rcname=.zshrc ;;
+      *) rcname=.bashrc ;;
+    esac
+    rc="$HOME/$rcname"
+    line="export PATH=\"$dir:\$PATH\" # $nome"
+    _eg_tty="${_eg_tty:-/dev/tty}"
+    _eg_wait="${_eg_wait:-30}"
+    if [ -z "${_eg_ask:-}" ] && [ -t 1 ] && { : <"$_eg_tty"; } 2>/dev/null; then _eg_ask=1; fi
+    added=""
+    if [ -f "$rc" ] && grep -qxF "$line" "$rc" 2>/dev/null; then
+      added=1 # já está lá: falta só abrir um novo terminal
+    elif [ "${ENVGUARD_NO_MODIFY_PATH:-}" != 1 ] && [ -n "${_eg_ask:-}" ]; then
+      case "$dir" in
+        "$HOME"/*) shown="~${dir#"$HOME"}" ;;
+        *) shown="$dir" ;;
+      esac
+      printf 'Acrescentar %s ao PATH no ~/%s? [s/N] ' "$shown" "$rcname"
+      ans_file=$(mktemp)
+      ( IFS= read -r r <"$_eg_tty" && printf '%s' "$r" >"$ans_file" ) 2>/dev/null &
+      reader=$!
+      ( sleep "$_eg_wait"; kill "$reader" 2>/dev/null ) &
+      killer=$!
+      wait "$reader" 2>/dev/null || :
+      kill "$killer" 2>/dev/null || :
+      ans=$(cat "$ans_file" 2>/dev/null || :)
+      rm -f "$ans_file"
+      [ -n "$ans" ] || echo
+      case "$ans" in
+        s|S|sim|Sim|SIM|y|Y)
+          if printf '\n%s\n' "$line" >>"$rc"; then added=1; fi ;;
+      esac
+    fi
+    echo
+    if [ -n "$added" ]; then
+      echo "PATH: $dir está no ~/$rcname. Abra um novo terminal para usar só $cmd."
+    else
+      echo "aviso: $dir não está no PATH. Adicione ao seu ~/.bashrc ou ~/.zshrc:"
+      echo "  export PATH=\"$dir:\$PATH\""
+    fi ;;
 esac
+# ---- fim da seção 30.2 ----
 # ---- seção 19: avisos de aprovação (doc 06 §19.6) ----
 # No Linux com área de trabalho (fora do WSL, que usa os avisos do Windows): o
 # ícone do escudo para os avisos do notify-send e um lançador que abre a home no
@@ -92,10 +143,10 @@ fi
 echo
 if "$dir/$cmd" __info-publica 2>/dev/null | grep -q '"configurado":true'; then
   configurado=1
-  echo "Este computador já está configurado. Para abrir a home: $cmd"
+  echo "Este computador já está configurado. Para abrir a home: $run"
 else
   configurado=""
-  echo "Próximo passo (fora do agente de IA): $cmd"
+  echo "Próximo passo (fora do agente de IA): $run"
 fi
 
 # §20 (doc 06): o Windows e o WSL do mesmo computador sao duas instalacoes,
@@ -113,7 +164,7 @@ if [ -n "${WSL_DISTRO_NAME:-}" ]; then
   echo
   if [ -n "$winexe" ] && [ -f "$winexe" ]; then
     echo "Este é o WSL ($WSL_DISTRO_NAME). O $nome do Windows já está instalado neste computador."
-    [ -n "${configurado:-}" ] || echo "Próximo passo, aqui no WSL: $cmd (oferece usar o mesmo cofre do Windows)."
+    [ -n "${configurado:-}" ] || echo "Próximo passo, aqui no WSL: ${run:-$cmd} (oferece usar o mesmo cofre do Windows)."
   else
     echo "Este é o WSL ($WSL_DISTRO_NAME). Para projetos do Windows, instale também no Windows (no PowerShell):"
     # A dica instala o mesmo tipo e a mesma versão deste lado.

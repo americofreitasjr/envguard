@@ -475,3 +475,62 @@ func TestT166SetupConnectsEmptyRepository(t *testing.T) {
 	app.send.close(10 * time.Second)
 	app.send = nil
 }
+
+// T164 (doc 06 §30.2): o Desinstalar tira do ~/.bashrc e do ~/.zshrc só a
+// linha do PATH com a marca desta instalação, e só quando não sobra outro
+// executável do EnvGuard na pasta; a linha da outra instalação e as do
+// usuário ficam.
+func TestT164UninstallRemovesOwnPathLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install.sh")
+	}
+	// HOME first, in a temporary folder: the test writes .bashrc and .zshrc.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	app, _ := vaultProject(t, "", "SECRET=EGCAN-30un00aa11bb22cc\n")
+	approveAll(app)
+	if h, _ := os.UserHomeDir(); h != home {
+		t.Fatalf("HOME fora da pasta temporária: %s", h)
+	}
+	dir := filepath.Join(t.TempDir(), "bin")
+	_ = os.MkdirAll(dir, 0o755)
+	bin := filepath.Join(dir, "envguard")
+	rc := filepath.Join(dir, "envguard-rc")
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	_ = os.WriteFile(rc, []byte("binario"), 0o755)
+	own := `export PATH="` + dir + `:$PATH" # EnvGuard`
+	other := `export PATH="` + dir + `:$PATH" # EnvGuard RC`
+	mine := "alias ll='ls -l'\n"
+	bashrc := filepath.Join(home, ".bashrc")
+	zshrc := filepath.Join(home, ".zshrc")
+	_ = os.WriteFile(bashrc, []byte(mine+"\n"+own+"\n"+"\n"+other+"\n"), 0o644)
+	_ = os.WriteFile(zshrc, []byte(mine+"\n"+own+"\n"), 0o600)
+
+	uninstall := func() {
+		u := newHomeUninstall(app)
+		u.exe = func() (string, error) { return bin, nil }
+		u.runWith(app, false, false)
+	}
+	read := func(p string) string { b, _ := os.ReadFile(p); return string(b) }
+
+	// envguard-rc is still in the folder: nothing changes.
+	uninstall()
+	if fileExists(bin) || !strings.Contains(read(bashrc), own) || !strings.Contains(read(zshrc), own) {
+		t.Fatalf("com outro executável na pasta, mexeu no PATH: %q", read(bashrc))
+	}
+
+	// Without it, only this installation's line goes.
+	_ = os.Remove(rc)
+	_ = os.WriteFile(bin, []byte("binario"), 0o755)
+	uninstall()
+	if got := read(bashrc); got != mine+"\n"+other+"\n" {
+		t.Fatalf(".bashrc: %q", got)
+	}
+	if got := read(zshrc); got != mine {
+		t.Fatalf(".zshrc: %q", got)
+	}
+	if info, _ := os.Stat(zshrc); info.Mode().Perm() != 0o600 {
+		t.Fatalf("permissão do .zshrc mudou: %v", info.Mode())
+	}
+}
