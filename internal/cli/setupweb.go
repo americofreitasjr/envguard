@@ -57,7 +57,7 @@ func (a *App) setupWebHere(path string, detached bool) int {
 	// The fixed port is held from here to the end of the home (doc 06
 	// §29.7): the setup and then the home answer on it, never free between
 	// them. Taken by another process: the setup asks it as before.
-	ho := &setupHandoff{ready: make(chan string, 1), gone: make(chan struct{}), assumeWindow: detached && a.tracksWindow()}
+	ho := &setupHandoff{ready: make(chan struct{}), gone: make(chan struct{}), assumeWindow: detached && a.tracksWindow()}
 	defer close(ho.gone)
 	single := a.homePort()
 	if single > 0 {

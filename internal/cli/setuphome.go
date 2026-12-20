@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/instance"
@@ -17,8 +18,13 @@ import (
 // address the setup's page goes to, which never leaves the process; and, for
 // "Perdi meu computador", the action that the one-time address starts.
 type setupHandoff struct {
-	fixed        *instance.Fixed
-	ready        chan string   // the address the setup's last page goes to
+	fixed *instance.Fixed
+	// ready is closed once url, the address the setup's last page goes to,
+	// is set: every request of …/seguir reads it (the meta refresh and the
+	// link "Ir para a home" may both ask; the browser keeps the last).
+	ready        chan struct{}
+	readyOnce    sync.Once
+	url          string
 	gone         chan struct{} // closed when the setup and its home ended
 	first        *homepage.FirstAction
 	start        string // the home's first page
@@ -29,8 +35,8 @@ type setupHandoff struct {
 // "" when it did not start.
 func (h *setupHandoff) next(ctx context.Context) string {
 	select {
-	case u := <-h.ready:
-		return u
+	case <-h.ready:
+		return h.url
 	case <-h.gone:
 	case <-ctx.Done():
 	}
@@ -44,10 +50,10 @@ func (h *setupHandoff) homeReady(url, first string) {
 	if first != "" {
 		u = url + first
 	}
-	select {
-	case h.ready <- u:
-	default:
-	}
+	h.readyOnce.Do(func() {
+		h.url = u
+		close(h.ready)
+	})
 }
 
 // recoverFromHome is "Abrir o cofre com a chave de recuperação" started by the

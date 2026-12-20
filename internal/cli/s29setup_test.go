@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"os"
@@ -169,5 +170,32 @@ func TestRecoverFromHomeNextStep(t *testing.T) {
 	}
 	if _, err := appB.recoverFromHome(nil, filepath.Join(tmpB, "nao-existe.txt"), false); err == nil {
 		t.Fatal("aceitou chave inexistente")
+	}
+}
+
+// T161 (doc 06 §29.7): the home's address reaches every request of the
+// setup's …/seguir, not only the first: the meta refresh and the link "Ir
+// para a home" may both ask, and the browser keeps the last answer. With a
+// one-shot channel, the second waited until the end and the window showed
+// "A home não abriu".
+func TestSetupHandoffEveryFollowGetsHome(t *testing.T) {
+	h := &setupHandoff{ready: make(chan struct{}), gone: make(chan struct{}), start: "/projetos"}
+	got := make(chan string, 3)
+	for i := 0; i < 3; i++ {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			got <- h.next(ctx)
+		}()
+	}
+	h.homeReady("http://127.0.0.1:1/h/x", "")
+	h.homeReady("http://127.0.0.1:1/h/y", "") // only the first counts
+	for i := 0; i < 3; i++ {
+		if u := <-got; u != "http://127.0.0.1:1/h/x/projetos" {
+			t.Fatalf("seguir %d = %q", i, u)
+		}
+	}
+	if u := h.next(context.Background()); u != "http://127.0.0.1:1/h/x/projetos" {
+		t.Fatalf("depois = %q", u)
 	}
 }
