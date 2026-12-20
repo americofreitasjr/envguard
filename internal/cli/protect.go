@@ -132,7 +132,16 @@ func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "package.json")); err == nil {
-		plan.Hint = "Depois, nos scripts do package.json, use envguard run -- antes do comando (por exemplo: envguard run -- nest start --watch)."
+		// The file of Proteger is .env.enc; its real tag, if it is not the
+		// one run uses without a tag (doc 06 §30.7).
+		tag := ""
+		if hasEnc {
+			if enc, _, err := readEnc(existing.Path); err == nil {
+				tag = enc.Tag()
+			}
+		}
+		run := strings.TrimSuffix(child.runExample(dir, ".env.enc", tag), " <comando>")
+		plan.Hint = "Depois, nos scripts do package.json, use " + run + " antes do comando (por exemplo: " + run + " nest start --watch)."
 	}
 	return plan, nil
 }
@@ -156,18 +165,59 @@ func (a *App) protect(dir string) (string, error) {
 	} else {
 		code = child.cmdInit([]string{"--yes"})
 	}
-	msg := strings.TrimSpace(out.String())
 	warn := strings.TrimSpace(errb.String())
 	if code != 0 {
 		return "", sentenceErr(errors.New(strings.TrimPrefix(warn, "erro: ")))
 	}
-	// The terminal's "aviso:" lines become sentences of the page's answer.
-	for _, line := range strings.Split(warn, "\n") {
-		if line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "aviso: ")); line != "" {
-			msg += " " + sentence(line)
+	// A short box (doc 06 §30.7): "<projeto> protegido", the command to copy
+	// with the folder and the file's real tag, and the notes in lines.
+	box := homepage.ProtectedBox{Name: child.projectLabel(plan.Dir)}
+	tag := ""
+	if t, err := child.resolveEnc(".env.enc"); err == nil {
+		if enc, _, err := readEnc(t.Path); err == nil {
+			tag = enc.Tag()
 		}
 	}
-	return strings.ReplaceAll(strings.TrimSpace(msg), "\n", " "), nil
+	box.Command = "cd " + homepage.ShellDir(plan.Dir) + " && " + child.runExample(plan.Dir, ".env.enc", tag)
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "", strings.HasPrefix(line, "Próximo passo:"):
+		case strings.HasPrefix(line, "Feito: "):
+			box.Notes = append(box.Notes, sentence(strings.TrimPrefix(line, "Feito: ")))
+		default:
+			box.Notes = append(box.Notes, sentence(strings.TrimPrefix(line, "Atenção: ")))
+		}
+	}
+	// The terminal's "aviso:" lines become lines of the box.
+	for _, line := range strings.Split(warn, "\n") {
+		if line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "aviso: ")); line != "" {
+			box.Notes = append(box.Notes, sentence(line))
+		}
+	}
+	return box.String(), nil
+}
+
+// runExample is how to run with the file name of the project in dir (doc 06
+// §30.7, R28): without a tag when it is the file run uses without one, else
+// with its tag, else with -f. Never a tag the project does not have.
+func (a *App) runExample(dir, name, tag string) string {
+	if fd := a.folderDefault(dir); (fd.File != nil && fd.File.Name == name) || (fd.File == nil && name == ".env.enc") {
+		return "envguard run -- <comando>"
+	}
+	if tag != "" {
+		return "envguard run " + tag + " -- <comando>"
+	}
+	return "envguard run -f " + name + " -- <comando>"
+}
+
+// projectLabel is the name of the project in dir: the registry's, else the
+// folder's.
+func (a *App) projectLabel(dir string) string {
+	if lk := a.regFind(dir); lk.Project != nil && lk.Project.Name != "" {
+		return lk.Project.Name
+	}
+	return filepath.Base(dir)
 }
 
 // sentenceErr makes err a whole sentence: capital letter and final period.

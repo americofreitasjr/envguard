@@ -69,6 +69,7 @@ th { background:var(--surface2); color:var(--muted); font-size:11px; font-weight
 .alert, .ok-msg, .err-msg, .warnbox { padding:10px 14px; border-radius:var(--radius); font-size:13px; border:1px solid; }
 .alert { margin-bottom:16px; border-color:var(--warn-line); background:var(--warn-bg); color:var(--warn); }
 .ok-msg { margin-bottom:16px; border-color:var(--primary-line); background:var(--primary-bg); color:var(--primary); }
+.ok-msg.protegido pre { margin:8px 0; } .ok-msg.protegido div + div { margin-top:4px; }
 .err-msg { margin-bottom:16px; border-color:var(--bad-line); background:var(--bad-bg); color:var(--bad); }
 .warnbox { padding:12px 14px; border-color:var(--warn-line); background:var(--warn-bg); color:var(--warn-ink); }
 .warnbox code, .err-msg code { font:500 12px var(--mono); }

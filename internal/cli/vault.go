@@ -690,7 +690,7 @@ func (a *App) vaultMove(args []string) int {
 		return 1
 	}
 	if existing, err := os.ReadFile(vt.Path); err == nil && string(existing) != string(data) {
-		fmt.Fprintf(stderr, "erro: o cofre já tem uma versão diferente de %s (%s); use envguard edit no cofre ou apague uma das versões\n", name, vt.VaultRel)
+		fmt.Fprintf(stderr, "erro: o cofre já tem uma versão diferente de %s (%s); use envguard edit no cofre ou apague uma das versões\n", name, a.fileLabel(vt, a.projectLabel(vt.ProjectDir)))
 		return 1
 	}
 	repo := a.vaultRepo(dev)
@@ -710,7 +710,7 @@ func (a *App) vaultMove(args []string) int {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 	a.commitVault(dev, "move", vt.Path)
-	fmt.Fprintf(out, "Copiado para o cofre: %s\n", vt.VaultRel)
+	fmt.Fprintf(out, "Copiado para o cofre: %s\n", a.fileLabel(vt, a.projectLabel(vt.ProjectDir)))
 	if *yes || a.askYes(fmt.Sprintf("Tirar %s do projeto? O cofre passa a valer.", name)) {
 		root := gitRoot(filepath.Dir(src))
 		removed := false
@@ -778,7 +778,7 @@ func (a *App) vaultLink(args []string) int {
 		return 1
 	}
 	_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "link", "entry": entry, "folder": abs, "previous_folder": before})
-	fmt.Fprintf(out, "Ligado: %s → %s\n", entry, abs)
+	fmt.Fprintf(out, "Ligado: %s → %s\n", a.projectLabel(abs), abs)
 	if _, err := os.Stat(filepath.Join(a.vaultDir(), filepath.FromSlash(entry))); err != nil {
 		fmt.Fprintln(out, "aviso: essa entrada ainda não tem arquivos no cofre.")
 	}

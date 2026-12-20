@@ -57,6 +57,7 @@ type pendingUpload struct {
 	timer    *time.Timer
 	done     []string // after Guardar: one line per file, shown once
 	ok, left int
+	examples []string
 }
 
 // uploadView feeds the "Conferir" and "Feito" screens.
@@ -69,6 +70,9 @@ type uploadView struct {
 	Registry bool         // the default is the project's, not the folder's
 	Done     []string
 	OK, Left int
+	// Examples are the commands for the files linked, with their real tag
+	// (doc 06 §30.7): never a tag the project does not have.
+	Examples []string
 }
 
 func wipe(b []byte) {
@@ -422,11 +426,15 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			if err == nil {
 				p.done = append(p.done, fmt.Sprintf("✓ %s ligado a %s", final, s.projectLabel(f.Project, f.Dir)))
 				p.ok++
+				dir := f.Dir
+				if f.Project != "" {
+					dir = s.projectFolderHere(f.Project)
+				}
+				run := "envguard run -f " + final + " -- <comando>"
+				if f.Tag != "" {
+					run = "envguard run " + f.Tag + " -- <comando>"
+				}
 				if f.Default {
-					dir := f.Dir
-					if f.Project != "" {
-						dir = s.projectFolderHere(f.Project)
-					}
 					what := "da pasta"
 					if s.Registry != nil {
 						what = "do projeto"
@@ -435,7 +443,14 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 						p.done = append(p.done, fmt.Sprintf("  %s não virou o padrão: %v", final, err))
 					} else {
 						p.done = append(p.done, fmt.Sprintf("  %s é o padrão %s", final, what))
+						run = "envguard run -- <comando>"
 					}
+				}
+				if dir != "" {
+					run = "cd " + ShellDir(dir) + " && " + run
+				}
+				if !containsString(p.examples, run) {
+					p.examples = append(p.examples, run)
 				}
 				continue
 			}
@@ -490,7 +505,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 	}
 	v := &uploadView{ID: id}
 	if p.done != nil {
-		v.Done, v.OK, v.Left = p.done, p.ok, p.left
+		v.Done, v.OK, v.Left, v.Examples = p.done, p.ok, p.left, p.examples
 		s.dropLocked(id)
 		s.mu.Unlock()
 		return v

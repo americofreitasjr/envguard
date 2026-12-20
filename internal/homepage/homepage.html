@@ -190,6 +190,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <button class="btn" type="submit" data-eg-texto="Procurando…">Procurar</button>
 </form>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{with .Protected}}<div class="ok-msg protegido"><b>{{.Name}}</b> protegido
+<pre>{{.Command}}</pre>{{range .Notes}}<div>{{.}}</div>{{end}}</div>{{end}}
 {{if and .Error (not (or .UploadOpen .DeleteOpen .DeleteOne .Link .TagEdit .Rename .Join .Picker (and .Upload (not .Upload.Done))))}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Reg.Tampered}}<div class="err-msg"><b>A parte deste computador no registro de projetos do cofre foi alterada fora do EnvGuard.</b> O <code>envguard run</code> e a edição estão parados até você conferir as pastas deste computador e gravar de novo, com aprovação.
 <form method="post" action="{{.Base}}/projetos/regravar" style="margin-top:8px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Conferir e gravar de novo</button></form></div>{{end}}
@@ -286,7 +288,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Done}}<div class="top"><div><h2 id="destino-t">{{if .OK}}{{.OK}} {{if eq .OK 1}}arquivo ligado a projeto{{else}}arquivos ligados a projetos{{end}}{{else}}Arquivos guardados{{end}}</h2><p>Os valores estão cifrados no cofre.{{if .Left}} {{.Left}} {{if eq .Left 1}}ficou{{else}}ficaram{{end}} em A organizar.{{end}}</p></div></div>
 <ul class="donelist">{{range .Done}}<li>{{.}}</li>{{end}}</ul>
 <div class="warnbox"><b>Apague os arquivos originais.</b> Eles continuam em texto puro onde estavam (Downloads, área de trabalho, pasta do projeto). O navegador não diz ao EnvGuard onde estão, por isso ele não pode apagá-los.</div>
-<p class="note" style="margin:0">Para usar: <code>envguard run &lt;tag&gt; -- &lt;comando&gt;</code>, na pasta do projeto. Por exemplo: <code>envguard run dev -- nest start --watch</code>. O arquivo marcado como padrão do projeto dispensa a tag: <code>envguard run -- &lt;comando&gt;</code>.</p>
+{{if .Examples}}<p class="note" style="margin:0">Para usar:</p>{{range .Examples}}<pre>{{.}}</pre>{{end}}{{else}}<p class="note" style="margin:0">Depois de ligar um arquivo a um projeto (em A organizar), use a tag dele na pasta do projeto: <code>envguard run &lt;tag&gt; -- &lt;comando&gt;</code>.</p>{{end}}
 <div class="actions"><a class="btn primary" href="{{$.Base}}/projetos">Concluir</a></div>
 {{else if not .Valid}}<div class="top"><div><h2 id="destino-t">Nada foi guardado</h2><p>Nenhum dos arquivos enviados é um .env com variáveis, então nada foi para o cofre.</p></div></div>
 <ul class="donelist">{{range .Rows}}<li>{{.Name}}: {{.Err}}</li>{{end}}</ul>

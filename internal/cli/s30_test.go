@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
 )
 
@@ -174,4 +175,78 @@ func TestT173SetupOpenReopens(t *testing.T) {
 	if s := out.String(); !strings.Contains(s, "ainda não foi configurado") {
 		t.Fatalf("sem setup aberto: %q", s)
 	}
+}
+
+// T169 (doc 06 §30.7): depois de Proteger, a caixa traz o nome do projeto, o
+// comando com a pasta e sem tag (o arquivo padrão), e os avisos em linhas;
+// nenhuma mensagem mostra local/…; o init no terminal usa a tag real.
+func TestT169AfterProtectRealCommand(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	proj := filepath.Join(t.TempDir(), "loja-api")
+	_ = os.MkdirAll(proj, 0o755)
+	if err := os.WriteFile(filepath.Join(proj, ".env"), []byte("API_KEY=EGCAN-t169-aa\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(proj, "package.json"), []byte("{}"), 0o644)
+	plan, err := app.protectPlan(proj)
+	if err != nil || !strings.Contains(plan.Hint, "use envguard run -- antes do comando") {
+		t.Fatalf("dica: %+v %v", plan, err)
+	}
+	msg, err := app.protect(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, ok := parseBox(msg)
+	if !ok || box.Name != "loja-api" || box.Command != "cd "+homepage.ShellDir(proj)+" && envguard run -- <comando>" {
+		t.Fatalf("caixa: %q", msg)
+	}
+	if len(box.Notes) < 2 || !strings.Contains(strings.Join(box.Notes, "\n"), "O cofre ainda não tem cópia fora deste computador.") || strings.Contains(msg, "local/") || strings.Contains(msg, "Próximo passo") {
+		t.Fatalf("avisos: %q", box.Notes)
+	}
+
+	// init of a file with a tag: the terminal's example uses it.
+	other := filepath.Join(t.TempDir(), "pagamentos")
+	_ = os.MkdirAll(other, 0o755)
+	if err := os.WriteFile(filepath.Join(other, "prd.env"), []byte("API_KEY=EGCAN-t169-bb\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.Getwd = func() (string, error) { return other, nil }
+	out.Reset()
+	mustRun(t, app, 0, "init", "--yes", "prd.env")
+	if s := out.String(); !strings.Contains(s, "Próximo passo: rode com envguard run prd -- <comando>") || strings.Contains(s, "local/") {
+		t.Fatalf("init com tag: %q", s)
+	}
+	if got := app.runExample(other, "prd.env.enc", "prd"); got != "envguard run prd -- <comando>" {
+		t.Fatalf("exemplo: %q", got)
+	}
+}
+
+func parseBox(msg string) (homepage.ProtectedBox, bool) {
+	rest, ok := strings.CutPrefix(msg, "\x1eenvguard-protegido\n")
+	if !ok {
+		return homepage.ProtectedBox{}, false
+	}
+	l := strings.Split(rest, "\n")
+	return homepage.ProtectedBox{Name: l[0], Command: l[1], Notes: l[2:]}, len(l) >= 2
+}
+
+// T169 (doc 06 §30.7): mover para o cofre e o erro de "o cofre já tem" usam o
+// nome do projeto, nunca local/….
+func TestT169VaultMessagesUseProjectName(t *testing.T) {
+	app, tmp := vaultProject(t, "", "SECRET=EGCAN-t169-cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	out := outOf(app)
+	if err := os.WriteFile(filepath.Join(tmp, ".env"), []byte("SECRET=EGCAN-t169-dd\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	// A second init: the vault already has the file.
+	mustRun(t, app, 1, "init", "--yes")
+	if s := out.String(); !strings.Contains(s, "o cofre já tem "+filepath.Base(tmp)+" · .env.enc") || strings.Contains(s, "local/") {
+		t.Fatalf("o cofre já tem: %q", s)
+	}
+	_ = os.Remove(filepath.Join(tmp, ".env"))
 }

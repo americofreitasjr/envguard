@@ -478,6 +478,8 @@ type pageData struct {
 	AppWindow *AppWindowView
 	Notices   *NoticesView
 	Uninstall *UninstallView
+	// Protected is the box after Proteger (doc 06 §30.7), on Projetos.
+	Protected *ProtectedBox
 	Done      string
 	CanConfig bool
 	// CanPasskey shows the Passkeys row and its modals (doc 06 §21.2).
@@ -1530,6 +1532,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	}
 	s.mu.Unlock()
+	if box, ok := parseProtected(d.Notice); ok {
+		d.Notice = box.Text()
+		if page == "/projetos" {
+			d.Protected, d.Notice = &box, ""
+		}
+	}
 	if s.TitleSide {
 		d.TitleSide = s.InstallSide
 	}

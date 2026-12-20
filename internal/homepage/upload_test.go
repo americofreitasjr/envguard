@@ -3,6 +3,7 @@ package homepage
 import (
 	"bytes"
 	"errors"
+	"html"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -419,8 +420,16 @@ func TestUploadMarksDefault(t *testing.T) {
 		t.Fatalf("dois padrões na mesma pasta = %d", code)
 	}
 	form.Del("padrao-1")
-	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
+	code, page := postForm(t, u+"/enviar/destino?envio="+id, form)
+	if code != http.StatusOK {
 		t.Fatalf("guardar = %d", code)
+	}
+	// T169 (doc 06 §30.7): the commands use the real tag of each file, and
+	// none for the default; never "dev" made up.
+	if !strings.Contains(page, "<pre>cd "+html.EscapeString(ShellDir(proj))+" &amp;&amp; envguard run -- &lt;comando&gt;</pre>") ||
+		!strings.Contains(page, "<pre>cd "+html.EscapeString(ShellDir(proj))+" &amp;&amp; envguard run prd -- &lt;comando&gt;</pre>") ||
+		strings.Contains(page, "envguard run dev --") || strings.Contains(page, "nest start") {
+		t.Fatalf("exemplos do Enviar: %s", page)
 	}
 	mu.Lock()
 	defer mu.Unlock()

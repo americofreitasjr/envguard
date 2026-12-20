@@ -1513,3 +1513,52 @@ func TestVaultGetsIndexOfThePage(t *testing.T) {
 		mu.Unlock()
 	}
 }
+
+// T169 (doc 06 §30.7): depois de Proteger, a caixa curta com o nome do
+// projeto, o comando copiável e os avisos em linhas; numa página sem a caixa,
+// o mesmo em texto.
+func TestT169ProtectBox(t *testing.T) {
+	s, dir, _ := setup(t)
+	s.ProtectPlan = func(d string) (ProtectPlan, error) { return ProtectPlan{Dir: d, Steps: []string{"Cifrar"}}, nil }
+	box := ProtectedBox{Name: "loja-api", Command: "cd ~/src/loja-api && envguard run prd -- <comando>",
+		Notes: []string{"Loja-api · .env.enc no cofre, com 3 variáveis.", "O cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre."}}
+	s.Protect = func(string) (string, error) { return box.String(), nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, "GET", u+"/projetos", 200)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, err := http.PostForm(u+"/proteger", url.Values{"pasta": {dir}, "csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	page := string(b)
+	want := `<div class="ok-msg protegido"><b>loja-api</b> protegido
+<pre>cd ~/src/loja-api &amp;&amp; envguard run prd -- &lt;comando&gt;</pre><div>Loja-api · .env.enc no cofre, com 3 variáveis.</div><div>O cofre ainda não tem cópia fora deste computador.`
+	if !strings.Contains(page, want) || strings.Contains(page, "\x1e") || strings.Contains(page, "envguard-protegido") {
+		t.Fatalf("caixa do Proteger: %s", page)
+	}
+	// Later, on another page: a paragraph, never the mark.
+	s.Later(box.String(), nil)
+	body, _ = do(t, "GET", u+"/cofre", 200)
+	if !strings.Contains(body, "loja-api protegido. Para usar: cd ~/src/loja-api &amp;&amp; envguard run prd -- &lt;comando&gt;.") || strings.Contains(body, "envguard-protegido") {
+		t.Fatalf("caixa fora de Projetos: %s", body)
+	}
+}
+
+// ShellDir: ~ for the personal folder; quoted when the shell would split it.
+func TestShellDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	sep := string(filepath.Separator)
+	if got := ShellDir(filepath.Join(home, "src", "loja-api")); got != "~"+sep+filepath.Join("src", "loja-api") {
+		t.Fatalf("pasta pessoal: %q", got)
+	}
+	if runtime.GOOS != "windows" {
+		if got := ShellDir("/srv/meu projeto/$x"); got != `"/srv/meu projeto/\$x"` {
+			t.Fatalf("com espaço: %q", got)
+		}
+	}
+}

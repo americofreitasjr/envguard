@@ -590,7 +590,7 @@ func (a *App) cmdInit(args []string) int {
 			newLink = entry
 		}
 		if _, err := os.Stat(vt.Path); err == nil {
-			fmt.Fprintf(stderr, "erro: o cofre já tem %s; para mudar valores: envguard edit\n", vt.VaultRel)
+			fmt.Fprintf(stderr, "erro: o cofre já tem %s; para mudar valores: envguard edit\n", a.fileLabel(vt, a.projectLabel(vt.ProjectDir)))
 			return 1
 		}
 	}
@@ -740,11 +740,11 @@ func (a *App) cmdInit(args []string) int {
 		if a.vaultRepo(dev).Remote == "" {
 			fmt.Fprintln(stdout, "Atenção: o cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre.")
 		}
-		fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
+		fmt.Fprintf(stdout, "Próximo passo: rode com %s (por exemplo, nos scripts do package.json).\n", a.runExample(cwd, filepath.Base(target), tag))
 		return 0
 	}
 	fmt.Fprintf(stdout, "Feito: %s, com %s.\n", target, count(len(names), "variável", "variáveis"))
-	fmt.Fprintln(stdout, "Próximo passo: rode com envguard run -- <comando> (por exemplo, nos scripts do package.json).")
+	fmt.Fprintf(stdout, "Próximo passo: rode com %s (por exemplo, nos scripts do package.json).\n", a.runExample(cwd, filepath.Base(target), tag))
 	return 0
 }
 
