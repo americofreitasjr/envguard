@@ -40,6 +40,11 @@ type originalView struct {
 // originalName is the name looked for: the last component of the name sent,
 // without "..", separators or a drive; "" when none is left.
 func originalName(name string) string {
+	// A drive or stream marker (c:dev.env, dev.env:x) is refused before the
+	// name is cleaned: on Windows filepath.Base would drop the drive.
+	if strings.Contains(name, ":") {
+		return ""
+	}
 	name = cleanName(name)
 	if name == "" || name == "." || name == ".." || strings.Contains(name, "..") || strings.ContainsAny(name, `/\:`) {
 		return ""

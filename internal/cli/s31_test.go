@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -68,6 +69,9 @@ func TestSavedSentence(t *testing.T) {
 // the WSL, only in the Downloads of the current Windows user (from
 // %USERPROFILE%), never in another user's; the audit gets only the path.
 func TestDownloadDirsAndAudit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("as pastas do WSL só existem no Linux")
+	}
 	profile := func() (string, error) { return "/mnt/c/Users/ana", nil }
 	got := downloadDirs("/home/ana", true, profile)
 	if len(got) != 2 || got[0] != filepath.Join("/home/ana", "Downloads") || got[1] != filepath.Join("/mnt/c/Users/ana", "Downloads") {

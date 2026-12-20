@@ -59,7 +59,7 @@ func TestExportLinksMarkFileOrProject(t *testing.T) {
 	if strings.Contains(page, `class="modal open" id="exportar"`) {
 		t.Error("o modal abriu sem pedir")
 	}
-	rowLink := `href="` + pathOf(u) + `/projetos?exportar=` + strings.ReplaceAll(prd, "/", "%2f") + `#exportar">Exportar…</a>`
+	rowLink := `href="` + pathOf(u) + `/projetos?exportar=` + strings.NewReplacer("/", "%2f", `\`, "%5c", ":", "%3a").Replace(prd) + `#exportar">Exportar…</a>`
 	if !strings.Contains(page, rowLink) {
 		t.Fatalf("linha sem Exportar…: %s", rowLink)
 	}
