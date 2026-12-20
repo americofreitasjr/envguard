@@ -289,3 +289,28 @@ func TestConfigPreviousRecoveryKey(t *testing.T) {
 		t.Fatalf("sem token = %d", code)
 	}
 }
+
+// T190 (doc 06 §33.1): a row's or a card's Exportar… for a file or project
+// that is no longer listed marks nothing, never every file.
+func TestExportLinkGoneMarksNothing(t *testing.T) {
+	s, dir, _ := setup(t)
+	id, _ := age.GenerateX25519Identity()
+	other := filepath.Join(dir, "loja", ".env.enc")
+	writeEnc(t, other, id, "API_KEY="+canary+"\n")
+	_ = audit.Open(s.AuditPath).Append("requested", "r3", map[string]any{"op": "run", "file": other})
+	s.Export = func(*Window, []string) (string, error) { return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	for _, q := range []string{"exportar=" + filepath.Join(dir, "sumiu", ".env.enc"), "exportar_projeto=nao-existe"} {
+		page, _ := do(t, http.MethodGet, u+"/projetos?"+q, http.StatusOK)
+		got := checkedFiles(page)
+		if len(got) == 0 {
+			t.Fatalf("%s: o modal não lista arquivos", q)
+		}
+		for f, on := range got {
+			if on {
+				t.Errorf("%s: %s marcado", q, f)
+			}
+		}
+	}
+}

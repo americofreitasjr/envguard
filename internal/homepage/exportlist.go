@@ -29,6 +29,17 @@ func (g group) exportKey() string {
 	return g.Dir
 }
 
+// AnyExportable: the group has a file the Exportar modal lists; only then
+// its card shows "Exportar…".
+func (g group) AnyExportable() bool {
+	for _, rw := range g.Rows {
+		if exportable(rw) {
+			return true
+		}
+	}
+	return false
+}
+
 func exportable(rw row) bool {
 	return !rw.Missing && rw.Problem == "" && len(rw.PlainValues) == 0
 }
@@ -85,9 +96,14 @@ func (s *Server) fillExport(d *pageData, r *http.Request) {
 			marked++
 		}
 	}
+	if marked == 0 && (one != "" || proj != "") {
+		// A link to a file or project that is not listed (gone meanwhile):
+		// nothing marked, never everything (doc 06 §33.1).
+		d.ExportOpen = true
+		return
+	}
 	if marked == 0 {
-		// The top's Exportar…, or a link to a file that is not listed:
-		// everything marked, as before.
+		// The top's Exportar…: everything marked, as before.
 		for i := range d.ExportList {
 			d.ExportList[i].Marked = true
 		}
