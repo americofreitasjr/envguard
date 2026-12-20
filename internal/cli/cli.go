@@ -560,7 +560,7 @@ func (a *App) cmdInit(args []string) int {
 
 	target := arquivo + ".enc"
 	if _, err := os.Stat(a.at(target)); err == nil {
-		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use a home: Projetos → Proteger (para levá-lo ao cofre: Cofre → Mover)\n", target)
+		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use a home: Projetos → Proteger (para levá-lo ao cofre: Projetos → Mover para o cofre)\n", target)
 		return 1
 	}
 	// Doc 05: by default the file goes to the vault, at the project's entry.

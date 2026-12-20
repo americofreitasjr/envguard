@@ -614,3 +614,26 @@ func TestGhHidesConsole(t *testing.T) {
 	}
 }
 
+// Mover para o cofre, Escolher a pasta, Procurar e Remover do cofre left the
+// Cofre for Projetos (doc 06 §32.1): no message of the CLI sends the person to
+// the Cofre for them. T183.
+func TestNoMessageSendsToCofreForProjects(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, old := range []string{"Cofre → Mover", "Cofre → Escolher", "Cofre → Procurar", "Cofre → Remover"} {
+			if strings.Contains(string(src), old) {
+				t.Errorf("%s ainda diz %q", f, old)
+			}
+		}
+	}
+}
