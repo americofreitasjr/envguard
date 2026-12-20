@@ -1,6 +1,6 @@
 # Atritos de uso: observações para decidir
 
-Lista viva de pontos em que a pessoa faz mais esforço do que o necessário: passos, cliques, aprovações, esperas, textos ou decisões que poderiam sumir. Cada item tem uma proposta e o esforço estimado. **Nada aqui está aprovado.** O que o autor escolher vira issue e passa pelo refinamento antes de implementar.
+Lista viva de pontos em que a pessoa faz mais esforço do que o necessário: passos, cliques, aprovações, esperas, textos ou decisões que poderiam sumir. Cada item tem uma proposta e o esforço estimado. As tabelas são observações; o que o autor decidiu está em "Decisões do autor", no fim. O que foi aprovado vira issue e passa pelo refinamento antes de implementar.
 
 Esforço: **P** (pequeno, horas), **M** (médio, um dia), **G** (grande, precisa de spec).
 
@@ -121,3 +121,58 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Toda a home | A navegação fica lenta em todas as páginas, e piora com o número de projetos: cada página chamava o git várias vezes por arquivo do índice (com 3 projetos, 34 chamadas no Início, 15 em Projetos, 19 no Cofre), e cada chamada custa dezenas de milissegundos no Windows. | Feito: o git é chamado no máximo uma vez por repositório e por pergunta; o repositório e o remoto de cada pasta ficam guardados na memória até a configuração do repositório mudar; o Início monta o índice uma vez. Com 3 ou 6 projetos: 4 chamadas no Início e no Cofre (o estado do cofre), nenhuma em Projetos e Configuração. | Feito |
 | Toda a home, depois de gravar | Com o envio do cofre em andamento (rede lenta ou sem resposta), uma gravação pela home (Renomear, Usar como padrão) esperava o envio terminar: até 20 s, porque a gravação e o envio usavam a mesma trava. E as páginas ainda perguntavam ao git o estado do cofre (6 chamadas no Início e no Cofre, 32 em Desinstalar, com repositório). | Feito (decisão do autor, 20/12/2026: "nada na tela deveria consultar o git diretamente"): duas filas na home (doc 06 §25.8). A página grava, registra o evento e responde; só a fila do git roda git, em rodadas a cada 2 s, sem segurar a gravação durante a rede. Nenhuma chamada ao git nas páginas e nas ações; gravar com o envio parado leva milissegundos. Uma mudança feita fora da home aparece na página depois de uma rodada (a página seguinte). | Feito |
 | Home, Usar como padrão ou Adicionar pasta numa pasta nova | Uma ação que grava a partir do que o git diz sobre uma pasta que a home ainda não conhecia pergunta pela fila do git e, com a rede parada, espera a rodada em andamento (até 40 s). Pastas já vistas pela home respondem na hora. | Avaliar com o autor: aceitar, ou deixar só essa pergunta local (sem rede) rodar fora da fila. | Pequeno |
+
+## Decisões do autor (20/12/2026)
+
+O autor revisou os itens abertos um a um e aceitou as recomendações: **S** entra na próxima leva, para testar tudo de uma vez; **N** não será feito.
+
+| # | Item | Decisão |
+|---|---|---|
+| 1 | Operação abandonada segura a home: "Voltar à operação" e "Cancelar" | S |
+| 2 | Código do app já usado: "aguarde o próximo código" | S |
+| 3 | Configuração aprova na mesma janela | S |
+| 4 | Excluir aprova na mesma janela, com o texto certo ao negar | S |
+| 5 | "Perdi meu computador" aprova na janela do setup | S |
+| 6 | Um só caminho na aprovação: "Negar e voltar" | S |
+| 7 | Desinstalar tudo num pedido só | S |
+| 8 | Editor → Baixar sem nova aprovação (toca `01` §10.8) | N |
+| 9 | Editor: "Mais 10 minutos" no aviso de prazo | S |
+| 10 | Sugerir a janela sem novo código depois de 2 aprovações | N |
+| 11 | Instalador oferece pôr `~/.local/bin` no PATH | S |
+| 12 | Nome da conta no app autenticador com computador e lado | S |
+| 13 | Campo do repositório privado no setup | S |
+| 14 | `init` na primeira vez abre a home separada | S |
+| 15 | Comando copiável depois de Proteger | S |
+| 16 | `run` fora de projeto: separar os casos | S |
+| 17 | Chave de recuperação: "Abrir a pasta" e "Já guardei: apagar daqui" | S |
+| 18 | Setup, passo 2 → 1 lembra a verificação | S |
+| 19 | `run`/`init` reabrem o setup aberto | S |
+| 20 | WSL antigo: aviso com `wsl --update` | S |
+| 21 | Botão "Encerrar a home" | S |
+| 22 | Comando desconhecido: só o erro e "envguard help" | S |
+| 23 | `init` em projeto protegido avisa no terminal | S |
+| 24 | Busca em Projetos filtra, esconde e recolhe | S |
+| 25 | "Adicionar arquivo…" no cartão do projeto | S |
+| 26 | Depois de salvar no editor: frase curta, "reinicie", busca mantida | S |
+| 27 | Enviar arquivos: seletor de pastas no projeto novo | S |
+| 28 | Oferecer apagar o original em Downloads | S |
+| 29 | Cofre só com sincronização e computadores | S |
+| 30 | "Enviando…" no Cofre | S |
+| 31 | "Esquecer" pasta procurada | S |
+| 32 | Último uso: "aberto" × "editado" | S |
+| 33 | Verificar atualização mostra o resultado sozinha | S |
+| 34 | Aviso de `.env` sem proteção nas pastas dos projetos | S |
+| 35 | Oferecer apagar a chave de recuperação antiga | S |
+| 36 | "Trocar repositório" na Configuração | S |
+| 37 | "Exportar…" por arquivo e por projeto | S |
+| 38 | Exportado sem zip, "Gerar senha", envio aceita `.age` só em memória | S |
+| 39 | "Perdi meu computador" aceita colar a chave | S |
+| 40 | "Remover todos os hooks" | S |
+| 41 | Devolver o `.env` a cada pasta ao desinstalar (texto puro no disco) | N |
+| 42 | Oferecer "Tirar o acesso deste computador" ao desinstalar | S |
+| 43 | Setup do WSL espera o acesso, sincroniza e oferece "Ligar todas" | S |
+| 44 | "Criar repositório privado" com o `gh` logado | S |
+| 45 | Computador novo: "Procurar em ~/src" com confirmação em lista | S |
+| 46 | Depois de exportar, liberar a home e voltar sozinha | S |
+| 47 | Textos com a tag real; instalador diz `envguard` | S |
+| 48 | Fila do git responde perguntas locais durante um envio | S |
