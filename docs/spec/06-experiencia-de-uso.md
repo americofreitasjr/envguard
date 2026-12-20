@@ -1476,7 +1476,7 @@ Item §27.3 (o resto do §27 tem notas próprias no §27.11 e no §27.12).
 
 ## 29. Aprovar sem ficar preso
 
-> Status: **em refinamento (20/12/2026)**; decisões 61 a 64 para aprovar. Issue [#20](https://github.com/americofreitasjr/envguard/issues/20). Atritos 1–6, 9 e 46 (`docs/atritos.md`, "Decisões do autor"). Telas na página "#20 · Aprovar sem ficar preso" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 61 a 64 conforme a recomendação). Issue [#20](https://github.com/americofreitasjr/envguard/issues/20). Atritos 1–6, 9 e 46 (`docs/atritos.md`, "Decisões do autor"). Telas na página "#20 · Aprovar sem ficar preso" do Figma.
 
 ### 29.1 Problema
 
@@ -1575,7 +1575,7 @@ T156 a T163 (doc 03).
 
 ## 30. Primeiro uso e terminal
 
-> Status: **em refinamento (20/12/2026)**; decisões 65 a 67 para aprovar. Issue [#21](https://github.com/americofreitasjr/envguard/issues/21). Atritos 11–23 e 47. Telas na página "#21 · Primeiro uso e terminal" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 65 a 67 conforme a recomendação). Issue [#21](https://github.com/americofreitasjr/envguard/issues/21). Atritos 11–23 e 47. Telas na página "#21 · Primeiro uso e terminal" do Figma.
 
 ### 30.1 Já feito (conferir no teste)
 
@@ -1664,7 +1664,7 @@ T164 a T175 (doc 03).
 
 ## 31. Projetos e envio
 
-> Status: **em refinamento (20/12/2026)**; decisões 68 e 69 para aprovar. Issue [#22](https://github.com/americofreitasjr/envguard/issues/22). Atritos 24–28, 32 e 34. Telas na página "#22 · Projetos e envio" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 68 e 69 conforme a recomendação). Issue [#22](https://github.com/americofreitasjr/envguard/issues/22). Atritos 24–28, 32 e 34. Telas na página "#22 · Projetos e envio" do Figma.
 
 ### 31.1 Busca e cartões recolhidos
 
@@ -1724,7 +1724,7 @@ T176 a T182 (doc 03).
 
 ## 32. Cofre e repositório
 
-> Status: **em refinamento (20/12/2026)**; decisões 70 a 72 para aprovar. Issue [#23](https://github.com/americofreitasjr/envguard/issues/23). Atritos 29–31, 36, 44 e 48. Telas na página "#23 · Cofre e repositório" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 70 a 72 conforme a recomendação). Issue [#23](https://github.com/americofreitasjr/envguard/issues/23). Atritos 29–31, 36, 44 e 48. Telas na página "#23 · Cofre e repositório" do Figma.
 
 ### 32.1 Cofre só com sincronização e computadores
 
@@ -1784,7 +1784,7 @@ T183 a T189 (doc 03).
 
 ## 33. Exportar e recuperar
 
-> Status: **em refinamento (20/12/2026)**; decisões 73 a 75 para aprovar. Issue [#24](https://github.com/americofreitasjr/envguard/issues/24). Atritos 35, 37, 38 e 39. Telas na página "#24 · Exportar e recuperar" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 73 a 75 conforme a recomendação). Issue [#24](https://github.com/americofreitasjr/envguard/issues/24). Atritos 35, 37, 38 e 39. Telas na página "#24 · Exportar e recuperar" do Figma.
 
 ### 33.1 "Exportar…" no arquivo e no projeto
 
@@ -1840,7 +1840,7 @@ T190 a T196 (doc 03).
 
 ## 34. Desinstalar num pedido só
 
-> Status: **em refinamento (20/12/2026)**; decisões 76 e 77 para aprovar. Issue [#25](https://github.com/americofreitasjr/envguard/issues/25). Atritos 7, 40 e 42. Telas na página "#25 · Desinstalar num pedido só" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 76 e 77 conforme a recomendação). Issue [#25](https://github.com/americofreitasjr/envguard/issues/25). Atritos 7, 40 e 42. Telas na página "#25 · Desinstalar num pedido só" do Figma.
 
 ### 34.1 Uma aprovação para desinstalar e tirar o acesso
 
@@ -1883,7 +1883,7 @@ T197 a T200 (doc 03).
 
 ## 35. Segundo computador e WSL
 
-> Status: **em refinamento (20/12/2026)**; decisões 78 e 79 para aprovar. Issue [#26](https://github.com/americofreitasjr/envguard/issues/26). Atritos 43 e 45. Telas na página "#26 · Segundo computador e WSL" do Figma.
+> Status: **aprovado em 20/12/2026** (decisões 78 e 79 conforme a recomendação). Issue [#26](https://github.com/americofreitasjr/envguard/issues/26). Atritos 43 e 45. Telas na página "#26 · Segundo computador e WSL" do Figma.
 
 ### 35.1 O pedido de acesso sai depois do nome
 
