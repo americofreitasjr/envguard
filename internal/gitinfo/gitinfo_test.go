@@ -120,7 +120,8 @@ func TestRepoAndToplevel(t *testing.T) {
 		t.Fatalf("Repo = %q", Repo(sub))
 	}
 	want, _ := exec.Command("git", "-C", sub, "rev-parse", "--show-toplevel").Output()
-	if got := Toplevel(sub); got != strings.TrimSpace(string(want)) {
+	// In the form of this system: git answers with "/" on Windows too.
+	if got := Toplevel(sub); got != filepath.Clean(filepath.FromSlash(strings.TrimSpace(string(want)))) {
 		t.Fatalf("Toplevel = %q, quer %q", got, want)
 	}
 	plain := t.TempDir()
