@@ -180,14 +180,14 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else if eq .Page "projetos"}}
 <div class="pagehead"><div class="grow"><h1>Projetos</h1>
 <p class="sub">Cada projeto tem um nome, as pastas em cada computador e os arquivos por tag. O registro fica no cofre, igual em todos os computadores. Só nomes e estados, nunca valores.</p></div>
-{{if .CanDelete}}<a class="btn" href="#excluir">Excluir…</a>{{end}}{{if .CanExport}}<a class="btn" href="#exportar">Exportar…</a>{{end}}{{if .CanProtect}}<a class="btn primary" href="#proteger">Proteger um projeto</a>{{end}}</div>
+{{if .Unlinked}}<a class="btn" href="{{.Base}}/projetos?ligar=todas">Ligar todas</a>{{end}}{{if .CanDelete}}<a class="btn" href="#excluir">Excluir…</a>{{end}}{{if .CanExport}}<a class="btn" href="#exportar">Exportar…</a>{{end}}{{if .CanProtect}}<a class="btn primary" href="#proteger">Proteger um projeto</a>{{end}}</div>
 <form class="bar" method="get" action="{{.Base}}/projetos" data-eg="gravando">
 <input type="search" name="q" value="{{.Query}}" placeholder="Buscar projeto, arquivo ou variável" data-eg="buscar" aria-label="Buscar projeto, arquivo ou variável">
 <span class="seg"><a href="{{.Base}}/projetos{{if .Folder}}?pasta={{.Folder}}{{end}}"{{if ne .Filter "aviso"}} class="on"{{end}}>Todos</a><a href="{{.Base}}/projetos?filtro=aviso{{if .Folder}}&amp;pasta={{.Folder}}{{end}}"{{if eq .Filter "aviso"}} class="on"{{end}}>Com aviso · {{.WithWarning}}</a></span>
 {{if eq .Filter "aviso"}}<input type="hidden" name="filtro" value="aviso">{{end}}
 <span class="grow"></span>
 <label for="procurar-em" class="note" style="margin:0">Procurar projetos em…</label>
-<input id="procurar-em" type="text" name="pasta" value="{{.Folder}}" placeholder="~/src" aria-label="Pasta para procurar projetos">
+<input id="procurar-em" type="text" name="pasta" value="{{if .Folder}}{{.Folder}}{{else if and .Unlinked .Suggest (not .Searched)}}{{.Suggest}}{{end}}" placeholder="{{if .Suggest}}{{.Suggest}}{{else}}~/src{{end}}" aria-label="Pasta para procurar projetos">
 <button class="btn" type="submit" data-eg-texto="Procurando…">Procurar</button>
 </form>
 {{if .Searched}}<div class="bar procuradas"><span class="note" style="margin:0">Pastas procuradas:</span>{{range .Searched}}<form method="post" action="{{$.Base}}/projetos/esquecer" style="display:inline"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.}}"><span class="tag neutral"><span class="mono">{{.}}</span> <button class="linkbtn" type="submit" title="Tirar das pastas procuradas" aria-label="Tirar {{.}} das pastas procuradas">✕</button></span></form>{{end}}</div>{{end}}
@@ -359,6 +359,20 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="actions"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Salvar</button></div>
 </form>
 </div></div>{{end}}
+{{if .LigarOpen}}<div class="modal open" id="ligar-todas" role="dialog" aria-labelledby="ligar-t"><div class="box wide">
+<div class="top"><div><h2 id="ligar-t">Ligar os projetos a pastas deste computador</h2><p>{{if eq .Unlinked 1}}1 projeto do cofre ainda não tem pasta aqui.{{else}}{{.Unlinked}} projetos do cofre ainda não têm pasta aqui.{{end}} Vem marcado só o que tem o mesmo repositório; o resto, confira e marque.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+{{if .LigarError}}<div class="err-msg" style="margin:0">{{.LigarError}}</div>{{end}}
+<form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0" data-eg="gravando"><label for="ligar-em" class="note" style="margin:0">Procurar projetos em…</label>
+<input id="ligar-em" type="text" name="pasta" value="" placeholder="{{if .Suggest}}{{.Suggest}}{{else}}~/src{{end}}" aria-label="Pasta para procurar projetos"><button class="btn" type="submit" data-eg-texto="Procurando…">Procurar</button></form>
+{{if .LigarIn}}<p class="note" style="margin:0">Procurei em {{range $i, $d := .LigarIn}}{{if $i}}, {{end}}<span class="mono">{{$d}}</span>{{end}}.</p>{{end}}
+<form method="post" action="{{.Base}}/projetos/ligar-todas" style="display:flex;flex-direction:column;gap:14px" data-eg="ligar-todas">
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+{{if .Proposals}}<table class="ligar"><thead><tr><th></th><th>Projeto</th><th>Pasta</th><th>Por quê</th></tr></thead><tbody>{{range .Proposals}}
+<tr><td>{{if .Refuse}}<input type="checkbox" disabled aria-label="{{.Name}} não pode ser ligado a {{.Folder}}">{{else}}<input type="checkbox" name="ligar" value="{{.ID}}:{{.Folder}}" aria-label="Ligar {{.Name}} a {{.Folder}}"{{if .Checked}} checked{{end}}>{{end}}</td><td><b>{{.Name}}</b></td><td class="mono">{{.Folder}}</td><td>{{.Why}}{{if .Refuse}}<br><span class="bad">Não dá: {{.Refuse}}.</span>{{end}}</td></tr>{{end}}</tbody></table>
+{{else}}<p class="note">Nenhuma pasta encontrada para esses projetos. Procure em outra pasta, ou use Adicionar pasta… no cartão do projeto.</p>{{end}}
+<div class="actions"><span class="grow">Só grava as pastas no registro do cofre. Nada é decifrado e não pede aprovação; o <code>envguard run</code> mostra projeto, pasta e arquivo na aprovação.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a>{{if .Proposals}}<button class="btn primary" type="submit" data-eg-texto="Gravando…">{{if eq .LigarChecked 1}}Ligar 1 projeto{{else}}Ligar {{.LigarChecked}} projetos{{end}}</button>{{end}}</div>
+</form>
+</div></div>{{end}}
 {{if .CanDelete}}<div class="modal{{if .DeleteOpen}} open{{end}}" id="excluir" role="dialog" aria-labelledby="excluir-t"><div class="box wide">
 <div class="top"><div><h2 id="excluir-t">Excluir arquivos</h2><p>Marque os arquivos. Nada vem marcado: escolha um por um. A busca e os filtros da página valem aqui.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
 {{if and .DeleteOpen .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
@@ -418,6 +432,18 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <button class="btn primary" type="submit">Trazer</button></form></div>
 </div>
 <p class="note">Criar não decifra nada e não pede aprovação. Trazer pede {{$.AuthAsk}}.</p>
+</div>
+{{else if and .Wait .Wait.Waiting}}<div class="state" data-eg="acompanhar">
+<h2>Esperando o acesso do {{.Wait.Side}}{{if .Wait.Where}} ({{.Wait.Where}}){{end}}</h2>
+<p>Na home do {{.Wait.Side}}, confira o final da chave e clique em <b>Dar acesso</b>. Esta página continua sozinha.</p>
+<label class="k" for="minha-chave-w">Chave deste computador (pública, não é segredo)</label>
+<input id="minha-chave-w" class="keybox" type="text" readonly value="{{.Vault.Device}}">
+</div>
+{{else if and .Wait .Wait.Expired .Vault.NoAccess}}<div class="state warn">
+<h2>O acesso do {{.Wait.Side}}{{if .Wait.Where}} ({{.Wait.Where}}){{end}} ainda não chegou</h2>
+<p>Esta página parou de conferir sozinha. Na home do {{.Wait.Side}}, confira o final da chave e clique em <b>Dar acesso</b>; depois, aqui, clique em <b>Sincronizar</b>.</p>
+<label class="k" for="minha-chave-e">Chave deste computador (pública, não é segredo)</label>
+<input id="minha-chave-e" class="keybox" type="text" readonly value="{{.Vault.Device}}">
 </div>
 {{else if .Vault.NoAccess}}<div class="state warn">
 <h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} {{if eq .Vault.NoAccess 1}}arquivo{{else}}arquivos{{end}} do{{else}}o{{end}} cofre</h2>

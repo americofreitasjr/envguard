@@ -388,8 +388,19 @@ type Server struct {
 	NoticesSet      func(on bool) error
 	NoticesTest     func() error
 	NoticesRegister func() error
+	// AccessWait is the wait for the access of the other side after the
+	// setup (doc 06 §35.2); nil when there is none.
+	AccessWait func() AccessWaitView
+	// FoundFolders are the git folders found in scan, each with the vault
+	// entry of its remote read here ("" without one); LinkAll links each
+	// project to its folder in one write of the registry (doc 06 §35.3).
+	// Nil hides Ligar todas.
+	FoundFolders func(scan []string) map[string]string
+	LinkAll      func(pairs []LinkPair) (string, error)
 
 	csrf string
+	// readyShown: the access arrived and a page already said so (§35.2).
+	readyShown bool
 	// firstPath is the one-time address of First; firstUsed, whether it
 	// was used (doc 06 §29.7).
 	firstPath string
@@ -618,6 +629,20 @@ type pageData struct {
 	// works: the repository is not "conectado" (achado 93).
 	SyncFail string
 
+	// Segundo computador (doc 06 §35): Wait is the wait for the access on
+	// the Cofre; Unlinked counts the projects without a folder here; Suggest
+	// is the folder Procurar suggests; LigarOpen opens Ligar todas, with the
+	// Proposals found in LigarIn (LigarChecked of them checked) and
+	// LigarError, the error of the last Ligar.
+	Wait         *AccessWaitView
+	Unlinked     int
+	Suggest      string
+	LigarOpen    bool
+	LigarIn      []string
+	Proposals    []LinkProposal
+	LigarChecked int
+	LigarError   string
+
 	Csrf         string
 	CanExport    bool
 	CanEdit      bool
@@ -698,11 +723,25 @@ func (s *Server) Run(ctx context.Context) error {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
+			ready := ""
+			if page == "/cofre" {
+				// The access of the other side arrived (doc 06 §35.2).
+				to, notice := s.accessArrived(base)
+				if to != "" {
+					http.Redirect(w, r, to, http.StatusSeeOther)
+					return
+				}
+				ready = notice
+			}
 			d := s.build(r, base, page, time.Time{})
+			if ready != "" && d.Notice == "" {
+				d.Notice = ready
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = pageTmpl.Execute(w, d)
 		})
 	}
+	mux.HandleFunc(base+"/projetos/ligar-todas", s.action(host, base, "/projetos", s.linkAll))
 
 	mux.HandleFunc(base+"/cofre/sincronizar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
 		if s.VaultSync == nil {
@@ -1610,6 +1649,10 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		if err != nil && strings.HasSuffix(r.URL.Path, "/excluir") {
 			s.fillDelete(&d, r, err)
 		}
+		if strings.HasSuffix(r.URL.Path, "/projetos/ligar-todas") {
+			s.fillLigar(&d, r, "", true)
+			d.LigarError, d.Error = d.Error, ""
+		}
 		if err != nil && strings.HasSuffix(r.URL.Path, "/tag") {
 			f := r.PostFormValue("arquivo")
 			d.TagEdit = &tagView{File: f, Name: filepath.Base(f), Tag: r.PostFormValue("tag"), Suggest: envfile.SuggestTag(filepath.Base(f))}
@@ -1958,6 +2001,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if extra != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" && r.Method == http.MethodGet {
 			d.Notice = searchResult(d.Folder, extra, d.Groups)
 		}
+		// Ligar todas (doc 06 §35.3): after Procurar, or opened by the wait
+		// for the access, when projects have no folder here.
+		if r.Method == http.MethodGet {
+			s.fillLigar(&d, r, extra, false)
+		} else if s.FoundFolders != nil && s.LinkAll != nil {
+			d.Unlinked, d.Suggest = len(unlinked(d.Reg)), suggestSearch(d.Reg)
+		}
 		// From the Cofre (doc 06 §32.1): Mover para o cofre on a file kept in
 		// its project's folder, Remover do cofre on a project, and Escolher a
 		// pasta of a project without a git address.
@@ -1993,6 +2043,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		q := r.URL.Query()
 		if s.Vault != nil {
 			d.Vault = s.Vault(nil, nil)
+		}
+		if s.AccessWait != nil {
+			if v := s.AccessWait(); v.Waiting || v.Expired {
+				d.Wait = &v
+			}
 		}
 		// A conflict stays on the page until it is resolved (achado 85): a
 		// sync without conflict clears it, and so does a vault with nothing

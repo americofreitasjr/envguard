@@ -295,3 +295,12 @@ func TestBuscarBehavior(t *testing.T) {
 		t.Error("buscar compara o texto da página, não só os nomes marcados")
 	}
 }
+
+// T203 (doc 06 §35.3): Ligar todas counts the projects checked on the
+// button, and turns it off with none.
+func TestLigarTodasBehavior(t *testing.T) {
+	src := Files()["js/27-ligar-todas.js"]
+	if !strings.Contains(src, `EG.comportamento("ligar-todas"`) || !strings.Contains(src, "input[name=ligar]:checked") || !strings.Contains(src, "Ligar 1 projeto") || !strings.Contains(src, "disabled") {
+		t.Error("comportamento ligar-todas ausente ou incompleto")
+	}
+}
