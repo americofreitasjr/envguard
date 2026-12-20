@@ -11,6 +11,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/setup"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -50,18 +51,53 @@ func checkRecoveryFile(path string) error {
 // key, with one approval; with rotate, a new recovery key (in Downloads) replaces
 // the old one in the same re-encryption.
 func (a *App) recoverVault(identityPath string, rotate bool) int {
-	stderr, stdout := a.stderr(), a.stdout()
 	dev := a.loadDevice()
 	if dev == nil {
 		return 1
 	}
 	if err := checkRecoveryFile(identityPath); err != nil {
-		fmt.Fprintf(stderr, "erro: %v\n", err)
+		fmt.Fprintf(a.stderr(), "erro: %v\n", err)
 		return 1
 	}
 	id, _ := loadIdentityFile(identityPath)
-	oldRec := id.(*age.X25519Identity).Recipient().String()
+	return a.recoverVaultWith(dev, id.(*age.X25519Identity), rotate)
+}
+
+// recoverVaultKey is recoverVault with the key pasted in "Perdi meu
+// computador" (doc 06 §33.6, R38): the key comes as bytes, in memory, in
+// this process; the caller wipes them when this returns. It never goes to
+// the output, the audit or the disk.
+func (a *App) recoverVaultKey(key []byte, rotate bool) int {
+	dev := a.loadDevice()
+	if dev == nil {
+		return 1
+	}
+	parsed, err := setup.ParseRecoveryKey(key)
+	if err != nil {
+		fmt.Fprintln(a.stderr(), "erro: a chave colada não é uma chave de recuperação do EnvGuard")
+		return 1
+	}
+	defer wipeBytes(parsed)
+	id, err := age.ParseX25519Identity(string(parsed))
+	if err != nil {
+		fmt.Fprintln(a.stderr(), "erro: a chave colada não é uma chave de recuperação do EnvGuard")
+		return 1
+	}
+	return a.recoverVaultWith(dev, id, rotate)
+}
+
+// recoverVaultWith opens the vault for this computer with the recovery
+// identity id.
+func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rotate bool) int {
+	stderr, stdout := a.stderr(), a.stdout()
+	oldRec := id.Recipient().String()
 	repo := &vault.Repo{Dir: a.vaultDir()}
+	// A computer's key is not the recovery key (doc 06 §33.6, T195): the
+	// vault names its computers, and this computer's own key is refused too.
+	if oldRec == dev.Recipient() || isComputerKey(repo.Dir, oldRec) {
+		fmt.Fprintln(stderr, "erro: esta é a chave de um computador, não a chave de recuperação; use a chave de recuperação (recuperacao-envguard.txt)")
+		return 1
+	}
 	var files []string
 	for _, rel := range repo.Files() {
 		files = append(files, filepath.Join(repo.Dir, filepath.FromSlash(rel)))

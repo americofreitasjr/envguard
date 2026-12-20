@@ -39,6 +39,16 @@ func loadComputerNames(vaultDir string) map[string]string {
 	return names
 }
 
+// isComputerKey: pub is the key of a computer named in the vault, not its
+// recovery key (doc 06 §33.6).
+func isComputerKey(vaultDir, pub string) bool {
+	if pub == "" || pub == vaultRecovery(vaultDir) {
+		return false
+	}
+	_, ok := loadComputerNames(vaultDir)[pub]
+	return ok
+}
+
 // vaultRecovery is the recovery key the vault records, or "".
 func vaultRecovery(vaultDir string) string {
 	if r := loadComputerNames(vaultDir)[recoveryEntry]; strings.HasPrefix(r, "age1") {

@@ -43,7 +43,9 @@ var pageTmpl = template.Must(template.New("setup").Funcs(template.FuncMap{"egScr
 
 const GoogleIssuer = "https://accounts.google.com"
 
-// Result is what was configured. It never carries secrets.
+// Result is what was configured. It carries no secret but RecoverKey, the
+// recovery key pasted in "Perdi meu computador" (doc 06 §33.6), which the
+// caller wipes when the opening of the vault ends.
 type Result struct {
 	Method       string
 	Emails       []string
@@ -63,6 +65,10 @@ type Result struct {
 	// opens the vault with it after the setup (with approval). Rotate replaces
 	// the recovery key in the same step.
 	RecoverWith string
+	// RecoverKey is the recovery key pasted instead of a path (doc 06
+	// §33.6, R38): only in memory, in this process; never shown, logged or
+	// written. The caller wipes it.
+	RecoverKey []byte
 	// SharedRecovery: "Já uso o EnvGuard em outro computador"; the recovery
 	// key is the vault's, created on the first computer.
 	SharedRecovery bool
@@ -266,13 +272,17 @@ type session struct {
 	// totpOK keeps the app's code verified when going back from step 2 to
 	// step 1 (doc 06 §30.10), while the setup is open; choosing Google
 	// discards it.
-	totpOK   *keystore.Config
-	mode     string // novo, existente, perdi
-	recover  string
-	rotate   bool
-	loginKey string // nonce + state of the login in progress
-	verifier string
-	finished bool
+	totpOK  *keystore.Config
+	mode    string // novo, existente, perdi
+	recover string
+	// recoverKey is the key pasted in "Perdi meu computador" (doc 06
+	// §33.6): never rendered; wiped when replaced or when the setup ends
+	// without handing it over.
+	recoverKey []byte
+	rotate     bool
+	loginKey   string // nonce + state of the login in progress
+	verifier   string
+	finished   bool
 }
 
 func (s *Server) Run(ctx context.Context) (*Result, error) {
@@ -451,16 +461,29 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			finish(nil)
 		}
 	})
-	handlePost := func(action string, fn func(w http.ResponseWriter, r *http.Request)) {
+	// handlePostKeeping is handlePost whose field secret is read from the
+	// body as bytes, never as a string of the form (doc 06 §33.6); fn gets
+	// it and the bytes are wiped when fn returns.
+	handlePostKeeping := func(action, secret string, fn func(w http.ResponseWriter, r *http.Request, sec []byte)) {
 		mux.HandleFunc(base+"/"+action, func(w http.ResponseWriter, r *http.Request) {
 			headers(w)
 			if r.Method != http.MethodPost {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
 			}
-			if err := r.ParseForm(); err != nil {
-				w.WriteHeader(http.StatusBadRequest)
-				return
+			var sec []byte
+			if secret == "" {
+				if err := r.ParseForm(); err != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+			} else {
+				var err error
+				if sec, err = readFormKeeping(r, secret); err != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				defer wipe(sec)
 			}
 			if !constantTimeEqual(r.PostFormValue("csrf"), csrf) {
 				w.WriteHeader(http.StatusForbidden)
@@ -472,8 +495,11 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				w.WriteHeader(http.StatusConflict)
 				return
 			}
-			fn(w, r)
+			fn(w, r, sec)
 		})
+	}
+	handlePost := func(action string, fn func(w http.ResponseWriter, r *http.Request)) {
+		handlePostKeeping(action, "", func(w http.ResponseWriter, r *http.Request, _ []byte) { fn(w, r) })
 	}
 
 	handlePost("choose", func(w http.ResponseWriter, r *http.Request) {
@@ -570,6 +596,8 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		if sess.mode == "perdi" {
 			sess.result.RecoverWith, sess.result.Rotate = sess.recover, sess.rotate
+			// Handed over to the CLI, which wipes it (doc 06 §33.6).
+			sess.result.RecoverKey, sess.recoverKey = sess.recoverKey, nil
 		} else if (sess.mode == "existente" || sess.mode == "mesmo") && sess.result.VaultError == "" {
 			// The vault already has a recovery key; this computer uses it once
 			// it has access (a key made here would open nothing).
@@ -603,12 +631,14 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		back(w, r)
 	}
-	handlePost("vault", func(w http.ResponseWriter, r *http.Request) {
+	handlePostKeeping("vault", "recuperacao", func(w http.ResponseWriter, r *http.Request, pasted []byte) {
 		if sess.state != stVault || sess.pending == nil {
 			back(w, r)
 			return
 		}
 		mode := r.PostFormValue("cofre")
+		wipe(sess.recoverKey)
+		sess.recoverKey = nil
 		sess.mode, sess.vaultURL, sess.recover, sess.connectURL = mode, "", "", ""
 		sess.rotate = r.PostFormValue("trocar") == "1"
 		switch mode {
@@ -649,10 +679,20 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				back(w, r)
 				return
 			}
-			if mode == "perdi" {
-				sess.recover = strings.TrimSpace(r.PostFormValue("recuperacao"))
+			if mode == "perdi" && LooksLikeKey(pasted) {
+				// The key pasted (doc 06 §33.6): kept only in memory and
+				// never shown again, not even in an error.
+				key, err := ParseRecoveryKey(pasted)
+				if err != nil {
+					sess.errMsg = err.Error()
+					back(w, r)
+					return
+				}
+				sess.recoverKey = key
+			} else if mode == "perdi" {
+				sess.recover = strings.TrimSpace(string(pasted))
 				if sess.recover == "" || s.CheckRecovery == nil {
-					sess.errMsg = "Informe onde está a chave de recuperação (por exemplo, no pendrive)."
+					sess.errMsg = "Informe onde está a chave de recuperação (o caminho do arquivo, por exemplo no pendrive) ou cole a chave."
 					back(w, r)
 					return
 				}
@@ -860,12 +900,16 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	sess.finished = true
+	// A key pasted but never handed over goes now (doc 06 §33.6).
+	wipe(sess.recoverKey)
+	sess.recoverKey = nil
 	res := sess.result
 	res.Follows = s.Next != nil && sess.state == stDone
 	if res.Method != "" {
 		// The device was saved; an early end only skips the remaining steps.
 		return &res, nil
 	}
+	wipe(res.RecoverKey)
 	return nil, runErr
 }
 

@@ -189,6 +189,9 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
+	// The key pasted in "Perdi meu computador" never outlives this setup and
+	// its home (doc 06 §33.6), whatever path is taken below.
+	defer wipeBytes(res.RecoverKey)
 	fmt.Fprintf(stdout, "Computador configurado (%s).\n", path)
 	fmt.Fprintf(stdout, "Chave deste computador (pública, não é segredo): %s\n", res.PublicKey)
 	if dev != nil && res.Name != "" {
@@ -203,21 +206,33 @@ func (a *App) setupWebHere(path string, detached bool) int {
 	switch {
 	case res.VaultError != "":
 		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)
-	case res.RecoverWith != "" && res.Follows:
+	case (res.RecoverWith != "" || len(res.RecoverKey) > 0) && res.Follows:
 		// The window goes from the setup to a one-time address of the home
-		// that starts the opening of the vault there (doc 06 §29.7).
+		// that starts the opening of the vault there (doc 06 §29.7). A key
+		// pasted stays in memory until that action ends, or the home closes
+		// without it (doc 06 §33.6).
 		with, rotate := res.RecoverWith, res.Rotate
+		key := newHeldKey(res.RecoverKey)
+		defer key.wipe()
 		ho.first = &homepage.FirstAction{
 			Page:  "/cofre",
 			What:  "abrir o cofre com a chave de recuperação",
 			Later: "A aprovação para abrir o cofre abriu numa nova janela.",
 			Run: func(w *homepage.Window) (string, error) {
-				return a.recoverFromHome(w, with, rotate)
+				return a.recoverFromHome(w, with, key, rotate)
 			},
 		}
 		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: aprove a abertura do cofre com a chave de recuperação.")
-	case res.RecoverWith != "":
-		if code := a.recoverVault(res.RecoverWith, res.Rotate); code != 0 {
+	case res.RecoverWith != "" || len(res.RecoverKey) > 0:
+		key := newHeldKey(res.RecoverKey)
+		code := 0
+		if k := key.bytes(); len(k) > 0 {
+			code = a.recoverVaultKey(k, res.Rotate)
+		} else {
+			code = a.recoverVault(res.RecoverWith, res.Rotate)
+		}
+		key.wipe()
+		if code != 0 {
 			return code
 		}
 		// The next step is on the Cofre page: take the access of the lost

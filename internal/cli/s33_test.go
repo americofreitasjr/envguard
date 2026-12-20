@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -187,5 +188,102 @@ func TestPreviousRecoveryKey(t *testing.T) {
 	}
 	if st := app.homeStatus(); len(st.PreviousRecovery) != 0 || st.RecoveryFile != second {
 		t.Fatalf("depois de apagar: %v %q", st.PreviousRecovery, st.RecoveryFile)
+	}
+}
+
+// T195 (doc 06 §33.6, R38): the recovery key pasted opens the vault; a
+// computer's key is refused; when the action ends (approved or denied) the
+// key held for it is wiped; the key never reaches the output, the result,
+// the audit or the disk.
+func TestRecoverWithPastedKey(t *testing.T) {
+	canary := "EGCAN-195pk00aa11bb22"
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
+	approveAll(app)
+	recov := filepath.Join(t.TempDir(), "recuperacao-antiga.txt")
+	mustRun(t, app, 0, "recovery", "create", "--out", recov)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	pasted, _ := os.ReadFile(recov) // the whole file, comment lines too
+	secret := strings.TrimSpace(string(pasted[bytes.Index(pasted, []byte("AGE-SECRET-KEY-1")):]))
+
+	tmpB := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	_ = os.MkdirAll(filepath.Join(home, "Downloads"), 0o755)
+	appB, outB, _ := newTestApp(t, tmpB)
+	approveAll(appB)
+	chdirTemp(t, tmpB)
+	gitT(t, tmpB, "init", "-q")
+	gitT(t, tmpB, "remote", "add", "origin", "https://github.com/voce/api.git")
+	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	mustRun(t, appB, 0, "vault", "clone", bare)
+
+	// A computer's key: the vault names it; and this computer's own key.
+	devA := mustDevice(t, app)
+	idA, err := devA.AgeIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoB := appB.vaultRepo(mustDevice(t, appB))
+	appB.setComputerName(repoB, devA.Recipient(), "Notebook perdido")
+	approveAll(appB)
+	if code := appB.recoverVaultKey([]byte(idA.String()), false); code == 0 || !strings.Contains(outB.String(), "chave de um computador") {
+		t.Fatalf("a chave de um computador foi aceita: %s", outB.String())
+	}
+	idB, _ := mustDevice(t, appB).AgeIdentity()
+	if code := appB.recoverVaultKey([]byte(idB.String()), false); code == 0 {
+		t.Fatal("a chave deste computador foi aceita")
+	}
+
+	// Denied: the key held is wiped all the same.
+	asked := 0
+	appB.Releaser = countingReleaser(&asked, errors.New("negado"))
+	buf := append([]byte(nil), pasted...)
+	key := newHeldKey(buf)
+	_, _ = appB.recoverFromHome(nil, "", key, true)
+	if asked != 1 {
+		t.Fatalf("a aprovação foi pedida %d vezes", asked)
+	}
+	if key.bytes() != nil || !bytes.Equal(buf, make([]byte, len(buf))) {
+		t.Fatal("negado, mas a chave continua na memória")
+	}
+
+	approveAll(appB)
+	buf = append([]byte(nil), pasted...)
+	key = newHeldKey(buf)
+	msg, err := appB.recoverFromHome(nil, "", key, true)
+	if err != nil || !strings.Contains(msg, "Seus segredos voltaram") {
+		t.Fatalf("resultado: %q %v / %s", msg, err, outB.String())
+	}
+	if key.bytes() != nil || !bytes.Equal(buf, make([]byte, len(buf))) {
+		t.Fatal("aprovado, mas a chave continua na memória")
+	}
+	var env []string
+	appB.Exec = func(argv, e []string) (int, error) { env = e; return 0, nil }
+	mustRun(t, appB, 0, "run", "--", "node")
+	if !envContains(env, "SECRET", canary) {
+		t.Fatal("o computador novo não abriu o cofre com a chave colada")
+	}
+	if dev := mustDevice(t, appB); dev.Config.RecoveryFile == "" || strings.Contains(dev.Config.RecoveryFile, "antiga") {
+		t.Fatalf("caminho da chave nova: %q", dev.Config.RecoveryFile)
+	}
+	if strings.Contains(outB.String(), secret) || strings.Contains(msg, secret) {
+		t.Fatal("a chave colada apareceu na saída ou no resultado")
+	}
+	assertNoCanaryInAudit(t, appB, secret, canary)
+	// Nothing on disk: neither this computer's files nor the vault has it.
+	for _, dir := range []string{tmpB, appB.VaultPath, home} {
+		_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() {
+				return nil
+			}
+			if data, _ := os.ReadFile(p); bytes.Contains(data, []byte(secret)) {
+				t.Errorf("a chave colada foi gravada em %s", p)
+			}
+			return nil
+		})
 	}
 }

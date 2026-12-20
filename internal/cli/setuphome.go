@@ -61,10 +61,18 @@ func (h *setupHandoff) homeReady(url, first string) {
 // one-time address of the home after "Perdi meu computador" (doc 06 §29.7):
 // the approval goes to the home's window, and the result says the next step,
 // on the Cofre page itself.
-func (a *App) recoverFromHome(w *homepage.Window, path string, rotate bool) (string, error) {
+//
+// key, when set, is the recovery key pasted in the setup (doc 06 §33.6): it
+// is used in memory and wiped when the action ends, approved, denied,
+// expired or canceled.
+func (a *App) recoverFromHome(w *homepage.Window, path string, key *heldKey, rotate bool) (string, error) {
+	defer key.wipe()
 	var out bytes.Buffer
 	msg, err := a.withHomeWindow(w, "", "", func(b *App) int {
 		b.Stdout = io.MultiWriter(b.Stdout, &out)
+		if k := key.bytes(); len(k) > 0 {
+			return b.recoverVaultKey(k, rotate)
+		}
 		return b.recoverVault(path, rotate)
 	})
 	if err != nil || strings.HasPrefix(msg, "Negado") || !strings.Contains(out.String(), "Seus segredos voltaram") {
@@ -104,4 +112,38 @@ func (a *App) startDetachedSetup() int {
 	}
 	fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu na janela do EnvGuard.")
 	return 0
+}
+
+// heldKey is the recovery key pasted in "Perdi meu computador" (doc 06
+// §33.6, R38), kept only in memory between the setup and the opening of the
+// vault in the same process; wipe zeroes it and drops the reference.
+type heldKey struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func newHeldKey(b []byte) *heldKey {
+	if len(b) == 0 {
+		return nil
+	}
+	return &heldKey{b: b}
+}
+
+func (k *heldKey) bytes() []byte {
+	if k == nil {
+		return nil
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.b
+}
+
+func (k *heldKey) wipe() {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	wipeBytes(k.b)
+	k.b = nil
 }
