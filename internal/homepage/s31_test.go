@@ -1,6 +1,8 @@
 package homepage
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -140,4 +142,87 @@ func between(s, from, to string) string {
 		return s[i:]
 	}
 	return s[i : i+j+len(to)]
+}
+
+// cardUpload is a multipart body with the fields in the given order: name
+// "arquivo:<file>" is a file, any other name a field.
+func cardUpload(t *testing.T, fields [][2]string) (*bytes.Buffer, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for _, f := range fields {
+		if name, ok := strings.CutPrefix(f[0], "arquivo:"); ok {
+			fw, _ := w.CreateFormFile("arquivo", name)
+			_, _ = fw.Write([]byte(f[1]))
+			continue
+		}
+		_ = w.WriteField(f[0], f[1])
+	}
+	_ = w.Close()
+	return &buf, w.FormDataContentType()
+}
+
+// T177 (doc 06 §31.2): "Adicionar arquivo…" on the card opens the upload
+// with the project: titled with its name, without the tabs, the project
+// right after the anti-CSRF field. The upload comes to Conferir with it
+// chosen; an unknown project is refused; the anti-CSRF field is still the
+// first part.
+func TestAddFileToProject(t *testing.T) {
+	s, _, f := uploadServer(t)
+	here := t.TempDir()
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{
+			{ID: "aaaa1111aaaa1111", Name: "loja-api", Entry: "github.com/voce/loja", Folders: []RegFolder{{Machine: "este", Path: here, Mine: true}}, Here: true},
+			{ID: "bbbb2222bbbb2222", Name: "Pagamentos", Entry: "github.com/voce/pagamentos"},
+		}}
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(page, `projetos?enviar_para=aaaa1111aaaa1111#enviar">Adicionar arquivo…</a>`) {
+		t.Fatal("o cartão não tem Adicionar arquivo…")
+	}
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	page, _ = do(t, http.MethodGet, u+"/projetos?enviar_para=aaaa1111aaaa1111", http.StatusOK)
+	modal := between(page, `id="enviar"`, "</form>")
+	if !strings.Contains(modal, "Adicionar arquivos a <b>loja-api</b>") || strings.Contains(modal, "Pasta do projeto</a>") {
+		t.Error("o envio pelo cartão deveria ter o nome do projeto e nenhuma aba")
+	}
+	if !strings.Contains(modal, `<input type="hidden" name="csrf" value="`+csrf+`"><input type="hidden" name="projeto" value="aaaa1111aaaa1111">`) {
+		t.Error("o projeto deveria vir logo depois do CSRF")
+	}
+
+	// Unknown project: refused, nothing stored.
+	body, ctype := cardUpload(t, [][2]string{{"csrf", csrf}, {"projeto", "ffffffffffffffff"}, {"arquivo:dev.env", "A=" + canary + "\n"}})
+	if code, page, _ := postUpload(t, u, "", body, ctype); code != http.StatusBadRequest || !strings.Contains(page, "esse projeto não existe mais") {
+		t.Errorf("projeto desconhecido = %d", code)
+	}
+	// The project before the anti-CSRF field: refused.
+	body, ctype = cardUpload(t, [][2]string{{"projeto", "aaaa1111aaaa1111"}, {"csrf", csrf}, {"arquivo:dev.env", "A=" + canary + "\n"}})
+	if code, _, _ := postUpload(t, u, "", body, ctype); code != http.StatusForbidden {
+		t.Errorf("CSRF depois do projeto = %d", code)
+	}
+	f.mu.Lock()
+	stored := len(f.stored)
+	f.mu.Unlock()
+	if stored != 0 {
+		t.Fatalf("recusado e guardado: %d", stored)
+	}
+
+	body, ctype = cardUpload(t, [][2]string{{"csrf", csrf}, {"projeto", "aaaa1111aaaa1111"}, {"arquivo:.env.prd", "A=" + canary + "\n"}})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)
+	if id == nil || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>loja-api</option>`) {
+		t.Fatal("Conferir não veio com o projeto escolhido")
+	}
+	// Guardar: 4 steps in all (Adicionar arquivo… → escolher → Continuar → Guardar).
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"prd"}}
+	if code, _ := postForm(t, u+"/enviar/destino?envio="+id[1], form); code != http.StatusOK {
+		t.Fatalf("guardar = %d", code)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.linked["a-organizar/.env.prd.enc"] != "projeto:aaaa1111aaaa1111" {
+		t.Fatalf("ligações = %v", f.linked)
+	}
 }

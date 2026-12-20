@@ -458,7 +458,10 @@ type pageData struct {
 	PlanError  string
 	CanProtect bool
 	CanUpload  bool
-	UploadOpen bool           // reopen "Enviar arquivos" after an error
+	UploadOpen bool // reopen "Enviar arquivos" after an error
+	// UploadTo is the project of "Adicionar arquivo…" (doc 06 §31.2): the
+	// upload comes to Conferir with it chosen.
+	UploadTo   *RegProject
 	Upload     *uploadView    // screens 2 and 3 of the upload
 	Organize   []OrganizeFile // "A organizar" (doc 06 §15.3)
 	Link       *linkView      // "Ligar a um projeto" modal
@@ -1763,6 +1766,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanUpload = s.canUpload(st)
 		if d.CanUpload {
 			d.Upload = s.uploadPage(q.Get("envio"))
+			d.UploadTo = s.regProject(q.Get("enviar_para"))
 		}
 		s.fillOrganize(&d, r, nil)
 		s.fillDelete(&d, r, nil)

@@ -210,7 +210,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{with .Plain}}<div class="warnbox grpwarn"><b>.env sem proteção nesta pasta</b> ({{join .Names ", "}}): um agente de IA consegue ler {{if eq (len .Names) 1}}esse arquivo{{else}}esses arquivos{{end}}. {{if .EnvDir}}{{if $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.EnvDir}}#proteger">Proteger</a>{{end}}{{else}}Use Adicionar arquivo… e escolha {{.Other}}.{{end}}</div>{{end}}
 {{if .Stale}}<div class="warnbox grpwarn">O padrão marcado {{if .Project}}neste projeto{{else}}nesta pasta{{end}}, <code>{{.Stale}}</code>, não existe mais e é ignorado. Marque outro com <b>Usar como padrão</b>.</div>{{end}}
 {{with .Project}}<div class="regp">
-<div class="regacts"><a href="{{$.Base}}/projetos?renomear={{.ID}}#renomear">Renomear</a>{{if gt (len $.Reg.Projects) 1}}<a href="{{$.Base}}/projetos?juntar={{.ID}}#juntar">Juntar com outro…</a>{{end}}{{if .Unsigned}}<span class="tag warn" title="A assinatura deste projeto no registro não confere: confira o nome e o padrão.">conferir</span>{{end}}</div>
+<div class="regacts">{{if $.CanUpload}}<a href="{{$.Base}}/projetos?enviar_para={{.ID}}#enviar">Adicionar arquivo…</a>{{end}}<a href="{{$.Base}}/projetos?renomear={{.ID}}#renomear">Renomear</a>{{if gt (len $.Reg.Projects) 1}}<a href="{{$.Base}}/projetos?juntar={{.ID}}#juntar">Juntar com outro…</a>{{end}}{{if .Unsigned}}<span class="tag warn" title="A assinatura deste projeto no registro não confere: confira o nome e o padrão.">conferir</span>{{end}}</div>
 <div class="reglabel">PASTAS</div>
 {{range .Folders}}<div class="regf{{if not .Mine}} other{{end}}"><span class="m">{{.Machine}}</span><span class="mono grow">{{.Path}}</span>{{if .Mine}}<span class="tag ok">este computador</span><button class="linkbtn" type="submit" formaction="{{$.Base}}/projeto/remover-pasta" name="pasta" value="{{.Path}}">Remover</button>{{end}}</div>{{else}}<div class="regf other"><span class="grow">Nenhuma pasta ainda.</span></div>{{end}}
 <div class="regf"><a href="{{$.Base}}/projetos?escolher=projeto&amp;projeto={{.ID}}#seletor">+ Adicionar pasta deste computador…</a></div>
@@ -274,11 +274,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div></div>{{end}}
 {{template "seletor" .}}
 {{if .CanUpload}}<div class="modal{{if .UploadOpen}} open{{end}}" id="enviar" role="dialog" aria-labelledby="enviar-t"><div class="box">
-<div class="top"><div><h2 id="enviar-t">Proteger um projeto</h2><p>Escolha a pasta do projeto ou envie os arquivos .env. Os valores vão cifrados para o cofre.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
-<nav class="seg" aria-label="Forma de proteger"><a href="{{.Base}}/projetos#proteger">Pasta do projeto</a><a class="on" href="#enviar">Enviar arquivos</a></nav>
+{{with .UploadTo}}<div class="top"><div><h2 id="enviar-t">Adicionar arquivos a <b>{{.Name}}</b></h2><p>Envie os arquivos .env deste projeto. Os valores vão cifrados para o cofre.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+{{else}}<div class="top"><div><h2 id="enviar-t">Proteger um projeto</h2><p>Escolha a pasta do projeto ou envie os arquivos .env. Os valores vão cifrados para o cofre.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+<nav class="seg" aria-label="Forma de proteger"><a href="{{.Base}}/projetos#proteger">Pasta do projeto</a><a class="on" href="#enviar">Enviar arquivos</a></nav>{{end}}
 {{if and .UploadOpen .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <form method="post" action="{{.Base}}/enviar" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:16px">
-<input type="hidden" name="csrf" value="{{.Csrf}}">
+<input type="hidden" name="csrf" value="{{.Csrf}}">{{with .UploadTo}}<input type="hidden" name="projeto" value="{{.ID}}">{{end}}
 <div class="drop"><b>Arraste os arquivos .env para cá</b><span class="note">ou clique para escolher. Um ou vários; até 20 arquivos de até 256 KB.</span>
 <input type="file" name="arquivo" multiple required aria-label="Arquivos .env"></div>
 <div class="memo">Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original. Nada é gravado em texto puro. Depois você escolhe a tag e, se quiser, o projeto.</div>

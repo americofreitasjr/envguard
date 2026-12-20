@@ -243,12 +243,14 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			return
 		}
 		var files []*upFile
+		project := "" // Adicionar arquivo… (doc 06 §31.2)
 		fail := func(msg string) {
 			for _, f := range files {
 				wipe(f.data)
 			}
 			d := s.build(r, base, "/projetos", time.Time{})
 			d.Error, d.UploadOpen = msg, true
+			d.UploadTo = s.regProject(project)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			_ = pageTmpl.Execute(w, d)
@@ -261,6 +263,17 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			if err != nil {
 				fail(fmt.Sprintf("o envio passou do limite ou foi interrompido: até %d arquivos de até %d KB", maxUploadFiles, maxUploadSize>>10))
 				return
+			}
+			if part.FormName() == "projeto" && part.FileName() == "" {
+				// The project of the card, right after the anti-CSRF field:
+				// it must be one of the registry.
+				v, _ := io.ReadAll(io.LimitReader(part, 64))
+				if project = strings.TrimSpace(string(v)); project != "" && !s.knownProject(project) {
+					project = ""
+					fail("esse projeto não existe mais; escolha outro")
+					return
+				}
+				continue
 			}
 			if part.FormName() != "arquivo" || part.FileName() == "" {
 				_, _ = io.Copy(io.Discard, io.LimitReader(part, maxUploadSize))
@@ -301,6 +314,7 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 				continue
 			}
 			f.Rel, f.Tag = rel, tag
+			f.Project = project
 		}
 		id := s.hold(files)
 		http.Redirect(w, r, base+"/projetos?envio="+id+"#enviar-destino", http.StatusSeeOther)
