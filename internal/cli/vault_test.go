@@ -26,6 +26,9 @@ import (
 func gitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	// A test commit never depends on the machine's git identity (CI has none).
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Teste", "GIT_AUTHOR_EMAIL=teste@example.com",
+		"GIT_COMMITTER_NAME=Teste", "GIT_COMMITTER_EMAIL=teste@example.com")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v %s", args, err, out)
