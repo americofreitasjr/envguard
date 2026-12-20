@@ -233,6 +233,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T145 | O retrato do git fica em dia (doc 06 §25.8) | Uma mudança no cofre feita fora da home aparece na página depois de uma rodada pedida pela própria página, sem a página chamar o git (`TestHomeSnapshotSeesOutsideChanges`) |
 | T146 | Conflito no registro com a fila do git (doc 06 §25.2, decisão 45) | A gravação que perde para a de outro computador é descartada, fica a versão do repositório e o alerta aparece uma vez na próxima página (`TestHomeRegistryConflictAlertOnNextPage`, `TestHomeSendConflictAlert`) |
 | T147 | Fechar a home com a fila do git (doc 06 §25.2) | Fechar espera a rodada em andamento (parada na rede) e faz uma última rodada com o que está na fila (`TestGitQueueCloseRunsPending`) |
+| T148 | O que uma ação da fila do git commita é enviado (doc 06 §25.8) | Uma ação rodada pela fila (Proteger, Levar para o cofre, Conectar) que grava no cofre tem o commit enviado na mesma rodada, mesmo sem outro envio pedido; um commit que chega tarde numa rodada sem envio fica para a seguinte, que envia (`TestGitQueueJobCommitIsSent`) |
+| T149 | Commit depois de a fila do git terminar (doc 06 §25.8) | Uma gravação no cofre que chega depois de a home fechar a fila é commitada na hora, e não fica como alteração feita fora do EnvGuard (`TestGitQueueCommitAfterCloseIsKept`) |
+| T150 | Gravar não espera trazer do repositório (doc 06 §25.8) | Com a sincronização parada no fetch, Renomear responde em menos de 2 s; a gravação chega ao repositório quando a rede volta (`TestHomeWriteDoesNotWaitForFetch`) |
+| T151 | A aprovação pergunta ao git pela fila (doc 06 §25.8) | Com a fila do git parada, montar um pedido de aprovação na home não chama o git e espera a fila voltar (`TestHomeApprovalGitGoesThroughQueue`) |
+| T152 | Excluir avisa antes da resposta do git (doc 06 §25.8, R29) | Sem resposta do git sobre um arquivo da pasta do projeto, Excluir avisa que ele não volta; depois da resposta, um arquivo que está no git do projeto não tem o aviso (`TestHomeDeleteWarnsBeforeGitAnswers`) |
+| T153 | Ação que grava pergunta o que falta (doc 06 §25.8) | Uma ação que grava a partir do git e não tem a resposta guardada pergunta pela fila, nunca adivinha; uma página só lê o que está guardado (`TestHomeSureAsksWhatBookLacks`, `TestBookRefreshSeesChanges`) |
+| T154 | Gravar o registro espera só o passo local do git (doc 06 §25.8) | Enquanto a fila faz o commit ou junta no cofre, a gravação do registro espera; termina assim que o passo local acaba (`TestHomeRegistryWriteWaitsForLocalGitSteps`) |
+| T155 | Ação que precisa do git não espera o intervalo (doc 06 §25.8) | Montar na home o pedido de aprovação de 3 arquivos (Editar, Excluir, Exportar) leva menos que o intervalo entre rodadas: cada pergunta ao git roda assim que o worker está livre, sem esperar os 2 s (`TestHomeApprovalDoesNotWaitForInterval`) |
 
 ## 4. Spikes antes do código
 

@@ -1243,7 +1243,8 @@ Cada gravação pela home (Renomear, Juntar, Ligar, Usar como padrão, Adicionar
   - **Conflito no registro (decisão 45):** igual. A rodada que acha o `projetos.json` mudado dos dois lados fica com a versão do repositório e deixa o alerta para a próxima página.
   - **Fechar:** a home espera a rodada em andamento (até o limite do `git`) e faz uma última rodada com o que estiver na fila.
   - **Fora da home** nada muda: `run`, `edit` e `init` no terminal fazem o commit e o envio no fim do comando.
-  - **Testes:** T142 a T147 (doc 03). Antes, com 3 projetos e repositório: 6 chamadas ao git no Início e no Cofre e 32 em Desinstalar, e Renomear com o envio parado levava 20 s; agora nenhuma chamada nas páginas e nas ações, e Renomear leva poucos milissegundos.
+  - **Revisão adversarial (20/12/2026):** o commit de uma ação rodada pela fila (Proteger, Levar para o cofre, Conectar) não era enviado quando nada mais pedia envio; agora vai na mesma rodada, e um commit que chega tarde numa rodada sem envio fica para a seguinte. Um commit que chega depois de a fila terminar (home fechando) é feito na hora. As ações que precisam de uma resposta do git agora (Proteger, os detalhes de um pedido de aprovação) não esperam o intervalo: rodam assim que o worker está livre; antes, cada pergunta do pedido esperava até 2 s, e montar o pedido de 3 arquivos levava 10 s. Resíduo conhecido: uma ação que grava a partir do git e ainda não tem a resposta (uma pasta nunca vista pela home) espera a rodada em andamento, inclusive a rede.
+  - **Testes:** T142 a T155 (doc 03). Antes, com 3 projetos e repositório: 6 chamadas ao git no Início e no Cofre e 32 em Desinstalar, e Renomear com o envio parado levava 20 s; agora nenhuma chamada nas páginas e nas ações, e Renomear leva poucos milissegundos.
 
 ## 26. Setup: só os campos da opção escolhida
 
