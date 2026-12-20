@@ -443,9 +443,14 @@ type pageData struct {
 	Files       int
 	WithWarning int
 	PlainEnv    int
-	VerifyOK    bool
-	VerifyMsg   string
-	LastEvent   string
+	// Forgotten are the projects with a plain .env left in a folder of
+	// this computer (doc 06 §31.7).
+	Forgotten []forgotten
+	// VisibleGroups is how many cards the Projetos page shows.
+	VisibleGroups int
+	VerifyOK      bool
+	VerifyMsg     string
+	LastEvent     string
 
 	// Projetos
 	Protect    string // folder chosen in the Proteger modal
@@ -1711,6 +1716,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Notes, d.Scanned, d.Total = scanNotes(notes), scanned, len(list)
 		s.summarize(&d, list)
 		d.ShowMissing = q.Get("ausentes") == "1"
+		d.Reg = s.regView()
 		for _, p := range list {
 			rw := toRow(p)
 			if p.Missing {
@@ -1722,7 +1728,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			if d.Filter == "aviso" && len(rw.Warn) == 0 {
 				continue
 			}
-			if d.Query != "" && !matches(p, d.Query) {
+			if d.Query != "" && !matches(p, d.Query) && !regNameMatches(d.Reg.Projects, rw, d.Query) {
 				continue
 			}
 			d.Rows = append(d.Rows, rw)
@@ -1734,8 +1740,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 		}
 		d.Total = len(total)
-		d.Reg = s.regView()
 		d.Groups = s.buildGroups(d.Rows)
+		d.VisibleGroups = showGroups(d.Groups, d.Query, d.Filter)
 		d.Picker = s.buildPicker(q)
 		if p := s.regProject(q.Get("renomear")); p != nil {
 			d.Rename = p
@@ -2002,6 +2008,9 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 				Text: "Dê acesso a ele a partir do computador que já lê o cofre.", Link: base + "/cofre", Label: "Como resolver"})
 		}
 	}
+	for _, f := range d.Forgotten {
+		add(f.item(base))
+	}
 	if d.PlainEnv > 0 {
 		add(checkItem{Bad: true, Title: fmt.Sprintf("%d .env em texto puro", d.PlainEnv), Text: "Um agente de IA consegue ler esses arquivos.",
 			Link: base + "/projetos?filtro=aviso", Label: "Proteger"})
@@ -2020,6 +2029,15 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 }
 
 func (s *Server) summarize(d *pageData, list []projects.Project) {
+	reg := s.regView().Projects
+	d.Forgotten = s.forgottenEnvs()
+	covered := map[string]bool{}
+	for _, f := range d.Forgotten {
+		for _, n := range f.Names {
+			covered[f.ID+"\n"+n] = true
+		}
+	}
+	d.WithWarning += extraWarnings(d.Forgotten, list, reg)
 	files := map[string]bool{}
 	for _, p := range list {
 		if files[p.File] {
@@ -2032,8 +2050,12 @@ func (s *Server) summarize(d *pageData, list []projects.Project) {
 		if len(p.Warnings()) > 0 && !p.Missing {
 			d.WithWarning++
 		}
-		if p.PlainEnv {
-			d.PlainEnv++
+		if p.PlainEnv && !p.Missing {
+			// A file of a project of the registry is said by the line of
+			// that project (doc 06 §31.7).
+			if id := projectOf(reg, toRow(p)); id == "" || !covered[id+"\n"+strings.TrimSuffix(baseName(p.Rel), ".enc")] {
+				d.PlainEnv++
+			}
 		}
 	}
 	d.Projects = s.countProjects(list)

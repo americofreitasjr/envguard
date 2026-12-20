@@ -1309,16 +1309,9 @@ func (a *App) warnGitHistory(root, plainFile string) {
 }
 
 // envTemplates are the names init tries, in order, when there is no .env.
-var envTemplates = []string{".env.example", ".env.sample", ".env.template", ".env.dist"}
+var envTemplates = envfile.Templates
 
-func isEnvTemplate(name string) bool {
-	for _, t := range envTemplates {
-		if name == t {
-			return true
-		}
-	}
-	return false
-}
+func isEnvTemplate(name string) bool { return envfile.IsTemplate(name) }
 
 // findEnvTemplate returns the first template that is a regular file here.
 func (a *App) findEnvTemplate() string {

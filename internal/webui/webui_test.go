@@ -281,3 +281,17 @@ func TestMaisTempoBehavior(t *testing.T) {
 		t.Errorf("FetchFiles: %v", FetchFiles)
 	}
 }
+
+// T176 (doc 06 §31.1): the filter while typing reads only the names the
+// page shows (data-busca, data-arquivo) and keeps ?q= in the address.
+func TestBuscarBehavior(t *testing.T) {
+	src := Files()["js/45-buscar.js"]
+	for _, want := range []string{`EG.comportamento("buscar"`, `"data-busca"`, `"data-arquivo"`, "history.replaceState", `searchParams.set("q"`, "[data-eg-mostrados]"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("buscar sem %q", want)
+		}
+	}
+	if strings.Contains(src, "textContent.toLowerCase") || strings.Contains(src, "innerText") {
+		t.Error("buscar compara o texto da página, não só os nomes marcados")
+	}
+}

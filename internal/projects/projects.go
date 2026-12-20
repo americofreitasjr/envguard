@@ -494,6 +494,9 @@ func inVault(p Project, opt Options) []Project {
 	}
 	p.Entry = dir
 	p.Remote, p.Uncommitted, p.Ignored = "", false, false
+	// The plain .env that matters is the one in the project folder of this
+	// computer, not one next to the copy in the vault (doc 06 §31.7).
+	p.PlainEnv = false
 	p.Rel = path.Base(rel)
 	p.Dir = ""
 	if best == "" {
@@ -516,6 +519,7 @@ func inVault(p Project, opt Options) []Project {
 		q := p
 		q.Root = filepath.Join(folder, filepath.FromSlash(sub))
 		q.Dir = q.Root
+		q.PlainEnv = plainFile(filepath.Join(q.Root, strings.TrimSuffix(q.Rel, ".enc")))
 		q.Name = filepath.Base(folder)
 		if sub != "" {
 			q.Name += "/" + sub
@@ -527,6 +531,13 @@ func inVault(p Project, opt Options) []Project {
 		return []Project{p}
 	}
 	return out
+}
+
+// plainFile says whether p is a regular file, not a link: only its name is
+// looked at, never its content (doc 06 §31.7).
+func plainFile(p string) bool {
+	info, err := os.Lstat(p)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func samePath(a, b string) bool {

@@ -102,14 +102,15 @@ func TestProjectsGrouped(t *testing.T) {
 	if strings.Count(page, `<span class="path">`+loja+`</span>`) != 1 || strings.Count(page, `<span class="path">`+site+`</span>`) != 1 {
 		t.Error("pasta repetida ou ausente")
 	}
-	// loja has 4 files: closed; site has 1: open.
+	// T176 (doc 06 §31.1, decision 69): without a search the cards come
+	// closed, whatever the number of files.
 	lojaAt, siteAt := idx(`<span class="path">`+loja+`</span>`), idx(`<span class="path">`+site+`</span>`)
 	open := func(at int) bool {
 		start := strings.LastIndex(page[:at], `<details class="grp"`)
-		return strings.HasPrefix(page[start:], `<details class="grp" open>`)
+		return strings.HasPrefix(page[start:], `<details class="grp" open`)
 	}
-	if open(lojaAt) || !open(siteAt) {
-		t.Error("aberto até 3 arquivos: loja deveria vir recolhida e site aberta")
+	if open(lojaAt) || open(siteAt) {
+		t.Error("sem busca, os cartões deveriam vir recolhidos")
 	}
 	// Files ordered by tag: dev, hml, prd, then without tag.
 	seg := page[lojaAt:siteAt]
@@ -133,8 +134,8 @@ func TestProjectsGrouped(t *testing.T) {
 	}
 	// The count is of files: the vault file under the two clones counts once.
 	// (9 rows: 8 files, one of them under both clones.)
-	if !strings.Contains(page, ">8 de 8 arquivos.") {
-		t.Errorf("contagem de arquivos: %q", regexp.MustCompile(`\d+ de \d+ arquivos?\.`).FindString(page))
+	if !strings.Contains(page, ">8</span> de 8 arquivos.") {
+		t.Errorf("contagem de arquivos: %q", regexp.MustCompile(`\d+</span> de \d+ arquivos?\.`).FindString(page))
 	}
 	// Vault file without a folder: last group, with Escolher a pasta.
 	none := idx("Sem pasta neste computador")
@@ -154,9 +155,19 @@ func TestProjectsGrouped(t *testing.T) {
 	if !strings.Contains(page, ">prd.env.enc<") || strings.Contains(page, ">dev.env.enc<") || strings.Contains(page, `<span class="path">`+site+`</span>`) {
 		t.Error("a busca deveria mostrar só o arquivo que combina")
 	}
-	if !regexp.MustCompile(`>1 de \d+ arquivos\.`).MatchString(page) {
+	if !regexp.MustCompile(`>1</span> de \d+ arquivos\.`).MatchString(page) {
 		t.Error("a busca deveria contar 1 arquivo")
 	}
+	// During a search the cards that match come open.
+	if at := strings.Index(page, `<span class="path">`+loja+`</span>`); at < 0 || !open2(page, at) {
+		t.Error("durante a busca, o cartão que bate deveria vir aberto")
+	}
+}
+
+// open2 says whether the card around position at of page comes open.
+func open2(page string, at int) bool {
+	start := strings.LastIndex(page[:at], `<details class="grp"`)
+	return start >= 0 && strings.HasPrefix(page[start:], `<details class="grp" open`)
 }
 
 // T97/T99 (page): Usar como padrão changes the default without approval; a

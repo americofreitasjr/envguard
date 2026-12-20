@@ -382,3 +382,51 @@ func TestGitStatesPerRepository(t *testing.T) {
 		t.Errorf("fora do git: %+v", p)
 	}
 }
+
+// T182 (doc 06 §31.7): in the vault model the plain .env that counts is the
+// one in the project folder of this computer: a .env.prd there lights the
+// warning of .env.prd.enc; one next to the copy in the vault does not, and
+// a link is not followed. Only names are looked at.
+func TestVaultPlainEnvInProjectFolder(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("sem git")
+	}
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	vault := filepath.Join(dir, "cofre")
+	_ = exec.Command("git", "init", "-q", vault).Run()
+	prd := filepath.Join(vault, "local", "loja", ".env.prd.enc")
+	dev := filepath.Join(vault, "local", "loja", ".env.dev.enc")
+	writeEnc(t, prd, id, "K=1\n")
+	writeEnc(t, dev, id, "K=1\n")
+	// Next to the copy in the vault: not the project's folder.
+	if err := os.WriteFile(filepath.Join(vault, "local", "loja", ".env.dev"), []byte("K=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(dir, "src", "loja")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, ".env.prd"), []byte("K=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := Build(Options{Scan: []string{vault}, VaultDir: vault,
+		VaultEntries: map[string][]string{"local/loja": {folder}}})
+	m := byFile(list)
+	if !m[prd].PlainEnv || m[prd].Root != folder {
+		t.Errorf(".env.prd na pasta do projeto não acendeu o aviso: %+v", m[prd])
+	}
+	if m[dev].PlainEnv {
+		t.Error("um .env ao lado da cópia no cofre acendeu o aviso")
+	}
+	// A link is not a file left there.
+	_ = os.Remove(filepath.Join(folder, ".env.prd"))
+	if err := os.Symlink(filepath.Join(dir, "fora"), filepath.Join(folder, ".env.prd")); err != nil {
+		t.Skip("sem symlink")
+	}
+	list, _ = Build(Options{Scan: []string{vault}, VaultDir: vault,
+		VaultEntries: map[string][]string{"local/loja": {folder}}})
+	if byFile(list)[prd].PlainEnv {
+		t.Error("um link acendeu o aviso")
+	}
+}

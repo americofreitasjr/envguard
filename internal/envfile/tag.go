@@ -106,3 +106,27 @@ func IsEnc(data []byte) bool {
 	line, _, _ := strings.Cut(s, "\n")
 	return strings.TrimSpace(line) == HeaderMagic
 }
+
+// Templates are the model files of a project (.env.example and the like):
+// they hold example values, never secrets, and are never protected nor
+// counted as a plain .env (doc 06 §31.7).
+var Templates = []string{".env.example", ".env.sample", ".env.template", ".env.dist"}
+
+// IsTemplate says whether name is one of Templates.
+func IsTemplate(name string) bool {
+	for _, t := range Templates {
+		if name == t {
+			return true
+		}
+	}
+	return false
+}
+
+// IsPlainName says whether name is a plain .env left in a project folder:
+// .env or .env.<algo>, not encrypted (.enc) and not a model (doc 06 §31.7).
+func IsPlainName(name string) bool {
+	if name != ".env" && !strings.HasPrefix(name, ".env.") {
+		return false
+	}
+	return !strings.HasSuffix(name, ".enc") && !IsTemplate(name)
+}
