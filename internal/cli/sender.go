@@ -537,6 +537,15 @@ func (q *gitQueue) round() {
 	// Actions that need git run first: what they commit goes in this round,
 	// and is sent in it.
 	jobs := false
+	if len(filterEvents(events, func(e gitEvent) bool { return e.kind == evJob })) > 0 {
+		// The commits waiting go back to the queue: a job may commit them
+		// before it keeps the HEAD to go back to (doc 06 §34.2), and those
+		// it leaves come back below.
+		q.mu.Lock()
+		q.queue = append(filterEvents(events, isCommit), q.queue...)
+		q.mu.Unlock()
+		events = filterEvents(events, func(e gitEvent) bool { return !isCommit(e) })
+	}
 	for _, e := range events {
 		if e.kind == evJob {
 			jobs = true
