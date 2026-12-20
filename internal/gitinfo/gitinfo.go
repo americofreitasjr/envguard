@@ -43,8 +43,13 @@ func Run(dir string, stdin []byte, args ...string) ([]byte, error) {
 }
 
 // Repo is the nearest folder at or above dir with a ".git" (folder or file),
-// where git would find the repository; "" when there is none.
+// where git would find the repository; "" when there is none. Like git, it
+// walks up from the real folder: a folder reached by a symbolic link belongs
+// to the repository of the folder the link points to.
 func Repo(dir string) string {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
 	dir = filepath.Clean(dir)
 	for {
 		if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && (info.IsDir() || info.Mode().IsRegular()) {
