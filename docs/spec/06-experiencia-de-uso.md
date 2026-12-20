@@ -1473,3 +1473,444 @@ Item §27.3 (o resto do §27 tem notas próprias no §27.11 e no §27.12).
 - **Job `pacotes`:** depois do job que publica; pula tags com hífen; sem `PACKAGES_TOKEN`, termina com `::warning::` e sucesso. Com ele, baixa o `SHA256SUMS` do release com `gh`, clona `homebrew-tap` e `scoop-bucket` do mesmo dono com o token, roda o gerador e faz o commit "envguard X.Y.Z" (como `github-actions[bot]`) e o push; se nada mudou, não faz commit.
 - **Atualizar pelo gerenciador:** quem instala pelo Homebrew ou pelo Scoop deve atualizar por eles; o **Atualizar** da home não é bloqueado no código, e o `docs/instalacao.md` orienta a não usá-lo nesse caso.
 - **Testes:** T122 em `cmd/releasepkg` (fórmula e manifesto a partir de um `SHA256SUMS` de exemplo, cada plataforma faltando, linhas inválidas, gravação dos dois arquivos) e um teste que confere que o `release.yml` compila os nomes que o gerador exige e tem o job com as regras acima.
+
+## 29. Aprovar sem ficar preso
+
+> Status: **em refinamento (20/12/2026)**; decisões 61 a 64 para aprovar. Issue [#20](https://github.com/americofreitasjr/envguard/issues/20). Atritos 1–6, 9 e 46 (`docs/atritos.md`, "Decisões do autor"). Telas na página "#20 · Aprovar sem ficar preso" do Figma.
+
+### 29.1 Problema
+
+- **Janela própria ainda em quatro lugares:** a Configuração (intervalo sem novo código, cadastrar e remover passkey, chave de recuperação nova, incluir a recuperação), Excluir, Desinstalar e "Regravar" (Projetos) aprovam numa janela nova. A home só mostra o resultado quando a pessoa volta a ela.
+- **Operação aberta sem saída:** essas operações não têm "Voltar à operação aberta" nem "Cancelar" (o `OwnWindow` do §27.13 nunca é chamado). O Excluir nem diz qual operação está aberta, e o Regravar não pega a trava.
+- **Texto errado ao negar:** "Nada foi liberado" aparece também para exclusão, configuração e desinstalação.
+- **Dois botões iguais:** "Negar" e "← Voltar para a home (sem aprovar)" fazem a mesma coisa.
+- **Código já usado:** o app autenticador recusa com "Código incorreto ou já usado" e gasta uma das 3 tentativas; quem faz duas operações seguidas espera até 30 s sem saber por quê.
+- **Perdi meu computador:** três janelas em sequência (setup, aprovação, home).
+- **Editor:** fecha em 10 min, sem como estender; o que foi digitado se perde.
+- **Depois de exportar:** a home fica presa até o clique em "Voltar à home" (ou 2 min).
+
+### 29.2 Mesma janela para o resto da home
+
+- Passam para a janela emprestada do §27.3 (`lend` e `withHomeWindow`): **intervalo sem novo código, cadastrar passkey, remover passkey, chave de recuperação nova, incluir a recuperação, Excluir, Desinstalar e Regravar**.
+- A volta é fixa no processo, como no §27.3: a Configuração volta para `/configuracao`, Excluir e Regravar para `/projetos`, Desinstalar para `/desinstalar`.
+- **Cadastrar passkey:** o código (ou a passkey atual) aprova na mesma janela; depois, a mesma janela vai para a página de cadastro (em `localhost`, §21) e, no fim, volta à Configuração. O processo guarda a volta (`/configuracao`); a página de cadastro não recebe nem repassa endereço nenhum.
+- **Desinstalar:** a página de resultado aparece na mesma janela; a home encerra depois de mostrá-la (§34).
+- **Atualizar continua em janela própria (decisão 62):** a home é substituída pela versão nova, e a volta apontaria para um processo que já saiu. Ela passa a registrar o endereço da aprovação (`OwnWindow`), e a barra da home ganha "Voltar à operação aberta".
+- Com isso, o comportamento `acompanhar` (recarregar ao voltar à janela da home) fica só para Atualizar.
+
+### 29.3 Operação aberta: o que faltava
+
+- Toda operação da home pega a trava, inclusive Regravar.
+- A barra diz o nome de toda operação ("excluir 2 arquivos", "trocar o intervalo sem novo código").
+- "Cancelar essa operação" vale para todas as que usam a janela emprestada (todas, menos Atualizar). Atualizar tem "Voltar à operação aberta" e se encerra sozinha em 2 minutos, como hoje.
+
+### 29.4 Texto ao negar e ao expirar, por operação
+
+| Operação | Ao negar ou expirar |
+|---|---|
+| run, edit, export | "Nada foi liberado." (como hoje) |
+| Excluir | "Nada foi excluído." |
+| Configuração, acesso ao cofre, recuperação, Regravar | "Nada mudou." |
+| Desinstalar | "Nada foi removido; o EnvGuard continua instalado." |
+| Atualizar | "Nada mudou; a versão instalada continua." |
+
+O texto vem da operação do pedido, no servidor (`denyText`) e num atributo da página que substitui também o texto fixo de prazo esgotado do script ("…Nada foi liberado."); a home mostra "Negado." na volta, como hoje.
+
+### 29.5 Um botão só para negar
+
+- Quando a aprovação veio da home (tem volta), o botão se chama **"Negar e voltar"** e o link "← Voltar para a home (sem aprovar)" sai. O rodapé diz "Se não foi você, negue."
+- Sem volta (pedido do terminal), continua "Negar".
+- Nenhum dos dois é o botão padrão do Enter (R11).
+
+### 29.6 Código já usado
+
+- O casamento do código passa a ser separado do controle de uso: um código que bate (com a tolerância de ±1 passo de hoje) com o **último passo usado**, lido da auditoria, responde "já usado", não gasta tentativa e **nunca aprova**, por mais vezes que seja repetido. Um passo mais antigo conta como código errado.
+- Resposta: **"Este código já foi usado. Aguarde o próximo código (N s)."** Com script, N conta até zero e o campo limpa. Se o código é de um passo anterior ao último usado: "Digite o código que aparece agora no app."
+- Código errado continua gastando tentativa, e 3 errados negam o pedido (doc 01 §10.6). Cada código continua valendo uma vez.
+- Vale também para o código usado como alternativa à passkey (§21). O doc 01 §10.6 passa a dizer isso.
+- **Por que não enfraquece:** dizer que o código já foi usado só revela que ele valeu num passo que já passou; ele não aprova nada (decisão 64).
+
+### 29.7 O setup continua na mesma janela
+
+- **Setup em segundo plano:** como a home do §27.7, o setup aberto a partir de um terminal roda num processo próprio em segundo plano (`setup --janela`), e o terminal volta na hora com "EnvGuard: a configuração abriu na janela do EnvGuard." Setup e home passam a ser **o mesmo processo**, separado do terminal (§30.5).
+- **A porta fixa nunca fica livre:** o setup entrega à home, no mesmo processo, o *listener* já aberto da porta fixa (§20.5), sem fechar e reabrir. O servidor do setup só para depois de a home estar ouvindo. Enquanto isso, o `/abrir` da porta fixa responde "a configuração está terminando; tente em alguns segundos" (um código próprio, diferente do da home), e outro `envguard` não abre um segundo setup nem uma segunda home.
+- **No fim de todo setup**, a página final espera o endereço da home desse processo e redireciona a mesma janela para ela (sem script, por `meta refresh` para uma rota do setup que espera). O endereço secreto da home nunca sai do processo.
+- **Perdi meu computador:** o redirecionamento vai para um endereço **de uso único**, gerado pelo processo, que começa a ação "Abrir o cofre com a chave de recuperação" como um clique (a mesma janela vai à aprovação, com autenticação completa, como hoje) e volta ao Cofre com o resultado e o próximo passo: "Agora tire o acesso do computador perdido", com o botão Tirar acesso na linha dele. Recarregar mostra o Cofre sem começar de novo.
+- Ficam uma janela e uma aprovação (decisão 61). O nonce, a página e o clique continuam do processo que pede (G1, G2).
+- A janela que a home acompanha (§27.7) é a que o setup abriu, no mesmo processo.
+
+### 29.8 Mais 10 minutos no editor
+
+- O aviso de 2 minutos ganha o botão **"Mais 10 minutos"**. O servidor do editor refaz o prazo para 10 minutos a partir de agora e devolve os segundos restantes; a página reagenda o aviso e o fim.
+- **Teto:** no máximo 3 extensões (cerca de 34 minutos no total). Depois, o botão some e o aviso diz "Este é o prazo final; salve antes." Estender depois de salvar, cancelar ou expirar é recusado.
+- Não é uma aprovação nova nem um token: a sessão aprovada é a mesma (G2). Os valores ficam mais tempo na tela, por pedido da pessoa.
+- **CSP do editor:** ganha `connect-src 'self'` (só a própria porta do editor), para o botão funcionar sem recarregar a página e sem perder o que foi digitado (decisão 63; doc 04 §5 atualizado junto). O `fetch` fica só num comportamento novo do pacote `internal/webui` (`mais-tempo`, em `FetchFiles`), só para `POST …/prazo` com CSRF e o cabeçalho `X-EnvGuard: fetch`, sem corpo com valores; o `editor.js` continua proibido de usar `fetch` (`TestScriptRules`).
+- A barra da home passa a usar o prazo real do editor, em vez de "aprovação + 10 min".
+
+### 29.9 Depois de exportar, a home volta sozinha
+
+- O servidor da exportação termina logo depois de mandar o arquivo, e a operação da home se encerra na hora.
+- A página mostra "Download iniciado. Voltando à home…" e vai sozinha para a home em 3 segundos (tempo para o navegador receber o arquivo).
+- O botão "Voltar à home" passa a ser um link (GET) para a volta da home, fixada pelo processo, e não um POST para a exportação: funciona com o servidor da exportação já encerrado, com ou sem script. Recarregar depois do download leva à home.
+- A home mostra o resultado guardado na operação (o evento `exported`), nunca o que vem na URL: voltar sem ter exportado não mostra "Exportado".
+- O prazo de 2 minutos depois do download (`BackAfter`) sai.
+
+### 29.10 Riscos
+
+- **G1, G2 e R18:** a janela emprestada não dá à home poder de aprovar (§27.8). O cancelamento só encerra o contexto.
+- **Mais tempo no editor:** valores decifrados ficam mais tempo na memória e na tela, até cerca de 34 minutos. O pedido é da pessoa, na própria página aprovada.
+- **Código já usado:** sem ganho para quem tenta adivinhar; os 3 erros continuam negando.
+- **Setup e home na mesma porta:** a porta fixa passa do setup para a home pelo mesmo *listener*, sem ficar livre nem por um instante; outro programa não consegue ocupá-la para receber o endereço da home (o golpe do R30).
+
+### 29.11 Testes
+
+T156 a T163 (doc 03).
+
+### 29.12 Decisões (para aprovar)
+
+- **61. Setup e "Perdi meu computador" na mesma janela.** Recomendado: **sim**, o setup segue para a home na mesma janela, e a aprovação da recuperação acontece nela. A proposta do atrito era aprovar na janela do setup; isto vai um passo além, porque a janela também vira a home.
+- **62. Atualizar continua em janela própria**, com "Voltar à operação aberta". Recomendado: **sim**.
+- **63. Editor com `connect-src 'self'` e no máximo 3 extensões.** Recomendado: **sim**. Alternativa: recarregar a página com o formulário, o que perde o estado do editor.
+- **64. Código já usado não gasta tentativa.** Recomendado: **sim**.
+
+## 30. Primeiro uso e terminal
+
+> Status: **em refinamento (20/12/2026)**; decisões 65 a 67 para aprovar. Issue [#21](https://github.com/americofreitasjr/envguard/issues/21). Atritos 11–23 e 47. Telas na página "#21 · Primeiro uso e terminal" do Figma.
+
+### 30.1 Já feito (conferir no teste)
+
+- **Proteger** redireciona depois do envio; recarregar não repete (commit c2aabe2).
+- **Instalador** diz `envguard`, não `envguard setup` (3dc7430).
+- **A home abre sozinha no fim do setup** (6a59917); o §29.7 a leva para a mesma janela.
+- **`init` num projeto já protegido** avisa no terminal (062e176); o §30.13 completa.
+
+### 30.2 Instalador: PATH
+
+- Sem a pasta de instalação no PATH (`~/.local/bin`, ou `ENVGUARD_INSTALL_DIR`), o `install.sh` pergunta: **"Acrescentar ~/.local/bin ao PATH no ~/.bashrc? [s/N]"** (`~/.zshrc` para zsh). A pergunta lê de `/dev/tty`, porque a entrada do `curl … | sh` é o próprio script, e só aparece se a saída é um terminal e o `/dev/tty` abre; sem resposta em 30 s, vale N.
+- Com "s", acrescenta uma linha com a pasta de instalação e uma marca por instalação (`# EnvGuard` ou `# EnvGuard RC`, §23), só se ainda não houver, e diz "Abra um novo terminal".
+- Com `ENVGUARD_NO_MODIFY_PATH=1` (como no `install.ps1`), não pergunta e mantém o aviso.
+- O "Próximo passo" mostra o caminho completo (`~/.local/bin/envguard`) quando a pasta não está no PATH.
+- O Desinstalar remove só a linha com a marca da própria instalação, e só se não sobrar outro executável do EnvGuard naquela pasta (decisão 65).
+
+### 30.3 Nome da conta no app autenticador
+
+- A conta passa a ser o nome da instalação (§20.4): `EnvGuard:DEV-2024 · WSL (Ubuntu)`. Na instalação de teste (§23), o emissor e o prefixo passam a ser "EnvGuard RC" (hoje são "EnvGuard" nas duas).
+- A página diz: "No app, procure a conta **DEV-2024 · WSL (Ubuntu)**, do emissor EnvGuard." (cada app mostra emissor e conta do seu jeito).
+- Só muda para quem configura de novo; a chave do app não muda.
+
+### 30.4 Repositório privado no próprio setup
+
+- Em "Primeiro computador", o campo do repositório aparece como **opcional**: "Repositório privado para a cópia do cofre (pode ficar para depois)".
+- Validação, antes de concluir: o repositório precisa estar **vazio**, ou seja, sem nenhuma ref no `ls-remote` (um repositório só com outras branches também é recusado). Um com cofre recebe "Esse repositório já tem um cofre: escolha Já uso o EnvGuard em outro computador"; um com outro conteúdo, "Esse repositório já tem conteúdo; use um repositório vazio só para o cofre." No primeiro computador ainda não há projetos conhecidos, então "vazio" é a regra que vale. O git roda no processo do setup, num trabalhador único fora do tratamento da página (§25.8), e nada é enviado antes de concluir.
+- Conecta depois de criar a chave de recuperação, para a cópia já levar a recuperação, sem aprovação extra: é a primeira gravação do endereço, como em "Já uso o EnvGuard" (decisão 66). Trocar depois continua pedindo aprovação (doc 01 §10.7).
+- Se o envio falhar, o computador fica configurado, e a home mostra o envio pendente com "Tentar de novo".
+
+### 30.5 `envguard init` e o atalho sem prender o terminal
+
+- Sem janela de aplicativo, a home (e o setup, §29.7) passa a rodar em segundo plano também no Linux, no WSL e no macOS (o mesmo `home --janela` do atalho); no Windows, pelo `envguardw.exe` (§27.6).
+- O terminal mostra: "EnvGuard: a home abriu no navegador. Ela se encerra às HH:MM, pelo botão Encerrar a home ou com envguard home --fechar." e volta (decisão 67).
+
+### 30.6 Botão "Encerrar a home"
+
+- Quando a home não tem terminal nem janela própria, o rodapé diz "127.0.0.1 · encerra às HH:MM" e mostra o botão **Encerrar a home** (POST com CSRF, sem aprovação).
+- Encerrar espera a operação aprovada em andamento e o envio do cofre, como fechar a janela (§27.12), e mostra "A home foi encerrada. Para abrir de novo: envguard."
+- Com terminal, o rodapé continua "Fechar o terminal encerra a home".
+
+### 30.7 Depois de agir: comando e nomes certos
+
+- **Depois de Proteger:** uma caixa curta com o título "**loja-api** protegido", um bloco copiável `cd ~/src/loja-api && envguard run -- <comando>` e os avisos em linhas separadas (por exemplo, "O cofre ainda não tem cópia fora deste computador. Conectar repositório").
+- **Exemplos com a tag real:** o resultado do Enviar, o `init` e a dica do Proteger usam a tag do arquivo (`envguard run prd -- …`), ou nenhuma quando é o arquivo padrão. Nenhum texto sugere uma tag que o projeto não tem (R28).
+- **Nome do projeto em vez de `local/…`:** "Copiado para o cofre", "o cofre já tem…" e "Ligado: …" passam a usar o nome do projeto.
+
+### 30.8 `envguard run` fora de um projeto
+
+- **Pasta pessoal ou raiz:** "erro: esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>"
+- **Pasta com `.env` ainda não protegido:** "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e rode de novo."
+- **Só `.env.example`:** o mesmo, citando o modelo.
+- **O resto:** a mensagem de hoje. O EnvGuard só confere se o arquivo existe; não lê o `.env` (G3).
+
+### 30.9 Chave de recuperação: abrir a pasta e apagar daqui
+
+- **Setup, passo 3:** botões **Abrir a pasta** (abre a pasta no gerenciador de arquivos; no WSL, pelo `explorer.exe`) e **Já guardei: apagar daqui** (confirmação "Você copiou a chave para fora deste computador?"). Apagar só atinge o arquivo que o setup acabou de criar; o caminho vem do servidor, nunca do formulário.
+- **Home:** o item do Início "Tire a chave de recuperação deste computador" e a Configuração ganham os mesmos dois botões. A home só apaga um arquivo comum (sem links) em `~/Downloads` ou na pasta pessoal, com o nome da chave, cuja chave pública, **derivada da chave secreta do arquivo** (não do comentário), é a da recuperação atual (§33.5). Nunca o caminho dado em "Perdi meu computador" (por exemplo, o pendrive).
+- Apagar remove o arquivo, mas não sobrescreve o disco; o texto não promete mais do que isso.
+
+### 30.10 Setup lembra o código já verificado
+
+- Voltar do passo 2 para o 1 e escolher o app de novo leva direto ao passo 2, com "Código do app já verificado". Escolher o Google descarta a verificação. Vale enquanto o setup está aberto (10 min).
+
+### 30.11 `run`, `edit` e `init` com o setup aberto
+
+- Em vez de "ainda não foi configurado", esses três reabrem a página do setup aberta e dizem: "EnvGuard: a configuração deste computador está aberta; abri a página de novo. Conclua lá e rode o comando outra vez." Os outros comandos continuam com a mensagem de hoje.
+
+### 30.12 WSL antigo
+
+- Em Configuração → Avisos, quando o WSL não tem `wslg.exe`: "Este WSL é a versão antiga, que vem com o Windows: o atalho EnvGuard abre a home junto com uma janela de terminal. Para abrir sem terminal, rode no PowerShell `wsl --update` e abra a home de novo (o atalho se refaz sozinho)."
+
+### 30.13 Terminal: erros curtos
+
+- **Comando desconhecido:** só "erro: comando desconhecido: x" e "Ajuda: envguard help" (código 2).
+- **`init` com qualquer erro do plano** (projeto já protegido, inclusive só com arquivos de tag; pasta inválida; `.env` ilegível): a frase no terminal, código 1, sem abrir a home. Um projeto só com arquivos de tag conta como protegido: "este projeto já está protegido (prd, dev). Para usar: envguard run prd -- <comando>".
+
+### 30.14 Testes
+
+T164 a T175 (doc 03).
+
+### 30.15 Decisões (para aprovar)
+
+- **65. Instalador pergunta do PATH** (padrão N) e o Desinstalar remove a linha marcada. Recomendado: **sim**.
+- **66. Repositório no setup sem aprovação extra**, por ser a primeira gravação do endereço. Recomendado: **sim**.
+- **67. Sem janela de aplicativo, a home roda em segundo plano e devolve o terminal**, com "Encerrar a home" na página. Recomendado: **sim**. Muda o §27.7 ("no navegador padrão, como hoje").
+
+## 31. Projetos e envio
+
+> Status: **em refinamento (20/12/2026)**; decisões 68 e 69 para aprovar. Issue [#22](https://github.com/americofreitasjr/envguard/issues/22). Atritos 24–28, 32 e 34. Telas na página "#22 · Projetos e envio" do Figma.
+
+### 31.1 Busca e cartões recolhidos
+
+- **Recolhidos:** os cartões dos projetos vêm fechados, salvo durante uma busca ou um filtro, ou quando há um projeto só (decisão 69).
+- **Filtrar ao digitar:** com script, a lista filtra enquanto a pessoa digita, abre os cartões que batem e esconde os outros; a URL guarda `?q=`. Sem script, a busca continua com Enter, como hoje (§25.3). O que o script compara são nomes já mostrados na página (projeto, pasta, arquivo, variáveis), nunca valores.
+- **O nome dado em Renomear** também é buscado.
+- Projetos sem resultado já somem desde a v0.5.0-rc.5; a contagem "N de M" acompanha o filtro.
+
+### 31.2 "Adicionar arquivo…" no cartão
+
+- O cartão do projeto ganha **Adicionar arquivo…**, que abre o envio já com o projeto: título "Adicionar arquivos a **loja-api**", sem as abas.
+- O projeto vai num campo logo depois do CSRF; o servidor confere que ele existe.
+- Em Conferir, o projeto já vem escolhido; a pessoa confere a tag e guarda. São 4 passos (Adicionar arquivo… → escolher → Continuar → Guardar).
+
+### 31.3 Depois de salvar no editor
+
+- A home mostra uma frase: **"Salvo em loja-api (.env.prd): 1 alterada, 1 nova. Reinicie o comando para usar os valores novos."** Só nomes e contagens.
+- A busca e o filtro da página continuam: a volta da janela emprestada leva `q` e `filtro`, guardados no servidor junto com a operação (sem redirecionamento aberto, §27.3).
+- No terminal, a linha completa de hoje continua.
+
+### 31.4 Pasta do projeto novo pelo seletor
+
+- Em Conferir, "Projeto novo…" mostra **Escolher a pasta…**, que guarda o que já foi digitado nas linhas, abre o seletor de pastas (§24.7) e volta ao Conferir com a pasta escolhida. "Colar um caminho" continua.
+- Valem as recusas do seletor: raiz, pasta pessoal, pasta que contém outros projetos.
+- A ajuda vira uma linha ("Tag: o ambiente (dev, prd…) usado em `envguard run <tag>`."), com o resto em "Mais sobre tag e padrão".
+
+### 31.5 Apagar o original depois do envio
+
+- Ao receber cada arquivo, antes de zerar o conteúdo, o servidor guarda só o hash (SHA-256) e o tamanho.
+- Na tela Feito, procura o arquivo em `~/Downloads` e, no WSL, só na pasta Downloads do usuário do Windows atual (pelo `%USERPROFILE%`, como o `install.sh` descobre o `%LOCALAPPDATA%`). O nome usado é só o último componente do nome enviado, sem `..` nem separadores. Só arquivo comum (sem links), do mesmo tamanho. Lê de novo para a memória (até 256 KB), compara o hash e zera o buffer.
+- O hash e o tamanho ficam no envio em memória e saem com ele (10 minutos, ou ao encerrar a home, R27).
+- Se bater: "**dev.env** ainda está em Downloads, com o mesmo conteúdo. [Apagar]" (POST com CSRF; o servidor confere o hash de novo antes de apagar). A auditoria registra um evento novo, `original_removed`, só com o caminho (doc 04 §3 atualizado junto).
+- Se não achar (outra pasta, nome trocado pelo navegador), o aviso de hoje continua.
+- Apagar não sobrescreve o disco; o texto não promete mais do que isso. Atualiza o R27 (decisão 68).
+
+### 31.6 Último uso: aberto × editado
+
+- O "Último uso" passa a contar só o que aconteceu: **"aberto"** quando a edição foi aprovada e fechada sem salvar, **"editado"** quando salvou. Pedido negado, cancelado antes de aprovar ou expirado não conta.
+- O mesmo para `run`: só o aprovado conta.
+- É só leitura da auditoria (pelo `RequestID`); os eventos existentes não mudam (G4). Auditorias antigas continuam mostrando "editor".
+
+### 31.7 `.env` esquecido na pasta do projeto
+
+- O aviso ".env em texto puro" passa a olhar **a pasta do projeto neste computador** (as pastas registradas), não a pasta do cofre.
+- Conta `.env` e `.env.*` que não sejam `.enc` nem modelos (`.env.example`, `.env.sample`, `.env.template`); sem subpastas, sem links, sem ler o conteúdo, sem git.
+- O Início mostra "**.env sem proteção em loja-api**: um agente de IA consegue ler esse arquivo." com **Proteger** (para `.env`) ou "Use Adicionar arquivo… e escolha .env.local" (para os outros nomes).
+- O filtro "Com aviso" e o selo da linha passam a funcionar no modelo do cofre.
+
+### 31.8 Testes
+
+T176 a T182 (doc 03).
+
+### 31.9 Decisões (para aprovar)
+
+- **68. Oferecer apagar o original**, relendo o arquivo para comparar (só na memória, zerado depois). Recomendado: **sim**.
+- **69. Cartões recolhidos por padrão.** Recomendado: **sim**.
+
+## 32. Cofre e repositório
+
+> Status: **em refinamento (20/12/2026)**; decisões 70 a 72 para aprovar. Issue [#23](https://github.com/americofreitasjr/envguard/issues/23). Atritos 29–31, 36, 44 e 48. Telas na página "#23 · Cofre e repositório" do Figma.
+
+### 32.1 Cofre só com sincronização e computadores
+
+- A página Cofre fica com: o estado principal (sem cópia fora, sem acesso, conflito, envio pendente), Sincronizar, a faixa Repositório · Última alteração · Envio e **Computadores com acesso**.
+- Saem dela a tabela "Projetos no cofre", a busca de pastas e os modais de ligar. O que era só dela vai para o cartão do projeto em Projetos: **Remover do cofre…**, **Mover para o cofre** (modelo antigo) e **Escolher a pasta** (que Projetos já tem).
+- **Procurar projetos** vai para Projetos, junto da busca: "Procurar projetos em… [~/src] [Procurar]". É de lá que sai o "Ligar todas" do §35.
+- Os termos "ligação manual" e `local/…` saem da interface (decisão 70).
+
+### 32.2 "Enviando…"
+
+- A fila do git passa a dizer quando está enviando (do fetch ao push) e quando há commit na fila. Enquanto isso, o Cofre mostra a etiqueta **"enviando"** e "Enviando ao repositório…" no lugar de "N alterações ainda não enviadas", sem "Tentar de novo".
+- Com script, a página se atualiza sozinha enquanto envia; sem script, recarregar mostra o estado.
+- Um commit feito no terminal (fora da home) aparece como pendente até a rodada seguinte; se a última rodada foi há menos de 4 s, a etiqueta diz "conferindo".
+
+### 32.3 Esquecer pastas procuradas
+
+- As pastas procuradas aparecem como etiquetas junto da busca de Projetos, cada uma com **✕** (POST com CSRF, sem aprovação), que a tira da lista e do cache da varredura.
+- Continuam só na memória da home (não é estado novo).
+
+### 32.4 Trocar o repositório, sem aceitar o de um projeto
+
+- A Configuração ganha a seção **Repositório do cofre**, com o endereço atual e **Trocar repositório…** (ou **Conectar repositório…**, sem nenhum). O modal é o de conectar, com aprovação na mesma janela.
+- **Recusas, antes da aprovação (pela fila do git), com os endereços normalizados (host, dono e nome, sem `.git`; SSH e HTTPS do mesmo repositório são iguais):**
+  - o endereço de um projeto conhecido (remote de uma pasta do índice ou entrada do registro): "Esse é o repositório do projeto loja-api. Use um repositório só para o cofre.";
+  - um repositório com refs mas sem `main`: "Esse repositório já tem conteúdo e não é este cofre.";
+  - um `main` que não é deste cofre: a fila faz `fetch --depth 1` do `main` para uma ref temporária, aceita só se o commit já existe no cofre local, ou se a árvore é de um cofre (`projetos.json` ou `computadores.json` na raiz e só `.enc` nas pastas), e apaga a ref; senão, a mesma recusa.
+- Nada é enviado ao endereço novo antes da aprovação.
+- **Ordem:** o endereço novo só é gravado depois de a sincronização com ele dar certo; se falhar, o anterior continua.
+- Texto: "O repositório antigo continua com as versões cifradas que já recebeu."
+- **Defeito corrigido:** hoje, um repositório de projeto sem `main` parece vazio, e o cofre inteiro (cifrado, com os nomes das variáveis) seria enviado para ele (R21); e uma conexão que falha deixa o endereço novo gravado. As recusas valem também no `envguard vault remote`; no setup, vale a regra do repositório vazio (§30.4).
+
+### 32.5 Criar repositório privado com o `gh`
+
+- Se o `gh` (o programa de linha de comando do GitHub) está instalado e logado, o modal de conectar mostra **Criar repositório privado no GitHub**, com o nome (padrão `envguard-cofre`).
+- A detecção roda uma vez, pela fila do git (`gh auth status`), e fica na memória da home.
+- O nome só aceita letras, números, `.`, `_` e `-`, não começa com `-`, tem até 100 caracteres e vai depois de `--`.
+- Criar roda `gh repo create --private -- <nome>`, confere com `gh repo view` que o repositório é **privado** (conferência que não vale contra um `gh` falso; a defesa é o endereço na aprovação, R37), preenche o campo com o endereço (SSH ou HTTPS, conforme o `gh`) e segue para **Testar e conectar**, que pede aprovação como hoje. Criar não grava nada no dispositivo.
+- Nenhum token passa pelo EnvGuard (doc 05 §5). O `gh` é um programa externo opcional; nenhuma dependência nova (decisão 71).
+- Erros do `gh` em português ("já existe um repositório com esse nome na sua conta").
+- R37: o endereço aparece no campo e na aprovação antes de conectar.
+
+### 32.6 Perguntas locais não esperam o envio
+
+- A fila do git ganha uma **segunda faixa, só local**: perguntas sobre pastas de projeto que não usam a rede (raiz do repositório, remote, estado dos arquivos, hooks). Ela não toca o cofre e não espera a rodada.
+- Assim, "Usar como padrão" ou "Adicionar pasta" numa pasta nunca vista responde em menos de 2 s, mesmo com o envio parado (decisão 72).
+- Continua tudo pela fila do git: nenhuma página nem ação roda git (§25.8). O resíduo da revisão adversarial do §25.8 deixa de existir.
+
+### 32.7 Testes
+
+T183 a T189 (doc 03).
+
+### 32.8 Decisões (para aprovar)
+
+- **70. Procurar sai do Cofre e vai para Projetos.** Recomendado: **sim**.
+- **71. `gh` opcional para criar o repositório.** Recomendado: **sim**.
+- **72. Segunda faixa, só local, na fila do git.** Recomendado: **sim**.
+
+## 33. Exportar e recuperar
+
+> Status: **em refinamento (20/12/2026)**; decisões 73 a 75 para aprovar. Issue [#24](https://github.com/americofreitasjr/envguard/issues/24). Atritos 35, 37, 38 e 39. Telas na página "#24 · Exportar e recuperar" do Figma.
+
+### 33.1 "Exportar…" no arquivo e no projeto
+
+- Cada linha de arquivo e cada cartão de projeto ganham **Exportar…**, que abre o modal de exportação marcando só aquele arquivo ou os arquivos daquele projeto. O "Exportar…" do topo continua com tudo marcado.
+- Um arquivo só sai como exportação de um arquivo: a aprovação diz "Exportar os segredos de loja-api · .env.prd".
+
+### 33.2 Um arquivo, sem zip
+
+- Exportar **um** arquivo gera o arquivo direto: `loja-api.env.prd.age` (cifrado) ou `loja-api.env.prd.txt` (texto puro). O nome nunca é `.env` (doc 01 §10.8).
+- Vários arquivos continuam num zip, com nomes `loja-api/.env.prd` e `A organizar/<nome>`, sem caminhos do cofre.
+
+### 33.3 Gerar senha
+
+- Na escolha do formato, **Gerar senha** preenche os dois campos com uma senha forte (100 bits, em grupos: `k7m2q-9xw4f-…`) e a mostra uma vez, com **Copiar**.
+- Com script, a senha sai do `crypto.getRandomValues` do navegador; sem script, um botão gera no servidor (`crypto/rand`) e devolve a página com ela, com `Cache-Control: no-store`.
+- **Copiar** põe a senha na área de transferência e a limpa depois de 30 s quando o navegador deixa; a página avisa: "Outros programas deste computador podem ler a área de transferência; cole a senha e copie outra coisa em seguida."
+- A senha nunca vai para log, auditoria nem resposta posterior (decisão 74).
+
+### 33.4 O envio aceita o arquivo exportado
+
+- No envio (Proteger → Enviar arquivos e Adicionar arquivo…), um campo opcional: **"Senha, se for um arquivo exportado pelo EnvGuard"**.
+- **Ordem das partes do envio:** `csrf`, `projeto` (§31.2), `senha`, depois os arquivos; uma senha depois de um arquivo é recusada.
+- O servidor reconhece a exportação pelo cabeçalho do age (não pelo nome), decifra com a senha **só na memória**, abre o zip na memória quando houver, e cada `.env` segue o fluxo de hoje (cifra, guarda, zera).
+- **Limites:** o `.age` exportado tem limite próprio (20 × 256 KB mais o cabeçalho), separado do limite por `.env`; fator de custo do scrypt no máximo o que o EnvGuard usa (18); no zip, no máximo 20 entradas de 256 KB cada, lidas com limite (contra zip-bomba). O nome de cada arquivo é o último componente, e a primeira pasta do zip vem como sugestão de projeto no Conferir.
+- Uma exportação em texto puro de vários arquivos (zip sem age) não é aceita: "Este é um zip em texto puro; descompacte e envie os arquivos."
+- Erro sem valor nenhum: "Senha errada, ou o arquivo não é uma exportação do EnvGuard."
+- Quem recebe não precisa de outro programa (decisão 73). Novo risco R36.
+
+### 33.5 Chave de recuperação anterior
+
+- O dispositivo passa a guardar o caminho do arquivo da chave atual (não é segredo). A home distingue a chave atual ("ainda está em …") das anteriores pela chave pública **derivada da chave secreta do arquivo** (não pelo comentário).
+- "Anterior" é só uma chave pública que esta instalação já registrou como recuperação (eventos `recovery_created` da auditoria), nunca "qualquer outra": a chave da instalação de teste (§23) ou de outro cofre não é tocada.
+- Depois de criar outra chave, e na Configuração enquanto houver uma anterior em Downloads ou na pasta pessoal: "**Chave anterior em ~/recuperacao-envguard.txt.** Ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório. [Apagar a chave anterior]".
+- Apagar só atinge arquivos comuns (sem links) com o nome da chave, nessas duas pastas, com uma chave anterior desta instalação. O modal de criar corrige o texto: "A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico."
+- É o mesmo mecanismo do "Já guardei: apagar daqui" do §30.9.
+
+### 33.6 Colar a chave em "Perdi meu computador"
+
+- O campo vira **"A chave de recuperação: o caminho do arquivo ou a chave colada"**, sem eco: a página nunca devolve o que foi colado, nem num erro. O campo tem `autocomplete=off`, a página `Cache-Control: no-store`, e o script limpa o campo antes de enviar a página seguinte.
+- Com `AGE-SECRET-KEY-1` no texto, o setup lê a chave (com ou sem as linhas de comentário) e exige que ela seja de recuperação; senão, trata como caminho, como hoje.
+- A chave é lida do corpo do formulário como bytes (sem `FormValue`) e passa à ação "Abrir o cofre com a chave de recuperação" (§29.7) como valor em memória, no mesmo processo, nunca entre processos. Ela é descartada (a referência sai e os bytes são zerados) quando essa ação termina: aprovada, negada, expirada ou cancelada. Nunca vai para o resultado, a auditoria ou o disco.
+- Trocar a chave depois continua marcado por padrão. Novo risco R38 (decisão 75).
+
+### 33.7 Testes
+
+T190 a T196 (doc 03).
+
+### 33.8 Decisões (para aprovar)
+
+- **73. O envio aceita o arquivo exportado**, decifrando só na memória. Recomendado: **sim**.
+- **74. Gerar senha.** Recomendado: **sim**.
+- **75. Colar a chave de recuperação.** Recomendado: **sim**.
+
+## 34. Desinstalar num pedido só
+
+> Status: **em refinamento (20/12/2026)**; decisões 76 e 77 para aprovar. Issue [#25](https://github.com/americofreitasjr/envguard/issues/25). Atritos 7, 40 e 42. Telas na página "#25 · Desinstalar num pedido só" do Figma.
+
+### 34.1 Uma aprovação para desinstalar e tirar o acesso
+
+- Com "Tirar também o acesso deste computador do cofre" marcado, a desinstalação vira **um pedido só**: "Desinstalar o EnvGuard deste computador e tirar o acesso dele ao cofre". A página de aprovação mostra as duas ações, o final da chave e os arquivos do cofre que serão recifrados.
+- É uma operação declarada, amarrada ao nonce e ao hash do pedido (G1, G2): um clique aprova exatamente isso. **Autenticação completa sempre** (código, passkey ou login): a janela sem novo código não vale, e a confirmação sem código é recusada (doc 01 §10.7). A auditoria grava um `requested`, um `approved`, `reencrypted` e `uninstalled` com o mesmo pedido (G4) (decisão 76).
+- **Ordem:** recifrar sem a chave → tirar o nome do computador → enviar ao repositório → só então remover.
+- Aprova na mesma janela (§29.2); a página de resultado aparece nela.
+
+### 34.2 Se o envio falhar, nada muda
+
+- Hoje, se o envio falha depois da retirada, os arquivos locais do cofre já foram recifrados sem a chave deste computador, e ele fica instalado sem abrir o cofre.
+- Passa a ser, tudo pela fila do git:
+  - antes de recifrar, a fila guarda o HEAD do cofre;
+  - se o envio falhar, faz um fetch e confere o repositório: se ele **já tem** a retirada (o servidor aceitou e a resposta se perdeu), a retirada fica, e só a remoção do programa não acontece ("O acesso deste computador foi tirado, mas o EnvGuard não foi removido; desinstale de novo para terminar.");
+  - se não tem, volta ao HEAD guardado **só se** todos os commits depois dele forem da retirada (recifrar, nome do computador e a junção da sincronização); com outro commit no meio (por exemplo, um `run` no terminal), não mexe e avisa;
+  - voltando, grava um evento `reverted` ligado ao mesmo pedido (G4) e diz: "O acesso deste computador não foi tirado e nada foi removido: o repositório do cofre não respondeu. Confira a conexão e desinstale de novo." (decisão 77)
+
+### 34.3 Remover todos os hooks
+
+- Com dois ou mais projetos com hook, a seção ganha **Remover todos os hooks** (sem aprovação, como o "Remover hook" de cada linha).
+- Resultado: "3 hooks removidos." e, se houver, "Não foi possível: <pasta>: <motivo>".
+- Texto: "O hook impede o commit de um .env por engano; sem ele, essa proteção sai."
+- Só sai hook com a marca do EnvGuard; o de outra ferramenta fica.
+
+### 34.4 Tirar o acesso também ao remover só o programa
+
+- "Remover só o programa" ganha a mesma caixa, **desmarcada**: "Tirar também o acesso deste computador do cofre". Em "Remover tudo", ela continua marcada.
+- Marcada em "só o programa", o texto final diz: "O programa saiu, e este computador não abre mais o cofre. Para voltar, reinstale e, em outro computador, use Cofre → Dar acesso a este computador (a chave dele continua a mesma)."
+- **Windows e WSL:** "Fica com você" diz: "O EnvGuard do Windows continua instalado e com acesso ao cofre. Para tirar o acesso dele, desinstale por lá, ou use Cofre → Tirar acesso aqui."
+- Sem repositório, a caixa não aparece, e a página diz por quê: "Sem repositório do cofre, não há acesso a tirar de outro lugar."
+
+### 34.5 Testes
+
+T197 a T200 (doc 03).
+
+### 34.6 Decisões (para aprovar)
+
+- **76. Um pedido só para desinstalar e tirar o acesso.** Recomendado: **sim**. Muda a revisão de QA do §11 ("duas aprovações").
+- **77. Desfazer a retirada local se o envio falhar.** Recomendado: **sim**.
+
+## 35. Segundo computador e WSL
+
+> Status: **em refinamento (20/12/2026)**; decisões 78 e 79 para aprovar. Issue [#26](https://github.com/americofreitasjr/envguard/issues/26). Atritos 43 e 45. Telas na página "#26 · Segundo computador e WSL" do Figma.
+
+### 35.1 O pedido de acesso sai depois do nome
+
+- No setup do WSL com "Usar o mesmo cofre do Windows", o pedido ao Windows sai no fim do passo 3, depois de a pessoa escolher o nome do computador. O Windows recebe o nome escolhido.
+
+### 35.2 Esperar o acesso e sincronizar sozinho
+
+- O setup segue para a home do WSL na mesma janela (§29.7), no mesmo processo em segundo plano, aberta no Cofre: "**Esperando o acesso do Windows (DEV-2024 · Windows).** Na home do Windows, confira o final da chave e clique em Dar acesso. Esta página continua sozinha."
+- Enquanto este computador não lê o cofre, a fila do git sincroniza a cada 5 segundos, por até 10 minutos. Com script, a página se atualiza sozinha. Depois do prazo, fica o botão Sincronizar.
+- Quando o acesso chega: "Pronto: este computador já abre o cofre." e, se houver projetos sem pasta aqui, a página vai para Projetos com o **Ligar todas** (§35.3) aberto.
+- Ficam: o código do setup do WSL (a conta dele no app) e o do Windows para dar acesso, e nenhuma volta ao WSL depois do setup (decisão 78). Dar acesso continua exigindo o clique e a aprovação no Windows (G1, G2).
+
+### 35.3 Ligar todas
+
+- **Procurar projetos em…** (Projetos, §32.1) sugere a pasta: a primeira que existir entre `~/src`, `~/source`, `~/projetos`, `~/code` e `~/repos`, ou a pasta-mãe das pastas do projeto no outro computador (`C:\Users\ana\source\loja` → `~/source`).
+- O resultado é uma lista **projeto → pasta → por quê**:
+  - "mesmo repositório" (o remote lido aqui bate com o do projeto): marcado;
+  - "mesmo nome da pasta no outro computador" ou "mesmo nome do projeto": **sempre desmarcado** (decisão 79). Esses dados vêm de outras seções do registro, que quem escreve no repositório do cofre pode forjar (R34); a pessoa confere e marca.
+- Uma pasta nunca aparece em duas propostas. Valem as recusas do seletor (raiz, pasta pessoal, pasta que contém outros projetos, pasta de outro projeto).
+- **Ligar N projetos** grava tudo de uma vez no registro (uma gravação, um commit pela fila), com um evento de auditoria por pasta. Não decifra nada nem pede aprovação, como ligar uma pasta hoje; o `run` continua mostrando projeto, pasta e arquivo na aprovação (R25, R34).
+- Vale para qualquer computador novo, não só o WSL.
+
+### 35.4 Testes
+
+T201 a T204 (doc 03).
+
+### 35.5 Decisões (para aprovar)
+
+- **78. Esperar o acesso na home do WSL**, sincronizando sozinho. Recomendado: **sim**. Era o "fora desta entrega" do §20.11.
+- **79. Propostas que não vêm do remote lido aqui vêm sempre desmarcadas.** Recomendado: **sim**.

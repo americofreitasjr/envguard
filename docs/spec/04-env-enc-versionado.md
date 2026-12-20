@@ -56,7 +56,7 @@ Com o `.env.enc` separado, cifrar o arquivo inteiro voltou a ser viável: o app 
 | Repositório | `.env.enc` (versionado): nomes, valores cifrados, recipients públicos |
 | Repositório | `.env`: **não existe**. Fica no `.gitignore` por garantia |
 | Dispositivo: **um único arquivo** | Identidade age + config de liberação (método; para o Google: issuer, client_id, e-mails permitidos; para o app autenticador: a chave TOTP; e a janela sem reautenticação, doc 01 §10.7), **tudo embrulhado junto** (DPAPI no Windows, `0600` no Unix). Juntar a config com a chave impede trocar o e-mail permitido ou o issuer sem também desembrulhar a chave |
-| Dispositivo: auditoria | `audit.jsonl` (+ Event Log). É um log só de acréscimo, não uma base de dados; continua por ser requisito da especificação inicial |
+| Dispositivo: auditoria | `audit.jsonl` (+ Event Log). É um log só de acréscimo, não uma base de dados; continua por ser requisito da especificação inicial. Eventos novos do doc 06 (em refinamento, 20/12/2026): `original_removed` (só o caminho do arquivo apagado de Downloads, §31.5) e `reverted` (retirada de acesso desfeita porque o envio falhou, ligada ao mesmo pedido, §34.2); a desinstalação com retirada grava `reencrypted` e `uninstalled` no mesmo pedido (§34.1) |
 
 **Hash da cadeia (quarta rodada de QA, 19/12/2026).** Antes de calcular o hash de um evento, a auditoria normaliza os campos para a forma em que a conferência os lê de volta (um mapa JSON, com as chaves em ordem). Um campo gravado como struct, com as chaves em outra ordem (por exemplo a lista de arquivos de um pedido com o nome do projeto), dava outro hash na conferência e acusava "hash não confere" sem que nada tivesse sido alterado (achado B10 do manual). Teste: T129 (`TestAppendStructFieldsVerify`).
 
@@ -129,7 +129,7 @@ envguard edit  →  navegador: página do pedido  →  login Google  →  editor
 ```
 
 - **Tecnologia:** um HTML com CSS e JS puro, embutido no binário. Sem framework e sem recurso externo. Desenho validado no Figma ("EnvGuard — Editor (validação)").
-- **Política de segurança da página (CSP):** só roda o script embutido, liberado pelo seu hash SHA-256 (`script-src 'sha256-…'`). Nada de script inline extra, handlers em atributos, imagens ou conexões (`default-src 'none'`). O formulário só envia para a própria página. A página de aprovação continua sem nenhum script.
+- **Política de segurança da página (CSP):** só roda o script embutido, liberado pelo seu hash SHA-256 (`script-src 'sha256-…'`). Nada de script inline extra, handlers em atributos, imagens ou conexões (`default-src 'none'`). Exceção do doc 06 §29.8 (em refinamento): `connect-src 'self'`, só para o `POST …/prazo` do botão "Mais 10 minutos", feito pelo comportamento `mais-tempo` do `internal/webui`; o `editor.js` continua sem `fetch`. O formulário só envia para a própria página. A página de aprovação continua sem nenhum script.
 - **Valores mascarados por padrão.** O olho mostra e esconde um valor por vez, sem recarregar a página.
 - **Remover pede confirmação.** A linha fica marcada como "será removida" e pode ser desfeita até salvar.
 - **Adicionar variável** cria uma linha sob demanda (até 200 por edição). O rodapé resume as alterações; "Salvar" fica desativado sem alterações ou com nome vazio, inválido ou repetido. O servidor repete essas validações.
