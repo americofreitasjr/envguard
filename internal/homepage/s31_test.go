@@ -134,6 +134,15 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 	if !strings.Contains(home, "proteger="+url.QueryEscape(cloneA)+`#proteger">Proteger`) {
 		t.Errorf("com .env, o aviso deveria levar a Proteger: %s", between(home, ".env sem", "</a>"))
 	}
+	// Proteger takes only the .env: .env.local still goes by Adicionar
+	// arquivo….
+	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Adicionar arquivo….") {
+		t.Errorf("com .env e .env.local, falta a dica do .env.local: %s", between(home, ".env sem", "</a>"))
+	}
+	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
+	if !strings.Contains(between(page, "<b>.env sem proteção nesta pasta</b>", "</div>"), "Para .env.local, use Adicionar arquivo….") {
+		t.Error("o cartão com .env e .env.local não diz como proteger o .env.local")
+	}
 }
 
 func between(s, from, to string) string {
@@ -326,6 +335,12 @@ func TestUploadNewProjectFolderByPicker(t *testing.T) {
 	id := envioRe.FindStringSubmatch(page)[1]
 	if !strings.Contains(page, `name="acao" value="escolher-1" formnovalidate>Escolher a pasta…</button>`) {
 		t.Fatal("Conferir sem Escolher a pasta…")
+	}
+	// Enter in a field of Conferir uses the first submit button of the
+	// form: Guardar, never "Escolher a pasta…" of the first line.
+	conferir := between(page, `/enviar/destino?envio=`, "</form>")
+	if m := regexp.MustCompile(`<button[^>]*type="submit"[^>]*>`).FindString(conferir); !strings.Contains(m, `value="guardar"`) {
+		t.Errorf("o primeiro botão de Conferir (o do Enter) é %s", m)
 	}
 	if !strings.Contains(page, "<b>Tag</b>: o ambiente (dev, prd…) usado em <code>envguard run &lt;tag&gt;</code>.</p>") || !strings.Contains(page, "<summary>Mais sobre tag e padrão</summary>") {
 		t.Error("a ajuda da tag deveria ser uma linha, com o resto em Mais sobre tag e padrão")

@@ -89,6 +89,11 @@ func (f forgotten) item(base string) checkItem {
 		it.Text = "Um agente de IA consegue ler esses arquivos (" + strings.Join(f.Names, ", ") + ")."
 	}
 	if f.EnvDir != "" {
+		// Proteger takes only the .env: the other names go by Adicionar
+		// arquivo….
+		if o := f.Other(); o != "" {
+			it.Text += " Para " + o + ", use Adicionar arquivo…."
+		}
 		it.Link, it.Label = base+"/projetos?proteger="+url.QueryEscape(f.EnvDir)+"#proteger", "Proteger"
 		return it
 	}

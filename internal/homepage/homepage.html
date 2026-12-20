@@ -207,7 +207,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <summary><span class="grow"><span class="name">{{.Name}}</span>{{with .Project}}<span class="path">{{len .Folders}} {{if eq (len .Folders) 1}}pasta{{else}}pastas{{end}}{{if gt .Machines 1}} em {{.Machines}} computadores{{end}}{{if not .Here}} · sem pasta neste computador{{end}}</span>{{else}}{{if .Dir}}<span class="path">{{.Dir}}</span>{{else}}<span class="path">Arquivos do cofre cuja pasta não foi encontrada neste computador</span>{{end}}{{end}}</span>
 <span class="tags">{{range .Tags}}<span class="tag {{if eq . "sem tag"}}neutral{{else}}env{{end}}">{{.}}</span>{{end}}</span>
 <span class="count">{{len .Rows}} {{if eq (len .Rows) 1}}arquivo{{else}}arquivos{{end}}</span></summary>
-{{with .Plain}}<div class="warnbox grpwarn"><b>.env sem proteção nesta pasta</b> ({{join .Names ", "}}): um agente de IA consegue ler {{if eq (len .Names) 1}}esse arquivo{{else}}esses arquivos{{end}}. {{if .EnvDir}}{{if $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.EnvDir}}#proteger">Proteger</a>{{end}}{{else}}Use Adicionar arquivo… e escolha {{.Other}}.{{end}}</div>{{end}}
+{{with .Plain}}<div class="warnbox grpwarn"><b>.env sem proteção nesta pasta</b> ({{join .Names ", "}}): um agente de IA consegue ler {{if eq (len .Names) 1}}esse arquivo{{else}}esses arquivos{{end}}. {{if .EnvDir}}{{with .Other}}Para {{.}}, use Adicionar arquivo…. {{end}}{{if $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.EnvDir}}#proteger">Proteger</a>{{end}}{{else}}Use Adicionar arquivo… e escolha {{.Other}}.{{end}}</div>{{end}}
 {{if .Stale}}<div class="warnbox grpwarn">O padrão marcado {{if .Project}}neste projeto{{else}}nesta pasta{{end}}, <code>{{.Stale}}</code>, não existe mais e é ignorado. Marque outro com <b>Usar como padrão</b>.</div>{{end}}
 {{with .Project}}<div class="regp">
 <div class="regacts">{{if $.CanUpload}}<a href="{{$.Base}}/projetos?enviar_para={{.ID}}#enviar">Adicionar arquivo…</a>{{end}}<a href="{{$.Base}}/projetos?renomear={{.ID}}#renomear">Renomear</a>{{if gt (len $.Reg.Projects) 1}}<a href="{{$.Base}}/projetos?juntar={{.ID}}#juntar">Juntar com outro…</a>{{end}}{{if .Unsigned}}<span class="tag warn" title="A assinatura deste projeto no registro não confere: confira o nome e o padrão.">conferir</span>{{end}}</div>
@@ -300,6 +300,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/enviar/destino?envio={{.ID}}" style="display:flex;flex-direction:column;gap:16px">
 <input type="hidden" name="csrf" value="{{$.Csrf}}">
+<button type="submit" name="acao" value="guardar" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Guardar</button>
 <datalist id="pastas">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
 <table class="up"><thead><tr><th>Arquivo</th><th>Variáveis</th><th>Projeto (opcional)</th><th>Tag</th>{{if $.CanDefault}}<th>Padrão</th>{{end}}</tr></thead><tbody>
 {{range $i, $f := .Rows}}<tr><td><code>{{$f.Name}}</code></td>
