@@ -600,3 +600,17 @@ func TestHomeGhDetectedOnceByGitQueue(t *testing.T) {
 	}
 }
 
+// gh is a console program: from envguardw.exe (Windows, no console) every
+// call hides its window, as git's do (doc 06 §27.6, §32.5). Only the Windows
+// build can see the flag, so the source is checked. T187.
+func TestGhHidesConsole(t *testing.T) {
+	src, err := os.ReadFile("gh.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(src)
+	if strings.Count(text, "exec.Command") != strings.Count(text, "winmode.HideConsole(cmd)") {
+		t.Fatal("gh.go roda o gh sem esconder a janela do console no Windows")
+	}
+}
+

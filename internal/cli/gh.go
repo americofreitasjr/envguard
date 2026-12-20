@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
 // Criar repositório privado com o gh (doc 06 §32.5, decisão 71, R37). The gh
@@ -72,6 +74,9 @@ func (a *App) ghReady() bool {
 // ghRun runs gh with args; the error carries the first line gh wrote.
 func ghRun(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, ghProgram, args...)
+	// From envguardw.exe (no console), gh would open a terminal window of
+	// its own each time the home asks it (doc 06 §27.6).
+	winmode.HideConsole(cmd)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	cmd.Stdin = nil
