@@ -47,7 +47,11 @@ EG.comportamento("aprovar", function (card) {
   function lock(on) {
     document.querySelectorAll("button").forEach(function (b) { b.disabled = on; });
   }
+  var relogio = 0;
   function answer(d) {
+    // Uma resposta nova para a contagem de "já usado" (doc 06 §29.6):
+    // senão ela escreveria por cima da mensagem nova.
+    clearInterval(relogio);
     if (d.resultado === "continuar") { location.href = d.endereco; return; }
     if (d.resultado === "tentar") {
       var e = document.getElementById("err"), n = document.getElementById("tentativas"), c = document.getElementById("code");
@@ -64,7 +68,6 @@ EG.comportamento("aprovar", function (card) {
     if (d.volta) { sent = true; location.replace(d.volta); return; }
     end(d.titulo || "Pedido encerrado", d.mensagem);
   }
-  var relogio = 0;
   function esperar(e, c, msg, n) {
     clearInterval(relogio);
     relogio = setInterval(function () {

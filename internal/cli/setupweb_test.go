@@ -147,12 +147,17 @@ func TestWebSetupTOTPThenRun(t *testing.T) {
 		t.Fatal("segredo não chegou ao processo")
 	}
 
-	// Same code again: already used, so three tries end in a denial.
+	// Same code again: already used (doc 06 §29.6, T160). It never approves
+	// and spends no attempt, however many times it is sent; the request
+	// ends with Negar (before §29.6, three tries ended in a denial).
 	gotEnv = nil
 	approve = func(page string) {
-		for i := 0; i < 3; i++ {
-			b.post(page, "approve", url.Values{"code": {code}})
+		for i := 0; i < 4; i++ {
+			if body := b.post(page, "approve", url.Values{"code": {code}}); !strings.Contains(body, "Este código já foi usado.") {
+				t.Errorf("tentativa %d com o código já usado: %s", i+1, body)
+			}
 		}
+		b.post(page, "deny", url.Values{})
 	}
 	if got := app.Main([]string{"run", "--", "true"}); got == 0 || gotEnv != nil {
 		t.Fatalf("código reutilizado foi aceito (exit %d)", got)

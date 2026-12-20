@@ -252,6 +252,13 @@ func TestAprovarCountsDownUsedCode(t *testing.T) {
 			t.Errorf("30-aprovar.js sem %q", want)
 		}
 	}
+	// Any new answer stops the countdown first: otherwise it would write
+	// "já usado" over the new message (a wrong code typed meanwhile).
+	i := strings.Index(src, "function answer(d) {")
+	j := strings.Index(src, `d.resultado === "continuar"`)
+	if i < 0 || j < i || !strings.Contains(src[i:j], "clearInterval(relogio)") {
+		t.Error("30-aprovar.js: a resposta nova não para a contagem do código já usado")
+	}
 }
 
 // T162 (doc 06 §29.8): "mais-tempo" only posts the CSRF to the editor's
