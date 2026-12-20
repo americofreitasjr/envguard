@@ -33,11 +33,25 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv(appwindow.ProfileEnv, filepath.Join(prof, "navegador"))
+	// Nor to the user's real personal folder (~/.bashrc, ~/Downloads, ~/.config):
+	// every test starts with a throwaway HOME; tests that need their own still
+	// set it with t.Setenv.
+	home, err := os.MkdirTemp("", "envguard-home-teste")
+	if err != nil {
+		panic(err)
+	}
+	for _, k := range []string{"HOME", "USERPROFILE"} {
+		os.Setenv(k, home)
+	}
+	for _, k := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+		os.Unsetenv(k)
+	}
 	// No canary value in an HTTP answer, except the export (download) and the
 	// editor (doc 01 §10.8; see editorAnswer).
 	code := testinv.Main(m, editorAnswer)
 	os.RemoveAll(dir)
 	os.RemoveAll(prof)
+	os.RemoveAll(home)
 	os.Exit(code)
 }
 
