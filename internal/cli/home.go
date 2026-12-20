@@ -54,11 +54,20 @@ func (a *App) initFromHome() int {
 		fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado. Comece com: envguard (num terminal fora do agente de IA)")
 		return 1
 	}
-	// Already protected, with no .env to add: said in the terminal at once,
-	// without opening the home for it.
+	// Any error of the plan (already protected, invalid folder, unreadable
+	// .env) is said in the terminal at once, without opening the home for it
+	// (doc 06 §30.13).
 	if a.cwd() != "" {
-		if _, err := a.planProtect(a.cwd()); errors.Is(err, errAlreadyProtected) {
-			fmt.Fprintln(a.stderr(), "erro: este projeto já está protegido. Para mudar valores: envguard edit, ou Editar na home (envguard).")
+		if _, err := a.planProtect(a.cwd()); err != nil {
+			var tagged taggedProtected
+			switch {
+			case errors.As(err, &tagged):
+				fmt.Fprintln(a.stderr(), "erro: "+tagged.terminal())
+			case errors.Is(err, errAlreadyProtected):
+				fmt.Fprintln(a.stderr(), "erro: este projeto já está protegido. Para mudar valores: envguard edit, ou Editar na home (envguard).")
+			default:
+				fmt.Fprintln(a.stderr(), "erro: "+strings.TrimSuffix(err.Error(), ".")+".")
+			}
 			return 1
 		}
 	}

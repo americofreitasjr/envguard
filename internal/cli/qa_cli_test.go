@@ -169,6 +169,11 @@ func TestInitDetachedOpensProtect(t *testing.T) {
 	app, out, _ := newTestApp(t, tmp)
 	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	app.Getwd = func() (string, error) { return tmp, nil }
+	// A folder with something to protect: an empty one stays in the
+	// terminal (doc 06 §30.13).
+	if err := os.WriteFile(filepath.Join(tmp, ".env"), []byte("PORTA=3000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	app.HomePort = freeHomePort(t)
 	oldFind, oldSpawn := findAppWindow, spawnHome
 	t.Cleanup(func() { findAppWindow, spawnHome = oldFind, oldSpawn })

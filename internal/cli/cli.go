@@ -288,7 +288,7 @@ func (a *App) Main(args []string) int {
 		if len(args) > 1 {
 			if !a.printCommandHelp(a.stdout(), args[1]) {
 				fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[1])
-				a.printUsage(a.stderr())
+				fmt.Fprintln(a.stderr(), "Ajuda: envguard help") // short (doc 06 §30.13)
 				return 2
 			}
 			return 0
@@ -346,7 +346,7 @@ func (a *App) Main(args []string) int {
 		return a.cmdIcon(args[1:])
 	default:
 		fmt.Fprintf(a.stderr(), "erro: comando desconhecido: %s\n", args[0])
-		a.printUsage(a.stderr())
+		fmt.Fprintln(a.stderr(), "Ajuda: envguard help") // short (doc 06 §30.13)
 		return 2
 	}
 }

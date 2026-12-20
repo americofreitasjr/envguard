@@ -59,6 +59,21 @@ func theVars(n int) string {
 // errAlreadyProtected: the folder has a protected file and no .env to add.
 var errAlreadyProtected = errors.New("este projeto já está protegido. Para mudar valores, use Editar na lista")
 
+// taggedProtected: the folder has no .env.enc, but has files with a tag (from
+// Enviar): it counts as protected (doc 06 §30.13).
+type taggedProtected struct{ tags []string }
+
+func (e taggedProtected) Error() string {
+	return fmt.Sprintf("este projeto já está protegido (%s). Para mudar valores, use Editar na lista", strings.Join(e.tags, ", "))
+}
+
+func (e taggedProtected) Is(target error) bool { return target == errAlreadyProtected }
+
+// terminal is the sentence of init in the terminal (doc 06 §30.13).
+func (e taggedProtected) terminal() string {
+	return fmt.Sprintf("este projeto já está protegido (%s). Para usar: envguard run %s -- <comando>", strings.Join(e.tags, ", "), e.tags[0])
+}
+
 // protectPlan says what Proteger will do in dir, without changing anything.
 // Its errors are whole sentences, for the home's modal.
 func (a *App) protectPlan(dir string) (homepage.ProtectPlan, error) {
@@ -96,6 +111,11 @@ func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 		}
 		plan.Steps = append(plan.Steps, "Apagar o .env em texto puro desta pasta")
 	} else if hasEnc {
+		return plan, errAlreadyProtected
+	} else if files := child.projectFiles(dir); len(files) > 0 {
+		if tags := tagList(files); len(tags) > 0 {
+			return plan, taggedProtected{tags: tags}
+		}
 		return plan, errAlreadyProtected
 	} else if tpl := child.findEnvTemplate(); tpl != "" {
 		plan.Steps = append(plan.Steps, fmt.Sprintf("Começar a partir do %s (o %s continua como está; troque os valores de exemplo no editor)", tpl, tpl))
