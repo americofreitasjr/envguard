@@ -2,6 +2,33 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.10 — 20/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Aprovar sem trocar de janela.** Configuração, Excluir, Desinstalar e Regravar pedem a aprovação na própria janela da home e voltam com o resultado; negar diz o que não aconteceu ("Nada foi excluído.", "Nada mudou."). Um código do app já usado não gasta tentativa e mostra quanto falta para o próximo (doc 06 §29).
+* **Mais tempo no editor.** O aviso de fim de prazo ganha "Mais 10 minutos", até 3 vezes. A exportação volta sozinha para a home depois do download (doc 06 §29).
+* **Do setup direto para a home.** O setup segue para a home na mesma janela, e "Perdi meu computador" continua lá até tirar o acesso do computador perdido. O repositório do cofre pode ser informado já no setup (doc 06 §29, §30).
+* **Primeiro uso mais curto.** O instalador oferece pôr o EnvGuard no PATH; a conta no app autenticador leva o nome deste computador; a chave de recuperação tem "Abrir a pasta" e "Já guardei: apagar daqui"; sem janela de aplicativo, a home devolve o terminal e tem "Encerrar a home" (doc 06 §30).
+* **Projetos mais fáceis.** Cartões recolhidos com busca ao digitar, "Adicionar arquivo…" no cartão, pasta do projeto novo pelo seletor, aviso de .env sem proteção na pasta do projeto e a oferta de apagar o original que ficou em Downloads (doc 06 §31).
+* **Cofre e repositório.** O Cofre fica só com a sincronização e os computadores; procurar pastas e ligar projetos vão para Projetos. Trocar o repositório pela Configuração, com a opção de criar um repositório privado pelo `gh` (doc 06 §32).
+* **Exportar e recuperar.** Exportar um arquivo ou um projeto direto da lista, sem zip para um arquivo só, com "Gerar senha". O envio aceita o arquivo exportado, com a senha. A chave de recuperação pode ser colada em "Perdi meu computador", e a chave anterior pode ser apagada (doc 06 §33).
+* **Desinstalar num pedido só.** Desinstalar e tirar o acesso deste computador ao cofre numa aprovação; "Remover todos os hooks" (doc 06 §34).
+* **WSL com o mesmo cofre.** Depois do setup, a home do WSL espera o acesso dado pelo Windows e abre o "Ligar todas", que propõe as pastas e diz por quê (doc 06 §35).
+
+#### Correções
+* Conectar o cofre ao repositório de um projeto é recusado antes da aprovação; antes, o cofre inteiro podia ser enviado para lá.
+* Se o envio falhar ao desinstalar com a retirada de acesso, nada muda: este computador continua abrindo o cofre.
+* O último uso de um arquivo distingue aberto, editado e executado.
+* Erros curtos para comando desconhecido, `run` fora de um projeto e `init` num projeto já protegido.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.9. Para testar, prefira a instalação de teste.
+* Algumas telas do manual ainda são as antigas.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.10
+
 ## v0.5.0-rc.9 — 20/12/2026
 
 ### O que mudou
