@@ -1451,3 +1451,40 @@ func TestUpdateError(t *testing.T) {
 		t.Fatal("erro vazio")
 	}
 }
+
+// Início and Desinstalar hand the index they built to the Cofre view, so it
+// is not built (and git is not asked) twice per page; pages without an index
+// pass nil.
+func TestVaultGetsIndexOfThePage(t *testing.T) {
+	s, dir, _ := setup(t)
+	var mu sync.Mutex
+	got := map[string]int{}
+	s.Vault = func(_ []string, index []projects.Project) VaultView {
+		mu.Lock()
+		defer mu.Unlock()
+		got["chamadas"]++
+		if index != nil {
+			got["com índice"]++
+			for _, p := range index {
+				if p.File == filepath.Join(dir, "api-pagamentos", ".env.enc") {
+					got["com o projeto"]++
+				}
+			}
+		}
+		return VaultView{Dir: "/cofre", Exists: true}
+	}
+	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "WSL"} }
+	u, stop := serve(t, s)
+	defer stop()
+	for _, p := range []string{"", "/desinstalar"} {
+		mu.Lock()
+		got = map[string]int{}
+		mu.Unlock()
+		do(t, http.MethodGet, u+p, http.StatusOK)
+		mu.Lock()
+		if got["chamadas"] == 0 || got["com índice"] != got["chamadas"] || got["com o projeto"] != got["chamadas"] {
+			t.Errorf("página %q: visão do cofre %v", p, got)
+		}
+		mu.Unlock()
+	}
+}

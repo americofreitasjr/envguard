@@ -106,7 +106,11 @@ func TestFilesStateMatchesOneByOne(t *testing.T) {
 
 func TestRepoAndToplevel(t *testing.T) {
 	needGit(t)
-	root := t.TempDir()
+	// The real folder: Repo resolves links, as git does (macOS /var).
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	gitT(t, root, "init", "-q")
 	sub := filepath.Join(root, "a", "b")
 	if err := os.MkdirAll(sub, 0o700); err != nil {
