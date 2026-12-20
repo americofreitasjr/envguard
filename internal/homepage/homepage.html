@@ -296,9 +296,10 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if and .UploadOpen .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <form method="post" action="{{.Base}}/enviar" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:16px">
 <input type="hidden" name="csrf" value="{{.Csrf}}">{{with .UploadTo}}<input type="hidden" name="projeto" value="{{.ID}}">{{end}}
-<div class="drop"><b>Arraste os arquivos .env para cá</b><span class="note">ou clique para escolher. Um ou vários; até 20 arquivos de até 256 KB.</span>
+<label class="field">Senha, se for um arquivo exportado pelo EnvGuard <span class="note" style="margin:0">(opcional)</span><input type="password" name="senha" maxlength="1024" autocomplete="off" spellcheck="false"></label>
+<div class="drop"><b>Arraste os arquivos .env para cá</b><span class="note">ou clique para escolher. Um ou vários; até 20 arquivos de até 256 KB. Também aceita o arquivo .age exportado pelo EnvGuard, com a senha acima.</span>
 <input type="file" name="arquivo" multiple required aria-label="Arquivos .env"></div>
-<div class="memo">Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original. Nada é gravado em texto puro. Depois você escolhe a tag e, se quiser, o projeto.</div>
+<div class="memo">Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original. Um arquivo exportado é aberto com a senha só na memória. Nada é gravado em texto puro. Depois você escolhe a tag e, se quiser, o projeto.</div>
 <div class="actions"><span class="grow">Não decifra nada e não pede aprovação.</span><a class="btn ghost" href="{{.Base}}/projetos#">Cancelar</a><button class="btn primary" type="submit">Continuar</button></div>
 </form>
 </div></div>{{end}}
@@ -319,7 +320,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <button type="submit" name="acao" value="guardar" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Guardar</button>
 <datalist id="pastas">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
 <table class="up"><thead><tr><th>Arquivo</th><th>Variáveis</th><th>Projeto (opcional)</th><th>Tag</th>{{if $.CanDefault}}<th>Padrão</th>{{end}}</tr></thead><tbody>
-{{range $i, $f := .Rows}}<tr><td><code>{{$f.Name}}</code></td>
+{{range $i, $f := .Rows}}<tr><td><code>{{$f.Name}}</code>{{if $f.From}}<div class="note" style="margin:0">na exportação: {{$f.From}}</div>{{end}}</td>
 {{if $f.Err}}<td class="muted">—</td><td colspan="{{if $.CanDefault}}3{{else}}2{{end}}" class="bad">{{$f.Err}}: fica de fora</td>
 {{else}}<td>{{$f.Count}}</td><td>{{if $.Upload.Projects}}<div class="upproj"><select name="projeto-{{$i}}" aria-label="Projeto de {{$f.Name}}"><option value="">Escolher depois</option>{{range $.Upload.Projects}}<option value="{{.ID}}"{{if eq $f.Project .ID}} selected{{end}}>{{.Name}}</option>{{end}}<option value="nova"{{if or $f.New (and (eq $f.Project "") $f.Dir)}} selected{{end}}>Projeto novo, numa pasta…</option></select><input class="upnova" type="text" name="pasta-{{$i}}" value="{{$f.Dir}}" list="pastas" placeholder="ou cole o caminho" aria-label="Pasta do projeto novo de {{$f.Name}}"><button class="btn upnova" type="submit" name="acao" value="escolher-{{$i}}" formnovalidate>Escolher a pasta…</button></div>{{else}}<div class="upproj"><input type="text" name="pasta-{{$i}}" value="{{$f.Dir}}" list="pastas" placeholder="Escolher depois" aria-label="Projeto de {{$f.Name}}"><button class="btn" type="submit" name="acao" value="escolher-{{$i}}" formnovalidate>Escolher a pasta…</button></div>{{end}}</td>
 <td><input type="text" name="tag-{{$i}}" value="{{$f.Tag}}" maxlength="32" placeholder="sem tag" aria-label="Tag de {{$f.Name}}">{{if $f.DirErr}}<div class="bad">{{$f.DirErr}}</div>{{end}}</td>{{if $.CanDefault}}<td><label class="opt" style="border:0;padding:0"><input type="checkbox" name="padrao-{{$i}}" value="1"{{if $f.Default}} checked{{end}} aria-label="{{$f.Name}} é o padrão do projeto"> <span class="note" style="margin:0">usar sem tag</span></label></td>{{end}}{{end}}</tr>{{end}}

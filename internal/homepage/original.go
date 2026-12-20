@@ -16,7 +16,8 @@ import (
 // browser does not tell where a sent file was; the home keeps only the hash
 // (SHA-256) and the size of each file stored and, on the Feito screen, looks
 // for a file of the same name in Downloads: a regular file (never a link) of
-// the same size, read again into memory (up to 256 KB), compared by the hash
+// the same size, read again into memory (up to 256 KB, or the limit of an exported file,
+// doc 06 §33.4), compared by the hash
 // and wiped. Apagar checks the hash again before deleting, and the audit
 // records only the path. Deleting does not overwrite the disk.
 
@@ -62,7 +63,7 @@ func (s *Server) downloadDirs() []string {
 // hash sum. The content is read only into memory and wiped.
 func sameContent(path string, size int64, sum [32]byte) bool {
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != size || size > maxUploadSize {
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size || size > maxExportAge {
 		return false
 	}
 	f, err := os.Open(path)

@@ -1,6 +1,7 @@
 package homepage
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -52,6 +53,9 @@ type upFile struct {
 	Default bool
 	sum     [32]byte
 	size    int64
+	// From is the first folder of the exported zip it came in (doc 06
+	// §33.4), shown on Conferir as a suggestion of project.
+	From string
 }
 
 type pendingUpload struct {
@@ -240,7 +244,7 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxUploadFiles*maxUploadSize+64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, maxExportAge+128<<10)
 		mr, err := r.MultipartReader()
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
@@ -259,6 +263,12 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 		}
 		var files []*upFile
 		project := "" // Adicionar arquivo… (doc 06 §31.2)
+		// The passphrase of an exported file (doc 06 §33.4): after the
+		// anti-CSRF field and the project, before any file; wiped at the end.
+		var pass []byte
+		defer func() { wipe(pass) }()
+		var exported []original // the exported files sent, to find them in Downloads
+		sawFile := false
 		fail := func(msg string) {
 			for _, f := range files {
 				wipe(f.data)
@@ -290,24 +300,61 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 				}
 				continue
 			}
+			if part.FormName() == "senha" && part.FileName() == "" {
+				if sawFile {
+					fail("a senha precisa vir antes dos arquivos; envie de novo")
+					return
+				}
+				wipe(pass)
+				pass, _ = io.ReadAll(io.LimitReader(part, maxPassphrase))
+				pass = bytes.TrimRight(pass, "\r\n")
+				continue
+			}
 			if part.FormName() != "arquivo" || part.FileName() == "" {
 				_, _ = io.Copy(io.Discard, io.LimitReader(part, maxUploadSize))
 				continue
 			}
+			sawFile = true
 			if len(files) == maxUploadFiles {
 				fail(fmt.Sprintf("no máximo %d arquivos por envio", maxUploadFiles))
 				return
 			}
-			data, err := io.ReadAll(io.LimitReader(part, maxUploadSize+1))
-			if err != nil || len(data) > maxUploadSize {
+			// An exported file has a limit of its own (R36); a .env, 256 KB.
+			data, err := io.ReadAll(io.LimitReader(part, maxExportAge+1))
+			name := cleanName(part.FileName())
+			tooBig := len(data) > maxUploadSize && !(isAgeFile(data) && len(data) <= maxExportAge)
+			if err != nil || tooBig {
 				wipe(data)
-				name := cleanName(part.FileName())
 				if err != nil {
 					fail(fmt.Sprintf("o envio de %s foi interrompido", name))
+				} else if isAgeFile(data) {
+					fail(fmt.Sprintf("%s passa do limite de uma exportação: %d arquivos de até %d KB", name, maxUploadFiles, maxUploadSize>>10))
 				} else {
 					fail(fmt.Sprintf("%s tem mais de %d KB; um .env costuma ter poucos KB", name, maxUploadSize>>10))
 				}
 				return
+			}
+			if isZipFile(data) {
+				wipe(data)
+				fail(errPlainZip.Error())
+				return
+			}
+			if isAgeFile(data) {
+				// Decrypted only in memory; the exported file itself is
+				// what may be left in Downloads.
+				inside, err := openExport(data, pass, part.FileName(), maxUploadFiles-len(files))
+				exported = append(exported, original{name: name, size: int64(len(data)), sum: sha256.Sum256(data)})
+				wipe(data)
+				if err != nil {
+					fail(err.Error())
+					return
+				}
+				for _, e := range inside {
+					f := newUpFile(e.name, e.data)
+					f.From = e.project
+					files = append(files, f)
+				}
+				continue
 			}
 			// Only the hash and the size stay, to find the original later
 			// (doc 06 §31.5); the bytes are wiped below.
@@ -334,16 +381,22 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			}
 			f.Rel, f.Tag = rel, tag
 			f.Project = project
+			if f.Project == "" && f.From != "" {
+				// The first folder of the export, when it is a project of
+				// the registry, comes chosen (doc 06 §33.4).
+				f.Project = s.projectNamed(f.From)
+			}
 		}
 		id := s.hold(files)
 		s.mu.Lock()
 		if p := s.uploads[id]; p != nil {
 			for _, f := range files {
-				if f.Err == "" {
+				if f.Err == "" && f.size > 0 {
 					p.originals = append(p.originals, original{name: f.Name, size: f.size, sum: f.sum})
 				}
 				f.sum = [32]byte{}
 			}
+			p.originals = append(p.originals, exported...)
 		}
 		s.mu.Unlock()
 		http.Redirect(w, r, base+"/projetos?envio="+id+"#enviar-destino", http.StatusSeeOther)
@@ -571,7 +624,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New, Default: f.Default})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New, Default: f.Default, From: f.From})
 		if f.Err == "" {
 			v.Valid++
 		}

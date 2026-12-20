@@ -1,11 +1,15 @@
 package homepage
 
 import (
+	"archive/zip"
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 
@@ -85,5 +89,158 @@ func TestExportLinksMarkFileOrProject(t *testing.T) {
 	}
 	if strings.Contains(page, canary) {
 		t.Fatal("a página mostra valor")
+	}
+}
+
+// field is one part of a multipart body, in order; file != "" makes it a file.
+type field struct{ name, file, body string }
+
+func multipartOrdered(t *testing.T, fields ...field) (*bytes.Buffer, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for _, f := range fields {
+		if f.file == "" {
+			_ = w.WriteField(f.name, f.body)
+			continue
+		}
+		fw, err := w.CreateFormFile(f.name, f.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write([]byte(f.body))
+	}
+	_ = w.Close()
+	return &buf, w.FormDataContentType()
+}
+
+// sealed encrypts data with pass, as the export does, with a cheap work factor.
+func sealed(t *testing.T, pass string, logN int, data []byte) string {
+	t.Helper()
+	r, err := age.NewScryptRecipient(pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.SetWorkFactor(logN)
+	var out bytes.Buffer
+	w, err := age.Encrypt(&out, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.Write(data)
+	_ = w.Close()
+	return out.String()
+}
+
+func zipOf(t *testing.T, entries ...part) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, e := range entries {
+		fw, err := zw.CreateHeader(&zip.FileHeader{Name: e.name, Method: zip.Deflate})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write([]byte(e.body))
+	}
+	_ = zw.Close()
+	return buf.Bytes()
+}
+
+// T193 (doc 06 §33.4, R36): the upload takes a file exported by the
+// EnvGuard, opened with the passphrase only in memory: one file or a zip
+// reaches Conferir, the zip's first folder suggesting the project; a wrong
+// passphrase gives an error without values; a work factor above the
+// limit, more than 20 entries or an entry above 256 KB are refused; a
+// passphrase after the file is refused; a plain zip is refused with its
+// message; nothing in plain text on disk.
+func TestUploadTakesExportedFile(t *testing.T) {
+	defer func(n int) { maxExportWorkFactor = n }(maxExportWorkFactor)
+	if maxExportWorkFactor != 18 {
+		t.Fatalf("fator de custo máximo = %d, esperado 18 (o da exportação)", maxExportWorkFactor)
+	}
+	maxExportWorkFactor = 12 // a cheap limit, to test it with cheap files
+	s, _, f := uploadServer(t)
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/voce/loja"}}}
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	if !strings.Contains(page, `name="senha"`) || strings.Index(page, `name="senha"`) > strings.Index(page, `name="arquivo"`) {
+		t.Fatal("o envio não tem o campo da senha antes dos arquivos")
+	}
+	const pass = "k7m2q-9xw4f-abcde-fghjk"
+	temps := tempEntries(t)
+	send := func(fields ...field) (int, string) {
+		t.Helper()
+		b, ct := multipartOrdered(t, append([]field{{name: "csrf", body: csrf}}, fields...)...)
+		code, page, _ := postUpload(t, u, "", b, ct)
+		if strings.Contains(page, canary) || strings.Contains(page, pass) {
+			t.Fatal("a página mostra um valor ou a senha")
+		}
+		return code, page
+	}
+
+	zipped := zipOf(t, part{"Loja/.env.prd", "API_KEY=" + canary + "z1\n"}, part{"A organizar/dev.env", "DB=" + canary + "z2\n"})
+	code, page := send(field{name: "senha", body: pass}, field{name: "arquivo", file: "envguard-export-20261220-1010.zip.age", body: sealed(t, pass, 10, zipped)})
+	if code != http.StatusOK || !strings.Contains(page, "Conferir: tag e projeto") {
+		t.Fatalf("zip exportado = %d", code)
+	}
+	if !strings.Contains(page, "na exportação: Loja") || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>Loja</option>`) {
+		t.Error("a primeira pasta do zip não vem como sugestão de projeto")
+	}
+	f.mu.Lock()
+	if f.stored["a-organizar/.env.prd.enc"] != "API_KEY="+canary+"z1\n" || f.stored["a-organizar/dev.env.enc"] != "DB="+canary+"z2\n" {
+		t.Errorf("guardado: %v", f.order)
+	}
+	f.mu.Unlock()
+
+	code, page = send(field{name: "senha", body: pass}, field{name: "arquivo", file: "loja-api.env.hml.age", body: sealed(t, pass, 10, []byte("K="+canary+"s1\n"))})
+	if code != http.StatusOK || !strings.Contains(page, "na exportação: loja-api") {
+		t.Fatalf("um arquivo exportado = %d", code)
+	}
+	f.mu.Lock()
+	if f.stored["a-organizar/.env.hml.enc"] != "K="+canary+"s1\n" {
+		t.Errorf("um arquivo: %v", f.order)
+	}
+	before := len(f.stored)
+	f.mu.Unlock()
+
+	refused := func(what, msg string, fields ...field) {
+		t.Helper()
+		start := time.Now()
+		code, page := send(fields...)
+		if code != http.StatusBadRequest || !strings.Contains(page, msg) {
+			t.Errorf("%s = %d, sem %q", what, code, msg)
+		}
+		if time.Since(start) > 5*time.Second {
+			t.Errorf("%s demorou %v", what, time.Since(start))
+		}
+	}
+	one := sealed(t, pass, 10, []byte("K="+canary+"\n"))
+	wrong := "Senha errada, ou o arquivo não é uma exportação do EnvGuard."
+	refused("senha errada", wrong, field{name: "senha", body: pass + "x"}, field{name: "arquivo", file: "a.env.age", body: one})
+	refused("sem senha", "escreva a senha", field{name: "arquivo", file: "a.env.age", body: one})
+	refused("fator de custo acima do limite", wrong, field{name: "senha", body: pass}, field{name: "arquivo", file: "a.env.age", body: sealed(t, pass, 13, []byte("K="+canary+"\n"))})
+	var many []part
+	for i := range maxUploadFiles + 1 {
+		many = append(many, part{"Loja/" + strings.Repeat("a", i+1) + ".env", "K=" + canary + "\n"})
+	}
+	refused("mais de 20 entradas", "mais de 20 arquivos", field{name: "senha", body: pass}, field{name: "arquivo", file: "x.zip.age", body: sealed(t, pass, 10, zipOf(t, many...))})
+	big := zipOf(t, part{"Loja/.env", "K=" + strings.Repeat("x", maxUploadSize) + "\n"})
+	refused("entrada maior que 256 KB", "mais de 256 KB", field{name: "senha", body: pass}, field{name: "arquivo", file: "x.zip.age", body: sealed(t, pass, 10, big)})
+	refused("senha depois do arquivo", "a senha precisa vir antes dos arquivos", field{name: "arquivo", file: "dev.env", body: "K=" + canary + "\n"}, field{name: "senha", body: pass}, field{name: "arquivo", file: "a.env.age", body: one})
+	refused("senha depois do arquivo exportado", "escreva a senha", field{name: "arquivo", file: "a.env.age", body: one}, field{name: "senha", body: pass})
+	refused("zip em texto puro", "Este é um zip em texto puro; descompacte e envie os arquivos.", field{name: "arquivo", file: "envguard-export.zip", body: string(zipped)})
+
+	f.mu.Lock()
+	if len(f.stored) != before {
+		t.Errorf("uma recusa guardou arquivos: %v", f.order)
+	}
+	f.mu.Unlock()
+	if n := tempEntries(t); n != temps {
+		t.Fatalf("arquivos temporários: %d antes, %d depois", temps, n)
 	}
 }
