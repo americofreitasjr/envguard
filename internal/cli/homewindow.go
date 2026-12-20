@@ -246,7 +246,11 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 			fmt.Fprintln(a.stderr(), "EnvGuard: "+err.Error()+".")
 			return 0
 		case ok:
-			fmt.Fprintln(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo na janela do EnvGuard.")
+			where := "na janela do EnvGuard"
+			if !a.tracksWindow() {
+				where = "no navegador" // doc 06 §30.5: no application window
+			}
+			fmt.Fprintln(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo "+where+".")
 			return 0
 		}
 	}

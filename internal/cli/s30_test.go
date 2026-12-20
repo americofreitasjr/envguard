@@ -534,3 +534,47 @@ func TestT164UninstallRemovesOwnPathLine(t *testing.T) {
 		t.Fatalf("permissão do .zshrc mudou: %v", info.Mode())
 	}
 }
+
+// T167 (doc 06 §30.5): sem janela de aplicativo, com a home já aberta, o
+// terminal diz que ela abriu de novo no navegador, não "na janela do
+// EnvGuard", que não existe.
+func TestT167ReopenSaysBrowser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Windows, pelo envguardw.exe (teste manual)")
+	}
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	port := freeHomePort(t)
+	app.HomePort = port
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skip(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/abrir" || r.Header.Get("X-EnvGuard") != "1" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		fmt.Fprint(w, "envguard-home\n"+install.Current().ID)
+	})}
+	go func() { _ = srv.Serve(l) }()
+	defer srv.Close()
+	oldFind, oldSpawn := findAppWindow, spawnHome
+	t.Cleanup(func() { findAppWindow, spawnHome = oldFind, oldSpawn })
+	spawnHome = func(string, []string) error { t.Error("abriu outra home"); return nil }
+	findAppWindow = func() (appwindow.Browser, bool) { return appwindow.Browser{}, false }
+	out.Reset()
+	if code := app.startDetachedHome(nil, ""); code != 0 {
+		t.Fatalf("código %d", code)
+	}
+	if s := out.String(); !strings.Contains(s, "a home já estava aberta; abri de novo no navegador.") {
+		t.Fatalf("sem janela: %q", s)
+	}
+	findAppWindow = func() (appwindow.Browser, bool) { return appwindow.Browser{Path: "/usr/bin/navegador"}, true }
+	out.Reset()
+	_ = app.startDetachedHome(nil, "")
+	if s := out.String(); !strings.Contains(s, "abri de novo na janela do EnvGuard.") {
+		t.Fatalf("com janela: %q", s)
+	}
+}
