@@ -200,6 +200,9 @@ func TestAcompanharBehavior(t *testing.T) {
 	for _, want := range []string{
 		`EG.comportamento("acompanhar"`, `location.reload()`, `document.hasFocus()`,
 		`".modal:target, .modal.open"`, `INPUT|SELECT|TEXTAREA`, `"toggle"`, `"focus"`,
+		// Doc 06 §35.2: the key of this computer, selected to check it, does
+		// not hold the page that waits for the access.
+		`!ativo.readOnly`,
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("50-acompanhar.js sem %q", want)
