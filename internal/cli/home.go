@@ -19,6 +19,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 )
@@ -140,12 +141,23 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	open := a.openPage
-	a.send = newVaultSender(a)
+	a.send = newGitQueue(a)
 	defer func() {
-		// Closing the home waits for the sending in progress (doc 06 §25.2).
-		a.send.wait(2 * vault.GitTimeout)
+		// Closing the home waits for the round in progress and runs a final
+		// one for what is pending (doc 06 §25.2 and §25.8).
+		a.send.close(2 * vault.GitTimeout)
 		a.send = nil
 	}()
+	// The approval's details ask git about the project: by the git queue.
+	// A job of the queue that makes a request runs it in place.
+	q := a.send
+	defer request.SetAround(func(run func()) {
+		if q.inJob.Load() {
+			run()
+			return
+		}
+		<-q.job(run)
+	})()
 	hv := &homeVault{a: a}
 	hv.startSync()
 	hu := newHomeUpdate(a)
@@ -221,8 +233,12 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 	if a.OpenBrowser == nil && a.HomePort >= 0 { // not in tests: the title is global
 		instance.SetWhere(name)
 	}
+	// The page actions that write from what git says ask the git queue for
+	// an answer it does not have yet, never guess it (doc 06 §25.8).
+	sure := a.sure()
 	srv := &homepage.Server{
 		Notice:         a.send.takeAlert,
+		Git:            a.send.book,
 		Vault:          hv.view,
 		VaultSync:      hv.sync,
 		VaultTest:      hv.test,
@@ -232,8 +248,8 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		VaultGrant:     hv.grant,
 		VaultRevoke:    hv.revoke,
 		VaultRemove:    hv.removeEntry,
-		VaultLink:      hv.link,
-		VaultMove:      hv.move,
+		VaultLink:      sure.homeVault().link,
+		VaultMove:      hv.moveInGit,
 		LinkCandidates: hv.linkCandidates,
 		ProtectPlan:    a.protectPlan,
 		SetWindow:      a.setWindowFromHome,
@@ -275,23 +291,23 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		TitleSide:        a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
 		NewRecovery:      a.newRecoveryKey,
 		IncludeRecovery:  a.includeRecovery,
-		Protect:          a.protect,
-		UploadStore:      a.uploadStore,
+		Protect:          a.protectInGit,
+		UploadStore:      sure.uploadStore,
 		Organize:         a.organizeList,
-		OrganizeLink:     a.organizeLink,
-		OrganizeTag:      a.organizeTag,
-		SetTag:           a.setTag,
+		OrganizeLink:     sure.organizeLink,
+		OrganizeTag:      sure.organizeTag,
+		SetTag:           sure.setTag,
 		FolderDefault:    a.homeDefault,
-		SetDefault:       a.setDefault,
+		SetDefault:       sure.setDefault,
 		Delete:           a.deleteFiles,
 		DeleteInfo:       a.deleteInfo,
 		VaultMap:         a.vaultMap,
 		Registry:         a.homeRegistry,
-		RenameProject:    a.renameProject,
-		JoinProject:      a.joinProjects,
-		AddFolder:        a.addProjectFolder,
-		RemoveFolder:     a.removeProjectFolder,
-		Migrate:          a.migrate,
+		RenameProject:    sure.renameProject,
+		JoinProject:      sure.joinProjects,
+		AddFolder:        sure.addProjectFolder,
+		RemoveFolder:     sure.removeProjectFolder,
+		Migrate:          sure.migrate,
 		Resign:           a.resignRegistry,
 		AuditPath:        path,
 		Status:           a.homeStatus,
@@ -304,6 +320,10 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		},
 		Edit: a.editFromHome,
 	}
+	hv.srv = srv
+	a.send.mu.Lock()
+	a.send.later = srv.Later
+	a.send.mu.Unlock()
 	if assumeWindow {
 		// The window is opening: the page starts saying so; the watch puts
 		// it back if the window never shows (windowWatch.assumed).

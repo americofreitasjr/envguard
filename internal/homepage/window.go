@@ -312,7 +312,7 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 				}
 				s.mu.Lock()
 				if s.result == nil {
-					s.result = &actionResult{msg: "A operação continua. O resultado aparece aqui quando ela terminar; recarregue a página em alguns segundos."}
+					s.result = &actionResult{msg: laterText}
 				}
 				s.mu.Unlock()
 			}

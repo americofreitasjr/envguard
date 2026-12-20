@@ -47,6 +47,9 @@ func Run(dir string, stdin []byte, args ...string) ([]byte, error) {
 // walks up from the real folder: a folder reached by a symbolic link belongs
 // to the repository of the folder the link points to.
 func Repo(dir string) string {
+	if _, err := os.Stat(dir); err != nil {
+		return "" // like git -C, which fails on a folder that is not there
+	}
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
@@ -174,6 +177,7 @@ func (c *cache) get(repo string, st stamp, ask func() string) string {
 var (
 	toplevels cache
 	origins   cache
+	hookDirs  cache
 )
 
 func repoStamp(repo string) (stamp, bool) {
@@ -226,6 +230,32 @@ func Origin(dir string) string {
 	return origins.get(repo, st, ask)
 }
 
+// Hooks is the folder of the hooks of the repository of dir, as "git
+// rev-parse --git-path hooks" gives it (core.hooksPath counts); "" outside
+// git.
+func Hooks(dir string) string {
+	repo := Repo(dir)
+	if repo == "" {
+		return ""
+	}
+	ask := func() string {
+		out, err := Run(repo, nil, "rev-parse", "--git-path", "hooks")
+		if err != nil {
+			return ""
+		}
+		p := strings.TrimSpace(string(out))
+		if p != "" && !filepath.IsAbs(p) {
+			p = filepath.Join(repo, p)
+		}
+		return p
+	}
+	st, ok := repoStamp(repo)
+	if !ok {
+		return ask()
+	}
+	return hookDirs.get(repo, st, ask)
+}
+
 // maxArgs bounds the length of the paths of one call (the command line on
 // Windows is limited to 32 767 characters).
 const maxArgs = 8000
@@ -235,6 +265,8 @@ const maxArgs = 8000
 type State struct {
 	Uncommitted map[string]bool
 	Ignored     map[string]bool
+	Untracked   map[string]bool // not in git at all ("??" in git status)
+	asked       map[string]bool // Book: the paths git was asked about
 }
 
 // FilesState asks git, at root (the top of a work tree), which of rels (paths
@@ -242,7 +274,7 @@ type State struct {
 // are ignored ("git check-ignore"): one call of each for all of them. ok is
 // false when a call failed; the caller then asks file by file.
 func FilesState(root string, rels []string) (State, bool) {
-	st := State{Uncommitted: map[string]bool{}, Ignored: map[string]bool{}}
+	st := State{Uncommitted: map[string]bool{}, Ignored: map[string]bool{}, Untracked: map[string]bool{}}
 	for _, chunk := range chunks(rels) {
 		out, err := Run(root, nil, append([]string{"status", "--porcelain", "-z", "-uall", "--"}, chunk...)...)
 		if err != nil {
@@ -250,6 +282,9 @@ func FilesState(root string, rels []string) (State, bool) {
 		}
 		for _, p := range ParseStatusZ(out) {
 			st.Uncommitted[Key(p)] = true
+		}
+		for _, p := range untracked(out) {
+			st.Untracked[Key(p)] = true
 		}
 	}
 	var in bytes.Buffer
@@ -308,6 +343,26 @@ func ParseStatusZ(out []byte) []string {
 		if strings.ContainsAny(xy, "RC") && i+1 < len(fields) && len(fields[i+1]) > 0 {
 			i++
 			paths = append(paths, string(fields[i]))
+		}
+	}
+	return paths
+}
+
+// untracked are the paths of "??" entries of "git status --porcelain -z".
+func untracked(out []byte) []string {
+	var paths []string
+	fields := bytes.Split(out, []byte{0})
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if len(f) < 4 {
+			continue
+		}
+		xy := string(f[:2])
+		if xy == "??" {
+			paths = append(paths, string(f[3:]))
+		}
+		if strings.ContainsAny(xy, "RC") {
+			i++
 		}
 	}
 	return paths

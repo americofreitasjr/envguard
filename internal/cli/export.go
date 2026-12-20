@@ -225,7 +225,7 @@ func (a *App) zipPath(file string) string {
 		return vf.Name + "/" + strings.TrimSuffix(vf.Rel, ".enc")
 	}
 	dir := filepath.Dir(file)
-	root := gitRoot(dir)
+	root := a.gitSource().Toplevel(dir) // in the home, the git queue's answer (doc 06 §25.8)
 	if root == "" {
 		root = dir
 	}

@@ -105,17 +105,22 @@ func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 	if gi, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); !strings.Contains(string(gi), "!.env.enc") {
 		plan.Steps = append(plan.Steps, "Fazer o git ignorar o .env (.gitignore)")
 	}
-	if root := gitRoot(dir); root != "" {
-		if hd, err := gitHooksDir(root); err == nil {
-			if _, err := os.Stat(filepath.Join(hd, "pre-commit")); err != nil {
-				plan.Steps = append(plan.Steps, "Instalar a verificação antes de cada commit (hook de pre-commit)")
-			}
+	// In the home, git's answers come from the git queue (doc 06 §25.8).
+	if hook := hookPathIn(a.gitSource(), dir); hook != "" {
+		if _, err := os.Stat(hook); err != nil {
+			plan.Steps = append(plan.Steps, "Instalar a verificação antes de cada commit (hook de pre-commit)")
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "package.json")); err == nil {
 		plan.Hint = "Depois, nos scripts do package.json, use envguard run -- antes do comando (por exemplo: envguard run -- nest start --watch)."
 	}
 	return plan, nil
+}
+
+// protectInGit is protect run by the git queue (doc 06 §25.8): init asks git
+// about the project and installs its hook.
+func (a *App) protectInGit(dir string) (string, error) {
+	return a.pageGit(func(b *App) (string, error) { return b.protect(dir) })
 }
 
 // protect runs init (or encrypt, when the project already has a protected file).

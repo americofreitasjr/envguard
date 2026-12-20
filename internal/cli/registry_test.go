@@ -298,8 +298,9 @@ func TestHomeSendsInBackground(t *testing.T) {
 	remoteHead := func() string { return gitT(t, bare, "rev-parse", vault.Branch) }
 	before := remoteHead()
 
-	app.send = newVaultSender(app)
-	app.send.delay = 3 * time.Second // folga para o Windows do CI, onde cada commit local é lento
+	app.send = newGitQueue(app)
+	defer app.send.close(30 * time.Second)
+	app.send.hold.Lock() // the worker is busy: saving does not wait for it
 	start := time.Now()
 	if _, err := app.renameProject(id, "Loja nova"); err != nil {
 		t.Fatal(err)
@@ -307,20 +308,25 @@ func TestHomeSendsInBackground(t *testing.T) {
 	if _, err := app.renameProject(id, "Loja de novo"); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > app.send.delay {
+	if took := time.Since(start); took > 3*time.Second { // folga para o Windows do CI
 		t.Fatalf("salvar esperou o repositório: %v", took)
 	}
 	if remoteHead() != before {
 		t.Fatal("enviou antes de responder")
 	}
+	app.send.hold.Unlock()
 	if !app.send.wait(30 * time.Second) {
 		t.Fatal("o envio não terminou")
 	}
 	if remoteHead() == before {
 		t.Fatal("o envio em segundo plano não aconteceu")
 	}
-	if n := len(strings.Split(gitT(t, bare, "log", "--format=%s", before+".."+vault.Branch), "\n")); n != 2 {
-		t.Fatalf("%d commits enviados, quer os 2 de uma vez", n)
+	// One round for both: one commit, sent at once (doc 06 §25.8).
+	if log := gitT(t, bare, "log", "--format=%s", before+".."+vault.Branch); len(strings.Split(log, "\n")) != 1 {
+		t.Fatalf("commits enviados: %q, quer um só com as duas gravações", log)
+	}
+	if reg, _, _ := app.loadRegistry(); reg.Projects[id].Name != "Loja de novo" {
+		t.Fatalf("nome no cofre: %q", reg.Projects[id].Name)
 	}
 	if msg := app.send.takeAlert(); msg != "" {
 		t.Fatalf("alerta sem conflito: %s", msg)
@@ -349,8 +355,9 @@ func TestHomeSendConflictAlert(t *testing.T) {
 	}
 
 	chdirTemp(t, tmp)
-	app.send = newVaultSender(app)
-	app.send.delay = 10 * time.Millisecond
+	app.send = newGitQueue(app)
+	app.send.interval = 10 * time.Millisecond
+	defer app.send.close(30 * time.Second)
 	if _, err := app.renameProject(id, "Nome de A"); err != nil {
 		t.Fatal(err)
 	}

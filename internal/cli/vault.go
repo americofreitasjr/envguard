@@ -68,9 +68,11 @@ func (a *App) projectEntry(dir string) (entry, root string) {
 	if lk := a.regFind(dir); lk.Project != nil {
 		return lk.Project.Entry, lk.Folder
 	}
-	root = gitRoot(dir)
+	// In the home, git's answers come from the git queue (doc 06 §25.8).
+	src := a.gitSource()
+	root = src.Toplevel(dir)
 	if root != "" {
-		if e := vault.RemoteEntry(root); e != "" {
+		if e := vault.NormalizeRemote(src.Origin(root)); e != "" {
 			return e, root
 		}
 	}
@@ -280,15 +282,19 @@ func (a *App) commitVault(dev *keystore.Device, op string, files ...string) {
 	if len(rels) > 1 {
 		msg = fmt.Sprintf("%s %d arquivos", op, len(rels))
 	}
-	unlock := a.lockVault()
-	err := repo.Commit(msg, rels)
-	unlock()
-	if err != nil {
-		fmt.Fprintf(a.stderr(), "aviso: o arquivo foi gravado, mas o commit no cofre falhou: %v\n", err)
+	a.commitRels(repo, msg, rels)
+}
+
+// commitRels commits rels (relative to the vault) and pushes; in the home,
+// the git queue does both in its next round (doc 06 §25.8) and this returns
+// at once.
+func (a *App) commitRels(repo *vault.Repo, msg string, rels []string) {
+	if a.send != nil {
+		a.send.commit(msg, rels...)
 		return
 	}
-	if a.send != nil {
-		a.send.kick()
+	if err := repo.Commit(msg, rels); err != nil {
+		fmt.Fprintf(a.stderr(), "aviso: o arquivo foi gravado, mas o commit no cofre falhou: %v\n", err)
 		return
 	}
 	if err := repo.PushQuiet(); err != nil {
@@ -303,9 +309,19 @@ func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
 	if repo.Remote == "" {
 		return true
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	_, err := repo.Sync(ctx)
+	var err error
+	if a.send != nil {
+		// In the home, the git queue syncs (doc 06 §25.8).
+		o, ok := a.send.syncNow("", 3*vault.GitTimeout)
+		err = o.err
+		if !ok {
+			err = errGitLate
+		}
+	} else {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		_, err = repo.Sync(ctx)
+	}
 	var ce *vault.ConflictError
 	switch {
 	case errors.As(err, &ce):
@@ -487,7 +503,9 @@ func (a *App) vaultRemote(url string) int {
 	}
 	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
 	defer stop()
-	empty, err := vault.LsRemote(ctx, url)
+	var empty bool
+	var err error
+	a.inGit(func(*App) { empty, err = vault.LsRemote(ctx, url) }) // in the home, the git queue (doc 06 §25.8)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
 		return 1
@@ -505,6 +523,14 @@ func (a *App) vaultRemote(url string) int {
 		fmt.Fprintf(out, "Repositório do cofre: %s\n", url)
 		fmt.Fprintln(out, "Mesmo privado, o repositório mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
 	}
+	code := 0
+	a.inGit(func(b *App) { code = b.vaultRemoteGit(ctx, dev, url, empty) })
+	return code
+}
+
+// vaultRemoteGit is the part of vaultRemote that runs git after the approval.
+func (a *App) vaultRemoteGit(ctx context.Context, dev *keystore.Device, url string, empty bool) int {
+	stderr, out := a.stderr(), a.stdout()
 	repo := a.vaultRepo(dev)
 	if !repo.Exists() {
 		// Device configured before the vault existed: start it from the

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
@@ -30,10 +31,29 @@ func (a *App) deleteInfo(file string) (where, warn string) {
 		return "no cofre", ""
 	}
 	dir, name := filepath.Split(file)
-	if _, err := runGit(dir, "ls-files", "--error-unmatch", "--", name); err != nil {
+	if !a.inProjectGit(dir, name) {
 		return "na pasta do projeto", "não está no git do projeto: não volta depois de excluído"
 	}
 	return "na pasta do projeto", ""
+}
+
+// inProjectGit reports whether git tracks name in dir. In the home, by the
+// git queue's answers (doc 06 §25.8); not answered yet counts as not
+// tracked, so the warning is never missing.
+func (a *App) inProjectGit(dir, name string) bool {
+	book, ok := a.gitSource().(*gitinfo.Book)
+	if !ok {
+		_, err := runGit(dir, "ls-files", "--error-unmatch", "--", name)
+		return err == nil
+	}
+	root := book.Toplevel(dir)
+	if root == "" {
+		return false
+	}
+	rel := projects.RelPath(root, filepath.Join(dir, name))
+	st := book.FilesState(root, []string{rel})
+	k := gitinfo.Key(rel)
+	return book.Answered(root, rel) && !st.Untracked[k] && !st.Ignored[k]
 }
 
 // deleteFiles asks for approval and deletes files. It runs from the home, so
@@ -115,7 +135,9 @@ func (a *App) deleteNow(files []string) error {
 		if len(rels) > 1 {
 			msg = fmt.Sprintf("excluir %d arquivos", len(rels))
 		}
-		if err := repo.Commit(msg, rels); err != nil {
+		if a.send != nil {
+			a.send.commit(msg, rels...) // the git queue commits and sends (doc 06 §25.8)
+		} else if err := repo.Commit(msg, rels); err != nil {
 			fmt.Fprintf(a.stderr(), "aviso: os arquivos saíram, mas o commit no cofre falhou: %v\n", err)
 		} else if err := repo.PushQuiet(); err != nil {
 			fmt.Fprintf(a.stderr(), "aviso: exclusão gravada no cofre, mas não enviada ao repositório privado (%v); vai no próximo envio\n", err)

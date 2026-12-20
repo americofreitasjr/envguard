@@ -96,7 +96,7 @@ func (a *App) uploadStore(name string, data []byte) (rel, tag string, err error)
 		return "", "", fmt.Errorf("erro ao cifrar: %v", err)
 	}
 	repo := a.vaultRepo(dev)
-	if err := repo.Ensure(); err != nil {
+	if err := a.ensureVault(repo); err != nil {
 		return "", "", err
 	}
 	dir := filepath.Join(repo.Dir, projects.OrganizeDir)
