@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/envfile"
@@ -151,7 +152,37 @@ func FileHash(path string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func gitBytes(dir string, args ...string) ([]byte, error) {
+// Around, when set, runs each git call of this package: the home sets it so
+// that only its git queue runs git (doc 06 §25.8).
+var Around func(run func())
+
+var aroundMu sync.Mutex
+
+// SetAround sets Around; it returns a function that puts the previous back.
+func SetAround(fn func(run func())) (restore func()) {
+	aroundMu.Lock()
+	prev := Around
+	Around = fn
+	aroundMu.Unlock()
+	return func() {
+		aroundMu.Lock()
+		Around = prev
+		aroundMu.Unlock()
+	}
+}
+
+func gitBytes(dir string, args ...string) (out []byte, err error) {
+	aroundMu.Lock()
+	around := Around
+	aroundMu.Unlock()
+	if around != nil {
+		around(func() { out, err = runGitBytes(dir, args...) })
+		return out, err
+	}
+	return runGitBytes(dir, args...)
+}
+
+func runGitBytes(dir string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	winmode.HideConsole(cmd)
 	var out bytes.Buffer

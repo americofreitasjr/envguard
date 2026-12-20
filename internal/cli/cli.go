@@ -90,9 +90,12 @@ type App struct {
 
 	// reg caches the project registry of the vault (doc 06 §24).
 	reg *regCache
-	// send sends the vault in the background while the home is open (doc 06
-	// §25.2); nil in the other commands.
-	send *vaultSender
+	// send is the git queue of the home (doc 06 §25.2 and §25.8): the only
+	// thing in the home that runs git; nil in the other commands.
+	send *gitQueue
+	// gitLive: this copy runs in the git queue and asks git itself; gitSure:
+	// a page action that asks the git queue what its answers lack (sure).
+	gitLive, gitSure bool
 	// lend is the home's window lent to an action started on the home (doc
 	// 06 §27.3): its approval page goes there; nil elsewhere.
 	lend *homeLend

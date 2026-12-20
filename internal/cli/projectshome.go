@@ -503,6 +503,8 @@ func (a *App) resignRegistry() {
 		req.Files = append(req.Files, request.FileRef{Path: f})
 	}
 	a.authorizeRequest(req, "projects", func() (map[string]any, error) {
+		unlock := a.lockVault()
+		defer unlock()
 		reg, _, err := a.loadRegistry()
 		if err != nil {
 			return nil, err
@@ -516,8 +518,9 @@ func (a *App) resignRegistry() {
 			return nil, err
 		}
 		a.regInvalidate()
-		repo := a.vaultRepo(a.loadDeviceQuiet())
-		if err := repo.Commit("projetos: gravar de novo as pastas deste computador", []string{registry.File}); err != nil {
+		if a.send != nil {
+			a.send.commit("projetos: gravar de novo as pastas deste computador", registry.File) // doc 06 §25.8
+		} else if err := a.vaultRepo(a.loadDeviceQuiet()).Commit("projetos: gravar de novo as pastas deste computador", []string{registry.File}); err != nil {
 			return nil, err
 		}
 		return map[string]any{"action": "resign", "folders": len(cur.Folders)}, nil

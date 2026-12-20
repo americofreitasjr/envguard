@@ -17,7 +17,6 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
-	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/projects"
@@ -27,26 +26,24 @@ import (
 // homeVault wires the Cofre page of envguard home (doc 05 §6) to the vault.
 type homeVault struct {
 	a        *App
+	srv      *homepage.Server // for the result of a Sincronizar that took long
 	mu       sync.Mutex
 	syncNote string
 }
 
 // startSync brings the vault up to date when the home opens (doc 05 §5, C9),
-// without holding the page.
+// without holding the page: the first round of the git queue (doc 06 §25.8).
+// Without a repository, the first round only asks what the pages show.
 func (h *homeVault) startSync() {
 	dev, err := keystore.Load(h.a.devicePath())
-	if err != nil || dev.Config.VaultRemote == "" {
+	if err != nil || dev.Config.VaultRemote == "" || !h.a.vaultRepo(dev).Exists() {
+		h.a.send.add(gitEvent{kind: evRefresh})
 		return
 	}
-	repo := h.a.vaultRepo(dev)
-	if !repo.Exists() {
-		return
-	}
+	done := h.a.send.requestSync("")
 	go func() {
-		unlock := h.a.lockVault()
-		_, err := repo.Sync(context.Background())
-		unlock()
-		h.a.regInvalidate()
+		o := <-done
+		err := o.err
 		if err == nil {
 			h.a.publishRecovery(dev)
 		}
@@ -80,7 +77,7 @@ func (h *homeVault) view(scan []string, index []projects.Project) homepage.Vault
 	a := h.a
 	dev := h.device()
 	repo := a.vaultRepo(dev)
-	st := repo.Status()
+	st := a.vaultState(repo)
 	v := homepage.VaultView{
 		Dir: st.Dir, Remote: st.Remote, Exists: st.Exists,
 		LastCommit: st.LastCommit, Pending: st.Pending, Behind: st.Behind, Dirty: st.Dirty,
@@ -212,7 +209,7 @@ func (h *homeVault) view(scan []string, index []projects.Project) homepage.Vault
 	if list == nil {
 		// With the vault folder, the index does not ask git about the
 		// vault files, which are skipped below.
-		list, _ = projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan, ScanDir: scanEnc, VaultDir: a.vaultDir()})
+		list, _ = projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan, ScanDir: scanEnc, VaultDir: a.vaultDir(), Git: a.gitSource()})
 	}
 	for _, p := range list {
 		if p.Missing || p.Problem != "" {
@@ -302,7 +299,8 @@ func (a *App) knownRoots(scan []string) map[string]string {
 		// The remote is kept between pages while the repository's
 		// configuration does not change: one git call per folder on every
 		// page made the home slow on Windows.
-		roots[dir] = vault.NormalizeRemote(gitinfo.Origin(dir))
+		// In the home, the answer comes from the git queue (doc 06 §25.8).
+		roots[dir] = vault.NormalizeRemote(a.gitSource().Origin(dir))
 	}
 	if events, err := audit.ReadAll(a.auditPath()); err == nil {
 		for _, ev := range events {
@@ -477,11 +475,32 @@ func (h *homeVault) sync(prefer string) (string, []homepage.VaultConflict, error
 	if dev == nil {
 		return "", nil, errors.New("este computador ainda não foi configurado: rode envguard num terminal fora do agente de IA")
 	}
-	repo := h.a.vaultRepo(dev)
-	unlock := h.a.lockVault()
-	res, err := repo.SyncPrefer(context.Background(), prefer)
-	unlock()
-	h.a.regInvalidate()
+	if h.a.send == nil || h.a.send.wake == nil {
+		repo := h.a.vaultRepo(dev)
+		res, err := repo.SyncPrefer(context.Background(), prefer)
+		h.a.regInvalidate()
+		return h.syncResult(syncOutcome{res: res, err: err}, prefer)
+	}
+	// The git queue syncs (doc 06 §25.8); past homeJobWait, the result shows
+	// on a next page.
+	done := h.a.send.requestSync(prefer)
+	select {
+	case o := <-done:
+		return h.syncResult(o, prefer)
+	case <-time.After(homeJobWait):
+	}
+	go func() {
+		msg, conflicts, err := h.syncResult(<-done, prefer)
+		if h.srv != nil {
+			h.srv.SyncDone(msg, conflicts, err)
+		}
+	}()
+	return "", nil, homepage.ErrLater
+}
+
+// syncResult is what the page says of a sync asked by Sincronizar.
+func (h *homeVault) syncResult(o syncOutcome, prefer string) (string, []homepage.VaultConflict, error) {
+	res, err := o.res, o.err
 	var ce *vault.ConflictError
 	if errors.As(err, &ce) {
 		var out []homepage.VaultConflict
@@ -529,13 +548,31 @@ func (h *homeVault) test(url string) error {
 	if dev := h.device(); dev != nil && dev.Config.VaultRemote == url && h.a.vaultRepo(dev).Exists() {
 		return errors.New("o cofre já usa esse repositório")
 	}
+	if h.a.send != nil && h.a.send.wake != nil {
+		// In the home, the address is tried by the git queue, before the
+		// approval, in connect (doc 06 §25.8): the page runs no git.
+		return nil
+	}
 	_, err := vault.LsRemote(context.Background(), url)
+	return plainGitError(err)
+}
+
+// tryRemote tries the address in the git queue; its refusal shows on the
+// page before any approval (achado A5 do manual).
+func (h *homeVault) tryRemote(url string) error {
+	var err error
+	h.a.inGit(func(*App) { _, err = vault.LsRemote(context.Background(), url) })
 	return plainGitError(err)
 }
 
 // connect saves the remote after a full authentication, approved in the
 // home's window (doc 06 §27.3); the result goes back to the home.
 func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
+	if h.a.send != nil && h.a.send.wake != nil {
+		if err := h.tryRemote(url); err != nil {
+			return "", err
+		}
+	}
 	return h.a.withHomeWindow(w, "Repositório conectado ao cofre.", "o repositório não foi conectado", func(b *App) int {
 		code := b.vaultRemote(url)
 		if code != 0 {
@@ -624,7 +661,8 @@ func (h *homeVault) create() (string, error) {
 	if repo.Exists() {
 		return "O cofre já existe.", nil
 	}
-	if err := repo.Ensure(); err != nil {
+	// git init: in the home, by the git queue (doc 06 §25.8).
+	if _, err := h.a.pageGit(func(*App) (string, error) { return "", repo.Ensure() }); err != nil {
 		return "", err
 	}
 	return "Cofre criado em " + repo.Dir + ". Conecte um repositório privado abaixo para não perder os arquivos se perder este computador.", nil
@@ -636,6 +674,15 @@ func (h *homeVault) link(entry, folder string) error {
 		return errors.New(strings.TrimPrefix(msg, "erro: "))
 	}
 	return nil
+}
+
+// homeVault is a homeVault on a.
+func (a *App) homeVault() *homeVault { return &homeVault{a: a} }
+
+// moveInGit is move run by the git queue: it asks git about the project and
+// removes the file from the project's git (doc 06 §25.8).
+func (h *homeVault) moveInGit(file string) (string, error) {
+	return h.a.pageGit(func(b *App) (string, error) { return b.homeVault().move(file) })
 }
 
 func (h *homeVault) move(file string) (string, error) {

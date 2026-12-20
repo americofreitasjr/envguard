@@ -227,14 +227,15 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 		return fmt.Errorf("não foi possível gravar o registro de projetos: %v", err)
 	}
 	a.regInvalidate()
+	if a.send != nil {
+		// The git queue commits and sends in its next round (doc 06 §25.8).
+		a.send.commit(msg, registry.File)
+		return nil
+	}
 	if err := repo.Commit(msg, []string{registry.File}); err != nil {
 		return fmt.Errorf("o registro foi gravado, mas o commit no cofre falhou: %v", err)
 	}
 	if repo.Remote == "" {
-		return nil
-	}
-	if a.send != nil {
-		a.send.kick()
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*vault.GitTimeout)

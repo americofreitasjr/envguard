@@ -5,15 +5,11 @@
 package projects
 
 import (
-	"context"
-	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -101,6 +97,17 @@ type Options struct {
 	// unknown; two clones of one repository give two folders, doc 06 §22).
 	VaultDir     string
 	VaultEntries map[string][]string
+	// Git answers the questions about git; nil asks git now (gitinfo.Live).
+	// The home passes the answers its git worker keeps, so that building
+	// the index runs no git (doc 06 §25.8, revisão de 20/12/2026).
+	Git gitinfo.Source
+}
+
+func (o Options) git() gitinfo.Source {
+	if o.Git == nil {
+		return gitinfo.Live{}
+	}
+	return o.Git
 }
 
 // OrganizeDir is the vault folder of files without a project yet (doc 06
@@ -235,7 +242,7 @@ func Build(opt Options) ([]Project, []string) {
 			out = append(out, pr)
 		}
 	}
-	gitState(out)
+	gitState(out, opt.git())
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Name != out[j].Name {
 			return out[i].Name < out[j].Name
@@ -320,7 +327,7 @@ func inspectFile(path string, opt Options) Project {
 		p.Rel = filepath.Base(path)
 		return p
 	}
-	if root := gitinfo.Toplevel(dir); root != "" {
+	if root := opt.git().Toplevel(dir); root != "" {
 		p.Root = filepath.Clean(root)
 	} else {
 		p.NotGit = true
@@ -378,11 +385,10 @@ func needsGit(p Project) bool {
 }
 
 // gitState fills Remote, Uncommitted and Ignored: per repository, one
-// "git status" and one "git check-ignore" for all its files, and the remote
-// kept between pages (the home asks on every page; achado de lentidão no
-// Windows). If a call fails, the files of that repository are asked one by
-// one, as before.
-func gitState(list []Project) {
+// question for all its files (with Live, one "git status" and one "git
+// check-ignore"), and the remote kept between pages (the home asks on every
+// page; achado de lentidão no Windows).
+func gitState(list []Project, src gitinfo.Source) {
 	byRoot := map[string][]int{}
 	var roots []string
 	for i, p := range list {
@@ -404,35 +410,15 @@ func gitState(list []Project) {
 				rels = append(rels, list[i].Rel)
 			}
 		}
-		remote := gitinfo.Origin(root)
-		st, ok := gitinfo.FilesState(root, rels)
+		remote := src.Origin(root)
+		st := src.FilesState(root, rels)
 		for _, i := range idx {
 			p := &list[i]
 			p.Remote = remote
 			key := gitinfo.Key(p.Rel)
-			if ok && (st.Uncommitted[key] || st.Ignored[key] || !askAlone(p.Rel)) {
-				p.Uncommitted, p.Ignored = st.Uncommitted[key], st.Ignored[key]
-				continue
-			}
-			p.Uncommitted = git(p.Root, "status", "--porcelain", "--", p.Rel) != ""
-			p.Ignored = gitOK(p.Root, "check-ignore", "-q", "--", p.Rel)
+			p.Uncommitted, p.Ignored = st.Uncommitted[key], st.Ignored[key]
 		}
 	}
-}
-
-// askAlone reports whether a file that git did not mention must be asked
-// again by itself: on macOS, git may give a name with accents in another
-// Unicode form than the one of the path, and the lookup would miss it.
-func askAlone(rel string) bool {
-	if runtime.GOOS != "darwin" {
-		return false
-	}
-	for i := 0; i < len(rel); i++ {
-		if rel[i] >= 0x80 {
-			return true
-		}
-	}
-	return false
 }
 
 // inVault shows a vault file as its project: the name of the project (and its
@@ -522,24 +508,4 @@ func readLimited(path string) ([]byte, error) {
 	}
 	defer f.Close()
 	return io.ReadAll(io.LimitReader(f, MaxFileSize))
-}
-
-func git(dir string, args ...string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	winmode.HideConsole(cmd)
-	out, err := cmd.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func gitOK(dir string, args ...string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	winmode.HideConsole(cmd)
-	return cmd.Run() == nil
 }

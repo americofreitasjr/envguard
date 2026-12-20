@@ -229,8 +229,8 @@ func TestUninstallRevokeReachesRepository(t *testing.T) {
 
 	bin := filepath.Join(t.TempDir(), "envguard")
 	_ = os.WriteFile(bin, []byte("binario"), 0o755)
-	app.send = newVaultSender(app)
-	app.send.delay = 2 * time.Second
+	app.send = newGitQueue(app)
+	app.send.interval = 2 * time.Second
 	u := newHomeUninstall(app)
 	u.exe = func() (string, error) { return bin, nil }
 	v := u.view([]string{tmp})

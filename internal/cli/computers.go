@@ -77,6 +77,10 @@ func (a *App) updateNames(repo *vault.Repo, change func(map[string]string)) {
 		fmt.Fprintf(a.stderr(), "aviso: não foi possível gravar o nome do computador: %v\n", err)
 		return
 	}
+	if a.send != nil {
+		a.send.commit("computadores", computersFile) // doc 06 §25.8
+		return
+	}
 	if err := repo.Commit("computadores", []string{computersFile}); err == nil {
 		_ = repo.PushQuiet()
 	}
@@ -216,10 +220,15 @@ func (h *homeVault) removeFrom(a *App, entry string) int {
 				return nil, err
 			}
 		}
-		if err := repo.Commit("remove "+entry, files); err != nil {
-			return nil, err
+		if a.send != nil {
+			// The git queue commits and sends (doc 06 §25.8).
+			a.send.commit("remove "+entry, files...)
+		} else {
+			if err := repo.Commit("remove "+entry, files); err != nil {
+				return nil, err
+			}
+			_ = repo.PushQuiet()
 		}
-		_ = repo.PushQuiet()
 		// The project leaves the registry too: Projetos, Ligar, Juntar and the
 		// folder picker stop showing it (achado 99 da bateria de QA).
 		var removed []string

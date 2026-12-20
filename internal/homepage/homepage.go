@@ -25,6 +25,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/webui"
@@ -185,7 +186,11 @@ type VaultConflict struct{ File, What string }
 type LinkCandidate struct{ Path, Note string }
 
 type Server struct {
-	AuditPath   string
+	AuditPath string
+	// Git answers what the index asks git; the home passes the answers of
+	// its git queue, so that no page runs git (doc 06 §25.8, revisão de
+	// 20/12/2026). Nil asks git now.
+	Git         gitinfo.Source
 	Status      func() Status
 	Scan        []string // folders from --scan, walked on every index build
 	OpenBrowser func(url string) error
@@ -579,17 +584,10 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("escolha inválida")
 		}
 		msg, conflicts, err := s.VaultSync(prefer)
-		s.mu.Lock()
-		s.conflicts = conflicts
-		// A sync that failed (not a conflict) leaves the repository "sem
-		// resposta" until one works (achado 93).
-		switch {
-		case err == nil:
-			s.syncFail = ""
-		case len(conflicts) == 0:
-			s.syncFail = sentence(err.Error())
+		if err == ErrLater {
+			return "", err
 		}
-		s.mu.Unlock()
+		s.syncState(conflicts, err)
 		return msg, err
 	}))
 	mux.HandleFunc(base+"/cofre/remote", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -1068,6 +1066,46 @@ func (s *Server) waitActions(ctx context.Context, out io.Writer) {
 
 var errNotFound = fmt.Errorf("ação indisponível")
 
+// ErrLater is returned by an action of the home that went to the git queue
+// and did not end in time (doc 06 §25.8): the page says that the operation
+// continues, and its result shows once on a next page (Later, SyncDone).
+var ErrLater = fmt.Errorf("a operação continua")
+
+// laterText is the notice of an action answered with ErrLater.
+const laterText = "A operação continua. O resultado aparece aqui quando ela terminar; recarregue a página em alguns segundos."
+
+// Later shows the result of an action that ended after the page answered
+// (ErrLater) once, on the next page of the home.
+func (s *Server) Later(msg string, err error) {
+	if msg == "" && err == nil {
+		return
+	}
+	s.mu.Lock()
+	s.result = &actionResult{msg: msg, err: err}
+	s.mu.Unlock()
+}
+
+// SyncDone is Later for Sincronizar: the conflicts and the failure stay on
+// the Cofre page as when the page waits for the result.
+func (s *Server) SyncDone(msg string, conflicts []VaultConflict, err error) {
+	s.syncState(conflicts, err)
+	s.Later(msg, err)
+}
+
+func (s *Server) syncState(conflicts []VaultConflict, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.conflicts = conflicts
+	// A sync that failed (not a conflict) leaves the repository "sem
+	// resposta" until one works (achado 93).
+	switch {
+	case err == nil:
+		s.syncFail = ""
+	case len(conflicts) == 0:
+		s.syncFail = sentence(err.Error())
+	}
+}
+
 // notFoundText is the 404 of the home (achado novo 9).
 const notFoundText = "Este endereço não é de uma página da home aberta. Para abrir a home, abra o EnvGuard de novo."
 
@@ -1255,6 +1293,9 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		if err == errAnswered {
 			return
 		}
+		if err == ErrLater {
+			msg, err = laterText, nil
+		}
 		if err == errNotFound {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -1344,6 +1385,7 @@ func (s *Server) index(st Status, extra string) ([]projects.Project, []string, [
 		Scan:              scan,
 		DeviceRecipient:   st.DeviceRecipient,
 		RecoveryRecipient: st.RecoveryRecipient,
+		Git:               s.Git,
 	}
 	if s.VaultMap != nil {
 		opt.VaultDir, opt.VaultEntries = s.VaultMap(scan)

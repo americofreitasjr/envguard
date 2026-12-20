@@ -49,7 +49,7 @@ func TestPageRequestSaysHome(t *testing.T) {
 	if err != nil || req.Cwd == "" || (len(req.Origin) > 0 && req.Origin[0] == originHome) {
 		t.Fatalf("fora da home: %v %+v", err, req)
 	}
-	app.send = &vaultSender{a: app}
+	app.send = &gitQueue{a: app}
 	req, err = app.pageReq(request.NewNoFile("config", []string{"config", "reauth", "5 minutos"}))
 	if err != nil || req.Cwd != "" || len(req.Origin) == 0 || req.Origin[0] != originHome {
 		t.Fatalf("pela home: %v cwd=%q origem=%v", err, req.Cwd, req.Origin)

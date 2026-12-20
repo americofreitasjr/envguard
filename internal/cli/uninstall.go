@@ -17,6 +17,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/vault"
@@ -100,6 +101,7 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 // cleanups returns the folders (from the home's index and the audit) whose
 // pre-commit hook or package.json still call envguard.
 func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
+	src := u.a.gitSource()
 	seen := map[string]bool{}
 	var dirs []string
 	add := func(d string) {
@@ -124,7 +126,7 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 		for _, ev := range events {
 			for _, k := range []string{"project_root", "project", "cwd", "folder", "previous_folder"} {
 				if s, ok := ev.Fields[k].(string); ok && s != "" {
-					if r := gitRoot(s); r != "" {
+					if r := src.Toplevel(s); r != "" {
 						add(sameForm(s, r))
 					} else {
 						add(s)
@@ -140,7 +142,7 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 			continue
 		}
 		c := homepage.Cleanup{Dir: d}
-		if hook := hookPathFor(d); hook != "" {
+		if hook := hookPathIn(src, d); hook != "" {
 			if b, err := os.ReadFile(hook); err == nil && bytes.Contains(b, []byte(hookMarker)) {
 				c.Hook = true
 			}
@@ -149,7 +151,7 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 			c.Scripts = true
 		}
 		if c.Hook || c.Scripts {
-			if c.Hook && !c.Scripts && hookSeen(out, c.Dir) {
+			if c.Hook && !c.Scripts && hookSeen(src, out, c.Dir) {
 				continue
 			}
 			out = append(out, c)
@@ -161,22 +163,26 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 
 // hookSeen tells whether a folder of out already has the same hook as dir (a
 // subfolder of a repository listed before).
-func hookSeen(out []homepage.Cleanup, dir string) bool {
-	h := hookPathFor(dir)
+func hookSeen(src gitinfo.Source, out []homepage.Cleanup, dir string) bool {
+	h := hookPathIn(src, dir)
 	for _, c := range out {
-		if c.Hook && hookPathFor(c.Dir) == h {
+		if c.Hook && hookPathIn(src, c.Dir) == h {
 			return true
 		}
 	}
 	return false
 }
 
-func hookPathFor(dir string) string {
-	if gitRoot(dir) == "" {
+func hookPathFor(dir string) string { return hookPathIn(gitinfo.Live{}, dir) }
+
+// hookPathIn is the pre-commit hook of dir's repository, by what src says;
+// in the home, the git queue's answers (doc 06 §25.8).
+func hookPathIn(src gitinfo.Source, dir string) string {
+	if src.Toplevel(dir) == "" {
 		return ""
 	}
-	hooks, err := gitHooksDir(dir)
-	if err != nil {
+	hooks := src.Hooks(dir)
+	if hooks == "" {
 		return ""
 	}
 	return filepath.Join(hooks, "pre-commit")
@@ -184,7 +190,7 @@ func hookPathFor(dir string) string {
 
 // removeHook deletes the EnvGuard pre-commit hook of dir; another hook is kept.
 func (u *homeUninstall) removeHook(dir string) error {
-	hook := hookPathFor(dir)
+	hook := hookPathIn(u.a.gitSource(), dir)
 	if hook == "" {
 		return fmt.Errorf("%s não é um repositório git", dir)
 	}
@@ -267,9 +273,9 @@ func (u *homeUninstall) run(all, revoke bool) {
 				continue
 			}
 			if err := u.removeHook(c.Dir); err != nil {
-				failed = append(failed, hookPathFor(c.Dir))
+				failed = append(failed, hookPathIn(u.a.gitSource(), c.Dir))
 			} else {
-				removed = append(removed, hookPathFor(c.Dir))
+				removed = append(removed, hookPathIn(u.a.gitSource(), c.Dir))
 			}
 		}
 	}
@@ -400,9 +406,20 @@ func (u *homeUninstall) finishProfile(wait time.Duration) {
 func (u *homeUninstall) sendVault(repo *vault.Repo) error {
 	a := u.a
 	if a.send != nil {
-		a.send.wait(2 * vault.GitTimeout)
-		a.send.git.Lock()
-		defer a.send.git.Unlock()
+		// The git queue sends what is pending and says what is left (doc 06
+		// §25.8).
+		o, ok := a.send.syncNow("", 3*vault.GitTimeout)
+		switch {
+		case !ok:
+			return errGitLate
+		case o.err != nil:
+			return plainGitError(o.err)
+		case o.res.RegistryDropped:
+			return ErrRegistryConflict
+		case o.pending > 0:
+			return errors.New("ainda há alterações não enviadas")
+		}
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*vault.GitTimeout)
 	defer cancel()

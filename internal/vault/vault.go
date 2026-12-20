@@ -623,40 +623,73 @@ func (r *Repo) Sync(ctx context.Context) (SyncResult, error) {
 
 // SyncPrefer is Sync where variables changed on both sides take the preferred
 // side (PreferOurs or PreferTheirs): the user's explicit choice after a
-// conflict (doc 05 §5, C10).
+// conflict (doc 05 §5, C10). It is Fetch, Join and Push in a row.
 func (r *Repo) SyncPrefer(ctx context.Context, prefer string) (SyncResult, error) {
-	var res SyncResult
+	f, err := r.Fetch(ctx)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	res, push, err := r.Join(ctx, f, prefer)
+	if err != nil || !push {
+		return res, err
+	}
+	res.PushErr = r.Push(ctx)
+	res.Pushed = res.PushErr == nil
+	if f.Empty {
+		return res, res.PushErr
+	}
+	return res, nil
+}
+
+// Fetched is what Fetch brought from the remote.
+type Fetched struct {
+	Empty bool // the remote has no vault yet
+}
+
+// Fetch is the network part of a sync before joining: it tests the remote and
+// brings its branch to a local reference. The working tree and HEAD are not
+// touched, so it may run while the vault's files are being written (doc 06
+// §25.8, revisão de 20/12/2026).
+func (r *Repo) Fetch(ctx context.Context) (Fetched, error) {
 	if r.Remote == "" {
-		return res, ErrNoRemote
+		return Fetched{}, ErrNoRemote
 	}
 	if !r.Exists() {
-		return res, fmt.Errorf("o cofre não existe em %s", r.Dir)
+		return Fetched{}, fmt.Errorf("o cofre não existe em %s", r.Dir)
 	}
 	empty, err := LsRemote(ctx, r.Remote)
 	if err != nil {
-		return res, err
+		return Fetched{}, err
 	}
 	if empty {
-		if !r.hasHead() {
-			res.UpToDate = true
-			return res, nil
-		}
-		res.PushErr = r.Push(ctx)
-		res.Pushed = res.PushErr == nil
-		return res, res.PushErr
+		return Fetched{Empty: true}, nil
 	}
 	fctx, cancel := context.WithTimeout(ctx, GitTimeout)
 	defer cancel()
 	if _, err := git(fctx, r.Dir, netEnv(), "fetch", "-q", "--no-tags", "--", r.Remote, "+refs/heads/"+Branch+":"+remoteRef); err != nil {
-		return res, fmt.Errorf("fetch do cofre: %w", err)
+		return Fetched{}, fmt.Errorf("fetch do cofre: %w", err)
+	}
+	return Fetched{}, nil
+}
+
+// Join is the local part of a sync: it joins what Fetch brought into HEAD and
+// the working tree, without the network. push reports whether HEAD has
+// commits that the remote does not.
+func (r *Repo) Join(ctx context.Context, f Fetched, prefer string) (res SyncResult, push bool, err error) {
+	if f.Empty {
+		if !r.hasHead() {
+			res.UpToDate = true
+			return res, false, nil
+		}
+		return res, true, nil
 	}
 	theirs := r.rev(remoteRef)
 	if !r.hasHead() {
 		if _, err := git(ctx, r.Dir, nil, "checkout", "-q", "-B", Branch, remoteRef); err != nil {
-			return res, fmt.Errorf("não foi possível trazer o cofre do remote: %w", err)
+			return res, false, fmt.Errorf("não foi possível trazer o cofre do remote: %w", err)
 		}
 		res.Pulled = true
-		return res, nil
+		return res, false, nil
 	}
 	ours := r.rev("HEAD")
 	base, err := git(ctx, r.Dir, nil, "merge-base", ours, theirs)
@@ -666,40 +699,38 @@ func (r *Repo) SyncPrefer(ctx context.Context, prefer string) (SyncResult, error
 		if r.Files() == nil {
 			if st := r.Status(); len(st.Dirty) == 0 {
 				if _, err := git(ctx, r.Dir, nil, "reset", "-q", "--hard", remoteRef); err != nil {
-					return res, fmt.Errorf("não foi possível trazer o cofre do remote: %w", err)
+					return res, false, fmt.Errorf("não foi possível trazer o cofre do remote: %w", err)
 				}
 				res.Pulled = true
-				return res, nil
+				return res, false, nil
 			}
 		}
-		return res, errors.New("o cofre local e o remote não têm histórico em comum; confira se o endereço é o do seu cofre")
+		return res, false, errors.New("o cofre local e o remote não têm histórico em comum; confira se o endereço é o do seu cofre")
 	}
 	switch {
 	case ours == theirs:
 		res.UpToDate = true
-		return res, nil
+		return res, false, nil
 	case base == theirs:
 		// Only local commits: push.
 	case base == ours:
 		if err := r.checkClean(ctx, base, theirs); err != nil {
-			return res, err
+			return res, false, err
 		}
 		if _, err := git(ctx, r.Dir, nil, "merge", "-q", "--ff-only", remoteRef); err != nil {
-			return res, fmt.Errorf("não foi possível avançar o cofre: %w", err)
+			return res, false, fmt.Errorf("não foi possível avançar o cofre: %w", err)
 		}
 		res.Pulled = true
-		return res, nil
+		return res, false, nil
 	default:
 		dropped, err := r.mergeByVariable(ctx, base, ours, theirs, prefer)
 		if err != nil {
-			return res, err
+			return res, false, err
 		}
 		res.RegistryDropped = dropped
 		res.Pulled, res.Merged = true, true
 	}
-	res.PushErr = r.Push(ctx)
-	res.Pushed = res.PushErr == nil
-	return res, nil
+	return res, true, nil
 }
 
 // checkClean refuses to overwrite a vault file changed outside EnvGuard.
