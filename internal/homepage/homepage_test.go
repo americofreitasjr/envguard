@@ -910,11 +910,12 @@ func TestHomeUninstall(t *testing.T) {
 	s.Uninstall = func([]string) UninstallView {
 		return UninstallView{Which: "WSL", Program: []string{"/home/voce/.local/bin/envguard"}, Projects: []Cleanup{{Dir: "/p/api", Hook: true}}}
 	}
-	s.UninstallRun = func(_ *Window, all, revoke bool) {
+	s.UninstallRun = func(_ *Window, all, revoke bool) error {
 		mu.Lock()
 		defer mu.Unlock()
 		runs = append(runs, fmt.Sprint(all, revoke))
 		done = "O EnvGuard foi removido deste computador."
+		return nil
 	}
 	hooks := 0
 	s.RemoveHook = func(string) error { hooks++; return nil }

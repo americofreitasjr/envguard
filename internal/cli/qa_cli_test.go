@@ -256,6 +256,8 @@ func TestUninstallApprovedBeforeRevoke(t *testing.T) {
 	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-74un00aa11bb22cc\n")
 	approveAll(app)
 	mustRun(t, app, 0, "init", "--yes")
+	other, _ := age.GenerateX25519Identity()
+	mustRun(t, app, 0, "recipients", "add", other.Recipient().String(), "--cofre")
 	dev := app.loadDeviceQuiet()
 	dev.Config.VaultRemote = filepath.Join(t.TempDir(), "remoto.git")
 	if err := keystore.Update(app.devicePath(), dev); err != nil {

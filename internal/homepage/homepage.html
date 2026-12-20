@@ -598,14 +598,16 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <section><h2>Remover só o programa</h2>
 <p class="sub" style="margin:0 0 10px">Mantém a chave deste computador, o cofre e a auditoria: reinstalar continua de onde parou.</p>
 <ul class="paths">{{range .Program}}<li class="mono">{{.}}</li>{{end}}</ul>
-<form method="post" action="{{$.Base}}/desinstalar/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="modo" value="programa"><button class="btn" type="submit">Remover só o programa</button></form>
+<form method="post" action="{{$.Base}}/desinstalar/remover" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="modo" value="programa">
+{{if .HasRemote}}<label class="opt"><input type="checkbox" name="tirar" value="1"> Tirar também o acesso deste computador do cofre (a chave sai dos arquivos do repositório, na mesma aprovação)</label>{{else}}<p class="sub" style="margin:0">Sem repositório do cofre, não há acesso a tirar de outro lugar.</p>{{end}}
+<div class="actions"><button class="btn" type="submit">Remover só o programa</button></div></form>
 </section>
 <section><h2>Remover tudo deste computador</h2>
 <p class="sub" style="margin:0 0 10px">Também apaga a configuração (a chave deste computador), o cofre local, as ligações e a auditoria.</p>
 <ul class="paths">{{range .Data}}<li class="mono">{{.}}</li>{{end}}</ul>
 <div class="check" style="margin:12px 0">{{range $.Checklist}}<div class="item{{if .Done}} done{{else if .Bad}} bad{{end}}"><span class="mk">{{if .Done}}✓{{else}}!{{end}}</span><div class="grow"><b>{{.Title}}</b><div>{{.Text}}</div></div>{{if and .Link (not .Done)}}<a class="btn" href="{{.Link}}">{{.Label}}</a>{{end}}</div>{{end}}</div>
 <form method="post" action="{{$.Base}}/desinstalar/remover" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="modo" value="tudo">
-{{if .HasRemote}}<label class="opt"><input type="checkbox" name="tirar" value="1"{{if or (not $.UninstallForm) $.UninstallForm.Revoke}} checked{{end}}> Tirar também o acesso deste computador do cofre (a chave sai dos arquivos do repositório; pede mais uma aprovação)</label>{{end}}
+{{if .HasRemote}}<label class="opt"><input type="checkbox" name="tirar" value="1"{{if or (not $.UninstallForm) $.UninstallForm.Revoke}} checked{{end}}> Tirar também o acesso deste computador do cofre (a chave sai dos arquivos do repositório, na mesma aprovação)</label>{{else}}<p class="sub" style="margin:0">Sem repositório do cofre, não há acesso a tirar de outro lugar.</p>{{end}}
 <label class="opt"><input type="checkbox" name="li" value="1"{{if and $.UninstallForm $.UninstallForm.Read}} checked{{end}}> Li a lista acima</label>
 <label class="field" style="margin:0;display:flex;flex-direction:column;gap:6px"><b>Digite <span class="mono">remover</span> para confirmar</b><input name="confirma"{{with $.UninstallForm}} value="{{.Confirm}}"{{end}} autocomplete="off" spellcheck="false" style="font:inherit;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;max-width:240px"></label>
 <div class="actions"><button class="btn danger" type="submit">Remover tudo</button></div></form>
@@ -616,7 +618,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Hook}}<form method="post" action="{{$.Base}}/desinstalar/hook"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.Dir}}"><button class="btn" type="submit">Remover hook</button></form>{{end}}</div>{{end}}
 </section>{{end}}
 <section><h2>Fica com você</h2>
-<p class="sub" style="margin:0 0 14px">{{if $.Status.TOTP}}O repositório do cofre é apagado por você, no GitHub (ou onde estiver o cofre).{{else}}O repositório do cofre e o acesso do Google são apagados por você, no GitHub (ou onde estiver o cofre) e em <span class="mono">myaccount.google.com/connections</span>.{{end}} {{if eq .Which "WSL" "Windows"}}O EnvGuard do {{if eq .Which "WSL"}}Windows{{else}}WSL{{end}}, se houver, se desinstala pela home dele. {{end}}{{if $.Status.Windows}}Se você ligou a cópia no Visualizador de Eventos, o registro dela sai com <span class="mono">Remove-EventLog -Source EnvGuard</span> num PowerShell de administrador.{{end}}</p>
+<p class="sub" style="margin:0 0 14px">{{if $.Status.TOTP}}O repositório do cofre é apagado por você, no GitHub (ou onde estiver o cofre).{{else}}O repositório do cofre e o acesso do Google são apagados por você, no GitHub (ou onde estiver o cofre) e em <span class="mono">myaccount.google.com/connections</span>.{{end}} {{if .OtherSide}}O EnvGuard do {{.OtherSide}} continua instalado e com acesso ao cofre. Para tirar o acesso dele, desinstale por lá, ou use Cofre → Tirar acesso aqui. {{else if eq .Which "WSL" "Windows"}}O EnvGuard do {{if eq .Which "WSL"}}Windows{{else}}WSL{{end}}, se houver, se desinstala pela home dele; se ele tiver acesso ao cofre, use Cofre → Tirar acesso aqui. {{end}}{{if $.Status.Windows}}Se você ligou a cópia no Visualizador de Eventos, o registro dela sai com <span class="mono">Remove-EventLog -Source EnvGuard</span> num PowerShell de administrador.{{end}}</p>
 </section>
 </div>{{end}}
 

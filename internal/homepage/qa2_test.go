@@ -144,7 +144,7 @@ func TestHomeBackgroundResults(t *testing.T) {
 	}
 	ran := make(chan struct{}, 1)
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux"} }
-	s.UninstallRun = func(_ *Window, all, revoke bool) { ran <- struct{}{} } // denied: nothing removed
+	s.UninstallRun = func(_ *Window, all, revoke bool) error { ran <- struct{}{}; return nil } // denied: nothing removed
 	s.Uninstalled = func() string { return "" }
 	u, stop := serve(t, s)
 	defer stop()

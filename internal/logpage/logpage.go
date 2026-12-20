@@ -104,6 +104,7 @@ var typeLabels = map[string]string{
 	"updated":          "atualizado",
 	"uninstalled":      "desinstalado",
 	"original_removed": "original apagado",
+	"reverted":         "desfeito",
 }
 
 // fieldLabels names the audit fields in the details (achado A9 do manual);

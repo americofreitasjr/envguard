@@ -125,6 +125,10 @@ type UninstallView struct {
 	Data      []string // also removed by "Remover tudo"
 	HasRemote bool
 	Projects  []Cleanup
+	// OtherSide is the other installation of this computer that still opens
+	// the vault after this one leaves ("Windows", seen from the WSL; doc 06
+	// §34.4), or "".
+	OtherSide string
 }
 
 // Cleanup is a project that still calls envguard.
@@ -281,7 +285,7 @@ type Server struct {
 	AppWindowSet   func(app bool) error
 	AppWindowClear func() (string, error)
 	Uninstall      func(roots []string) UninstallView
-	UninstallRun   func(w *Window, all, revoke bool)
+	UninstallRun   func(w *Window, all, revoke bool) error // nil and not Uninstalled: denied
 	RemoveHook     func(dir string) error
 	Uninstalled    func() string // non-empty once uninstalled: every page shows it
 	// Registry is the project registry of the vault (doc 06 §24); the others
@@ -1108,9 +1112,12 @@ func (s *Server) Run(ctx context.Context) error {
 		if all && (r.PostFormValue("li") != "1" || strings.TrimSpace(strings.ToLower(r.PostFormValue("confirma"))) != "remover") {
 			return "", fmt.Errorf("para remover tudo, marque que leu a lista e digite remover")
 		}
-		revoke := all && r.PostFormValue("tirar") == "1"
+		// "Tirar também o acesso" in both options (doc 06 §34.4).
+		revoke := r.PostFormValue("tirar") == "1"
 		return s.lend(r.Context(), w, base, "/desinstalar", "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", opKind{what: "desinstalar o EnvGuard"}, func(win *Window) (string, error) {
-			s.UninstallRun(win, all, revoke)
+			if err := s.UninstallRun(win, all, revoke); err != nil {
+				return "", err
+			}
 			if s.Uninstalled != nil && s.Uninstalled() != "" {
 				return "", nil // every page shows the end
 			}

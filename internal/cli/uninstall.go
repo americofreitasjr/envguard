@@ -20,6 +20,8 @@ import (
 	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/notify"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 )
@@ -69,6 +71,9 @@ func (u *homeUninstall) finished() string {
 func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 	a := u.a
 	v := homepage.UninstallView{Which: whichExecutable()}
+	if v.Which == "WSL" && a.windowsExe() != "" {
+		v.OtherSide = "Windows"
+	}
 	if exe, err := u.exe(); err == nil {
 		for _, p := range programFiles(exe) {
 			v.Program = append(v.Program, p)
@@ -205,60 +210,115 @@ func (u *homeUninstall) removeHook(dir string) error {
 }
 
 // run removes the program (all=false) or everything on this computer. It asks
-// for the code or the login first; with revoke, this computer's key then
-// leaves the vault files (one more approval), so the remote copy no longer
-// opens with it. The uninstall is approved before the access changes: a
-// denied or expired approval never leaves EnvGuard installed on a computer
-// that lost its access (achado 74 da bateria de QA).
+// for the code or the login first, never by the window without a new code.
+// With revoke, the same request also takes this computer's key out of the
+// vault files (doc 06 §34.1, decisão 76): the approval shows both actions,
+// the end of the key and the files; the removal reaches the repository before
+// anything is removed, and a sending that fails changes nothing (§34.2).
 //
-// From the home, the approvals come in its window (doc 06 §29.2) and the
-// result page shows there; the home closes after showing it.
-func (u *homeUninstall) run(w *homepage.Window, all, revoke bool) {
+// From the home, the approval comes in its window (doc 06 §29.2) and the
+// result page shows there; the home closes after showing it. The error says
+// why nothing was removed (nil also when the approval was denied: the
+// approval's page said it).
+func (u *homeUninstall) run(w *homepage.Window, all, revoke bool) error {
 	if w == nil {
-		u.runWith(u.a, all, revoke)
-		return
+		err := u.runWith(u.a, all, revoke)
+		if errors.Is(err, errUninstallDenied) {
+			return nil
+		}
+		return err
 	}
+	var err error
 	_, _ = u.a.withHomeWindow(w, "", "", func(b *App) int {
-		u.runWith(b, all, revoke)
+		err = u.runWith(b, all, revoke)
 		return 0
 	})
+	if errors.Is(err, errUninstallDenied) {
+		return nil
+	}
+	return err
 }
 
-func (u *homeUninstall) runWith(a *App, all, revoke bool) {
+// errUninstallDenied: the approval was denied or expired; its page said so.
+var errUninstallDenied = errors.New("a desinstalação não foi aprovada; nada foi removido")
+
+// errUninstallFull: an approval by the click alone (the window without a new
+// code) never uninstalls (doc 06 §34.1).
+var errUninstallFull = errors.New("a desinstalação pede o código, a passkey ou o login; nada foi removido")
+
+func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 	stderr := a.stderr()
+	fail := func(err error) error {
+		fmt.Fprintf(stderr, "EnvGuard: %s\n", sentence(err.Error()))
+		return err
+	}
 	dev := a.loadDevice()
 	if dev == nil {
-		return
+		return errors.New("este computador ainda não foi configurado")
 	}
 	mode := "programa"
 	if all {
 		mode = "tudo"
 	}
-	code := a.authorizeNoFile("uninstall", "uninstalled", []string{"uninstall", mode}, func() (map[string]any, error) {
-		return map[string]any{"mode": mode}, nil
-	})
-	if code != 0 {
-		fmt.Fprintln(stderr, "EnvGuard: a desinstalação não foi aprovada; nada foi removido.")
-		return
+	var rv *revokePlan
+	if revoke && dev.Config.VaultRemote != "" {
+		p, err := a.planRevoke(dev)
+		if err != nil {
+			return fail(fmt.Errorf("o acesso deste computador não foi tirado e nada foi removido: %w", err))
+		}
+		rv = p
 	}
-	if all && revoke && dev.Config.VaultRemote != "" {
-		if countWith((&homeVault{a: a}).vaultFiles(), dev.Recipient()) > 0 {
-			if code := a.cmdRecipients([]string{"remove", dev.Recipient(), "--cofre"}); code != 0 {
-				fmt.Fprintln(stderr, "EnvGuard: o acesso deste computador não foi tirado; nada foi removido.")
-				return
+	argv := []string{"uninstall", mode}
+	var req *request.Request
+	var err error
+	if rv != nil {
+		argv = append(argv, release.UninstallRevokeMark, rv.pub)
+		req, err = a.pageReq(request.NewBatch("uninstall", rv.paths(), argv))
+		if err == nil {
+			for i, ref := range req.Files {
+				if ref.SHA256 != sha256Hex(rv.plans[i].data) {
+					err = errors.New("um arquivo do cofre mudou enquanto o pedido era preparado; tente de novo")
+				}
 			}
 		}
-		repo := a.vaultRepo(dev)
-		if _, ok := loadComputerNames(repo.Dir)[dev.Recipient()]; ok {
-			a.setComputerName(repo, dev.Recipient(), "")
+	} else {
+		req, err = a.pageReq(request.NewNoFile("uninstall", argv))
+	}
+	if err != nil {
+		return fail(fmt.Errorf("nada foi removido: %w", err))
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return fail(fmt.Errorf("não foi possível gravar a auditoria (%v); nada foi removido", err))
+	}
+	grant, err := a.releaser(dev.Config).Release(a.baseCtx(), req)
+	if err != nil {
+		a.releaseFailed(log, req.ID, err)
+		fmt.Fprintln(stderr, "EnvGuard: a desinstalação não foi aprovada; nada foi removido.")
+		return errUninstallDenied
+	}
+	if grant == nil || grant.Method == release.MethodConfirm {
+		_ = log.Append("denied", req.ID, map[string]any{"reason": "a desinstalação exige autenticação completa"})
+		return fail(errUninstallFull)
+	}
+	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		return fail(fmt.Errorf("não foi possível gravar a auditoria (%v); nada foi removido", err))
+	}
+	if rv != nil {
+		id, err := dev.AgeIdentity()
+		if err != nil {
+			return fail(fmt.Errorf("o acesso deste computador não foi tirado e nada foi removido: %v", err))
 		}
-		// The removal must reach the repository before the vault here is
-		// deleted: otherwise the copy there still opens with this computer's
-		// key (novo 30 da terceira rodada de QA).
-		if err := u.sendVault(repo); err != nil {
-			fmt.Fprintf(stderr, "EnvGuard: a retirada do acesso deste computador não chegou ao repositório do cofre (%v); nada foi removido. Confira a conexão e desinstale de novo.\n", err)
-			return
+		if _, err := a.revokeAndSend(id, rv, req, log); err != nil {
+			return fail(err)
 		}
+	}
+	fields := map[string]any{"mode": mode}
+	if rv != nil {
+		fields["revoked"] = true
+	}
+	if err := log.Append("uninstalled", req.ID, fields); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 	var removed, failed []string
 	rm := func(p string, dir bool) {
@@ -375,7 +435,10 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) {
 		u.removeHomeFiles()
 	}
 	msg := "O EnvGuard foi removido deste computador."
-	if !all {
+	switch {
+	case !all && rv != nil:
+		msg = msgProgramRevoked
+	case !all:
 		msg = "O programa foi removido. A chave deste computador, o cofre e a auditoria continuam; reinstalar continua de onde parou."
 	}
 	if len(failed) > 0 {
@@ -391,7 +454,12 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) {
 		time.Sleep(time.Minute)
 		u.once.Do(func() { close(u.stopped) })
 	}()
+	return nil
 }
+
+// msgProgramRevoked ends "Remover só o programa" with the access taken (doc
+// 06 §34.4).
+const msgProgramRevoked = "O programa saiu, e este computador não abre mais o cofre. Para voltar, reinstale e, em outro computador, use Cofre → Dar acesso a este computador (a chave dele continua a mesma)."
 
 // finishProfile removes the window's browser folder left by Desinstalar
 // while the window was open: the home has closed, and the browser lets the

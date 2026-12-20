@@ -95,7 +95,7 @@ func TestHomeOperationsLendWindow(t *testing.T) {
 	s.IncludeRecovery = lent
 	s.Delete = func(w *Window, _ []string) (string, error) { return lent(w) }
 	s.Resign = lent
-	s.UninstallRun = func(w *Window, _, _ bool) { _, _ = lent(w) }
+	s.UninstallRun = func(w *Window, _, _ bool) error { _, _ = lent(w); return nil }
 	u, stop := serve(t, s)
 	defer stop()
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

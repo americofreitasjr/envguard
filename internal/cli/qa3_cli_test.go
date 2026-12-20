@@ -278,7 +278,7 @@ func TestUninstallRevokeNeedsRepository(t *testing.T) {
 	if !fileExists(app.vaultDir()) || !fileExists(bin) || u.finished() != "" {
 		t.Fatal("removeu sem enviar a retirada do acesso")
 	}
-	if !strings.Contains(outOf(app).String(), "não chegou ao repositório do cofre") {
+	if !strings.Contains(outOf(app).String(), "o repositório do cofre não respondeu") {
 		t.Fatalf("sem aviso: %s", outOf(app).String())
 	}
 }
