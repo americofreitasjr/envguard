@@ -134,3 +134,30 @@ func TestLiveAndBookWithGit(t *testing.T) {
 		t.Fatal("Sure fora do git")
 	}
 }
+
+// Each Refresh asks again: a file committed or changed since the last one,
+// or a remote added, shows with its new state (a change made outside the
+// home appears within a round, doc 06 §25.8).
+func TestBookRefreshSeesChanges(t *testing.T) {
+	needGit(t)
+	dir := t.TempDir()
+	gitT(t, dir, "init", "-q")
+	write(t, filepath.Join(dir, "a.enc"), "1")
+	b := &Book{}
+	b.FilesState(dir, []string{"a.enc"})
+	b.Origin(dir)
+	b.Refresh()
+	if st := b.FilesState(dir, []string{"a.enc"}); !st.Untracked["a.enc"] || !st.Uncommitted["a.enc"] {
+		t.Fatalf("antes do commit: %+v", st)
+	}
+	gitT(t, dir, "add", "a.enc")
+	gitT(t, dir, "commit", "-q", "-m", "a")
+	gitT(t, dir, "remote", "add", "origin", "git@github.com:acme/loja.git")
+	b.Refresh()
+	if st := b.FilesState(dir, []string{"a.enc"}); st.Untracked["a.enc"] || st.Uncommitted["a.enc"] {
+		t.Fatalf("depois do commit, o livro ainda diz: %+v", st)
+	}
+	if b.Origin(dir) != "git@github.com:acme/loja.git" {
+		t.Fatalf("origin depois do Refresh: %q", b.Origin(dir))
+	}
+}

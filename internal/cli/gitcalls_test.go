@@ -96,6 +96,14 @@ type testHome struct {
 
 func openTestHome(t *testing.T, n int, remote bool, block ...string) *testHome {
 	t.Helper()
+	return openTestHomeWith(t, n, remote, false, block...)
+}
+
+// openTestHomeWith is openTestHome; with local, one more project keeps its
+// protected file in its own folder (envguard init --no-cofre): the index
+// asks git about it (Remote, Uncommitted, Ignored).
+func openTestHomeWith(t *testing.T, n int, remote, local bool, block ...string) *testHome {
+	t.Helper()
 	// The real folder: the page's forms name folders as the index does.
 	tmp, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -137,6 +145,19 @@ func openTestHome(t *testing.T, n int, remote bool, block ...string) *testHome {
 		h.dirs = append(h.dirs, dir)
 		h.ids = append(h.ids, app.regFind(dir).ID)
 	}
+	if local {
+		dir := filepath.Join(h.work, "local")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		gitT(t, dir, "init", "-q")
+		gitT(t, dir, "remote", "add", "origin", "git@github.com:acme/local.git")
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("L=EGCAN-gitcallsL000000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		chdirTemp(t, dir)
+		mustRun(t, app, 0, "init", "--yes", "--no-cofre")
+	}
 	chdirTemp(t, tmp)
 
 	h.count, h.calls, h.arm, h.release = gitSpy(t, block...)
@@ -171,13 +192,17 @@ func openTestHome(t *testing.T, n int, remote bool, block ...string) *testHome {
 func (h *testHome) pages() []string {
 	enc := filepath.Join(h.app.vaultDir(), "github.com", "acme", "p0", ".env.enc")
 	plain := filepath.Join(h.work, "novo")
-	return []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar",
-		"/projetos?proteger=" + url.QueryEscape(plain),
-		"/projetos?excluir=" + url.QueryEscape(enc),
-		"/projetos?projeto=" + h.ids[0] + "&renomear=1",
-		"/cofre?entrada=local/x#ligar",
-		"/projetos?escolher=projeto&projeto=" + h.ids[0] + "&em=" + url.QueryEscape(h.work),
+	var extra []string
+	if local := filepath.Join(h.work, "local", ".env.enc"); fileExists(local) {
+		extra = append(extra, "/projetos?excluir="+url.QueryEscape(local))
 	}
+	return append(extra, "", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar",
+		"/projetos?proteger="+url.QueryEscape(plain),
+		"/projetos?excluir="+url.QueryEscape(enc),
+		"/projetos?projeto="+h.ids[0]+"&renomear=1",
+		"/cofre?entrada=local/x#ligar",
+		"/projetos?escolher=projeto&projeto="+h.ids[0]+"&em="+url.QueryEscape(h.work),
+	)
 }
 
 // settle visits every page and waits for the git queue to answer what they
@@ -198,7 +223,7 @@ func (h *testHome) settle(t *testing.T) {
 // de 20/12/2026): with the git queue paused, no page and no action calls git.
 // T142.
 func TestHomePagesAndActionsRunNoGit(t *testing.T) {
-	h := openTestHome(t, 3, false)
+	h := openTestHomeWith(t, 3, false, true)
 	plain := filepath.Join(h.work, "novo")
 	if err := os.MkdirAll(plain, 0o700); err != nil {
 		t.Fatal(err)
@@ -239,6 +264,8 @@ func TestHomePagesAndActionsRunNoGit(t *testing.T) {
 		{"/cofre/criar", url.Values{}},
 		{"/cofre/sincronizar", url.Values{}},
 		{"/proteger", url.Values{"pasta": {plain}}},
+		{"/desinstalar/hook", url.Values{"pasta": {filepath.Join(h.work, "local")}}},
+		{"/cofre/mover", url.Values{"arquivo": {filepath.Join(h.work, "local", ".env.enc")}}},
 	}
 	for _, ac := range actions {
 		ac.form.Set("csrf", h.csrf)
@@ -262,8 +289,14 @@ func TestHomePagesAndActionsRunNoGit(t *testing.T) {
 		t.Fatal("a fila do git não terminou")
 	}
 	// What the actions wrote went in the queue's rounds.
-	if log := gitT(t, h.app.vaultDir(), "log", "--format=%s"); !strings.Contains(log, "projetos: renomear") || !strings.Contains(log, "tag") {
+	if log := gitT(t, h.app.vaultDir(), "log", "--format=%s"); !strings.Contains(log, "projetos: renomear") {
 		t.Fatalf("commits do cofre: %s", log)
+	}
+	if st := gitT(t, h.app.vaultDir(), "status", "--porcelain"); strings.TrimSpace(st) != "" {
+		t.Fatalf("o cofre ficou com alterações sem commit: %s", st)
+	}
+	if _, err := os.Stat(filepath.Join(h.work, "local", ".env.enc")); err == nil {
+		t.Fatal("Levar para o cofre não rodou depois que a fila voltou")
 	}
 	if _, err := os.Stat(filepath.Join(plain, ".env")); err == nil {
 		t.Fatal("Proteger não rodou depois que a fila voltou")
@@ -274,7 +307,7 @@ func TestHomePagesAndActionsRunNoGit(t *testing.T) {
 // git calls of each page, with the git queue paused after a first visit of
 // every page.
 func homeGitCalls(t *testing.T, n int) map[string]int {
-	h := openTestHome(t, n, false)
+	h := openTestHomeWith(t, n, false, true)
 	h.settle(t)
 	page := fetchPage(t, h.client, h.url+"/projetos")
 	if !strings.Contains(page, fmt.Sprintf("p%d", n-1)) {
@@ -352,6 +385,42 @@ func TestHomeWriteDoesNotWaitForPush(t *testing.T) {
 	}
 	if names := gitT(t, h.bare, "show", vault.Branch+":projetos.json"); !strings.Contains(names, "Segundo") {
 		t.Fatal("a segunda gravação não chegou ao repositório")
+	}
+}
+
+// The fetch does not hold the pages' writes either: with the fetch of the
+// vault stuck, renaming answers at once and is sent when the network comes
+// back (doc 06 §25.8). T150.
+func TestHomeWriteDoesNotWaitForFetch(t *testing.T) {
+	h := openTestHome(t, 1, true, "fetch")
+	h.settle(t)
+	h.arm() // from now on, the fetch does not answer
+	mark := h.count()
+	if _, err := h.app.renameProject(h.ids[0], "Primeiro"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for !strings.Contains(strings.Join(h.calls()[min(mark, h.count()):], "\n"), " fetch ") {
+		if time.Now().After(deadline) {
+			t.Fatalf("a sincronização não começou: %v", h.calls())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	start := time.Now()
+	code, _ := post(t, h.client, h.url+"/projeto/renomear", url.Values{"csrf": {h.csrf}, "projeto": {h.ids[0]}, "nome": {"Segundo"}})
+	took := time.Since(start)
+	if code != http.StatusOK {
+		t.Fatalf("renomear: %d", code)
+	}
+	if took > 2*time.Second {
+		t.Errorf("renomear esperou o fetch: %v", took)
+	}
+	h.release()
+	if !h.app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	if names := gitT(t, h.bare, "show", vault.Branch+":projetos.json"); !strings.Contains(names, "Segundo") {
+		t.Fatal("a gravação não chegou ao repositório")
 	}
 }
 
@@ -555,14 +624,15 @@ func TestGitQueueJobCommitIsSent(t *testing.T) {
 	id := app.regFind(tmp).ID
 
 	app.send = newGitQueue(app)
-	app.send.interval = 50 * time.Millisecond
+	// No second round within the test: the round that ran the action sends.
+	app.send.interval = time.Hour
 	defer app.send.close(30 * time.Second)
 	app.inGit(func(b *App) {
 		if _, err := b.renameProject(id, "Pela fila"); err != nil {
 			t.Error(err)
 		}
 	})
-	if !app.send.wait(30 * time.Second) {
+	if !app.send.wait(10 * time.Second) {
 		t.Fatal("a fila do git não terminou")
 	}
 	if names := gitT(t, bare, "show", vault.Branch+":projetos.json"); !strings.Contains(names, "Pela fila") {
