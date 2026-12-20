@@ -464,7 +464,11 @@ func (h *homeVault) test(url string) error {
 		return errors.New("o cofre já usa esse repositório")
 	}
 	// The address of a project, before any approval (doc 06 §32.4).
-	if err := h.a.projectRemote(url); err != nil {
+	var scan []string
+	if h.srv != nil {
+		scan = h.srv.SearchFolders()
+	}
+	if err := h.a.projectRemote(url, scan); err != nil {
 		return err
 	}
 	if h.a.send != nil && h.a.send.wake != nil {

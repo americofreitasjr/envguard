@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -445,6 +446,32 @@ func TestVaultRemoteRefusesWhatIsNotThisVault(t *testing.T) {
 		if !strings.Contains(out.String(), "O repositório antigo continua com as versões cifradas que já recebeu.") {
 			t.Errorf("sem o aviso do repositório antigo: %s", out.String())
 		}
+	}
+}
+
+// In the home, the address of a project in a folder searched with
+// "Procurar projetos em…" is refused before the approval, even when no page
+// asked git about that folder yet: its remote is asked through the local
+// lane (doc 06 §32.4, §32.6). T186.
+func TestHomeRefusesSearchedProjectRemote(t *testing.T) {
+	app, _, asked := vaultRemoteApp(t)
+	src := t.TempDir()
+	proj := filepath.Join(src, "outro")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, proj, "init", "-q")
+	gitT(t, proj, "remote", "add", "origin", "git@exemplo.invalid:acme/outro.git")
+	app.send = newGitQueue(app)
+	defer app.send.close(30 * time.Second)
+	hv := app.homeVault()
+	hv.srv = &homepage.Server{Scan: []string{src}}
+	err := hv.test("https://exemplo.invalid/acme/outro.git")
+	if err == nil || !strings.Contains(err.Error(), "repositório do projeto outro") {
+		t.Fatalf("a home aceitou o endereço do projeto de uma pasta procurada: %v", err)
+	}
+	if *asked != 0 {
+		t.Fatal("pediu aprovação")
 	}
 }
 

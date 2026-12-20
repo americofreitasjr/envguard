@@ -505,7 +505,7 @@ func (a *App) vaultRemote(url string) int {
 		fmt.Fprintln(out, "Nada a mudar: o cofre já usa esse repositório.")
 		return 0
 	}
-	if err := a.projectRemote(url); err != nil {
+	if err := a.projectRemote(url, nil); err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
@@ -574,8 +574,11 @@ func (a *App) vaultRemoteKind(ctx context.Context, dev *keystore.Device, url str
 // projectRemote refuses the address of a known project (doc 06 §32.4): the
 // remote of a folder of the index, or a project of the registry. SSH and
 // HTTPS of the same repository, with or without .git, are the same address.
-// It asks git nothing: in the home, the answers are the git queue's.
-func (a *App) projectRemote(url string) error {
+// scan are the folders searched in the home (Procurar projetos em…), whose
+// projects are in the index too. In the home, a folder's remote is asked
+// through the local lane of the git queue when the pages never asked it, so
+// a project is never missed for lack of an answer (doc 06 §25.8, §32.6).
+func (a *App) projectRemote(url string, scan []string) error {
 	want := strings.ToLower(vault.NormalizeRemote(url))
 	if want == "" {
 		return nil
@@ -590,7 +593,11 @@ func (a *App) projectRemote(url string) error {
 			}
 		}
 	}
-	for root, entry := range a.knownRoots(nil) {
+	src := a
+	if a.send != nil && a.send.wake != nil && !a.gitLive {
+		src = a.sure()
+	}
+	for root, entry := range src.knownRoots(scan) {
 		if entry != "" && strings.ToLower(entry) == want {
 			return refuse(filepath.Base(root))
 		}

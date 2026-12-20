@@ -2436,6 +2436,21 @@ func (s *Server) remember(dir string) {
 	}
 }
 
+// SearchFolders are the folders the index of this home searches: the ones
+// given when it opened and the ones of "Procurar projetos em…" (doc 06
+// §32.3). The connect modal refuses the address of their projects (§32.4).
+func (s *Server) SearchFolders() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := append([]string(nil), s.Scan...)
+	for _, d := range s.searched {
+		if !containsString(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // forget takes dir out of the folders searched; false if it was not there.
 func (s *Server) forget(dir string) bool {
 	s.mu.Lock()
