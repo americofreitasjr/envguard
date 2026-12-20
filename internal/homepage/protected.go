@@ -50,26 +50,38 @@ func parseProtected(msg string) (ProtectedBox, bool) {
 
 // ShellDir is dir to paste after cd: ~ for the personal folder, and quoted
 // when it has spaces or other characters the shell would split.
-func ShellDir(dir string) string {
+func ShellDir(dir string) string { return shellDir(dir, runtime.GOOS) }
+
+func shellDir(dir, goos string) string {
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		if rel, err := filepath.Rel(home, dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
-			if safeShell(rel) {
+			if safeShell(rel, goos) {
 				return "~" + string(filepath.Separator) + rel
 			}
 		}
 	}
-	if safeShell(dir) {
+	if safeShell(dir, goos) {
 		return dir
 	}
-	if runtime.GOOS == "windows" {
-		return `"` + dir + `"` // PowerShell: \ is the separator, not an escape
+	// Single quotes in both shells: nothing inside expands ($, $(...), the
+	// backquote, the ! of the bash history), so a folder name never runs as
+	// a command when the line is pasted.
+	if goos == "windows" {
+		// PowerShell also ends a single-quoted string at the typographic
+		// quotes; each one is doubled like the plain one.
+		return "'" + strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b").Replace(dir) + "'"
 	}
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(dir) + `"`
+	return "'" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
 }
 
-func safeShell(s string) bool {
+// safeShell is a path that needs no quotes. The \ is a separator only on
+// Windows; elsewhere the shell would take it as an escape.
+func safeShell(s, goos string) bool {
 	for _, r := range s {
-		if !(r == '/' || r == '.' || r == '-' || r == '_' || r == '~' || r == ':' || r == '\\' || r == '@' || r == '+' ||
+		if r == '\\' && goos == "windows" {
+			continue
+		}
+		if !(r == '/' || r == '.' || r == '-' || r == '_' || r == '~' || r == ':' || r == '@' || r == '+' ||
 			(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')) {
 			return false
 		}

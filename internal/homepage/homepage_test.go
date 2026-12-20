@@ -1575,8 +1575,26 @@ func TestShellDir(t *testing.T) {
 		t.Fatalf("pasta pessoal: %q", got)
 	}
 	if runtime.GOOS != "windows" {
-		if got := ShellDir("/srv/meu projeto/$x"); got != `"/srv/meu projeto/\$x"` {
+		if got := ShellDir("/srv/meu projeto/$x"); got != `'/srv/meu projeto/$x'` {
 			t.Fatalf("com espaço: %q", got)
+		}
+	}
+	// The command is copied and pasted: a folder name never expands into a
+	// command ($(...), backquote, the ! of bash, quotes), on either shell.
+	for _, c := range []struct{ goos, dir, want string }{
+		{"windows", `C:\src\repo\api$(Start-Process calc)`, `'C:\src\repo\api$(Start-Process calc)'`},
+		{"windows", "C:\\src\\a`b $x", "'C:\\src\\a`b $x'"},
+		{"windows", `C:\src\d'Ávila`, `'C:\src\d''Ávila'`},
+		{"windows", "C:\\src\\d\u2019x", "'C:\\src\\d\u2019\u2019x'"},
+		{"windows", `C:\src\loja`, `C:\src\loja`},
+		{"linux", "/srv/api$(touch x)", `'/srv/api$(touch x)'`},
+		{"linux", "/srv/a`b`!c", "'/srv/a`b`!c'"},
+		{"linux", "/srv/d'Ávila", `'/srv/d'\''Ávila'`},
+		{"linux", `/srv/a\b`, `'/srv/a\b'`},
+		{"darwin", "/srv/a b", `'/srv/a b'`},
+	} {
+		if got := shellDir(c.dir, c.goos); got != c.want {
+			t.Errorf("%s %q = %q, esperado %q", c.goos, c.dir, got, c.want)
 		}
 	}
 }
