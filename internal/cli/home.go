@@ -341,9 +341,22 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		Export: func(w *homepage.Window, files []string) (string, error) {
 			return a.exportFromHome(ctx, w, files)
 		},
-		Edit: a.editFromHome,
+		Edit:         a.editFromHome,
+		FoundFolders: a.foundFolders,
+		LinkAll:      sure.linkAll,
 	}
 	srv.NoTerminal = a.apart || a.Window
+	if w := a.accessWait; w != nil {
+		// After the setup of "Usar o mesmo cofre do Windows": the git queue
+		// syncs until the access arrives (doc 06 §35.2).
+		a.accessWait = nil
+		q := a.send
+		go w.run(served, a.vaultReadable, func() {
+			q.syncNow("", 2*vault.GitTimeout)
+			a.regInvalidate()
+		})
+		srv.AccessWait = w.view
+	}
 	if h := a.handoff; h != nil {
 		// After the setup, in the same process and window (doc 06 §29.7).
 		srv.Fixed, srv.Ready, srv.First, srv.NoOpen = h.fixed, h.homeReady, h.first, true

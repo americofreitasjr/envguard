@@ -112,6 +112,9 @@ type App struct {
 	// handoff carries the setup to the home of the same process (doc 06
 	// §29.7); nil elsewhere.
 	handoff *setupHandoff
+	// accessWait is the wait for the access of the other side that the
+	// setup hands to the home of the same process (doc 06 §35.2).
+	accessWait *accessWait
 	// apart: this process serves the setup or the home apart from the
 	// terminal (--janela): the page offers "Encerrar a home" (doc 06 §30.6).
 	apart bool

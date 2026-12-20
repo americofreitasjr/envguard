@@ -238,8 +238,12 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		// The next step is on the Cofre page: take the access of the lost
 		// computer (novo 21 da terceira rodada de QA).
 		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: em Computadores com acesso, tire o acesso do computador perdido.")
-	case res.SameVault && res.AccessError == "":
-		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). A home do Windows abriu em Cofre → Dar acesso: confira o final da chave, aprove e depois, aqui, home → Cofre → Sincronizar.\n", res.VaultRemote, res.VaultFiles)
+	case res.SameVault && res.AccessError == "" && srv.SameVault != nil:
+		// The home of this process opens on the Cofre and waits for the
+		// access, syncing by itself (doc 06 §35.2, decision 78).
+		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). A home do %s abriu em Cofre → Dar acesso: confira o final da chave e aprove; a home deste lado espera o acesso.\n", res.VaultRemote, res.VaultFiles, srv.SameVault.Side)
+		a.accessWait = &accessWait{side: srv.SameVault.Side, where: srv.SameVault.Where}
+		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: ela espera o acesso e continua sozinha.")
 	case res.VaultRemote != "":
 		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, home → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
 	}
