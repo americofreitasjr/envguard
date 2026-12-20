@@ -35,10 +35,11 @@ import (
 //go:embed js/*.js css/*.css
 var files embed.FS
 
-// FetchFiles are the behaviors that may use fetch: only "aprovar", which runs
-// on the approval page, whose CSP has connect-src 'self'. Elsewhere the CSP
-// has no connect-src, so a fetch would be blocked anyway.
-var FetchFiles = map[string]bool{"js/30-aprovar.js": true}
+// FetchFiles are the behaviors that may use fetch: "aprovar", which runs on
+// the approval page, and "mais-tempo", on the editor (doc 06 §29.8); both
+// pages have connect-src 'self'. Elsewhere the CSP has no connect-src, so a
+// fetch would be blocked anyway.
+var FetchFiles = map[string]bool{"js/30-aprovar.js": true, "js/35-mais-tempo.js": true}
 
 var (
 	bundle = join("js/*.js")

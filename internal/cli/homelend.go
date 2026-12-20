@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -62,6 +63,15 @@ func (l *homeLend) handed() string {
 		return ""
 	}
 	return l.win.Handed()
+}
+
+// setDeadline tells the home when the editor closes (doc 06 §29.8). Nil-safe:
+// an edit from the terminal has no home to tell.
+func (l *homeLend) setDeadline(t time.Time) {
+	if l == nil {
+		return
+	}
+	l.win.SetDeadline(t)
 }
 
 // baseCtx is the context of a request: it ends when the person cancels, on

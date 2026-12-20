@@ -68,6 +68,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Info}}<div class="ok-msg">{{.Info}}</div>{{end}}
 <div class="warnbox" id="expira" role="status" hidden data-segundos="{{.Left}}"{{if .Back}} data-volta="{{.Back}}"{{end}}></div>
+<div class="prazo"><button type="button" class="btn" id="mais-tempo" hidden data-eg="mais-tempo" data-acao="{{.Base}}/prazo" data-csrf="{{.Csrf}}" data-restantes="{{.More}}">Mais 10 minutos</button></div>
 <noscript><div>Esta página precisa de JavaScript para editar.</div></noscript>
 <div class="cols"><span>VARIÁVEL</span><span>VALOR</span></div>
 <div class="rows" id="rows">

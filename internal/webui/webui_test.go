@@ -13,7 +13,7 @@ import (
 
 // T113: one script, allowed by its hash; each file registers a behavior and
 // none uses what doc 06 §25.3 forbids. fetch only in the behaviors listed in
-// FetchFiles ("aprovar", whose page has connect-src 'self').
+// FetchFiles ("aprovar" and "mais-tempo", whose pages have connect-src 'self').
 func TestScriptRules(t *testing.T) {
 	sum := sha256.Sum256([]byte(string(Script())))
 	if Source() != "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
@@ -251,5 +251,26 @@ func TestAprovarCountsDownUsedCode(t *testing.T) {
 		if !strings.Contains(src, want) {
 			t.Errorf("30-aprovar.js sem %q", want)
 		}
+	}
+}
+
+// T162 (doc 06 §29.8): "mais-tempo" only posts the CSRF to the editor's
+// …/prazo with the fetch header, and hands the answer to the editor in an
+// event; it never sends a field of the form (no value).
+func TestMaisTempoBehavior(t *testing.T) {
+	src := Files()["js/35-mais-tempo.js"]
+	for _, want := range []string{
+		`EG.comportamento("mais-tempo"`, `method: "POST"`, `"X-EnvGuard": "fetch"`, `credentials: "same-origin"`,
+		`getAttribute("data-acao")`, `corpo.set("csrf"`, `new CustomEvent("eg-prazo"`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("35-mais-tempo.js sem %q", want)
+		}
+	}
+	if strings.Contains(src, "FormData") || strings.Contains(src, "querySelector") {
+		t.Error("mais-tempo não pode mandar campos do formulário")
+	}
+	if !FetchFiles["js/35-mais-tempo.js"] || len(FetchFiles) != 2 {
+		t.Errorf("FetchFiles: %v", FetchFiles)
 	}
 }

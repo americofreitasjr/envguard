@@ -50,6 +50,9 @@ type Window struct {
 	urls   chan string // handed pages, for whoever waits on the home side
 	handed map[string]bool
 	last   string // the last page handed: "Voltar à operação aberta"
+	// until is when the page after the approval (the editor) closes by
+	// itself, as that page told it (doc 06 §29.8); zero: an estimate.
+	until  time.Time
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -69,6 +72,25 @@ func (w *Window) Context() context.Context {
 		return context.Background()
 	}
 	return w.ctx
+}
+
+// SetDeadline tells the home when the page that follows the approval (the
+// editor) closes by itself, at its opening and at each "Mais 10 minutos"
+// (doc 06 §29.8): the notice of the open operation shows it instead of an
+// estimate. Nil-safe.
+func (w *Window) SetDeadline(t time.Time) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.until = t
+	w.mu.Unlock()
+}
+
+func (w *Window) deadline() time.Time {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.until
 }
 
 // last is the last page handed to the home's window, if any.
@@ -424,9 +446,9 @@ func (s *Server) busyErrLocked() error {
 }
 
 // OwnWindow tells the home the approval page of the open operation that
-// opened in a window of its own (Mudar o intervalo, Criar outra chave de
-// recuperação, Desinstalar; achado novo 31): the notice of the open
-// operation then has "Voltar à operação aberta". Only a local page of
+// opened in a window of its own (Atualizar, the only one left, doc 06 §29.2;
+// achado novo 31): the notice of the open operation then has "Voltar à
+// operação aberta". Only a local page of
 // EnvGuard is kept; with no such operation open, nothing changes.
 func (s *Server) OwnWindow(url string) {
 	if !release.LocalPage(url) {
@@ -488,6 +510,9 @@ func (s *Server) openView(ctx context.Context) *opView {
 		if h.cont {
 			v.URL = strings.TrimSuffix(page, "/a/"+id) + "/e/" + id
 			until = approvedAt.Add(continuationLimit)
+			if d := h.win.deadline(); !d.IsZero() {
+				until = d
+			}
 		} else {
 			until = time.Time{} // ending: nothing to go back to
 		}

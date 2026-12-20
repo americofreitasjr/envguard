@@ -316,9 +316,12 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 			Project:   editProject(req.Project, target),
 			Key:       key,
 			Back:      a.lend.handed(),
-			File:      enc,
-			Values:    values,
-			Recips:    recips,
+			// The home's notice of the open operation shows when the editor
+			// really closes (doc 06 §29.8).
+			Deadline: a.lend.setDeadline,
+			File:     enc,
+			Values:   values,
+			Recips:   recips,
 			Save: func(newData []byte, ch editor.Changes) error {
 				cur, err := os.ReadFile(*file)
 				if err != nil || sha256Hex(cur) != req.FileSHA256 {

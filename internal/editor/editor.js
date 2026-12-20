@@ -262,17 +262,49 @@
     expira.scrollIntoView({ block: "nearest" });
   }
 
-  var left = parseInt(expira.getAttribute("data-segundos"), 10);
-  if (left > 0) {
+  // Mais 10 minutos (doc 06 §29.8): the button of the webui package asks
+  // the server for more time and tells the answer in an "eg-prazo" event;
+  // here the warning and the end are scheduled again. After the last one,
+  // the warning says it is the final deadline.
+  var more = document.getElementById("mais-tempo");
+  var moreLeft = more ? parseInt(more.getAttribute("data-restantes"), 10) || 0 : 0;
+  var warnTimer = null, endTimer = null;
+  var WARN = 120;
+  function schedule(left) {
+    clearTimeout(warnTimer);
+    clearTimeout(endTimer);
+    if (!(left > 0)) return;
     var end = new Date(Date.now() + left * 1000);
-    var WARN = 120;
-    setTimeout(function () {
+    warnTimer = setTimeout(function () {
       if (expired) return;
-      expira.textContent = "A edição fecha às " + clock(end) + ". Salve antes disso, ou as alterações se perdem.";
+      expira.className = "warnbox";
+      expira.textContent = "A edição fecha às " + clock(end) + ". " +
+        (moreLeft > 0 ? "Salve antes disso, ou as alterações se perdem." : "Este é o prazo final; salve antes.");
       expira.hidden = false;
+      if (more) more.hidden = moreLeft <= 0;
     }, Math.max(left - WARN, 0) * 1000);
-    setTimeout(showExpired, left * 1000);
+    endTimer = setTimeout(function () {
+      if (more) more.hidden = true;
+      showExpired();
+    }, left * 1000);
   }
+  if (more) {
+    more.addEventListener("eg-prazo", function (ev) {
+      var d = ev.detail || {};
+      if (d.segundos > 0) {
+        moreLeft = d.restantes;
+        more.hidden = true;
+        expira.hidden = true;
+        schedule(d.segundos);
+        return;
+      }
+      moreLeft = 0;
+      more.hidden = true;
+      expira.textContent = d.mensagem;
+      expira.hidden = false;
+    });
+  }
+  schedule(parseInt(expira.getAttribute("data-segundos"), 10));
 
   var existing = rows.querySelectorAll(".row");
   for (var i = 0; i < existing.length; i++) setIcons(existing[i]);

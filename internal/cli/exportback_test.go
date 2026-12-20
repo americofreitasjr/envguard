@@ -35,9 +35,11 @@ func TestExportFromHomeEndsWithDownload(t *testing.T) {
 	homes := make(chan string, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := &homepage.Server{
-		AuditPath:   app.auditPath(),
-		Status:      app.homeStatus,
-		Export:      func(w *homepage.Window, files []string) (string, error) { return app.exportFromHome(context.Background(), w, files) },
+		AuditPath: app.auditPath(),
+		Status:    app.homeStatus,
+		Export: func(w *homepage.Window, files []string) (string, error) {
+			return app.exportFromHome(context.Background(), w, files)
+		},
 		OpenBrowser: func(u string) error { homes <- u; return nil },
 		Out:         io.Discard,
 	}

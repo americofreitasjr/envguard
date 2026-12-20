@@ -10,6 +10,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/webui"
@@ -99,9 +100,17 @@ type Session struct {
 	// Export, when set, starts a separate export request for this file (doc 01
 	// §10.8). It must return at once: the approval opens in a new window.
 	Export func() error
+	// Deadline, when set, learns when the editor closes by itself: when it
+	// opens and at each "Mais 10 minutos" (doc 06 §29.8). The home uses it
+	// for its notice of the open operation.
+	Deadline func(time.Time)
+	// Extend is how long "Mais 10 minutos" gives from now; 0 => 10 minutes
+	// (tests use less).
+	Extend time.Duration
 
 	csrf     string
 	deadline time.Time // when the editor closes by itself (Timeout)
+	extended int       // how many times "Mais 10 minutos" was used
 	once     sync.Once
 	done     chan error
 }
@@ -114,12 +123,22 @@ var pageJS string
 
 var pageTmpl = template.Must(template.New("editor").Funcs(template.FuncMap{"egScript": webui.Script, "egStyle": webui.Style}).Parse(pageHTML))
 
-// scriptCSP allows only the embedded editor script, by hash (no inline handlers, no external code).
+// scriptCSP allows only the embedded editor script, by hash (no inline
+// handlers, no external code), and connections only to the editor's own port
+// (connect-src 'self', doc 06 §29.8, doc 04 §5): the "mais-tempo" behavior of
+// the webui package asks for more time there without reloading the page.
 var scriptCSP = func() string {
 	sum := sha256.Sum256([]byte(pageJS))
 	return "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-" +
-		base64.StdEncoding.EncodeToString(sum[:]) + "' " + webui.Source() + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		base64.StdEncoding.EncodeToString(sum[:]) + "' " + webui.Source() + "; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 }()
+
+// MaxExtensions is how many times "Mais 10 minutos" may be used (doc 06
+// §29.8): about 34 minutes in all, with the first 10 and the warning.
+const MaxExtensions = 3
+
+// finalText is the warning once no more time can be asked.
+const finalText = "Este é o prazo final; salve antes."
 
 // ScriptCSP returns the Content-Security-Policy of the editor page (for tests).
 func ScriptCSP() string { return scriptCSP }
@@ -138,7 +157,9 @@ type pageData struct {
 	Count     int
 	// Left is how many seconds the editor stays open (the page warns before
 	// it closes and, after that, says nothing was saved).
-	Left      int
+	Left int
+	// More is how many times "Mais 10 minutos" can still be used.
+	More      int
 	Rows      []row
 	Csrf      string
 	Base      string
@@ -173,6 +194,9 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		timeout = 10 * time.Minute
 	}
 	s.deadline = time.Now().Add(timeout)
+	if s.Deadline != nil {
+		s.Deadline(s.deadline)
+	}
 	var mu sync.Mutex
 	closed, expired := false, false
 	timer := time.AfterFunc(timeout, func() {
@@ -194,6 +218,11 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		return func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			defer mu.Unlock()
+			if expired && r.Header.Get("X-EnvGuard") == "fetch" {
+				// "Mais 10 minutos" after the end: refused, not a page.
+				http.Error(w, "edição encerrada", http.StatusGone)
+				return
+			}
 			if expired {
 				p := expiredPage
 				p.back(s.Back)
@@ -221,6 +250,38 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			return
 		}
 		s.render(w, base, "", http.StatusOK)
+	}))
+	// Mais 10 minutos (doc 06 §29.8): the same approved session stays open
+	// longer, at the person's request on the page itself; no new approval,
+	// no token. At most MaxExtensions times; refused once closed (guard).
+	mount("/prazo", guard(func(w http.ResponseWriter, r *http.Request) {
+		if !s.checkPost(w, r) {
+			return
+		}
+		if r.Header.Get("X-EnvGuard") != "fetch" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if s.extended >= MaxExtensions {
+			writeJSON(w, http.StatusConflict, map[string]any{"mensagem": finalText})
+			return
+		}
+		if !timer.Stop() {
+			// The time ran out just now; the editor is closing.
+			http.Error(w, "edição encerrada", http.StatusGone)
+			return
+		}
+		extend := s.Extend
+		if extend <= 0 {
+			extend = 10 * time.Minute
+		}
+		s.extended++
+		s.deadline = time.Now().Add(extend)
+		timer.Reset(extend)
+		if s.Deadline != nil {
+			s.Deadline(s.deadline)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"segundos": int(extend / time.Second), "restantes": MaxExtensions - s.extended})
 	}))
 	mount("/exportar", guard(func(w http.ResponseWriter, r *http.Request) {
 		if s.Export == nil {
@@ -295,6 +356,7 @@ func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, s
 	if !s.deadline.IsZero() {
 		data.Left = max(int(time.Until(s.deadline).Seconds()), 0)
 	}
+	data.More = MaxExtensions - s.extended
 	for i, l := range s.File.Vars() {
 		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key], Target: s.Key != "" && l.Key == s.Key && errMsg == "" && info == ""})
 	}
@@ -482,6 +544,12 @@ h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
 // closed by time, while the server is still up.
 var expiredPage = resultPage{Kind: "error", Title: "A edição fechou por tempo",
 	Message: "Nada foi salvo. Pode fechar esta janela e abrir o editor de novo."}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
 
 func writeResult(w http.ResponseWriter, p resultPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
