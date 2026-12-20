@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/projects"
 )
 
 // Achados 1 e 91 da bateria de QA: the lines the home writes when it starts
@@ -251,7 +252,7 @@ func TestHomeProjectNames(t *testing.T) {
 	log := audit.Open(filepath.Join(dir, "audit.jsonl"))
 	_ = log.Append("vault", "", map[string]any{"file": "local/pagamentos/.env.enc"})
 	s.Summary = func(ev audit.Event) string { f, _ := ev.Fields["file"].(string); return f }
-	s.Vault = func([]string) VaultView {
+	s.Vault = func([]string, []projects.Project) VaultView {
 		return VaultView{Exists: true, Rows: []VaultRow{
 			{Entry: "local/loja-api", Files: []string{".env.enc"}},
 			{Entry: "local/relatorios", Files: []string{".env.enc"}},

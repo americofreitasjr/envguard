@@ -8,6 +8,7 @@ internal/audit      86
 internal/cli        68
 internal/envfile    77
 internal/export     90
+internal/gitinfo    89
 internal/install    95
 internal/editor     94
 internal/homepage   85

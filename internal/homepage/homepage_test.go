@@ -21,6 +21,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
@@ -345,7 +346,7 @@ func TestHomeVault(t *testing.T) {
 	s, dir, _ := setup(t)
 	var synced, linked, moved []string
 	behind := 1 // the conflict has changes to bring until it is resolved
-	s.Vault = func(scan []string) VaultView {
+	s.Vault = func(scan []string, _ []projects.Project) VaultView {
 		return VaultView{Dir: "/cofre", Exists: true, Behind: behind, LastCommit: "init github.com/voce/api/.env.enc", Rows: []VaultRow{
 			{Entry: "github.com/voce/api", Files: []string{".env"}, Folder: "/src/api", State: "ok", Class: "ok"},
 			{Entry: "local/scripts", Files: []string{".env"}, State: "sem pasta nesta máquina", Class: "warn", Link: "local/scripts"},
@@ -452,7 +453,7 @@ func TestHomeVault(t *testing.T) {
 func TestHomeVaultNotCreated(t *testing.T) {
 	s, _, _ := setup(t)
 	exists, created, tested := false, 0, ""
-	s.Vault = func([]string) VaultView { return VaultView{Dir: "/cofre", Exists: exists} }
+	s.Vault = func([]string, []projects.Project) VaultView { return VaultView{Dir: "/cofre", Exists: exists} }
 	s.VaultCreate = func() (string, error) { created++; exists = true; return "Cofre criado em /cofre.", nil }
 	s.VaultTest = func(u string) error { tested = u; return nil }
 	s.VaultConnect = func(*Window, string) (string, error) { return "", nil }
@@ -499,7 +500,7 @@ func TestHomeVaultAccess(t *testing.T) {
 	const self = "age1selfselfselfselfselfselfselfselfselfselfselfselfselfsel"
 	var mu sync.Mutex
 	view := VaultView{Dir: "/cofre", Exists: true, Remote: "git@github.com:voce/cofre.git", Device: self, NoAccess: 2}
-	s.Vault = func([]string) VaultView { mu.Lock(); defer mu.Unlock(); return view }
+	s.Vault = func([]string, []projects.Project) VaultView { mu.Lock(); defer mu.Unlock(); return view }
 	var granted []string
 	grants := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), granted...) }
 	s.VaultCheckKey = func(pub string) error {
@@ -566,7 +567,9 @@ func TestHomeChecklist(t *testing.T) {
 		st.RecoveryFile = "/home/x/Downloads/recuperacao-envguard.txt"
 		return st
 	}
-	s.Vault = func([]string) VaultView { return VaultView{Exists: true, Remote: "git@github.com:x/cofre.git"} }
+	s.Vault = func([]string, []projects.Project) VaultView {
+		return VaultView{Exists: true, Remote: "git@github.com:x/cofre.git"}
+	}
 	u, stop := serve(t, s)
 	body, _ := do(t, "GET", u, 200)
 	stop()
@@ -638,7 +641,7 @@ func TestHomeVaultRevokeRemove(t *testing.T) {
 	self := s.Status().DeviceRecipient
 	var revoked, removed []string
 	var mu sync.Mutex
-	s.Vault = func([]string) VaultView {
+	s.Vault = func([]string, []projects.Project) VaultView {
 		return VaultView{Exists: true, Remote: "x", Readable: 1, Device: self,
 			Rows:      []VaultRow{{Entry: "github.com/voce/api", Files: []string{".env.enc"}, State: "ok", Class: "ok"}},
 			Computers: []Computer{{Key: self, This: true, Files: 1, Total: 1}, {Key: "age1outro", Short: "age1outro", Name: "Notebook antigo", Files: 1, Total: 1}}}
@@ -1063,7 +1066,7 @@ func TestHomeInstallName(t *testing.T) {
 // side's public key and name; anything that is not a public key is ignored.
 func TestHomeGrantPrefill(t *testing.T) {
 	s, _, _ := setup(t)
-	s.Vault = func([]string) VaultView {
+	s.Vault = func([]string, []projects.Project) VaultView {
 		return VaultView{Exists: true, Readable: 2, Remote: "git@github.com:ana/envguard-cofre.git"}
 	}
 	s.VaultCheckKey = func(string) error { return nil }
@@ -1317,7 +1320,7 @@ func TestNamesOpenTheEditor(t *testing.T) {
 func TestHomePostRedirects(t *testing.T) {
 	s, dir, _ := setup(t)
 	moved := 0
-	s.Vault = func([]string) VaultView { return VaultView{Dir: "/cofre", Exists: true} }
+	s.Vault = func([]string, []projects.Project) VaultView { return VaultView{Dir: "/cofre", Exists: true} }
 	s.VaultMove = func(string) (string, error) { moved++; return "Copiado para o cofre.", nil }
 	u, stop := serve(t, s)
 	defer stop()
@@ -1358,7 +1361,7 @@ func TestHomeVaultAccessChecks(t *testing.T) {
 	const stranger = "age1strangerstrangerstrangerstrangerstrangerstrangerstra"
 	status := s.Status
 	s.Status = func() Status { st := status(); st.RecoveryRecipient = rec; return st }
-	s.Vault = func([]string) VaultView {
+	s.Vault = func([]string, []projects.Project) VaultView {
 		return VaultView{Dir: "/cofre", Exists: true, Readable: 2, Computers: []Computer{{Key: note, Short: "…oten", Name: "Notebook", Files: 2, Total: 2}}}
 	}
 	s.VaultCheckKey = func(string) error { return nil }
@@ -1404,7 +1407,7 @@ func TestHomeVaultSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var scans [][]string
-	s.Vault = func(scan []string) VaultView {
+	s.Vault = func(scan []string, _ []projects.Project) VaultView {
 		scans = append(scans, scan)
 		return VaultView{Dir: "/cofre", Exists: true, Rows: []VaultRow{{Entry: "github.com/voce/api", Name: "API", Folder: proj, State: "ok", Class: "ok"}}}
 	}
@@ -1446,5 +1449,42 @@ func TestUpdateError(t *testing.T) {
 	}
 	if updateError("") != "" {
 		t.Fatal("erro vazio")
+	}
+}
+
+// Início and Desinstalar hand the index they built to the Cofre view, so it
+// is not built (and git is not asked) twice per page; pages without an index
+// pass nil.
+func TestVaultGetsIndexOfThePage(t *testing.T) {
+	s, dir, _ := setup(t)
+	var mu sync.Mutex
+	got := map[string]int{}
+	s.Vault = func(_ []string, index []projects.Project) VaultView {
+		mu.Lock()
+		defer mu.Unlock()
+		got["chamadas"]++
+		if index != nil {
+			got["com índice"]++
+			for _, p := range index {
+				if p.File == filepath.Join(dir, "api-pagamentos", ".env.enc") {
+					got["com o projeto"]++
+				}
+			}
+		}
+		return VaultView{Dir: "/cofre", Exists: true}
+	}
+	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "WSL"} }
+	u, stop := serve(t, s)
+	defer stop()
+	for _, p := range []string{"", "/desinstalar"} {
+		mu.Lock()
+		got = map[string]int{}
+		mu.Unlock()
+		do(t, http.MethodGet, u+p, http.StatusOK)
+		mu.Lock()
+		if got["chamadas"] == 0 || got["com índice"] != got["chamadas"] || got["com o projeto"] != got["chamadas"] {
+			t.Errorf("página %q: visão do cofre %v", p, got)
+		}
+		mu.Unlock()
 	}
 }

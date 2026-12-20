@@ -261,3 +261,67 @@ func TestBuildExportAndJoin(t *testing.T) {
 		t.Error("caminho antigo do arquivo juntado continua no índice")
 	}
 }
+
+// The git states of the index (remote, not committed, ignored) are the ones
+// git gives file by file, now asked once per repository; a file in the vault
+// shown under its project keeps them empty; outside git, NotGit.
+func TestGitStatesPerRepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("sem git")
+	}
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "loja api")
+	git(dir, "init", "-q", proj)
+	git(proj, "remote", "add", "origin", "git@github.com:acme/loja.git")
+	if err := os.WriteFile(filepath.Join(proj, ".gitignore"), []byte("segredos/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clean := filepath.Join(proj, ".env.enc")
+	changed := filepath.Join(proj, "serviço", ".env.qa.enc")
+	untracked := filepath.Join(proj, "novo dir", ".env.enc")
+	ignored := filepath.Join(proj, "segredos", ".env.enc")
+	for _, f := range []string{clean, changed, untracked, ignored} {
+		writeEnc(t, f, id, "A=1\n")
+	}
+	git(proj, "add", ".gitignore", ".env.enc", "serviço/.env.qa.enc")
+	git(proj, "commit", "-q", "-m", "i")
+	writeEnc(t, changed, id, "A=2\n")
+
+	vaultDir := filepath.Join(dir, "cofre")
+	git(dir, "init", "-q", vaultDir)
+	inVault := filepath.Join(vaultDir, "github.com", "acme", "loja", ".env.enc")
+	writeEnc(t, inVault, id, "A=3\n")
+	outside := filepath.Join(dir, "solto", ".env.enc")
+	writeEnc(t, outside, id, "A=4\n")
+
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	log := audit.Open(auditPath)
+	for _, f := range []string{clean, changed, untracked, ignored, inVault, outside} {
+		_ = log.Append("requested", "r", map[string]any{"op": "run", "file": f})
+	}
+	list, _ := Build(Options{AuditPath: auditPath, VaultDir: vaultDir, VaultEntries: map[string][]string{"github.com/acme/loja": {proj}}})
+	m := byFile(list)
+	for _, c := range []struct {
+		file                 string
+		uncommitted, ignored bool
+	}{{clean, false, false}, {changed, true, false}, {untracked, true, false}, {ignored, false, true}} {
+		p := m[c.file]
+		if p.NotGit || p.Remote != "git@github.com:acme/loja.git" || p.Uncommitted != c.uncommitted || p.Ignored != c.ignored {
+			t.Errorf("%s: %+v", c.file, p)
+		}
+	}
+	if p := m[inVault]; p.Entry != "github.com/acme/loja" || p.Remote != "" || p.Uncommitted || p.Ignored {
+		t.Errorf("arquivo do cofre: %+v", p)
+	}
+	if p := m[outside]; !p.NotGit || p.Remote != "" || p.Uncommitted || p.Ignored {
+		t.Errorf("fora do git: %+v", p)
+	}
+}

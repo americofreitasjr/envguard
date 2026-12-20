@@ -17,6 +17,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/projects"
@@ -74,7 +75,8 @@ func (h *homeVault) device() *keystore.Device {
 
 // view builds the Cofre page: vault state, one row per vault folder, and the
 // project files still outside the vault. Only names and states.
-func (h *homeVault) view(scan []string) homepage.VaultView {
+// index is the index of the home for the same scan, if the page has it.
+func (h *homeVault) view(scan []string, index []projects.Project) homepage.VaultView {
 	a := h.a
 	dev := h.device()
 	repo := a.vaultRepo(dev)
@@ -206,7 +208,12 @@ func (h *homeVault) view(scan []string) homepage.VaultView {
 	v.Computers = computers(repo, st.Files, self, recovery, vr)
 
 	// Project files outside the vault (doc 04 model): offered to move.
-	list, _ := projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan, ScanDir: scanEnc})
+	list := index
+	if list == nil {
+		// With the vault folder, the index does not ask git about the
+		// vault files, which are skipped below.
+		list, _ = projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan, ScanDir: scanEnc, VaultDir: a.vaultDir()})
+	}
 	for _, p := range list {
 		if p.Missing || p.Problem != "" {
 			continue
@@ -292,7 +299,10 @@ func (a *App) knownRoots(scan []string) map[string]string {
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 			return
 		}
-		roots[dir] = vault.RemoteEntry(dir)
+		// The remote is kept between pages while the repository's
+		// configuration does not change: one git call per folder on every
+		// page made the home slow on Windows.
+		roots[dir] = vault.NormalizeRemote(gitinfo.Origin(dir))
 	}
 	if events, err := audit.ReadAll(a.auditPath()); err == nil {
 		for _, ev := range events {
