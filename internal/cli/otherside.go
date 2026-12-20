@@ -78,9 +78,15 @@ func (a *App) cmdGrantRequest(args []string) int {
 		fmt.Fprintln(a.stderr(), "erro: este computador ainda não foi configurado")
 		return 1
 	}
-	if port := a.homePort(); port > 0 && homepage.OpenExisting(port, path, install.Current().ID) {
-		fmt.Fprintln(a.stdout(), "home aberta")
-		return 0
+	if port := a.homePort(); port > 0 {
+		switch ok, err := homepage.OpenExisting(port, path, install.Current().ID); {
+		case err != nil:
+			fmt.Fprintln(a.stderr(), "erro: "+err.Error())
+			return 1
+		case ok:
+			fmt.Fprintln(a.stdout(), "home aberta")
+			return 0
+		}
 	}
 	return a.startHomeAt(path)
 }

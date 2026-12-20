@@ -70,6 +70,9 @@ type Result struct {
 	// §20.3). AccessError says why the other side's home did not open.
 	SameVault   bool
 	AccessError string
+	// Follows: the last page was shown and goes by itself to the home of
+	// this process (Server.Next, doc 06 §29.7); the home opens no window.
+	Follows bool
 }
 
 // SameVault is the other side of this computer (Windows or WSL), already
@@ -147,10 +150,25 @@ type Server struct {
 	// ErrAlreadyOpen. Same protocol as the home's (homepage/single.go).
 	SinglePort int
 	Install    string
+	// Fixed, when set, is the fixed port already held by this process (doc 06
+	// §29.7): the setup answers on it instead of listening, and at the end
+	// leaves it answering "finishing" (instance.Finishing), never closed, for
+	// the home of the same process to take. SinglePort is not used then.
+	Fixed *instance.Fixed
 	// HomeNext says the CLI opens the home right after the setup: the last
 	// page says so instead of asking to run envguard in a terminal.
 	HomeNext bool
+	// Next, when set, waits for the address of the home of this process
+	// (with the page to open) after the setup ends: the last page goes to the
+	// setup's …/seguir, which takes the same window there (doc 06 §29.7). ""
+	// when the home did not start. The page's server stays up for that, a
+	// little after Run returns.
+	Next func(ctx context.Context) string
 }
+
+// followWait is how long …/seguir waits for the home, and how long the
+// setup's page stays served after Run for it.
+var followWait = 60 * time.Second
 
 type state string
 
@@ -177,14 +195,16 @@ type pageData struct {
 	RecoveryPath string
 	Result       Result
 	MethodLabel  string
-	VaultChoice  bool
-	VaultURL     string
-	VaultMode    string
-	Same         *SameVault
-	RecoverPath  string
-	Rotate       bool
-	Name         string
-	HomeNext     bool
+	// Follow: the done page goes by itself to …/seguir, then to the home.
+	Follow      bool
+	VaultChoice bool
+	VaultURL    string
+	VaultMode   string
+	Same        *SameVault
+	RecoverPath string
+	Rotate      bool
+	Name        string
+	HomeNext    bool
 }
 
 type session struct {
@@ -235,10 +255,14 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	}
 	var single net.Listener
 	var err error
-	if s.SinglePort > 0 {
+	if s.SinglePort > 0 && s.Fixed == nil {
 		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
 			single = nil
-			if askOpen(s.SinglePort, s.Install) {
+			switch ok, err := askOpen(s.SinglePort, s.Install); {
+			case err != nil:
+				fmt.Fprintln(out, "EnvGuard: "+err.Error()+".")
+				return nil, ErrAlreadyOpen
+			case ok:
 				fmt.Fprintln(out, "EnvGuard: a configuração já está aberta em outra janela; abri de novo no navegador.")
 				return nil, ErrAlreadyOpen
 			}
@@ -329,6 +353,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
 			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
 			Name: sess.result.Name, Same: s.SameVault, HomeNext: s.HomeNext,
+			Follow: sess.state == stDone && s.Next != nil,
 		}
 		if d.VaultMode == "" {
 			d.VaultMode = "novo"
@@ -646,13 +671,69 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		back(w, r)
 	})
 
+	// …/seguir (doc 06 §29.7): the done page comes here by itself (meta
+	// refresh, no script); it waits for the home of this process and takes
+	// the same window there. Only after the setup ended well.
+	followed := make(chan struct{}, 1)
+	mux.HandleFunc(base+"/seguir", func(w http.ResponseWriter, r *http.Request) {
+		headers(w)
+		if r.Method != http.MethodGet || s.Next == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		sess.mu.Lock()
+		done := sess.state == stDone
+		sess.mu.Unlock()
+		if !done {
+			back(w, r)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), followWait)
+		next := s.Next(ctx)
+		cancel()
+		select {
+		case followed <- struct{}{}:
+		default:
+		}
+		if next == "" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_ = pageTmpl.Execute(w, pageData{State: "simple", Error: "A home não abriu", Notice: "Este computador está configurado. Abra a home pelo atalho EnvGuard ou, num terminal, com envguard."})
+			return
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
+	})
+
 	server := &http.Server{Handler: instance.Mark(mux)}
 	go func() { _ = server.Serve(l) }()
 	defer func() {
-		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = server.Shutdown(sctx)
-		cancel()
+		stop := func() {
+			sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = server.Shutdown(sctx)
+			cancel()
+		}
+		sess.mu.Lock()
+		follow := s.Next != nil && sess.state == stDone
+		sess.mu.Unlock()
+		if !follow {
+			stop()
+			return
+		}
+		// The page waits in …/seguir for the home: the server goes down
+		// once it led the window there, or after followWait.
+		go func() {
+			select {
+			case <-followed:
+			case <-time.After(followWait):
+			}
+			stop()
+		}()
 	}()
+	if s.Fixed != nil {
+		// The port stays held: "finishing" until the home of this process
+		// takes it (doc 06 §29.7).
+		s.Fixed.Handle(singleMux(s.Fixed.Addr(), s.Install, func() { _ = s.OpenBrowser(pageURL) }))
+		defer s.Fixed.Handle(instance.Finishing(s.Fixed.Addr(), s.Install))
+	}
 	if single != nil {
 		ss := serveSingle(single, s.Install, func() { _ = s.OpenBrowser(pageURL) })
 		defer func() {
@@ -681,6 +762,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	defer sess.mu.Unlock()
 	sess.finished = true
 	res := sess.result
+	res.Follows = s.Next != nil && sess.state == stDone
 	if res.Method != "" {
 		// The device was saved; an early end only skips the remaining steps.
 		return &res, nil
@@ -855,27 +937,37 @@ const (
 )
 
 // askOpen asks the setup (or home) of install listening on port to open its
-// page again; it reports whether it answered and did.
-func askOpen(port int, install string) bool {
+// page again; it reports whether it answered and did, or instance.ErrFinishing
+// while a setup of install is ending (doc 06 §29.7).
+func askOpen(port int, install string) (bool, error) {
 	c := &http.Client{Timeout: 3 * time.Second}
 	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/abrir", port), strings.NewReader(url.Values{"i": {install}}.Encode()))
 	if err != nil {
-		return false
+		return false, nil
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set(singleHeader, "1")
 	resp, err := c.Do(req)
 	if err != nil {
-		return false
+		return false, nil
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-	return resp.StatusCode == http.StatusOK && string(b) == singleReply+"\n"+install
+	if instance.IsFinishing(resp.StatusCode, b, install) {
+		return false, instance.ErrFinishing
+	}
+	return resp.StatusCode == http.StatusOK && string(b) == singleReply+"\n"+install, nil
 }
 
 // serveSingle answers "open the page again" on l with reopen.
 func serveSingle(l net.Listener, install string, reopen func()) *http.Server {
-	host := l.Addr().String()
+	srv := &http.Server{Handler: singleMux(l.Addr().String(), install, reopen), ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(l) }()
+	return srv
+}
+
+// singleMux answers "open the page again" on the fixed port at host.
+func singleMux(host, install string, reopen func()) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/abrir", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Host != host || r.Header.Get(singleHeader) != "1" {
@@ -890,7 +982,5 @@ func serveSingle(l net.Listener, install string, reopen func()) *http.Server {
 		reopen()
 		fmt.Fprint(w, singleReply+"\n"+install)
 	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = srv.Serve(l) }()
-	return srv
+	return mux
 }

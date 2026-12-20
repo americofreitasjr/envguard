@@ -107,6 +107,9 @@ type App struct {
 	// (tests); nil opens it.
 	homeAfterSetup func() int
 	homeStart      string // the page the home opened at after the setup (tests)
+	// handoff carries the setup to the home of the same process (doc 06
+	// §29.7); nil elsewhere.
+	handoff *setupHandoff
 	// page is an App running a command for a page of the home (inFolder):
 	// the notices meant for the terminal stay out of the page's answer.
 	page bool
@@ -383,7 +386,10 @@ func (a *App) loadDevice() *keystore.Device {
 
 func (a *App) cmdSetup(args []string) int {
 	if len(args) == 0 {
-		return a.setupWeb()
+		return a.setupWeb(false)
+	}
+	if len(args) == 1 && args[0] == "--janela" {
+		return a.setupWeb(true) // apart from the terminal (doc 06 §29.7)
 	}
 	stderr := a.stderr()
 	stdout := a.stdout()

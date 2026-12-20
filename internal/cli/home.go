@@ -41,7 +41,7 @@ func (a *App) cmdHome(args []string) int {
 func (a *App) start() int {
 	if p := a.devicePath(); p != "" {
 		if _, err := os.Stat(p); os.IsNotExist(err) {
-			return a.setupWeb()
+			return a.setupWeb(false)
 		}
 	}
 	return a.runHome(nil, "")
@@ -116,7 +116,17 @@ func (a *App) runHome(args []string, startPath string) int {
 // browser (achados 12 e 115 da bateria de QA).
 func (a *App) reopenedOpenHome(startPath string) bool {
 	port := a.homePort()
-	if port <= 0 || !homepage.OpenExisting(port, startPath, install.Current().ID) {
+	if port <= 0 {
+		return false
+	}
+	ok, err := homepage.OpenExisting(port, startPath, install.Current().ID)
+	if err != nil {
+		// The setup is ending in another process: neither a second setup
+		// nor a second home (doc 06 §29.7).
+		fmt.Fprintln(a.stderr(), "EnvGuard: "+err.Error()+".")
+		return true
+	}
+	if !ok {
 		return false
 	}
 	where := "no navegador"
@@ -311,6 +321,10 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 			return a.exportFromHome(ctx, w, files)
 		},
 		Edit: a.editFromHome,
+	}
+	if h := a.handoff; h != nil {
+		// After the setup, in the same process and window (doc 06 §29.7).
+		srv.Fixed, srv.Ready, srv.First, srv.NoOpen = h.fixed, h.homeReady, h.first, true
 	}
 	hv.srv = srv
 	hu.own = srv.OwnWindow

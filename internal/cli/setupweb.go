@@ -10,16 +10,21 @@ import (
 	"path/filepath"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/setup"
 	"github.com/americofreitasjr/envguard/internal/vault"
+	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
 // setupWeb runs `envguard setup` without flags: the whole configuration happens on
 // a local page (Google login or authenticator app, then the recovery key).
-func (a *App) setupWeb() int {
-	stderr, stdout := a.stderr(), a.stdout()
+// detached is the setup apart from the terminal (setup --janela, doc 06
+// §29.7): it goes on to the home in the same process and window.
+func (a *App) setupWeb(detached bool) int {
+	stderr := a.stderr()
 	path := a.devicePath()
 	if path == "" {
 		fmt.Fprintln(stderr, "erro: não foi possível achar a pasta de configuração deste computador")
@@ -30,8 +35,38 @@ func (a *App) setupWeb() int {
 		fmt.Fprintln(stderr, "Para o cofre, abra a home (envguard) → Cofre.")
 		return 1
 	}
+	if !detached && a.givesTerminalBack() {
+		return a.startDetachedSetup()
+	}
+	if detached && !a.Window {
+		// Apart from the terminal, what would go there goes to home.log.
+		out := winmode.Open(a.auditPath())
+		a.Stdout, a.Stderr = out, out
+		code := a.setupWebHere(path, true)
+		out.Finish(code)
+		return code
+	}
+	return a.setupWebHere(path, detached)
+}
+
+// setupWebHere is the setup served by this process, then its home.
+func (a *App) setupWebHere(path string, detached bool) int {
+	stderr, stdout := a.stderr(), a.stdout()
 	open := a.openPage
 	inst := install.Current()
+	// The fixed port is held from here to the end of the home (doc 06
+	// §29.7): the setup and then the home answer on it, never free between
+	// them. Taken by another process: the setup asks it as before.
+	ho := &setupHandoff{ready: make(chan string, 1), gone: make(chan struct{}), assumeWindow: detached && a.tracksWindow()}
+	defer close(ho.gone)
+	single := a.homePort()
+	if single > 0 {
+		if f, err := instance.ListenFixed(single, inst.ID); err == nil {
+			ho.fixed = f
+			defer f.Close()
+			single = 0
+		}
+	}
 	var dev *keystore.Device
 	srv := &setup.Server{
 		ClientID:      DefaultClientID,
@@ -42,7 +77,9 @@ func (a *App) setupWeb() int {
 		Account:       inst.Host,
 		Hostname:      inst.Name(),
 		SameVault:     a.sameVault(),
-		SinglePort:    a.homePort(),
+		SinglePort:    single,
+		Fixed:         ho.fixed,
+		Next:          ho.next,
 		Install:       inst.ID,
 		HomeNext:      true,
 		CheckRecovery: checkRecoveryFile,
@@ -103,8 +140,8 @@ func (a *App) setupWeb() int {
 		},
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	res, err := srv.Run(ctx)
+	stop()
 	if err != nil {
 		switch {
 		case setup.IsCanceled(err):
@@ -127,9 +164,26 @@ func (a *App) setupWeb() int {
 			a.setComputerName(repo, dev.Recipient(), res.Name)
 		}
 	}
+	if res.Follows {
+		a.handoff = ho
+		defer func() { a.handoff = nil }()
+	}
 	switch {
 	case res.VaultError != "":
 		fmt.Fprintf(stderr, "aviso: o cofre não foi preparado: %s\n", res.VaultError)
+	case res.RecoverWith != "" && res.Follows:
+		// The window goes from the setup to a one-time address of the home
+		// that starts the opening of the vault there (doc 06 §29.7).
+		with, rotate := res.RecoverWith, res.Rotate
+		ho.first = &homepage.FirstAction{
+			Page:  "/cofre",
+			What:  "abrir o cofre com a chave de recuperação",
+			Later: "A aprovação para abrir o cofre abriu numa nova janela.",
+			Run: func(w *homepage.Window) (string, error) {
+				return a.recoverFromHome(w, with, rotate)
+			},
+		}
+		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: aprove a abertura do cofre com a chave de recuperação.")
 	case res.RecoverWith != "":
 		if code := a.recoverVault(res.RecoverWith, res.Rotate); code != 0 {
 			return code
@@ -163,6 +217,12 @@ func (a *App) openHomeAt(start, msg string) int {
 		return a.homeAfterSetup()
 	}
 	fmt.Fprintln(a.stdout(), msg)
+	if h := a.handoff; h != nil {
+		// The home of this process, on the fixed port the setup held and in
+		// the setup's window: neither asked of another home nor opened anew.
+		h.start = start
+		return a.serveHome(nil, nil, start, h.assumeWindow)
+	}
 	return a.runHome(nil, start)
 }
 

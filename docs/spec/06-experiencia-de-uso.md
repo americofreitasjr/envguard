@@ -1573,6 +1573,14 @@ T156 a T163 (doc 03).
 - **63. Editor com `connect-src 'self'` e no máximo 3 extensões.** Recomendado: **sim**. Alternativa: recarregar a página com o formulário, o que perde o estado do editor.
 - **64. Código já usado não gasta tentativa.** Recomendado: **sim**.
 
+### 29.13 Notas de implementação
+
+- **Setup em segundo plano (§29.7):** vale onde a home já roda separada do terminal (§27.7: WSL, Linux e macOS com a janela de aplicativo). Sem a janela de aplicativo, o setup continua no terminal até o §30.5; mesmo assim, setup e home ficam no mesmo processo e a janela segue para a home.
+- **Porta fixa:** o processo abre a porta fixa uma vez (`instance.Fixed`) e só troca quem responde: o setup, depois "a configuração está terminando" (código `envguard-terminando`, 503), depois a home. Se a porta já estiver ocupada por outro processo, o setup volta ao comportamento anterior (pede a quem está nela para reabrir).
+- **Página final:** espera a home por até 60 s em `…/seguir`. Se a home não abrir, a página diz como abri-la pelo atalho ou com `envguard`. A home que segue o setup não abre janela própria.
+- **Perdi meu computador:** se a janela do setup fechar antes de seguir, o endereço de uso único continua valendo. Abrir a home de novo (atalho ou `envguard`) vai para ele e começa a recuperação, para que ela nunca se perca. Depois de usado, a reabertura volta ao comportamento normal.
+- **"Tirar acesso na linha dele":** o resultado no Cofre diz o próximo passo ("em Computadores com acesso, use Tirar acesso na linha dele"), mas a linha do computador perdido não ganha destaque.
+
 ## 30. Primeiro uso e terminal
 
 > Status: **aprovado em 20/12/2026** (decisões 65 a 67 conforme a recomendação). Issue [#21](https://github.com/americofreitasjr/envguard/issues/21). Atritos 11–23 e 47. Telas na página "#21 · Primeiro uso e terminal" do Figma.

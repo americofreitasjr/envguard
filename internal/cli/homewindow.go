@@ -192,9 +192,15 @@ func spawnDetached(exe string, args []string) error {
 // the terminal, and closes with the window.
 func (a *App) startDetachedHome(scan []string, startPath string) int {
 	inst := install.Current()
-	if port := a.homePort(); port > 0 && homepage.OpenExisting(port, startPath, inst.ID) {
-		fmt.Fprintln(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo na janela do EnvGuard.")
-		return 0
+	if port := a.homePort(); port > 0 {
+		switch ok, err := homepage.OpenExisting(port, startPath, inst.ID); {
+		case err != nil:
+			fmt.Fprintln(a.stderr(), "EnvGuard: "+err.Error()+".")
+			return 0
+		case ok:
+			fmt.Fprintln(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo na janela do EnvGuard.")
+			return 0
+		}
 	}
 	exe, err := currentExecutable()
 	if err != nil {

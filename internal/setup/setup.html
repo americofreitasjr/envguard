@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .Follow}}<meta http-equiv="refresh" content="1;url={{.Base}}/seguir">{{end}}
 <title>EnvGuard · Configurar este computador</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
@@ -150,7 +151,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 
 {{else if eq .State "done"}}
 <div class="done"><svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="28" fill="#ECFDF5"/><path d="M17 29l7 7 15-16" fill="none" stroke="#0F766E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<h1>Este computador está configurado</h1><p class="sub">{{if .Result.RecoverWith}}A aprovação para abrir o cofre com a chave de recuperação abre em seguida{{if .HomeNext}}; depois, a home{{end}}.{{else if .HomeNext}}A home abre em seguida. Lá, use <b>Proteger um projeto</b>.{{else}}Você já pode fechar esta janela.{{end}}</p></div>
+<h1>Este computador está configurado</h1><p class="sub">{{if and .Result.RecoverWith .Follow}}Em seguida, nesta janela, a aprovação para abrir o cofre com a chave de recuperação; depois, a home no Cofre.{{else if .Result.RecoverWith}}A aprovação para abrir o cofre com a chave de recuperação abre em seguida{{if .HomeNext}}; depois, a home{{end}}.{{else if .Follow}}A home abre nesta janela em seguida. Lá, use <b>Proteger um projeto</b>.{{else if .HomeNext}}A home abre em seguida. Lá, use <b>Proteger um projeto</b>.{{else}}Você já pode fechar esta janela.{{end}}</p>{{if .Follow}}<p class="sub"><a href="{{.Base}}/seguir">Ir para a home</a></p>{{end}}</div>
 <dl><dt>Aprovação</dt><dd>{{.MethodLabel}}</dd>
 {{if .Result.Emails}}<dt>Contas</dt><dd>{{range $i, $e := .Result.Emails}}{{if $i}}, {{end}}{{$e}}{{end}}</dd>{{end}}
 {{if .Result.Name}}<dt>Nome</dt><dd>{{.Result.Name}}</dd>{{end}}

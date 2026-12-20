@@ -1044,10 +1044,10 @@ func TestHomeSingleOtherInstall(t *testing.T) {
 		t.Fatalf("a home do Windows abriu %q para o WSL", u)
 	default:
 	}
-	if openExisting(port, "/", "wsl:Ubuntu") {
+	if ok, _ := openExisting(port, "/", "wsl:Ubuntu"); ok {
 		t.Fatal("a home do Windows aceitou o WSL")
 	}
-	if !openExisting(port, "/", "windows") {
+	if ok, _ := openExisting(port, "/", "windows"); !ok {
 		t.Fatal("a home do Windows recusou a própria instalação")
 	}
 }

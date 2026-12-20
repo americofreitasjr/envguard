@@ -1,0 +1,92 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/winmode"
+)
+
+// setupHandoff carries the end of the setup to the home of the same process
+// (doc 06 §29.7): the fixed port's listener, never closed between them; the
+// address the setup's page goes to, which never leaves the process; and, for
+// "Perdi meu computador", the action that the one-time address starts.
+type setupHandoff struct {
+	fixed        *instance.Fixed
+	ready        chan string   // the address the setup's last page goes to
+	gone         chan struct{} // closed when the setup and its home ended
+	first        *homepage.FirstAction
+	start        string // the home's first page
+	assumeWindow bool   // the setup is apart from the terminal, in its window
+}
+
+// next is the setup's Server.Next: the home's address, once it is served;
+// "" when it did not start.
+func (h *setupHandoff) next(ctx context.Context) string {
+	select {
+	case u := <-h.ready:
+		return u
+	case <-h.gone:
+	case <-ctx.Done():
+	}
+	return ""
+}
+
+// homeReady is the home's Server.Ready: the setup's page goes to the one-time
+// address of first, if any, else to the home's first page.
+func (h *setupHandoff) homeReady(url, first string) {
+	u := url + h.start
+	if first != "" {
+		u = url + first
+	}
+	select {
+	case h.ready <- u:
+	default:
+	}
+}
+
+// recoverFromHome is "Abrir o cofre com a chave de recuperação" started by the
+// one-time address of the home after "Perdi meu computador" (doc 06 §29.7):
+// the approval goes to the home's window, and the result says the next step,
+// on the Cofre page itself.
+func (a *App) recoverFromHome(w *homepage.Window, path string, rotate bool) (string, error) {
+	var out bytes.Buffer
+	msg, err := a.withHomeWindow(w, "", "", func(b *App) int {
+		b.Stdout = io.MultiWriter(b.Stdout, &out)
+		return b.recoverVault(path, rotate)
+	})
+	if err != nil || strings.HasPrefix(msg, "Negado") || !strings.Contains(out.String(), "Seus segredos voltaram") {
+		return msg, err
+	}
+	text := "Seus segredos voltaram: este computador abre o cofre. Agora tire o acesso do computador perdido: em Computadores com acesso, use Tirar acesso na linha dele. Depois, troque as senhas e chaves dos projetos na origem."
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.HasPrefix(line, "Nova chave de recuperação") {
+			text += " " + strings.TrimSpace(line)
+		}
+	}
+	return text, nil
+}
+
+// startDetachedSetup is `envguard` (or `envguard setup`) on WSL, Linux and
+// macOS with the application window (doc 06 §29.7): the setup runs as
+// `setup --janela`, apart from the terminal, and goes on to the home in the
+// same process; the terminal comes back at once.
+func (a *App) startDetachedSetup() int {
+	exe, err := currentExecutable()
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "erro: não foi possível achar o executável: %v\n", err)
+		return 1
+	}
+	log := winmode.LogPath(a.auditPath())
+	if err := spawnHome(exe, []string{"setup", "--janela"}); err != nil {
+		fmt.Fprintf(a.stderr(), "erro: a configuração não abriu (%v). Detalhes em %s\n", err, log)
+		return 1
+	}
+	fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu na janela do EnvGuard.")
+	return 0
+}

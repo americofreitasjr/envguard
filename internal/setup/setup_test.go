@@ -686,7 +686,7 @@ func TestSingleSetup(t *testing.T) {
 		default:
 			t.Error("o primeiro setup não reabriu a página")
 		}
-		if askOpen(port, "windows") {
+		if ok, _ := askOpen(port, "windows"); ok {
 			t.Error("respondeu a outra instalação")
 		}
 	})

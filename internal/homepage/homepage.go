@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -267,6 +268,22 @@ type Server struct {
 	StartPath string
 	// SinglePort, when > 0, keeps one home per installation (see single.go).
 	SinglePort int
+	// Fixed, when set, is the fixed port already held by this process (the
+	// setup's, doc 06 §29.7): the home answers on it, without listening again,
+	// and SinglePort is not used. The caller closes it.
+	Fixed *instance.Fixed
+	// Ready, when set, learns the home's address once it is served, and the
+	// one-time path of First ("" without it): the setup's page goes there in
+	// the same window (§29.7). The address never leaves the process.
+	Ready func(url, first string)
+	// NoOpen: the window is already there (the setup's, which Ready leads
+	// to the home); the home does not open another one.
+	NoOpen bool
+	// First, when set, is an action that a one-time address of the home
+	// starts as a click (doc 06 §29.7, "Perdi meu computador"): the window
+	// goes to its approval and back to First.Page with the result.
+	// Reloading shows the page without starting it again.
+	First *FirstAction
 	// Install identifies this installation in "open the page again"
 	// ("windows", "wsl:Ubuntu"; doc 06 §20.5).
 	Install string
@@ -311,14 +328,18 @@ type Server struct {
 	NoticesTest     func() error
 	NoticesRegister func() error
 
-	csrf    string
-	started time.Time // when Run began: "Ela fica aberta por até …"
-	expires time.Time
-	extend  chan struct{} // SetExpires moved expires
-	window  bool          // shown in the application window it follows
-	mu      sync.Mutex
-	busy    bool
-	actions sync.WaitGroup // the action started by start, while it runs
+	csrf string
+	// firstPath is the one-time address of First; firstUsed, whether it
+	// was used (doc 06 §29.7).
+	firstPath string
+	firstUsed atomic.Bool
+	started   time.Time // when Run began: "Ela fica aberta por até …"
+	expires   time.Time
+	extend    chan struct{} // SetExpires moved expires
+	window    bool          // shown in the application window it follows
+	mu        sync.Mutex
+	busy      bool
+	actions   sync.WaitGroup // the action started by start, while it runs
 	// cur is the operation that holds the home (window.go); opSeq numbers them.
 	cur   *openOp
 	opSeq uint64
@@ -519,11 +540,15 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("caminho inicial inválido")
 	}
 	var single net.Listener
-	if s.SinglePort > 0 {
+	if s.SinglePort > 0 && s.Fixed == nil {
 		var err error
 		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
 			single = nil
-			if openExisting(s.SinglePort, s.StartPath, s.Install) {
+			switch ok, err := openExisting(s.SinglePort, s.StartPath, s.Install); {
+			case err != nil:
+				fmt.Fprintln(out, "EnvGuard: "+err.Error()+".")
+				return nil
+			case ok:
 				fmt.Fprintln(out, "EnvGuard: a home já estava aberta; abri de novo nela.")
 				return nil
 			}
@@ -961,6 +986,16 @@ func (s *Server) Run(ctx context.Context) error {
 		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + s.fileLabel(file), cont: true, kind: "editar"}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
 	mux.HandleFunc(base+"/volta", s.back(host, base))
+	first := ""
+	if s.First != nil {
+		tok, err := randomHex(32)
+		if err != nil {
+			return err
+		}
+		first = "/comecar/" + tok
+		s.firstPath = first
+		mux.HandleFunc(base+first, s.firstAction(host, base))
+	}
 	mux.HandleFunc(base+"/operacao/cancelar", func(w http.ResponseWriter, r *http.Request) {
 		// Back to the page where the notice was clicked (a known page only).
 		page := r.PostFormValue("pagina")
@@ -986,10 +1021,17 @@ func (s *Server) Run(ctx context.Context) error {
 		defer cancel()
 		go s.serveSingle(sctx, single, url)
 	}
+	if s.Fixed != nil {
+		// The same listener the setup held: the port was never free.
+		s.Fixed.Handle(s.singleHandler(s.Fixed.Addr(), url))
+	}
 	if s.Started != nil {
 		s.Started()
 	}
-	if s.OpenBrowser != nil {
+	if s.Ready != nil {
+		s.Ready(url, first)
+	}
+	if s.OpenBrowser != nil && !s.NoOpen {
 		if err := s.OpenBrowser(url + s.StartPath); err != nil {
 			fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
 		}
