@@ -180,7 +180,21 @@ func (b *Book) FilesState(root string, rels []string) State {
 
 // Refresh asks git everything pages asked in the last wantTTL and keeps the
 // answers for the next pages. Only the worker of the home calls it.
-func (b *Book) Refresh() {
+func (b *Book) Refresh() { b.refresh(nil) }
+
+// RefreshWhere asks git only the questions about the folders keep accepts and
+// adds the answers to the ones kept; the other answers do not change. The
+// local lane of the home calls it for the project folders, so that a folder
+// never seen shows without waiting for the vault's sending (doc 06 §32.6).
+func (b *Book) RefreshWhere(keep func(dir string) bool) {
+	if keep == nil {
+		keep = func(string) bool { return true }
+	}
+	b.refresh(keep)
+}
+
+func (b *Book) refresh(keep func(dir string) bool) {
+	ok := func(d string) bool { return keep == nil || keep(d) }
 	b.mu.Lock()
 	b.init()
 	live := b.live
@@ -194,21 +208,27 @@ func (b *Book) Refresh() {
 			delete(b.wantTop, d)
 			continue
 		}
-		tops = append(tops, d)
+		if ok(d) {
+			tops = append(tops, d)
+		}
 	}
 	for d, t := range b.wantOrig {
 		if t.Before(cut) {
 			delete(b.wantOrig, d)
 			continue
 		}
-		origs = append(origs, d)
+		if ok(d) {
+			origs = append(origs, d)
+		}
 	}
 	for d, t := range b.wantHooks {
 		if t.Before(cut) {
 			delete(b.wantHooks, d)
 			continue
 		}
-		hooks = append(hooks, d)
+		if ok(d) {
+			hooks = append(hooks, d)
+		}
 	}
 	files := map[string][]string{}
 	for root, w := range b.wantFiles {
@@ -217,7 +237,9 @@ func (b *Book) Refresh() {
 				delete(w, r)
 				continue
 			}
-			files[root] = append(files[root], r)
+			if ok(root) {
+				files[root] = append(files[root], r)
+			}
 		}
 		if len(w) == 0 {
 			delete(b.wantFiles, root)
@@ -244,18 +266,40 @@ func (b *Book) Refresh() {
 		fs[root] = st
 	}
 	b.mu.Lock()
-	b.top, b.orig, b.hooks, b.files = top, orig, hk, fs
+	if keep == nil {
+		b.top, b.orig, b.hooks, b.files = top, orig, hk, fs
+	} else {
+		b.top, b.orig, b.hooks = mergeAnswers(b.top, top), mergeAnswers(b.orig, orig), mergeAnswers(b.hooks, hk)
+		if b.files == nil {
+			b.files = map[string]State{}
+		}
+		for k, v := range fs {
+			b.files[k] = v
+		}
+	}
 	b.mu.Unlock()
+}
+
+func mergeAnswers(into, add map[string]string) map[string]string {
+	if into == nil {
+		into = map[string]string{}
+	}
+	for k, v := range add {
+		into[k] = v
+	}
+	return into
 }
 
 // Sure answers like b, but a question b has no answer for is asked through
 // run (the worker), now, and kept for the next pages. For the actions that
-// write from what git says: they never act on a neutral answer.
-func (b *Book) Sure(run func(ask func())) Source { return sure{b, run} }
+// write from what git says: they never act on a neutral answer. run gets the
+// folder the question is about, so the home can ask a project folder's
+// question apart from the vault's sending (doc 06 §32.6).
+func (b *Book) Sure(run func(dir string, ask func())) Source { return sure{b, run} }
 
 type sure struct {
 	b   *Book
-	run func(ask func())
+	run func(dir string, ask func())
 }
 
 func (s sure) live() Source {
@@ -278,7 +322,7 @@ func (s sure) known(sel func(b *Book) (*map[string]string, map[string]time.Time)
 		return v
 	}
 	live := s.live()
-	s.run(func() { v = ask(live) })
+	s.run(dir, func() { v = ask(live) })
 	s.b.mu.Lock()
 	m, _ = sel(s.b)
 	if *m == nil {
@@ -314,6 +358,6 @@ func (s sure) FilesState(root string, rels []string) State {
 	}
 	var st State
 	live := s.live()
-	s.run(func() { st = live.FilesState(root, rels) })
+	s.run(root, func() { st = live.FilesState(root, rels) })
 	return st
 }

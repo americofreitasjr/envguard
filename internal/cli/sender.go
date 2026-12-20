@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -100,6 +101,15 @@ type gitQueue struct {
 	// later shows on a next page the result of an action that went past
 	// homeJobWait (homepage.Server.Later).
 	later func(msg string, err error)
+
+	// The local lane (doc 06 §32.6, decisão 72): the questions about a
+	// project folder that never use the network (root of the repository,
+	// remote, state of the files, hooks). One worker of its own, that never
+	// runs git in the vault's folder and never waits for the round, so an
+	// action on a folder never seen answers while the sending is stuck.
+	localCh      chan func()
+	localStopped chan struct{}
+	localBusy    atomic.Bool // a refresh of the local lane waits or runs
 }
 
 // homeJobWait is how long a page waits for an action it gave to the git
@@ -115,6 +125,9 @@ func newGitQueue(a *App) *gitQueue {
 		closeCh:  make(chan struct{}),
 		stopped:  make(chan struct{}),
 		book:     &gitinfo.Book{},
+
+		localCh:      make(chan func()),
+		localStopped: make(chan struct{}),
 	}
 	q.idle = sync.NewCond(&q.mu)
 	q.book.Asked = q.touch
@@ -136,6 +149,63 @@ func (q *gitQueue) start() {
 	q.started = true
 	q.mu.Unlock()
 	go q.run()
+	if q.localCh != nil {
+		go q.runLocal()
+	}
+}
+
+// runLocal is the worker of the local lane: it runs the questions one at a
+// time, until the home closes.
+func (q *gitQueue) runLocal() {
+	defer close(q.localStopped)
+	for {
+		select {
+		case fn := <-q.localCh:
+			fn()
+		case <-q.closeCh:
+			return
+		}
+	}
+}
+
+// askLocal runs ask in the local lane and waits for it. When the home is
+// closing, the lane is gone: ask runs here, as the jobs of the git queue do
+// after it ends.
+func (q *gitQueue) askLocal(ask func()) {
+	done := make(chan struct{})
+	select {
+	case q.localCh <- func() { defer close(done); ask() }:
+		<-done
+	case <-q.closeCh:
+		ask()
+	}
+}
+
+// localAsk routes a question about dir: a project folder goes to the local
+// lane; the vault's folder (or one inside it) goes to the git queue, which
+// owns it.
+func (a *App) localAsk(dir string, ask func()) {
+	q := a.send
+	if q == nil || q.localCh == nil || dir == "" || withinDir(dir, a.vaultDir()) {
+		a.inGit(func(*App) { ask() })
+		return
+	}
+	q.askLocal(ask)
+}
+
+// withinDir reports whether dir is root or a folder inside it.
+func withinDir(dir, root string) bool {
+	if root == "" {
+		return false
+	}
+	clean := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			p = r
+		}
+		return filepath.Clean(p)
+	}
+	rel, err := filepath.Rel(clean(root), clean(dir))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // lockVault holds the vault's shared files while a page writes them, so the
@@ -156,7 +226,7 @@ func (a *App) gitSource() gitinfo.Source {
 	case a.send == nil || a.send.book == nil || a.gitLive:
 		return gitinfo.Live{}
 	case a.gitSure:
-		return a.send.book.Sure(func(ask func()) { a.inGit(func(*App) { ask() }) })
+		return a.send.book.Sure(a.localAsk)
 	}
 	return a.send.book
 }
@@ -216,9 +286,34 @@ func (q *gitQueue) commit(msg string, rels ...string) {
 // touch is called by the pages when they read the snapshot: an old one, or a
 // question it has no answer for, asks for a round.
 func (q *gitQueue) touch(missed bool) {
+	if missed {
+		q.refreshLocal()
+	}
 	if s := q.snap.Load(); missed || s == nil || time.Since(s.at) >= q.interval {
 		q.add(gitEvent{kind: evRefresh})
 	}
+}
+
+// refreshLocal asks, in the local lane, the questions of the pages about
+// project folders, without waiting for the round (doc 06 §32.6): a folder
+// never seen shows on the next page even while the sending is stuck. One at
+// a time; the vault's folder is left to the round.
+func (q *gitQueue) refreshLocal() {
+	if q.localCh == nil || !q.localBusy.CompareAndSwap(false, true) {
+		return
+	}
+	vaultDir := q.a.vaultDir()
+	fn := func() {
+		defer q.localBusy.Store(false)
+		q.book.RefreshWhere(func(dir string) bool { return !withinDir(dir, vaultDir) })
+	}
+	go func() {
+		select {
+		case q.localCh <- fn:
+		case <-q.closeCh:
+			q.localBusy.Store(false)
+		}
+	}()
 }
 
 // snapshot is the last snapshot, nil before the first round ends.

@@ -62,7 +62,7 @@ func TestBookAnswersWithoutGit(t *testing.T) {
 		t.Fatalf("depois do Refresh, perguntou ao git: %d, sem resposta: %d", live.asked, missed)
 	}
 	ran := 0
-	s := b.Sure(func(ask func()) { ran++; ask() })
+	s := b.Sure(func(_ string, ask func()) { ran++; ask() })
 	if s.Origin("/outra") == "" || ran != 1 || s.Origin("/outra") == "" || ran != 1 {
 		t.Fatalf("Sure: perguntou %d vezes pelo worker, quer 1", ran)
 	}
@@ -118,7 +118,7 @@ func TestLiveAndBookWithGit(t *testing.T) {
 	if !strings.HasSuffix(b.Hooks(dir), "meus-hooks") || b.Toplevel(dir) != real {
 		t.Fatal("o livro não guardou as respostas do git")
 	}
-	s := b.Sure(func(ask func()) { ask() })
+	s := b.Sure(func(_ string, ask func()) { ask() })
 	if s.Toplevel(dir) != real || !strings.HasSuffix(s.Hooks(dir), "meus-hooks") || s.Origin(dir) != "" {
 		t.Fatal("Sure com as respostas já guardadas")
 	}
