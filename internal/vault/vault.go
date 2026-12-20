@@ -414,6 +414,56 @@ func (r *Repo) rev(ref string) string {
 	return out
 }
 
+// Head is the commit of HEAD, or "" when the vault has none.
+func (r *Repo) Head() string { return r.rev("HEAD") }
+
+// RemoteHas reports whether commit is in what the last fetch brought from the
+// remote (doc 06 §34.2: the remote already took a change whose answer was
+// lost).
+func (r *Repo) RemoteHas(commit string) bool {
+	if commit == "" || r.rev(remoteRef) == "" {
+		return false
+	}
+	_, err := git(context.Background(), r.Dir, nil, "merge-base", "--is-ancestor", commit, remoteRef)
+	return err == nil
+}
+
+// Commit is one commit of HEAD's line; Merge: it has more than one parent
+// (the join of a sync).
+type Commit struct {
+	SHA   string
+	Merge bool
+}
+
+// LineSince lists the commits of HEAD's first-parent line after base, the
+// newest first: what was committed here since base, with the joins of the
+// syncs (not the remote's commits they brought).
+func (r *Repo) LineSince(base string) ([]Commit, error) {
+	out, err := git(context.Background(), r.Dir, nil, "rev-list", "--first-parent", "--parents", base+"..HEAD")
+	if err != nil {
+		return nil, err
+	}
+	var list []Commit
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Fields(l)
+		if len(f) == 0 {
+			continue
+		}
+		list = append(list, Commit{SHA: f[0], Merge: len(f) > 2})
+	}
+	return list, nil
+}
+
+// ResetTo moves HEAD and the files it changed back to commit, keeping the
+// changes not committed of other files (git reset --keep): a change undone,
+// never a page's write still waiting for its commit.
+func (r *Repo) ResetTo(commit string) error {
+	if _, err := git(context.Background(), r.Dir, nil, "reset", "-q", "--keep", commit); err != nil {
+		return fmt.Errorf("desfazer no cofre: %w", err)
+	}
+	return nil
+}
+
 // Status describes the vault, without values or variable names.
 type Status struct {
 	Dir        string
