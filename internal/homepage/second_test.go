@@ -324,3 +324,80 @@ func hostPart(u string) string {
 	}
 	return p.Host
 }
+
+// T204: Procurar suggests the folder even with every project linked here,
+// and the search inside Ligar todas keeps the list open (with nothing found,
+// it says so instead of closing).
+func TestT204SuggestAndSearchInLigar(t *testing.T) {
+	s, _, _ := setup(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	_ = os.MkdirAll(filepath.Join(home, "source"), 0o755)
+	empty := filepath.Join(home, "vazia")
+	_ = os.MkdirAll(empty, 0o755)
+	var mu sync.Mutex
+	linked := true
+	s.Registry = func() RegView {
+		mu.Lock()
+		defer mu.Unlock()
+		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/ana/loja", Here: linked,
+			Folders: []RegFolder{{Path: filepath.Join(home, "source", "loja"), Mine: linked}}}}}
+	}
+	s.FoundFolders = func([]string) map[string]string { return nil }
+	s.LinkAll = func([]LinkPair) (string, error) { return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(page, `value="" placeholder="~/source"`) || strings.Contains(page, ">Ligar todas</a>") {
+		t.Error("com tudo ligado, o Procurar não sugere ~/source ou oferece o Ligar todas")
+	}
+	mu.Lock()
+	linked = false
+	mu.Unlock()
+	page, _ = do(t, http.MethodGet, u+"/projetos?ligar=todas", http.StatusOK)
+	i := strings.Index(page, `id="ligar-todas"`)
+	if i < 0 || !strings.Contains(page[i:], `<input type="hidden" name="ligar" value="todas">`) {
+		t.Fatal("a busca do Ligar todas não mantém a lista aberta")
+	}
+	page, _ = do(t, http.MethodGet, u+"/projetos?ligar=todas&pasta="+url.QueryEscape(empty), http.StatusOK)
+	if !strings.Contains(page, `id="ligar-todas"`) || !strings.Contains(page, "Nenhuma pasta encontrada") {
+		t.Error("procurar sem achar nada fechou o Ligar todas")
+	}
+}
+
+// T203: Ligar todas writes nothing on a computer not configured.
+func TestT203LigarTodasNotConfigured(t *testing.T) {
+	s, _, _ := setup(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	loja := filepath.Join(home, "source", "loja")
+	_ = os.MkdirAll(loja, 0o755)
+	var mu sync.Mutex
+	configured := true
+	status := s.Status
+	s.Status = func() Status {
+		st := status()
+		mu.Lock()
+		st.Configured = configured
+		mu.Unlock()
+		return st
+	}
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/ana/loja"}}}
+	}
+	s.FoundFolders = func([]string) map[string]string { return map[string]string{loja: "github.com/ana/loja"} }
+	called := false
+	s.LinkAll = func([]LinkPair) (string, error) { called = true; return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos?ligar=todas", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	mu.Lock()
+	configured = false
+	mu.Unlock()
+	if code, _ := postValues(t, u+"/projetos/ligar-todas", url.Values{"csrf": {csrf}, "ligar": {"aaaa1111aaaa1111:" + loja}}); code != http.StatusNotFound || called {
+		t.Fatalf("Ligar todas sem configuração = %d, gravou: %v", code, called)
+	}
+}

@@ -362,7 +362,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .LigarOpen}}<div class="modal open" id="ligar-todas" role="dialog" aria-labelledby="ligar-t"><div class="box wide">
 <div class="top"><div><h2 id="ligar-t">Ligar os projetos a pastas deste computador</h2><p>{{if eq .Unlinked 1}}1 projeto do cofre ainda não tem pasta aqui.{{else}}{{.Unlinked}} projetos do cofre ainda não têm pasta aqui.{{end}} Vem marcado só o que tem o mesmo repositório; o resto, confira e marque.</p></div><a class="x" href="{{.Base}}/projetos#" aria-label="Fechar">✕</a></div>
 {{if .LigarError}}<div class="err-msg" style="margin:0">{{.LigarError}}</div>{{end}}
-<form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0" data-eg="gravando"><label for="ligar-em" class="note" style="margin:0">Procurar projetos em…</label>
+<form method="get" action="{{.Base}}/projetos" class="bar" style="margin:0" data-eg="gravando"><input type="hidden" name="ligar" value="todas"><label for="ligar-em" class="note" style="margin:0">Procurar projetos em…</label>
 <input id="ligar-em" type="text" name="pasta" value="" placeholder="{{if .Suggest}}{{.Suggest}}{{else}}~/src{{end}}" aria-label="Pasta para procurar projetos"><button class="btn" type="submit" data-eg-texto="Procurando…">Procurar</button></form>
 {{if .LigarIn}}<p class="note" style="margin:0">Procurei em {{range $i, $d := .LigarIn}}{{if $i}}, {{end}}<span class="mono">{{$d}}</span>{{end}}.</p>{{end}}
 <form method="post" action="{{.Base}}/projetos/ligar-todas" style="display:flex;flex-direction:column;gap:14px" data-eg="ligar-todas">

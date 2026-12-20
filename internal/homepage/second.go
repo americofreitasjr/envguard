@@ -266,12 +266,13 @@ func (s *Server) fillLigar(d *pageData, r *http.Request, extra string, force boo
 	if s.FoundFolders == nil || s.LinkAll == nil || r == nil {
 		return
 	}
+	// Procurar suggests the folder even with every project linked here.
+	d.Suggest = suggestSearch(d.Reg)
 	free := unlinked(d.Reg)
 	d.Unlinked = len(free)
 	if len(free) == 0 {
 		return
 	}
-	d.Suggest = suggestSearch(d.Reg)
 	open := force || r.URL.Query().Get("ligar") == "todas"
 	if !open && extra == "" {
 		return
@@ -302,7 +303,7 @@ func (s *Server) fillLigar(d *pageData, r *http.Request, extra string, force boo
 // checked again here (a project of the list, without a folder here, and a
 // folder the picker accepts), no folder twice; then one write for all.
 func (s *Server) linkAll(r *http.Request) (string, error) {
-	if s.LinkAll == nil {
+	if s.LinkAll == nil || !s.status().Configured {
 		return "", errNotFound
 	}
 	v := s.regView()
