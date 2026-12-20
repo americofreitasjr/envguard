@@ -59,6 +59,7 @@ func TestBuildFromAudit(t *testing.T) {
 	auditPath := filepath.Join(dir, "audit.jsonl")
 	log := audit.Open(auditPath)
 	_ = log.Append("requested", "r1", map[string]any{"op": "run", "file": enc})
+	_ = log.Append("approved", "r1", map[string]any{"method": "oidc"})
 	_ = log.Append("init", "", map[string]any{"file": filepath.Join(dir, "apagado", ".env.enc")})
 	_ = log.Append("requested", "r2", map[string]any{"op": "run", "file": secret})              // not a .env.enc name
 	_ = log.Append("requested", "r3", map[string]any{"op": "run", "file": "relativo/.env.enc"}) // not absolute
@@ -239,6 +240,7 @@ func TestBuildExportAndJoin(t *testing.T) {
 	auditPath := filepath.Join(dir, "audit.jsonl")
 	log := audit.Open(auditPath)
 	_ = log.Append("requested", "r0", map[string]any{"op": "run", "file": a})
+	_ = log.Append("approved", "r0", map[string]any{"method": "oidc"})
 	_ = log.Append("requested", "r1", map[string]any{"op": "export_all", "files": []any{map[string]any{"path": a}, map[string]any{"path": b}}})
 	_ = log.Append("denied", "r1", map[string]any{"reason": "negado pelo usuário"})
 	_ = log.Append("requested", "r2", map[string]any{"op": "export_all", "files": []any{map[string]any{"path": b}}})
@@ -259,6 +261,61 @@ func TestBuildExportAndJoin(t *testing.T) {
 	}
 	if _, ok := m[old]; ok {
 		t.Error("caminho antigo do arquivo juntado continua no índice")
+	}
+}
+
+// T181 (doc 06 §31.6): Último uso counts only what happened. A request
+// denied, cancelled before the approval or expired does not change it; an
+// edit approved and closed without saving is "edit-open"; saved, "edited";
+// a run counts only when approved. The events stay as they are (G4).
+func TestLastUseOnlyWhatHappened(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	file := func(name string) string {
+		p := filepath.Join(dir, name, ".env.enc")
+		writeEnc(t, p, id, "X=1\n")
+		return p
+	}
+	denied, cancelled, expired, opened, saved, runOK, runDenied, later :=
+		file("negado"), file("cancelado"), file("expirado"), file("aberto"), file("salvo"), file("run"), file("runnegado"), file("depois")
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	log := audit.Open(auditPath)
+	req := func(rid, op, f string) { _ = log.Append("requested", rid, map[string]any{"op": op, "file": f}) }
+	req("e1", "edit", denied)
+	_ = log.Append("denied", "e1", map[string]any{"reason": "negado pelo usuário"})
+	req("e2", "edit", cancelled)
+	_ = log.Append("cancelled", "e2", nil)
+	req("e3", "edit", expired)
+	_ = log.Append("expired", "e3", nil)
+	req("e4", "edit", opened)
+	_ = log.Append("approved", "e4", map[string]any{"method": "totp"})
+	_ = log.Append("cancelled", "e4", nil) // closed without saving
+	req("e5", "edit", saved)
+	_ = log.Append("approved", "e5", map[string]any{"method": "totp"})
+	_ = log.Append("edited", "e5", map[string]any{"added": []any{}, "changed": []any{"X"}, "removed": []any{}})
+	req("r1", "run", runOK)
+	_ = log.Append("approved", "r1", map[string]any{"method": "oidc"})
+	req("r2", "run", runDenied)
+	_ = log.Append("denied", "r2", map[string]any{"reason": "negado pelo usuário"})
+	// A file used before keeps that use when a later request is denied.
+	req("r3", "run", later)
+	_ = log.Append("approved", "r3", map[string]any{"method": "oidc"})
+	req("e6", "edit", later)
+	_ = log.Append("denied", "e6", map[string]any{"reason": "negado pelo usuário"})
+
+	list, _ := Build(Options{AuditPath: auditPath, DeviceRecipient: id.Recipient().String()})
+	m := byFile(list)
+	for f, want := range map[string]string{
+		denied: "", cancelled: "", expired: "", opened: "edit-open", saved: "edited",
+		runOK: "run", runDenied: "", later: "run",
+	} {
+		p, ok := m[f]
+		if !ok {
+			t.Fatalf("%s fora do índice", f)
+		}
+		if p.LastOp != want || (want == "") != p.LastTime.IsZero() {
+			t.Errorf("%s: último uso %q em %v, quero %q", filepath.Base(filepath.Dir(f)), p.LastOp, p.LastTime, want)
+		}
 	}
 }
 

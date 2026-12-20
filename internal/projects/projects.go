@@ -167,7 +167,7 @@ func Build(opt Options) ([]Project, []string) {
 			s = &seen{}
 			paths[p] = s
 		}
-		if !t.IsZero() && t.After(s.time) {
+		if !t.IsZero() && !t.Before(s.time) { // the audit is in order: a later event of the same second wins
 			s.time, s.op = t, op
 		}
 		s.scan = s.scan || scan
@@ -178,13 +178,43 @@ func Build(opt Options) ([]Project, []string) {
 		if err != nil && !os.IsNotExist(err) {
 			notes = append(notes, "não foi possível ler toda a auditoria: "+err.Error())
 		}
+		// Último uso (doc 06 §31.6): run and edit count only what happened.
+		// The request names the file; its approval (run, edit opened) and
+		// the save (edited) of the same RequestID mark the use. A request
+		// denied, cancelled before the approval or expired does not count.
+		reqFiles := map[string][]string{}
+		reqOp := map[string]string{}
 		for _, ev := range events {
 			op := ev.Type
 			if o, ok := ev.Fields["op"].(string); ok && o != "" {
 				op = o
 			}
 			when := ev.Time
+			if ev.RequestID != "" && reqOp[ev.RequestID] != "" {
+				var use string
+				switch {
+				case ev.Type == "approved" && reqOp[ev.RequestID] == "run":
+					use = "run"
+				case ev.Type == "approved" && reqOp[ev.RequestID] == "edit":
+					use = "edit-open"
+				case ev.Type == "edited" && reqOp[ev.RequestID] == "edit":
+					use = "edited"
+				}
+				if use != "" {
+					for _, f := range reqFiles[ev.RequestID] {
+						add(f, use, when, false)
+					}
+					continue
+				}
+			}
 			switch {
+			case ev.Type == "requested" && (op == "run" || op == "edit"):
+				// Known, but not yet a use: only the approval counts.
+				when = time.Time{}
+				if ev.RequestID != "" {
+					reqOp[ev.RequestID] = op
+					reqFiles[ev.RequestID] = eventFiles(ev.Fields)
+				}
 			case ev.Type == "requested" && (op == "export" || op == "export_all"):
 				// Only the download marks a file as exported, never a
 				// request denied or cancelled (achado 65 da bateria de QA).
@@ -253,6 +283,27 @@ func Build(opt Options) ([]Project, []string) {
 		return out[i].Rel < out[j].Rel
 	})
 	return out, notes
+}
+
+// eventFiles are the paths an audit event names, in "file" or "files".
+func eventFiles(fields map[string]any) []string {
+	var out []string
+	if f, ok := fields["file"].(string); ok {
+		out = append(out, f)
+	}
+	if list, ok := fields["files"].([]any); ok {
+		for _, item := range list {
+			switch v := item.(type) {
+			case string:
+				out = append(out, v)
+			case map[string]any:
+				if s, ok := v["path"].(string); ok {
+					out = append(out, s)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // Scan walks dir for .env.enc files. It skips dependency and VCS folders and never

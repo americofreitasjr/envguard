@@ -2121,8 +2121,12 @@ func lastOpLabel(op string) string {
 	switch op {
 	case "run":
 		return "run"
-	case "edit":
+	case "edit": // audits before doc 06 §31.6
 		return "editor"
+	case "edit-open":
+		return "aberto"
+	case "edited":
+		return "editado"
 	case "export", "export_all":
 		return "exportado"
 	case "delete":
