@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/editor"
 )
 
@@ -59,5 +61,34 @@ func TestSavedSentence(t *testing.T) {
 	}
 	if got := savedSentence("", "/x/.env.enc", editor.Changes{}); got != "Salvo em .env. Reinicie o comando para usar os valores novos." {
 		t.Error(got)
+	}
+}
+
+// T180 (doc 06 §31.5): the originals are looked for in ~/Downloads and, in
+// the WSL, only in the Downloads of the current Windows user (from
+// %USERPROFILE%), never in another user's; the audit gets only the path.
+func TestDownloadDirsAndAudit(t *testing.T) {
+	profile := func() (string, error) { return "/mnt/c/Users/ana", nil }
+	got := downloadDirs("/home/ana", true, profile)
+	if len(got) != 2 || got[0] != filepath.Join("/home/ana", "Downloads") || got[1] != filepath.Join("/mnt/c/Users/ana", "Downloads") {
+		t.Errorf("WSL: %v", got)
+	}
+	if got := downloadDirs("/home/ana", false, profile); len(got) != 1 {
+		t.Errorf("fora do WSL: %v", got)
+	}
+	if got := downloadDirs("/home/ana", true, func() (string, error) { return "", errors.New("sem cmd.exe") }); len(got) != 1 {
+		t.Errorf("sem o perfil do Windows: %v", got)
+	}
+
+	tmp := t.TempDir()
+	app, _, _ := newTestApp(t, tmp)
+	path := filepath.Join(tmp, "Downloads", "dev.env")
+	if err := app.originalRemoved(path); err != nil {
+		t.Fatal(err)
+	}
+	events, _ := audit.ReadAll(app.AuditPath)
+	ev := events[len(events)-1]
+	if ev.Type != "original_removed" || len(ev.Fields) != 1 || ev.Fields["file"] != path {
+		t.Errorf("evento = %+v", ev)
 	}
 }

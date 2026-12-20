@@ -309,6 +309,8 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		RecoveryFolder:   a.recoveryFolderFromHome,
 		RecoveryDelete:   a.recoveryDeleteFromHome,
 		UploadStore:      sure.uploadStore,
+		Downloads:        a.homeDownloads(),
+		OriginalRemoved:  a.originalRemoved,
 		Organize:         a.organizeList,
 		OrganizeLink:     sure.organizeLink,
 		OrganizeTag:      sure.organizeTag,

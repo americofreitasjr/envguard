@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -380,5 +381,117 @@ func TestUploadNewProjectFolderByPicker(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.linked["a-organizar/hml.env.enc"] != nova || f.linked["a-organizar/dev.env.enc"] != "projeto:aaaa1111aaaa1111" {
 		t.Fatalf("ligações = %v", f.linked)
+	}
+}
+
+// T180 (doc 06 §31.5, R27): the Feito screen offers to delete a sent file
+// still in Downloads only with the same name, size and hash, a regular file
+// and not a link; Apagar checks the hash again before deleting and the audit
+// gets only the path; a name with ../ uses only its last component; only the
+// folders given are looked at (in the WSL, the current Windows user's).
+func TestRemoveOriginalAfterUpload(t *testing.T) {
+	s, _, _ := uploadServer(t)
+	root := t.TempDir()
+	dl := filepath.Join(root, "Downloads")
+	other := filepath.Join(root, "outro-usuario", "Downloads")
+	for _, d := range []string{dl, other} {
+		_ = os.MkdirAll(d, 0o755)
+	}
+	s.Downloads = func() []string { return []string{dl} }
+	var mu sync.Mutex
+	var removed []string
+	s.OriginalRemoved = func(path string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		removed = append(removed, path)
+		return nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dev, prd, hml, stg, up, qa := "A="+canary+"_dev\n", "A="+canary+"_prd\n", "A="+canary+"_hml\n", "A="+canary+"_stg\n", "A="+canary+"_up\n", "A="+canary+"_qa\n"
+	write(filepath.Join(dl, "dev.env"), dev)                                   // same: offered
+	write(filepath.Join(dl, "qa.env"), qa)                                     // same: offered
+	write(filepath.Join(dl, "prd.env"), strings.Replace(prd, "prd", "xyz", 1)) // same size, other content
+	write(filepath.Join(other, "hml.env"), hml)                                // another user's Downloads
+	_ = os.Symlink(filepath.Join(other, "hml.env"), filepath.Join(dl, "stg.env"))
+	write(filepath.Join(root, "up.env"), up) // ../up.env from Downloads: never looked at
+	write(filepath.Join(other, "stg.env"), stg)
+
+	body, ctype := multipartBody(t, csrf, true, part{"dev.env", dev}, part{"prd.env", prd}, part{"hml.env", hml}, part{"stg.env", stg}, part{"../up.env", up}, part{"qa.env", qa})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)[1]
+	code, _ := postForm(t, u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"guardar"}})
+	if code != http.StatusOK {
+		t.Fatalf("guardar = %d", code)
+	}
+	done, _ := do(t, http.MethodGet, u+"/projetos?envio="+id, http.StatusOK)
+	if strings.Count(done, "ainda está em Downloads, com o mesmo conteúdo.") != 2 || !strings.Contains(done, "<b>dev.env</b> ainda está em Downloads") || !strings.Contains(done, "<b>qa.env</b> ainda está em Downloads") {
+		t.Fatalf("oferta errada: %s", between(done, `id="destino-t"`, `class="actions"`))
+	}
+	if !strings.Contains(done, "Apague os arquivos originais.") {
+		t.Error("os que não foram achados perdem o aviso de hoje")
+	}
+	if strings.Contains(done, canary) {
+		t.Fatal("valor na página")
+	}
+	idx := regexp.MustCompile(`name="i" value="(\d+)"`).FindAllStringSubmatch(done, -1)
+	i, iqa := idx[0][1], idx[1][1]
+
+	// Changed after the offer: Apagar checks again and deletes nothing.
+	write(filepath.Join(dl, "qa.env"), strings.Replace(qa, "qa", "QA", 1))
+	if code, pg := postForm(t, u+"/enviar/apagar?envio="+id, url.Values{"csrf": {csrf}, "i": {iqa}}); code != http.StatusBadRequest || !strings.Contains(pg, "nada foi apagado") {
+		t.Errorf("hash diferente = %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dl, "qa.env")); err != nil {
+		t.Fatal("apagou um arquivo diferente do enviado")
+	}
+	if code, _ := postForm(t, u+"/enviar/apagar?envio="+id, url.Values{"i": {i}}); code != http.StatusForbidden {
+		t.Errorf("sem CSRF = %d", code)
+	}
+	code, pg := postForm(t, u+"/enviar/apagar?envio="+id, url.Values{"csrf": {csrf}, "i": {i}})
+	if code != http.StatusOK || !strings.Contains(pg, "dev.env foi apagado de Downloads.") {
+		t.Fatalf("apagar = %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dl, "dev.env")); !os.IsNotExist(err) {
+		t.Fatal("o original continua em Downloads")
+	}
+	for _, keep := range []string{filepath.Join(dl, "prd.env"), filepath.Join(other, "hml.env"), filepath.Join(root, "up.env"), filepath.Join(other, "stg.env")} {
+		if _, err := os.Stat(keep); err != nil {
+			t.Errorf("%s sumiu", keep)
+		}
+	}
+	mu.Lock()
+	if len(removed) != 1 || removed[0] != filepath.Join(dl, "dev.env") {
+		t.Errorf("auditoria = %v", removed)
+	}
+	mu.Unlock()
+	// No original left to offer: the next Feito drops the upload.
+	if pg, _ := do(t, http.MethodGet, u+"/projetos?envio="+id, http.StatusOK); strings.Contains(pg, "ainda está em Downloads") {
+		t.Error("oferta depois de apagar")
+	}
+	s.mu.Lock()
+	left := s.uploads[id]
+	s.mu.Unlock()
+	if left != nil {
+		t.Error("o envio continua na memória depois de apagar")
+	}
+	if code, _ := postForm(t, u+"/enviar/apagar?envio="+id, url.Values{"csrf": {csrf}, "i": {i}}); code != http.StatusBadRequest {
+		t.Errorf("apagar de novo = %d", code)
+	}
+}
+
+func TestOriginalName(t *testing.T) {
+	for in, want := range map[string]string{"dev.env": "dev.env", "../dev.env": "dev.env", `..\..\dev.env`: "dev.env", "..": "", "a..env": "", "c:dev.env": ""} {
+		if got := originalName(in); got != want {
+			t.Errorf("%q: %q, quero %q", in, got, want)
+		}
 	}
 }

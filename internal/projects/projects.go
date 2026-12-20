@@ -207,6 +207,9 @@ func Build(opt Options) ([]Project, []string) {
 					continue
 				}
 			}
+			if ev.Type == "original_removed" {
+				continue // a file of Downloads, not of a project (doc 06 §31.5)
+			}
 			switch {
 			case ev.Type == "requested" && (op == "run" || op == "edit"):
 				// Known, but not yet a use: only the approval counts.

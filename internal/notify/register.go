@@ -414,3 +414,17 @@ func winArg(s string) string {
 	}
 	return s
 }
+
+// WindowsUserProfile is the folder of the current Windows user (%USERPROFILE%)
+// as seen from WSL, through cmd.exe and wslpath, like install.sh finds
+// %LOCALAPPDATA% (doc 06 §31.5): never another user's folder.
+func WindowsUserProfile() (string, error) {
+	if !IsWSL() {
+		return "", ErrUnsupported
+	}
+	win, err := winEnv("USERPROFILE")
+	if err != nil {
+		return "", err
+	}
+	return wslpath(win)
+}

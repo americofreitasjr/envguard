@@ -222,9 +222,16 @@ type Server struct {
 	// UploadStore encrypts a sent file into "A organizar" (doc 06 §15.2);
 	// Organize lists that folder; OrganizeLink moves one of its files to a
 	// project; OrganizeTag and SetTag change a tag (§15.3).
-	UploadStore  func(name string, data []byte) (rel, tag string, err error)
-	Organize     func() []OrganizeFile
-	OrganizeLink func(rel, project, dir, name, tag string, merge bool) (string, error)
+	UploadStore func(name string, data []byte) (rel, tag string, err error)
+	// Downloads are the folders where the original of a sent file is looked
+	// for (doc 06 §31.5): ~/Downloads and, in the WSL, the Downloads of the
+	// current Windows user only. Nil: ~/Downloads.
+	Downloads func() []string
+	// OriginalRemoved records in the audit that the original at path was
+	// deleted (event original_removed, only the path).
+	OriginalRemoved func(path string) error
+	Organize        func() []OrganizeFile
+	OrganizeLink    func(rel, project, dir, name, tag string, merge bool) (string, error)
 	// Notice is an alert left by the background sending of the vault (doc 06
 	// §25.2), shown once on the next page.
 	Notice      func() string
@@ -818,6 +825,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/enviar", s.receive(host, base))
 	mux.HandleFunc(base+"/enviar/destino", s.actionW(host, base, "/projetos", s.destinationsW))
 	mux.HandleFunc(base+"/enviar/pasta", s.action(host, base, "/projetos", s.uploadFolder))
+	mux.HandleFunc(base+"/enviar/apagar", s.action(host, base, "/projetos", s.removeOriginal))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))

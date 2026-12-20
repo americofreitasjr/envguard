@@ -103,6 +103,7 @@ var typeLabels = map[string]string{
 	"projects":         "projetos",
 	"updated":          "atualizado",
 	"uninstalled":      "desinstalado",
+	"original_removed": "original apagado",
 }
 
 // fieldLabels names the audit fields in the details (achado A9 do manual);

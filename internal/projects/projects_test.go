@@ -302,9 +302,14 @@ func TestLastUseOnlyWhatHappened(t *testing.T) {
 	_ = log.Append("approved", "r3", map[string]any{"method": "oidc"})
 	req("e6", "edit", later)
 	_ = log.Append("denied", "e6", map[string]any{"reason": "negado pelo usuário"})
+	// A file deleted from Downloads (doc 06 §31.5) is not a project file.
+	_ = log.Append("original_removed", "", map[string]any{"file": filepath.Join(dir, "Downloads", "x.env.enc")})
 
 	list, _ := Build(Options{AuditPath: auditPath, DeviceRecipient: id.Recipient().String()})
 	m := byFile(list)
+	if _, ok := m[filepath.Join(dir, "Downloads", "x.env.enc")]; ok {
+		t.Error("o original apagado entrou no índice")
+	}
 	for f, want := range map[string]string{
 		denied: "", cancelled: "", expired: "", opened: "edit-open", saved: "edited",
 		runOK: "run", runDenied: "", later: "run",

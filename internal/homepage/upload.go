@@ -2,6 +2,7 @@ package homepage
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -49,16 +50,21 @@ type upFile struct {
 	New     bool // "Projeto novo, numa pasta…" was chosen
 	// Default marks the file as the folder's default (doc 06 §22.2).
 	Default bool
+	sum     [32]byte
+	size    int64
 }
 
 type pendingUpload struct {
-	id       string
-	files    []*upFile
-	deadline time.Time
-	timer    *time.Timer
-	done     []string // after Guardar: one line per file, shown once
-	ok, left int
-	examples []string
+	id    string
+	files []*upFile
+	// originals: the hash and the size of each file stored, to find the
+	// original in Downloads (doc 06 §31.5); they leave with the upload.
+	originals []original
+	deadline  time.Time
+	timer     *time.Timer
+	done      []string // after Guardar: one line per file, shown once
+	ok, left  int
+	examples  []string
 }
 
 // uploadView feeds the "Conferir" and "Feito" screens.
@@ -74,6 +80,10 @@ type uploadView struct {
 	// Examples are the commands for the files linked, with their real tag
 	// (doc 06 §30.7): never a tag the project does not have.
 	Examples []string
+	// Originals are the sent files still in Downloads with the same
+	// content (doc 06 §31.5); Stored is how many files were stored.
+	Originals []originalView
+	Stored    int
 }
 
 func wipe(b []byte) {
@@ -87,6 +97,10 @@ func (p *pendingUpload) wipe() {
 		wipe(f.data)
 		f.data = nil
 	}
+	for i := range p.originals {
+		p.originals[i] = original{}
+	}
+	p.originals = nil
 }
 
 func newID() string {
@@ -295,7 +309,11 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 				}
 				return
 			}
-			files = append(files, newUpFile(part.FileName(), data))
+			// Only the hash and the size stay, to find the original later
+			// (doc 06 §31.5); the bytes are wiped below.
+			f := newUpFile(part.FileName(), data)
+			f.sum, f.size = sha256.Sum256(data), int64(len(data))
+			files = append(files, f)
 		}
 		if len(files) == 0 {
 			fail("escolha pelo menos um arquivo")
@@ -318,6 +336,16 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			f.Project = project
 		}
 		id := s.hold(files)
+		s.mu.Lock()
+		if p := s.uploads[id]; p != nil {
+			for _, f := range files {
+				if f.Err == "" {
+					p.originals = append(p.originals, original{name: f.Name, size: f.size, sum: f.sum})
+				}
+				f.sum = [32]byte{}
+			}
+		}
+		s.mu.Unlock()
 		http.Redirect(w, r, base+"/projetos?envio="+id+"#enviar-destino", http.StatusSeeOther)
 	}
 }
@@ -521,7 +549,24 @@ func (s *Server) uploadPage(id string) *uploadView {
 	v := &uploadView{ID: id}
 	if p.done != nil {
 		v.Done, v.OK, v.Left, v.Examples = p.done, p.ok, p.left, p.examples
-		s.dropLocked(id)
+		for _, o := range p.originals {
+			if !o.gone {
+				v.Stored++
+			}
+		}
+		look := append([]original(nil), p.originals...)
+		s.mu.Unlock()
+		// The originals still in Downloads (doc 06 §31.5): read again only
+		// in memory, outside the lock. Without any, the upload goes now;
+		// with some, it waits for Apagar until its 10 minutes end.
+		v.Originals = s.findOriginals(look)
+		for i := range look {
+			look[i] = original{}
+		}
+		s.mu.Lock()
+		if s.uploads[id] == p && len(v.Originals) == 0 {
+			s.dropLocked(id)
+		}
 		s.mu.Unlock()
 		return v
 	}
