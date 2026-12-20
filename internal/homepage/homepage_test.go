@@ -1296,7 +1296,7 @@ func TestNamesOpenTheEditor(t *testing.T) {
 	if btn == nil {
 		t.Fatal("o nome não virou botão")
 	}
-	form := regexp.MustCompile(`<form id="` + btn[1] + `" method="post" action="[^"]*/editar" hidden><input type="hidden" name="csrf" value="([0-9a-f]+)"><input type="hidden" name="pasta_busca" value=""><input type="hidden" name="editar" value="([^"]+)"></form>`).FindStringSubmatch(body)
+	form := regexp.MustCompile(`<form id="` + btn[1] + `" method="post" action="[^"]*/editar" hidden><input type="hidden" name="csrf" value="([0-9a-f]+)"><input type="hidden" name="pasta_busca" value=""><input type="hidden" name="q" value=""><input type="hidden" name="filtro" value=""><input type="hidden" name="editar" value="([^"]+)"></form>`).FindStringSubmatch(body)
 	if form == nil || form[2] != enc {
 		t.Fatalf("formulário do nome ausente ou de outro arquivo: %v", form)
 	}

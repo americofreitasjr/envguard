@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1032,7 +1033,15 @@ func (s *Server) Run(ctx context.Context) error {
 			key = ""
 		}
 		file := files[0]
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + s.fileLabel(file), cont: true, kind: "editar"}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
+		// The search and the filter of the page stay (doc 06 §31.3): the
+		// way back is kept by the server with the operation, always
+		// /projetos, with only these two values (§27.3).
+		back := "/projetos"
+		if v := listQuery(r.PostFormValue("q"), r.PostFormValue("filtro")); v != "" {
+			back += "?" + v
+			r.URL.RawQuery = v // the result before the approval, too
+		}
+		return s.lend(r.Context(), w, base, back, "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + s.fileLabel(file), cont: true, kind: "editar"}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
 	mux.HandleFunc(base+"/volta", s.back(host, base))
 	first := ""
@@ -2106,6 +2115,22 @@ func toRow(p projects.Project) row {
 		rw.EditCmd = "cd " + shellQuote(p.Root) + " && envguard edit " + shellQuote(filepath.ToSlash(p.Rel))
 	}
 	return rw
+}
+
+// listQuery is the query of the Projetos page with its search and its
+// filter only, "" without them. The search is cut at 200 characters.
+func listQuery(q, filter string) string {
+	v := url.Values{}
+	if q = strings.TrimSpace(q); q != "" {
+		if len(q) > 200 {
+			q = q[:200]
+		}
+		v.Set("q", q)
+	}
+	if filter == "aviso" {
+		v.Set("filtro", "aviso")
+	}
+	return v.Encode()
 }
 
 func matches(p projects.Project, q string) bool {

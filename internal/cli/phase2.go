@@ -365,7 +365,40 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	}
 	fmt.Fprintf(stdout, "Salvo %s. Adicionadas: %s. Alteradas: %s. Removidas: %s.\n", a.fileLabel(target, req.Project),
 		listOrNone(changes.Added), listOrNone(changes.Changed), listOrNone(changes.Removed))
+	a.lend.setResult(savedSentence(editProject(req.Project, target), *file, changes))
 	return 0
+}
+
+// savedSentence is the home's sentence after a save (doc 06 §31.3): the
+// project, the file and the counts; only names and numbers, never values.
+func savedSentence(project, file string, ch editor.Changes) string {
+	name := strings.TrimSuffix(filepath.Base(file), ".enc")
+	where := name
+	if project != "" {
+		where = project + " (" + name + ")"
+	}
+	var parts []string
+	for _, c := range []struct {
+		n         int
+		one, many string
+	}{
+		{len(ch.Changed), "alterada", "alteradas"},
+		{len(ch.AddedOnly()), "nova", "novas"},
+		{len(ch.Renamed), "renomeada", "renomeadas"},
+		{len(ch.RemovedOnly()), "removida", "removidas"},
+	} {
+		switch {
+		case c.n == 1:
+			parts = append(parts, "1 "+c.one)
+		case c.n > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.many))
+		}
+	}
+	counts := ""
+	if len(parts) > 0 {
+		counts = ": " + strings.Join(parts, ", ")
+	}
+	return "Salvo em " + where + counts + ". Reinicie o comando para usar os valores novos."
 }
 
 // editProject is the project shown in the editor's header (achado 67 da

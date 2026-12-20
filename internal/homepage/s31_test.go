@@ -226,3 +226,69 @@ func TestAddFileToProject(t *testing.T) {
 		t.Fatalf("ligações = %v", f.linked)
 	}
 }
+
+// T178 (doc 06 §31.3): after saving in the editor, the home goes back to
+// Projetos with the search and the filter of the page, kept by the server
+// with the operation; the result is the short sentence. The way back never
+// comes from the page: a "volta" field is ignored.
+func TestEditBackKeepsSearch(t *testing.T) {
+	s, dir, _ := setup(t)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	const page1 = "http://127.0.0.1:41001/a/primeira"
+	const saved = "Salvo em api-pagamentos (.env): 1 alterada, 1 nova. Reinicie o comando para usar os valores novos."
+	decided := make(chan struct{})
+	s.Edit = func(w *Window, file, key string) (string, error) {
+		w.Open(page1)
+		<-decided
+		return saved, nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	hu, _ := url.Parse(u)
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	body, _ := do(t, http.MethodGet, u+"/projetos?q=pagamentos&filtro=aviso", http.StatusOK)
+	if !strings.Contains(body, `<input type="hidden" name="q" value="pagamentos"><input type="hidden" name="filtro" value="aviso">`) {
+		t.Fatal("o Editar não leva a busca e o filtro")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	resp, err := c.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}, "q": {"pagamentos"}, "filtro": {"aviso"}, "volta": {"http://evil.example/"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	close(decided)
+	r, err := c.Get(u + "/volta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != hu.Path+"/projetos?filtro=aviso&q=pagamentos" {
+		t.Fatalf("volta = %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	if b, _ := do(t, http.MethodGet, u+"/projetos?filtro=aviso&q=pagamentos", http.StatusOK); !strings.Contains(b, saved) {
+		t.Fatal("a home não mostrou a frase do salvo")
+	}
+
+	// An edit that ends before any page (an error, a file gone) keeps them too.
+	s.Edit = func(w *Window, file, key string) (string, error) { return "Nenhuma alteração.", nil }
+	resp, err = c.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}, "q": {"pagamentos"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if loc := resp.Header.Get("Location"); !strings.HasPrefix(loc, hu.Path+"/projetos?") || !strings.Contains(loc, "q=pagamentos") || !strings.Contains(loc, "aviso=") {
+		t.Fatalf("resultado sem a busca: %s", loc)
+	}
+}
+
+func TestListQuery(t *testing.T) {
+	if got := listQuery("  loja ", "aviso"); got != "filtro=aviso&q=loja" {
+		t.Error(got)
+	}
+	if got := listQuery("", "outro"); got != "" {
+		t.Error(got)
+	}
+	if got := listQuery(strings.Repeat("a", 300), ""); len(got) != len("q=")+200 {
+		t.Error(len(got))
+	}
+}

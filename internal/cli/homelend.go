@@ -29,6 +29,20 @@ type homeLend struct {
 	win    *homepage.Window
 	mu     sync.Mutex
 	denied string // the reason, once the approval was denied
+	// result is the home's sentence for the action, when it differs from
+	// the terminal's line (doc 06 §31.3: the edit saved).
+	result string
+}
+
+// setResult records the home's sentence of the action. Nil-safe: from the
+// terminal there is no home.
+func (l *homeLend) setResult(msg string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.result = msg
+	l.mu.Unlock()
 }
 
 // noteDenied records a denied approval, for the home's result. Nil-safe.
@@ -112,6 +126,11 @@ func (a *App) withHomeWindow(w *homepage.Window, ok, failed string, fn func(b *A
 	}
 	if code != 0 {
 		return "", errors.New(lastError(errs.String(), failed))
+	}
+	if ok == "" {
+		l.mu.Lock()
+		ok = l.result
+		l.mu.Unlock()
 	}
 	if ok == "" {
 		ok = lastLine(out.String())

@@ -3,6 +3,7 @@
 // batem, atualiza a contagem "N de M" e guarda ?q= no endereço. Compara só
 // nomes que a página já mostra (projeto, pasta, arquivo, tag e variáveis),
 // nunca valores. Sem script, a busca continua com Enter, no servidor.
+// O Editar leva a busca digitada, para a home voltar com ela.
 EG.comportamento("buscar", function (campo) {
   "use strict";
   var grupos = Array.prototype.slice.call(document.querySelectorAll("details.grp[data-busca]"));
@@ -33,6 +34,10 @@ EG.comportamento("buscar", function (campo) {
     });
     if (contagem) { contagem.textContent = String(Object.keys(arquivos).length); }
     if (vazio) { vazio.hidden = q === "" ? vazioAntes : cartoes > 0; }
+    // Editar leva a busca de volta à página (doc 06 §31.3).
+    document.querySelectorAll("form input[type=hidden][name=q]").forEach(function (oculto) {
+      oculto.value = campo.value.trim();
+    });
     var u = new URL(location.href);
     if (q === "") { u.searchParams.delete("q"); } else { u.searchParams.set("q", campo.value.trim()); }
     history.replaceState(null, "", u.pathname + u.search + u.hash);
