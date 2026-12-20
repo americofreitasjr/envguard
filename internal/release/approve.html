@@ -44,6 +44,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{if eq .Op "recovery-new"}}<div class="warnbox"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo. A antiga deixa de abrir.</b> Nenhum outro computador ganha acesso.</div>
 {{else if .KeyEnd}}<div class="dark"><div class="k">{{if eq .Op "recipients-add"}}CHAVE QUE VAI RECEBER ACESSO{{else}}CHAVE QUE VAI PERDER O ACESSO{{end}}</div><div class="v">{{visible .KeyHead}}{{visible .KeyEnd}}</div>
 <div class="end">Confira o final: <b>{{visible .KeyEnd}}</b></div></div>
+{{if .Actions}}<div class="warnbox"><b>Um pedido só, com duas ações:</b><ul class="list">{{range .Actions}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if eq .Op "recipients-add"}}<div class="warnbox"><b>Só autorize se você acabou de colar a chave do seu outro computador e o final é o mesmo que aparece nele.</b></div>{{end}}
 {{else if and .Argv (eq .Op "run")}}<div class="dark"><div class="k">COMANDO</div><div class="v">{{cmdline .Argv}}</div>{{if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
 {{else if .ChangeValue}}<div class="dark"><div class="k">{{.ChangeKey}}</div><div class="v">{{visible .ChangeValue}}</div>{{if .Back}}<div class="o">pedido pela home, nesta janela</div>{{else if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>

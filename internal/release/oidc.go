@@ -92,6 +92,9 @@ type approveData struct {
 	// (doc 06 §13.2-1: the person compares it with the other computer).
 	Subject         string
 	KeyHead, KeyEnd string
+	// Actions lists what one request does when it does more than one thing:
+	// the uninstall that also takes this computer's access (doc 06 §34.1).
+	Actions []string
 	// Side is the computer that asks, by the name the home shows
 	// ("Notebook da Ana", else "DEV-2024 · WSL (Ubuntu)"), shown before the
 	// folder (doc 06 §20.4). Display only: not part of the request hash.
@@ -164,6 +167,14 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 	if strings.HasPrefix(req.Op, "recipients-") && len(req.Argv) >= 3 && len(req.Argv[2]) > 8 {
 		k := req.Argv[2]
 		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
+	}
+	if k := UninstallRevokeKey(req); len(k) > 8 {
+		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
+		remove := "Remover o programa deste computador; a chave, o cofre e a auditoria continuam aqui."
+		if req.Argv[1] == "tudo" {
+			remove = "Remover o EnvGuard deste computador: o programa, a chave, o cofre local e a auditoria."
+		}
+		d.Actions = []string{remove, "Tirar o acesso deste computador ao cofre: os arquivos abaixo são cifrados de novo sem a chave dele, e a mudança vai ao repositório do cofre antes de qualquer remoção."}
 	}
 	d.RequestLine = requestLine(&d)
 	return d
@@ -250,6 +261,9 @@ func subject(req *request.Request) string {
 		}
 		return "Atualizar o EnvGuard"
 	case "uninstall":
+		if UninstallRevokeKey(req) != "" {
+			return "Desinstalar o EnvGuard deste computador e tirar o acesso dele ao cofre"
+		}
 		if len(req.Argv) > 1 && req.Argv[1] == "tudo" {
 			return "Desinstalar o EnvGuard deste computador (remover tudo)"
 		}
@@ -702,4 +716,18 @@ func windowNotice() string {
 		return appwindow.FallbackNotice
 	}
 	return ""
+}
+
+// UninstallRevokeMark, after the mode in the Argv of an uninstall, says the
+// request also takes this computer's key out of the vault; the key follows
+// (doc 06 §34.1).
+const UninstallRevokeMark = "tirar-acesso"
+
+// UninstallRevokeKey is the key an uninstall request takes out of the vault,
+// or "" when it only uninstalls.
+func UninstallRevokeKey(req *request.Request) string {
+	if req.Op != "uninstall" || len(req.Argv) < 4 || req.Argv[2] != UninstallRevokeMark {
+		return ""
+	}
+	return req.Argv[3]
 }
