@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -242,5 +243,49 @@ func TestUploadTakesExportedFile(t *testing.T) {
 	f.mu.Unlock()
 	if n := tempEntries(t); n != temps {
 		t.Fatalf("arquivos temporários: %d antes, %d depois", temps, n)
+	}
+}
+
+// T194, T196 (doc 06 §33.5): the Configuração shows the previous key still
+// here, with "Apagar a chave anterior", which sends no path; the modal of a
+// new key says the previous one still opens the history.
+func TestConfigPreviousRecoveryKey(t *testing.T) {
+	s, _, _ := setup(t)
+	base := s.Status
+	prevPath := "/home/ana/recuperacao-envguard.txt"
+	s.Status = func() Status {
+		st := base()
+		st.RecoveryRecipient = "age1recuperacao"
+		st.PreviousRecovery = []string{prevPath}
+		return st
+	}
+	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
+	called := 0
+	s.RecoveryPrevious = func() (string, error) { called++; return "Chave anterior apagada de " + prevPath + ".", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{
+		"Chave anterior em <span class=\"mono\">" + prevPath + "</span>.",
+		"Ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório.",
+		`action="` + pathOf(u) + `/config/recuperacao/apagar-anterior"`,
+		">Apagar a chave anterior</button>",
+		"A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Configuração sem %q", want)
+		}
+	}
+	form := page[strings.Index(page, "/config/recuperacao/apagar-anterior"):]
+	form = form[:strings.Index(form, "</form>")]
+	if strings.Contains(form, prevPath) || strings.Count(form, "<input") != 1 {
+		t.Error("o formulário manda mais que o token")
+	}
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	if code, _ := postValues(t, u+"/config/recuperacao/apagar-anterior", url.Values{"csrf": {csrf}}); code != http.StatusOK || called != 1 {
+		t.Fatalf("apagar = %d, %d chamadas", code, called)
+	}
+	if code, _ := postValues(t, u+"/config/recuperacao/apagar-anterior", url.Values{}); code != http.StatusForbidden || called != 1 {
+		t.Fatalf("sem token = %d", code)
 	}
 }

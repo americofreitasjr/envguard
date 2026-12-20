@@ -66,6 +66,10 @@ type Config struct {
 	TimeoutSec           int  `json:"timeout_sec"`
 	// RecoveryRecipient is the public key of the offline recovery identity, added by init.
 	RecoveryRecipient string `json:"recovery_recipient,omitempty"`
+	// RecoveryFile is where this computer wrote the current recovery key
+	// (doc 06 §33.5): a path, not a secret. The home checks it by the public
+	// key derived from the secret key inside, never by its name.
+	RecoveryFile string `json:"recovery_file,omitempty"`
 	// ReauthWindowSec is how long after a full authentication (login or code)
 	// run and edit are approved with the click alone. 0 (default) authenticates
 	// every request. Capped at MaxReauthWindowSec.

@@ -12,6 +12,8 @@ import (
 	"filippo.io/age"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/keystore"
 )
 
 // Chave de recuperação ainda neste computador (doc 06 §30.9): "Abrir a pasta"
@@ -44,36 +46,63 @@ func recoveryKeyOf(path, want string) bool {
 	if want == "" {
 		return false
 	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecoveryFile {
-		return false
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxRecoveryFile+1))
-	f.Close()
-	defer wipeBytes(data)
-	if err != nil || len(data) > maxRecoveryFile {
-		return false
-	}
-	ids, err := age.ParseIdentities(bytes.NewReader(data))
-	if err != nil {
-		return false
-	}
-	for _, id := range ids {
-		if x, ok := id.(*age.X25519Identity); ok && x.Recipient().String() == want {
+	for _, pub := range recoveryPubsOf(path) {
+		if pub == want {
 			return true
 		}
 	}
 	return false
 }
 
+// recoveryPubsOf are the public keys derived from the secret keys in path,
+// a regular file (not a link) of at most maxRecoveryFile bytes; nil
+// otherwise. The comment of the file is never read as a key. The bytes read
+// are zeroed.
+func recoveryPubsOf(path string) []string {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecoveryFile {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	// The file opened is the one checked: not swapped for a link meanwhile.
+	if st, err := f.Stat(); err != nil || !os.SameFile(info, st) {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxRecoveryFile+1))
+	defer wipeBytes(data)
+	if err != nil || len(data) > maxRecoveryFile {
+		return nil
+	}
+	ids, err := age.ParseIdentities(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, id := range ids {
+		if x, ok := id.(*age.X25519Identity); ok {
+			out = append(out, x.Recipient().String())
+		}
+	}
+	return out
+}
+
 func wipeBytes(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+}
+
+// currentRecoveryFileOf is currentRecoveryFile starting at the path the
+// device keeps (doc 06 §33.5), checked by the key inside it.
+func currentRecoveryFileOf(cfg keystore.Config) string {
+	if p := cfg.RecoveryFile; p != "" && isRecoveryName(filepath.Base(p)) && recoveryKeyOf(p, cfg.RecoveryRecipient) {
+		return p
+	}
+	return currentRecoveryFile(cfg.RecoveryRecipient)
 }
 
 // currentRecoveryFile is the file of the current recovery key still on this
@@ -122,7 +151,7 @@ func (a *App) recoveryFolderFromHome() error {
 	if dev == nil {
 		return errors.New("este computador ainda não foi configurado")
 	}
-	p := currentRecoveryFile(dev.Config.RecoveryRecipient)
+	p := currentRecoveryFileOf(dev.Config)
 	if p == "" {
 		return errors.New("a chave de recuperação não está mais neste computador")
 	}
@@ -136,7 +165,7 @@ func (a *App) recoveryDeleteFromHome() (string, error) {
 	if dev == nil {
 		return "", errors.New("este computador ainda não foi configurado")
 	}
-	p := currentRecoveryFile(dev.Config.RecoveryRecipient)
+	p := currentRecoveryFileOf(dev.Config)
 	if p == "" {
 		return "", errors.New("a chave de recuperação não está mais neste computador")
 	}
@@ -144,4 +173,98 @@ func (a *App) recoveryDeleteFromHome() (string, error) {
 		return "", err
 	}
 	return "Chave de recuperação apagada de " + p + ". Guarde bem a cópia que você fez; apagar remove o arquivo, mas não limpa o disco.", nil
+}
+
+// Chave de recuperação anterior (doc 06 §33.5, T194). "Anterior" is only a
+// public key that this installation registered as its recovery key (the
+// recovery_created events of its audit) and that is not the current one:
+// the key of the test installation (§23), of another vault, or the one
+// given in "Perdi meu computador", is never touched.
+
+// registeredRecoveries are the recovery keys this installation created.
+func (a *App) registeredRecoveries() map[string]bool {
+	out := map[string]bool{}
+	events, err := audit.ReadAll(a.auditPath())
+	if err != nil {
+		return out
+	}
+	for _, ev := range events {
+		if ev.Type != "recovery_created" {
+			continue
+		}
+		for _, k := range []string{"recipient", "previous"} {
+			if v, ok := ev.Fields[k].(string); ok && v != "" {
+				out[v] = true
+			}
+		}
+	}
+	return out
+}
+
+// previousRecoveryFiles are the files in Downloads or in the personal
+// folder, regular and named like the key, that hold a previous recovery key
+// of this installation.
+func (a *App) previousRecoveryFiles(cfg keystore.Config) []string {
+	prev := a.registeredRecoveries()
+	delete(prev, cfg.RecoveryRecipient)
+	if len(prev) == 0 {
+		return nil
+	}
+	var out []string
+	for _, dir := range recoveryDirs() {
+		matches, _ := filepath.Glob(filepath.Join(dir, "recuperacao-envguard*.txt"))
+		for _, m := range matches {
+			if isPreviousKey(m, prev, cfg.RecoveryRecipient) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// isPreviousKey: every key in path is one of prev, and none is current.
+func isPreviousKey(path string, prev map[string]bool, current string) bool {
+	if !isRecoveryName(filepath.Base(path)) || !inRecoveryDir(path) {
+		return false
+	}
+	pubs := recoveryPubsOf(path)
+	if len(pubs) == 0 {
+		return false
+	}
+	for _, p := range pubs {
+		if p == current || !prev[p] {
+			return false
+		}
+	}
+	return true
+}
+
+// recoveryPreviousDeleteFromHome is "Apagar a chave anterior" on the home:
+// the files are the ones the home finds and checks again, never a path of
+// the page.
+func (a *App) recoveryPreviousDeleteFromHome() (string, error) {
+	dev := a.loadDeviceQuiet()
+	if dev == nil {
+		return "", errors.New("este computador ainda não foi configurado")
+	}
+	prev := a.registeredRecoveries()
+	delete(prev, dev.Config.RecoveryRecipient)
+	files := a.previousRecoveryFiles(dev.Config)
+	if len(files) == 0 {
+		return "", errors.New("não há chave de recuperação anterior neste computador")
+	}
+	var gone []string
+	for _, p := range files {
+		if !isPreviousKey(p, prev, dev.Config.RecoveryRecipient) {
+			continue
+		}
+		if err := os.Remove(p); err != nil {
+			return "", errors.New("não foi possível apagar " + p + "; apague pelo gerenciador de arquivos")
+		}
+		gone = append(gone, p)
+	}
+	if len(gone) == 0 {
+		return "", errors.New("não há chave de recuperação anterior neste computador")
+	}
+	return "Chave anterior apagada de " + strings.Join(gone, ", ") + ". Apagar remove o arquivo, mas não limpa o disco.", nil
 }

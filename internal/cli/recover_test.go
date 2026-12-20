@@ -83,7 +83,11 @@ func TestNewRecoveryKeyFromHome(t *testing.T) {
 	mustRun(t, app, 0, "init", "--yes")
 	oldRec := mustDevice(t, app).Config.RecoveryRecipient
 
-	_ = os.WriteFile(filepath.Join(home, "recuperacao-envguard.txt"), []byte("antiga"), 0o600)
+	// The previous key, copied to the personal folder (doc 06 §33.5): known
+	// by the key inside it, never by the name alone.
+	oldData, _ := os.ReadFile(old)
+	_ = os.WriteFile(filepath.Join(home, "recuperacao-envguard.txt"), oldData, 0o600)
+	_ = os.WriteFile(filepath.Join(home, "recuperacao-envguard-9.txt"), []byte("outra coisa"), 0o600)
 	msg, err := app.newRecoveryKey()
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +97,7 @@ func TestNewRecoveryKeyFromHome(t *testing.T) {
 		t.Fatalf("chave fora de Downloads: %s", msg)
 	}
 	// Achado 89: o resultado pede para apagar a anterior e diz onde ela está.
-	if !strings.Contains(msg, "Apague também a chave anterior ("+filepath.Join(home, "recuperacao-envguard.txt")+")") || !strings.Contains(msg, "histórico") {
+	if !strings.Contains(msg, "Chave anterior em "+filepath.Join(home, "recuperacao-envguard.txt")+":") || !strings.Contains(msg, "histórico") || strings.Contains(msg, "envguard-9") {
 		t.Fatalf("resultado: %s", msg)
 	}
 	newRec := mustDevice(t, app).Config.RecoveryRecipient

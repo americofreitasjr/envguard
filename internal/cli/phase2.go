@@ -804,7 +804,7 @@ func (a *App) writeRecovery(dev *keystore.Device, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dev.Config.RecoveryRecipient = pub
+	dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = pub, path
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		os.Remove(path)
 		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)

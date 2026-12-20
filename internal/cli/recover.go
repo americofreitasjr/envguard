@@ -9,6 +9,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -112,13 +113,19 @@ func (a *App) recoverVault(identityPath string, rotate bool) int {
 		}
 		return code
 	}
-	dev.Config.RecoveryRecipient = oldRec
+	// The key given here (a pendrive, or pasted) is never kept as a path of
+	// this computer, nor registered as a key this installation created
+	// (doc 06 §33.5): "Apagar a chave anterior" never reaches it.
+	dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = oldRec, ""
 	if newRec != "" {
-		dev.Config.RecoveryRecipient = newRec
+		dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = newRec, newPath
 	}
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1
+	}
+	if newRec != "" {
+		_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": newRec})
 	}
 	a.setVaultRecovery(a.vaultRepo(dev), dev.Config.RecoveryRecipient)
 	fmt.Fprintln(stdout, "Seus segredos voltaram: este computador abre o cofre.")

@@ -312,6 +312,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		Protect:          a.protectInGit,
 		RecoveryFolder:   a.recoveryFolderFromHome,
 		RecoveryDelete:   a.recoveryDeleteFromHome,
+		RecoveryPrevious: a.recoveryPreviousDeleteFromHome,
 		UploadStore:      sure.uploadStore,
 		Downloads:        a.homeDownloads(),
 		OriginalRemoved:  a.originalRemoved,
@@ -459,7 +460,9 @@ func (a *App) homeStatus() homepage.Status {
 	if st.RecoveryRecipient != "" {
 		// Only the current key, by the public key derived from the secret
 		// key in the file (doc 06 §30.9).
-		st.RecoveryFile = currentRecoveryFile(cfg.RecoveryRecipient)
+		st.RecoveryFile = currentRecoveryFileOf(cfg)
+		// The previous keys of this installation still here (doc 06 §33.5).
+		st.PreviousRecovery = a.previousRecoveryFiles(cfg)
 	}
 	return st
 }

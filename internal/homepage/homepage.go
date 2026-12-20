@@ -55,8 +55,12 @@ type Status struct {
 	RecoveryRecipient string
 	DevicePath        string
 	RecoveryFile      string // the recovery key file still on this computer, if found
-	WindowSec         int
-	Windows           bool // running on Windows: the Event Log row applies
+	// PreviousRecovery are the files of previous recovery keys of this
+	// installation still in Downloads or in the personal folder (doc 06
+	// §33.5).
+	PreviousRecovery []string
+	WindowSec        int
+	Windows          bool // running on Windows: the Event Log row applies
 	// VaultExists: the vault's folder is here; VaultRemote: the address of
 	// its repository, "" without one (doc 06 §32.4).
 	VaultExists bool
@@ -224,6 +228,9 @@ type Server struct {
 	// a path.
 	RecoveryFolder func() error
 	RecoveryDelete func() (string, error)
+	// RecoveryPrevious is "Apagar a chave anterior" (doc 06 §33.5): the CLI
+	// finds and checks the files again; the page sends no path.
+	RecoveryPrevious func() (string, error)
 	// ProtectPlan and Protect are "Proteger um projeto" (doc 06 §13.1): the plan
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
@@ -454,7 +461,9 @@ type pageData struct {
 	NoTerminal bool
 	// RecoveryActions: Abrir a pasta and Já guardei: apagar daqui (§30.9).
 	RecoveryActions bool
-	Status          Status
+	// CanPrevious: "Apagar a chave anterior" (doc 06 §33.5).
+	CanPrevious bool
+	Status      Status
 	// GrantKey and GrantName prefill "Dar acesso a outro computador" (doc 06
 	// §20.3).
 	GrantKey, GrantName string
@@ -893,6 +902,12 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("confirme que copiou a chave para fora deste computador")
 		}
 		return s.RecoveryDelete()
+	}))
+	mux.HandleFunc(base+"/config/recuperacao/apagar-anterior", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.RecoveryPrevious == nil {
+			return "", errNotFound
+		}
+		return s.RecoveryPrevious()
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -1681,6 +1696,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		InWindow:        s.inWindow(),
 		NoTerminal:      s.NoTerminal,
 		RecoveryActions: s.RecoveryFolder != nil && s.RecoveryDelete != nil,
+		CanPrevious:     s.RecoveryPrevious != nil,
 		Install:         s.InstallName,
 		Csrf:            s.csrf,
 		CanExport:       s.Export != nil && st.Configured,
