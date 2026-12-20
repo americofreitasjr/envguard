@@ -437,7 +437,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 {{else if .Vault.Checking}}<div class="state" data-eg="acompanhar">
 <h2>Conferindo o envio…</h2>
-<p>Há {{if eq .Vault.Pending 1}}1 alteração{{else}}{{.Vault.Pending}} alterações{{end}} feita{{if ne .Vault.Pending 1}}s{{end}} fora da home. A próxima rodada confere e envia.</p>
+<p>Há {{if eq .Vault.Pending 1}}1 alteração{{else}}{{.Vault.Pending}} alterações{{end}} feita{{if ne .Vault.Pending 1}}s{{end}} fora da home que o repositório ainda não recebeu. Em instantes esta página mostra se falta enviar.</p>
 </div>
 {{else if .Vault.Pending}}<div class="state warn">
 <h2>{{if eq .Vault.Pending 1}}1 alteração ainda não enviada{{else}}{{.Vault.Pending}} alterações ainda não enviadas{{end}}</h2>

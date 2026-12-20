@@ -93,7 +93,7 @@ func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 	}
 	if q := a.send; q != nil && q.wake != nil && st.Remote != "" {
 		v.Sending = q.sendingNow()
-		if snap := q.snap.Load(); !v.Sending && v.Pending > 0 && snap != nil && time.Since(snap.at) < checkingFor {
+		if snap := q.snap.Load(); !v.Sending && v.Pending > 0 && snap != nil && snap.fresh && time.Since(snap.at) < checkingFor {
 			v.Checking = true
 		}
 	}

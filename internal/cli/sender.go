@@ -67,6 +67,10 @@ type syncOutcome struct {
 type gitSnapshot struct {
 	at    time.Time
 	vault vault.Status // Files is not filled: pages read the folder
+	// fresh: commits not sent appeared in this round, which did not send
+	// (a commit made in a terminal): the Cofre says "conferindo" for a
+	// moment, never after a sending that failed (doc 06 §32.2).
+	fresh bool
 }
 
 type gitQueue struct {
@@ -635,7 +639,7 @@ func (q *gitQueue) round() {
 		fmt.Fprintf(a.stderr(), "aviso: o cofre não foi enviado ao repositório (%v); vai no próximo envio\n", plainGitError(out.err))
 	}
 
-	snap := q.refresh(repo)
+	snap := q.refresh(repo, synced)
 	out.pending = snap.vault.Pending
 
 	q.mu.Lock()
@@ -709,11 +713,14 @@ func containsStr(list []string, s string) bool {
 }
 
 // refresh asks git what the pages show and publishes it at once.
-func (q *gitQueue) refresh(repo *vault.Repo) *gitSnapshot {
+func (q *gitQueue) refresh(repo *vault.Repo, synced bool) *gitSnapshot {
 	st := repo.Status()
 	st.Files = nil
 	q.book.Refresh()
 	s := &gitSnapshot{at: time.Now(), vault: st}
+	if prev := q.snap.Load(); !synced && st.Pending > 0 && (prev == nil || st.Pending > prev.vault.Pending) {
+		s.fresh = true
+	}
 	q.snap.Store(s)
 	return s
 }

@@ -267,6 +267,41 @@ func TestHomeVaultCheckingAndQueuedCommit(t *testing.T) {
 	}
 }
 
+// After a sending that failed, the commits not sent are pending, never
+// "conferindo" (which says they were made outside the home): only commits
+// that appeared in a round that did not send are "conferindo" (doc 06
+// §32.2). T184.
+func TestHomeVaultNotCheckingAfterFailedSend(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-32nf00aa11bb22cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	dev := mustDevice(t, app)
+	dev.Config.VaultRemote = filepath.Join(t.TempDir(), "nao-existe.git")
+	if err := keystore.Update(app.devicePath(), dev); err != nil {
+		t.Fatal(err)
+	}
+	app.send = newGitQueue(app)
+	defer app.send.close(30 * time.Second)
+	if err := os.WriteFile(filepath.Join(app.vaultDir(), "LEIA-ME.txt"), []byte("pela home\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.send.commit("teste", "LEIA-ME.txt")
+	if !app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	v := app.homeVault().view(nil, nil)
+	if v.Pending == 0 || v.Checking || v.Sending {
+		t.Fatalf("depois do envio que falhou: pendentes %d, conferindo %v, enviando %v", v.Pending, v.Checking, v.Sending)
+	}
+	// A refresh right after, with nothing new: still not "conferindo".
+	app.send.add(gitEvent{kind: evRefresh})
+	if !app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	if v := app.homeVault().view(nil, nil); v.Checking {
+		t.Fatal("conferindo sem alteração nova feita fora da home")
+	}
+}
+
 // vaultRemoteApp is a configured computer with a vault holding one project
 // (origin git@github.com:acme/loja.git), whose approvals are counted.
 func vaultRemoteApp(t *testing.T) (*App, *bytes.Buffer, *int) {
@@ -537,3 +572,4 @@ func TestHomeGhDetectedOnceByGitQueue(t *testing.T) {
 		t.Fatalf("detecção: %v", got)
 	}
 }
+
