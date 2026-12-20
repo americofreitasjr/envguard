@@ -11,6 +11,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/americofreitasjr/envguard/internal/gitinfo"
 )
 
 // T181 (doc 06 §31.6): the Último uso column says "aberto" for an edit
@@ -292,6 +295,11 @@ func TestListQuery(t *testing.T) {
 	if got := listQuery(strings.Repeat("a", 300), ""); len(got) != len("q=")+200 {
 		t.Error(len(got))
 	}
+	// Cut at 200 bytes, never in the middle of a letter.
+	v, _ := url.ParseQuery(listQuery("a"+strings.Repeat("ç", 150), ""))
+	if q := v.Get("q"); !utf8.ValidString(q) || len(q) != 199 {
+		t.Errorf("busca cortada no meio de uma letra: %q", q)
+	}
 }
 
 // T179 (doc 06 §31.4): in Conferir, "Escolher a pasta…" of a new project
@@ -493,5 +501,38 @@ func TestOriginalName(t *testing.T) {
 		if got := originalName(in); got != want {
 			t.Errorf("%q: %q, quero %q", in, got, want)
 		}
+	}
+}
+
+// remoteGit answers git questions with a remote that carries a token in the
+// address, as "git remote get-url" may.
+type remoteGit struct{ root, remote string }
+
+func (g remoteGit) Toplevel(dir string) string {
+	if strings.HasPrefix(dir, g.root) {
+		return g.root
+	}
+	return ""
+}
+func (g remoteGit) Origin(string) string { return g.remote }
+func (g remoteGit) FilesState(string, []string) gitinfo.State {
+	return gitinfo.State{Uncommitted: map[string]bool{}, Ignored: map[string]bool{}, Untracked: map[string]bool{}}
+}
+func (g remoteGit) Hooks(string) string { return "" }
+
+// T176 (doc 06 §31.1): the names the filter compares are those the page
+// shows: the address of the project's git remote, which is not shown and may
+// carry a token, never goes to the page.
+func TestSearchNamesWithoutRemote(t *testing.T) {
+	s, dir, _ := setup(t)
+	s.Git = remoteGit{root: filepath.Join(dir, "api-pagamentos"), remote: "https://ana:" + canary + "-token@github.com/ana/api.git"}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(page, `data-busca="`) {
+		t.Fatal("sem os nomes do filtro")
+	}
+	if strings.Contains(page, canary) || strings.Contains(page, "github.com/ana/api") {
+		t.Error("o endereço do remote foi para a página")
 	}
 }

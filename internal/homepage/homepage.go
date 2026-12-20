@@ -24,6 +24,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
@@ -2135,6 +2136,9 @@ func listQuery(q, filter string) string {
 	if q = strings.TrimSpace(q); q != "" {
 		if len(q) > 200 {
 			q = q[:200]
+			for len(q) > 0 && !utf8.ValidString(q) { // never half a letter
+				q = q[:len(q)-1]
+			}
 		}
 		v.Set("q", q)
 	}
