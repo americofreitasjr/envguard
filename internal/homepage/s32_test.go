@@ -1,6 +1,7 @@
 package homepage
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -111,4 +112,47 @@ func listFiles(t *testing.T, dir string) string {
 		return nil
 	})
 	return b.String()
+}
+
+// Configuração has "Repositório do cofre" with the address and Trocar
+// repositório…; a refusal shows in the modal, before any approval (doc 06
+// §32.4). T186.
+func TestConfigVaultRepository(t *testing.T) {
+	s, _, _ := setup(t)
+	base := s.Status
+	s.Status = func() Status {
+		st := base()
+		st.VaultExists = true
+		st.VaultRemote = "git@github.com:ana/envguard-cofre.git"
+		return st
+	}
+	connected := 0
+	s.VaultTest = func(u string) error {
+		if strings.Contains(u, "loja") {
+			return errors.New("esse é o repositório do projeto loja. Use um repositório só para o cofre")
+		}
+		return nil
+	}
+	s.VaultConnect = func(*Window, string) (string, error) { connected++; return "ok", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{"Repositório do cofre", "git@github.com:ana/envguard-cofre.git", "Trocar repositório…", `id="conectar"`, "O repositório antigo continua com as versões cifradas que já recebeu.", pathOf(u) + "/configuracao/repositorio"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Configuração sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	code, b := postValues(t, u+"/configuracao/repositorio", url.Values{"csrf": {csrf}, "url": {"git@github.com:ana/loja.git"}})
+	if code != http.StatusBadRequest || !strings.Contains(b, "repositório do projeto loja") || !strings.Contains(b, `class="modal open" id="conectar"`) || !strings.Contains(b, `value="git@github.com:ana/loja.git"`) {
+		t.Fatalf("recusa: %d", code)
+	}
+	if connected != 0 {
+		t.Fatal("pediu aprovação para o endereço recusado")
+	}
+	// Without a remote: Conectar repositório….
+	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
+	if page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK); !strings.Contains(page, "Conectar repositório…") || strings.Contains(page, "repositório antigo") {
+		t.Error("Configuração sem Conectar repositório…")
+	}
 }

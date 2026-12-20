@@ -486,6 +486,10 @@ func (a *App) vaultSync(args []string) int {
 
 // vaultRemote saves the remote URL in the device after a full authentication:
 // redirecting the vault's pushes is a configuration change (doc 05 §5, C8).
+// Before the approval it refuses the address of a project and a repository
+// with content that is not this vault (doc 06 §32.4, R21); the address is
+// saved only after the sync with it works, so a failure keeps the previous
+// one.
 func (a *App) vaultRemote(url string) int {
 	stderr, out := a.stderr(), a.stdout()
 	dev := a.loadDevice()
@@ -501,31 +505,97 @@ func (a *App) vaultRemote(url string) int {
 		fmt.Fprintln(out, "Nada a mudar: o cofre já usa esse repositório.")
 		return 0
 	}
-	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
-	defer stop()
-	var empty bool
-	var err error
-	a.inGit(func(*App) { empty, err = vault.LsRemote(ctx, url) }) // in the home, the git queue (doc 06 §25.8)
-	if err != nil {
-		fmt.Fprintf(stderr, "erro: %v\n", plainGitError(err))
+	if err := a.projectRemote(url); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
+	ctx, stop := signal.NotifyContext(a.baseCtx(), os.Interrupt)
+	defer stop()
+	var kind vault.RemoteState
+	var err error
+	a.inGit(func(*App) { kind, err = a.vaultRemoteKind(ctx, dev, url) }) // in the home, the git queue (doc 06 §25.8)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	empty := kind == vault.RemoteEmpty
 	// The remote is already the one on the device: only the folder is missing,
 	// nothing to authorize.
-	if !same {
-		if code := a.authorizeConfig(dev, []string{"vault", "remote", url}, func() map[string]any {
-			before := dev.Config.VaultRemote
-			dev.Config.VaultRemote = url
-			return map[string]any{"vault_remote": url, "previous_vault_remote": before}
-		}); code != 0 {
-			return code
-		}
-		fmt.Fprintf(out, "Repositório do cofre: %s\n", url)
-		fmt.Fprintln(out, "Mesmo privado, o repositório mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
+	if same {
+		code := 0
+		a.inGit(func(b *App) { code = b.vaultRemoteGit(ctx, dev, url, empty) })
+		return code
 	}
-	code := 0
-	a.inGit(func(b *App) { code = b.vaultRemoteGit(ctx, dev, url, empty) })
-	return code
+	before := dev.Config.VaultRemote
+	code := a.authorizeConfigAfter(dev, []string{"vault", "remote", url}, func() map[string]any {
+		dev.Config.VaultRemote = url
+		return map[string]any{"vault_remote": url, "previous_vault_remote": before}
+	}, func() int {
+		code := 0
+		a.inGit(func(b *App) { code = b.vaultRemoteGit(ctx, dev, url, empty) })
+		return code
+	}, func() { dev.Config.VaultRemote = before })
+	if code != 0 {
+		if before != "" {
+			fmt.Fprintf(stderr, "O cofre continua com o repositório anterior: %s\n", before)
+		}
+		return code
+	}
+	fmt.Fprintf(out, "Repositório do cofre: %s\n", url)
+	if before != "" {
+		fmt.Fprintln(out, "O repositório antigo continua com as versões cifradas que já recebeu.")
+	}
+	fmt.Fprintln(out, "Mesmo privado, o repositório mostra quais projetos você tem e os nomes das variáveis; os valores continuam cifrados.")
+	return 0
+}
+
+// errNotThisVault refuses a repository with content that is not this vault
+// (doc 06 §32.4).
+var errNotThisVault = errors.New("esse repositório já tem conteúdo e não é este cofre. Use um repositório vazio e privado, só para o cofre")
+
+// vaultRemoteKind asks what url holds and refuses a repository with content
+// that is not a vault: refs without main, or a main that is neither in this
+// vault's history nor a vault's tree (doc 06 §32.4). Nothing is sent to url.
+func (a *App) vaultRemoteKind(ctx context.Context, dev *keystore.Device, url string) (vault.RemoteState, error) {
+	local := ""
+	if repo := a.vaultRepo(dev); repo.Exists() {
+		local = repo.Dir
+	}
+	kind, err := vault.RemoteKindFor(ctx, url, local)
+	if err != nil {
+		return kind, plainGitError(err)
+	}
+	if kind == vault.RemoteContent {
+		return kind, errNotThisVault
+	}
+	return kind, nil
+}
+
+// projectRemote refuses the address of a known project (doc 06 §32.4): the
+// remote of a folder of the index, or a project of the registry. SSH and
+// HTTPS of the same repository, with or without .git, are the same address.
+// It asks git nothing: in the home, the answers are the git queue's.
+func (a *App) projectRemote(url string) error {
+	want := strings.ToLower(vault.NormalizeRemote(url))
+	if want == "" {
+		return nil
+	}
+	refuse := func(name string) error {
+		return fmt.Errorf("esse é o repositório do projeto %s. Use um repositório só para o cofre", name)
+	}
+	if reg, _, err := a.loadRegistry(); err == nil && reg != nil {
+		for _, id := range reg.IDs() {
+			if _, p := reg.Resolve(id); p != nil && strings.ToLower(p.Entry) == want {
+				return refuse(p.Name)
+			}
+		}
+	}
+	for root, entry := range a.knownRoots(nil) {
+		if entry != "" && strings.ToLower(entry) == want {
+			return refuse(filepath.Base(root))
+		}
+	}
+	return nil
 }
 
 // vaultRemoteGit is the part of vaultRemote that runs git after the approval.
@@ -575,6 +645,13 @@ func (a *App) vaultRemoteGit(ctx context.Context, dev *keystore.Device, url stri
 // authorizeConfig asks for a full authentication, then applies change and
 // saves the device. change returns the audit fields.
 func (a *App) authorizeConfig(dev *keystore.Device, argv []string, change func() map[string]any) int {
+	return a.authorizeConfigAfter(dev, argv, change, nil, nil)
+}
+
+// authorizeConfigAfter is authorizeConfig with a step between the change and
+// saving the device: apply runs after the approval, with the change made in
+// memory; if it fails, undo puts the device back and nothing is saved.
+func (a *App) authorizeConfigAfter(dev *keystore.Device, argv []string, change func() map[string]any, apply func() int, undo func()) int {
 	stderr := a.stderr()
 	req, err := a.pageReq(request.NewNoFile("config", argv))
 	if err != nil {
@@ -595,6 +672,14 @@ func (a *App) authorizeConfig(dev *keystore.Device, argv []string, change func()
 		return auditFailed(stderr, err)
 	}
 	fields := change()
+	if apply != nil {
+		if code := apply(); code != 0 {
+			if undo != nil {
+				undo()
+			}
+			return code
+		}
+	}
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1

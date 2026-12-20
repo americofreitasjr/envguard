@@ -3,15 +3,21 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
 )
 
 // Doc 06 §32 (Cofre e repositório, issue #23).
@@ -259,4 +265,155 @@ func TestHomeVaultCheckingAndQueuedCommit(t *testing.T) {
 	if !sending {
 		t.Fatal("com um commit na fila, o Cofre não diz enviando")
 	}
+}
+
+// vaultRemoteApp is a configured computer with a vault holding one project
+// (origin git@github.com:acme/loja.git), whose approvals are counted.
+func vaultRemoteApp(t *testing.T) (*App, *bytes.Buffer, *int) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não instalado")
+	}
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	gitT(t, tmp, "init", "-q")
+	gitT(t, tmp, "remote", "add", "origin", "git@github.com:acme/loja.git")
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	if err := os.WriteFile(".env", []byte("SECRET=EGCAN-32rm00aa11bb22cc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, app, 0, "init", "--yes")
+	asked := 0
+	app.Releaser = func(keystore.Config) release.Releaser {
+		return fakeReleaser{fn: func(context.Context, *request.Request) (*release.Grant, error) { asked++; return testGrant, nil }}
+	}
+	return app, out, &asked
+}
+
+// bareWith is a bare repository with one branch holding files (name ->
+// content), in commits, one per map.
+func bareWith(t *testing.T, branch string, commits ...map[string]string) string {
+	t.Helper()
+	bare := filepath.Join(t.TempDir(), "repo.git")
+	gitT(t, t.TempDir(), "init", "-q", "--bare", bare)
+	if len(commits) == 0 {
+		return bare
+	}
+	work := t.TempDir()
+	gitT(t, work, "init", "-q", "-b", branch)
+	gitT(t, work, "config", "user.email", "t@example.com")
+	gitT(t, work, "config", "user.name", "t")
+	for i, files := range commits {
+		for name, content := range files {
+			p := filepath.Join(work, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		gitT(t, work, "add", "-A")
+		gitT(t, work, "commit", "-q", "-m", fmt.Sprintf("c%d", i))
+	}
+	gitT(t, work, "push", "-q", bare, branch)
+	return bare
+}
+
+// Trocar o repositório refuses, before the approval and without sending
+// anything: the address of a project (SSH or HTTPS), a repository with refs
+// but no main, a main that is not a vault's (without downloading the
+// project's history). The new address is saved only after the sync with it
+// works; if it fails, the previous one stays (doc 06 §32.4, R21). T186.
+func TestVaultRemoteRefusesWhatIsNotThisVault(t *testing.T) {
+	app, out, asked := vaultRemoteApp(t)
+	first := bareWith(t, "main")
+	mustRun(t, app, 0, "vault", "remote", first)
+	if got := mustDevice(t, app).Config.VaultRemote; got != first {
+		t.Fatalf("primeiro endereço: %q", got)
+	}
+	*asked = 0
+
+	project := bareWith(t, "main", map[string]string{"README.md": "projeto\n"}, map[string]string{"src/app.go": "package app\n"})
+	projectFirst := strings.Fields(gitT(t, project, "rev-list", "--max-parents=0", "main"))[0]
+	other := bareWith(t, "dev", map[string]string{"README.md": "outro\n"})
+	foreignVault := bareWith(t, "main", map[string]string{"projetos.json": "{}\n", "github.com/x/y/.env.enc": "cifrado\n"})
+	for _, c := range []struct {
+		url, want string
+	}{
+		{"https://github.com/acme/loja.git", "repositório do projeto loja"},
+		{"git@github.com:acme/loja", "repositório do projeto loja"},
+		{"https://GitHub.com/acme/loja", "repositório do projeto loja"},
+		{other, "já tem conteúdo e não é este cofre"},
+		{project, "já tem conteúdo e não é este cofre"},
+	} {
+		out.Reset()
+		before := ""
+		if filepath.IsAbs(c.url) {
+			before = gitT(t, c.url, "for-each-ref")
+		}
+		if code := app.Main([]string{"vault", "remote", c.url}); code == 0 {
+			t.Errorf("%s aceito", c.url)
+		}
+		if !strings.Contains(out.String(), c.want) {
+			t.Errorf("%s: saída sem %q: %s", c.url, c.want, out.String())
+		}
+		if *asked != 0 {
+			t.Fatalf("%s pediu aprovação antes de recusar", c.url)
+		}
+		if got := mustDevice(t, app).Config.VaultRemote; got != first {
+			t.Fatalf("%s: endereço gravado %q", c.url, got)
+		}
+		if before != "" && gitT(t, c.url, "for-each-ref") != before {
+			t.Errorf("%s recebeu algo", c.url)
+		}
+	}
+	// In the home, the page refuses the project's address before the
+	// approval, too.
+	if err := app.homeVault().test("https://github.com/acme/loja.git"); err == nil || !strings.Contains(err.Error(), "repositório do projeto loja") {
+		t.Fatalf("a home aceitou o endereço do projeto: %v", err)
+	}
+	// The project's history was never brought into the vault.
+	if _, err := gitRun(app.vaultDir(), "cat-file", "-e", projectFirst+"^{commit}"); err == nil {
+		t.Fatal("o histórico do projeto veio para o cofre")
+	}
+
+	// A vault that is not this one passes the check, but the sync with it
+	// fails: the address is not saved, the previous one stays.
+	out.Reset()
+	if code := app.Main([]string{"vault", "remote", foreignVault}); code == 0 {
+		t.Fatal("cofre de outra história conectado")
+	}
+	if *asked != 1 {
+		t.Fatalf("aprovações: %d", *asked)
+	}
+	if got := mustDevice(t, app).Config.VaultRemote; got != first {
+		t.Fatalf("endereço gravado depois da falha: %q", got)
+	}
+	if !strings.Contains(out.String(), "continua com o repositório anterior") {
+		t.Errorf("saída: %s", out.String())
+	}
+
+	// A repository with this vault's history (a copy of the first) and an
+	// empty one are accepted, and saved after the sync.
+	copyOf := filepath.Join(t.TempDir(), "copia.git")
+	gitT(t, t.TempDir(), "clone", "-q", "--bare", first, copyOf)
+	for _, u := range []string{copyOf, bareWith(t, "main")} {
+		out.Reset()
+		if code := app.Main([]string{"vault", "remote", u}); code != 0 {
+			t.Fatalf("%s recusado: %s", u, out.String())
+		}
+		if got := mustDevice(t, app).Config.VaultRemote; got != u {
+			t.Fatalf("endereço não gravado: %q", got)
+		}
+		if !strings.Contains(out.String(), "O repositório antigo continua com as versões cifradas que já recebeu.") {
+			t.Errorf("sem o aviso do repositório antigo: %s", out.String())
+		}
+	}
+}
+
+func gitRun(dir string, args ...string) (string, error) {
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	return string(out), err
 }

@@ -555,6 +555,16 @@ const (
 // last commit of main (depth 1) into a temporary bare repository, removed
 // after; what comes is the vault's ciphertext, never a value in plain text.
 func RemoteKind(ctx context.Context, remote string) (RemoteState, error) {
+	return RemoteKindFor(ctx, remote, "")
+}
+
+// RemoteKindFor is RemoteKind for a vault that already exists in local (doc
+// 06 §32.4): a main whose last commit is already in the local vault is this
+// vault's, without fetching anything. Otherwise the main is fetched with depth
+// 1 into a temporary bare repository, never into the vault (a shallow fetch
+// would cut the vault's history), and only its tree is looked at: the
+// history of a project's repository is never downloaded.
+func RemoteKindFor(ctx context.Context, remote, local string) (RemoteState, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return 0, ErrNoGit
 	}
@@ -567,14 +577,19 @@ func RemoteKind(ctx context.Context, remote string) (RemoteState, error) {
 	if strings.TrimSpace(out) == "" {
 		return RemoteEmpty, nil
 	}
-	hasMain := false
+	hasMain, head := false, ""
 	for _, line := range strings.Split(out, "\n") {
 		if f := strings.Fields(line); len(f) == 2 && f[1] == "refs/heads/"+Branch {
-			hasMain = true
+			hasMain, head = true, f[0]
 		}
 	}
 	if !hasMain {
 		return RemoteContent, nil
+	}
+	if local != "" && validSHA(head) {
+		if _, err := git(ctx, local, nil, "cat-file", "-e", head+"^{commit}"); err == nil {
+			return RemoteVault, nil
+		}
 	}
 	tmp, err := os.MkdirTemp("", "envguard-repo-")
 	if err != nil {
@@ -595,6 +610,19 @@ func RemoteKind(ctx context.Context, remote string) (RemoteState, error) {
 		return RemoteVault, nil
 	}
 	return RemoteContent, nil
+}
+
+// validSHA accepts a commit name as ls-remote gives it.
+func validSHA(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // isVaultTree: the files of a vault's tree: at the root only the vault's own

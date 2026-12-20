@@ -467,14 +467,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <p class="note">A chave de recuperação também abre todos os arquivos e não aparece nesta lista. Dar e tirar acesso pedem {{$.AuthAsk}}.</p>
 {{end}}
 
-{{if .Vault.Exists}}{{if not .Vault.Remote}}<div class="modal{{if eq .Reopen "conectar"}} open{{end}}" id="conectar" role="dialog" aria-labelledby="conectar-t"><div class="box">
-<div class="top"><div><h2 id="conectar-t">Conectar o repositório do cofre</h2><p>Crie um repositório vazio e <b>privado</b> e cole o endereço. Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{if eq .Reopen "conectar"}}{{.Base}}/cofre{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
-{{if eq .Reopen "conectar"}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
-<form method="post" action="{{.Base}}/cofre/remote" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<input type="text" name="url" value="{{.RemoteURL}}" placeholder="git@github.com:voce/envguard-cofre.git" style="font-family:var(--mono)" aria-label="Endereço do repositório">
-<p class="note" style="margin:0">Usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Mesmo privado, o repositório mostra os nomes dos projetos e das variáveis; os valores vão cifrados.</p>
-<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Testar e conectar</button></div></form>
-</div></div>{{end}}
+{{if .Vault.Exists}}{{if not .Vault.Remote}}{{template "conectar" .}}{{end}}
 
 {{if .Vault.Readable}}<div class="modal{{if eq .Reopen "dar-acesso"}} open{{end}}" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
 <div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="{{if eq .Reopen "dar-acesso"}}{{.Base}}/cofre{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
@@ -525,6 +518,10 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div></div>{{end}}
 {{if .Status.DeviceRecipient}}<div class="crow"><div class="grow"><b>Chave deste computador</b><div>Pública, não é segredo. Cole no outro computador para dar acesso a este.</div><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador" style="margin-bottom:0"></div></div>{{end}}
 </section>
+{{if .CanRepo}}<section id="repositorio"><h2>Repositório do cofre</h2>
+<div class="crow"><div class="grow"><b>{{if .Status.VaultRemote}}<span class="mono">{{.Status.VaultRemote}}</span>{{else}}Nenhum{{end}}</b><div>{{if .Status.VaultRemote}}Guarda a cópia cifrada do cofre fora deste computador e leva os segredos ao outro computador.{{else}}Sem ele, perder este computador é perder os arquivos do cofre.{{end}}</div></div><a class="btn{{if not .Status.VaultRemote}} primary{{end}}" href="#conectar">{{if .Status.VaultRemote}}Trocar repositório…{{else}}Conectar repositório…{{end}}</a></div>
+</section>
+{{template "conectar" .}}{{end}}
 {{with .Update}}<section id="versao"><h2>Versão</h2>
 <div class="crow"><div class="grow"><b>EnvGuard {{.Current}}</b><div>Executável do {{.Which}}.{{if .Checking}} Verificando…{{else if .Error}} {{.Error}}{{else if .Latest}} A versão <b>{{.Latest}}</b> está disponível.{{else if .Checked}} Esta é a versão mais nova.{{end}}</div></div>
 {{if and .Latest .CanInstall}}<a class="btn primary" href="#atualizar">Atualizar para {{.Latest}}</a>{{else}}<form method="post" action="{{$.Base}}/atualizacao/verificar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Verificar atualização</button></form>{{end}}</div>
@@ -634,6 +631,15 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </body>
 </html>
 
+{{define "conectar"}}<div class="modal{{if eq .Reopen "conectar"}} open{{end}}" id="conectar" role="dialog" aria-labelledby="conectar-t"><div class="box">
+<div class="top"><div><h2 id="conectar-t">{{if .Status.VaultRemote}}Trocar o repositório do cofre{{else}}Conectar o repositório do cofre{{end}}</h2><p>Crie um repositório vazio e <b>privado</b>, só para o cofre, e cole o endereço. Pede {{.AuthAsk}}.</p></div><a class="x" href="{{if eq .Reopen "conectar"}}{{.Base}}/{{.ConnectPage}}{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
+{{if eq .Reopen "conectar"}}{{if .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}{{end}}
+<form method="post" action="{{.Base}}/{{if eq .ConnectPage "configuracao"}}configuracao/repositorio{{else}}cofre/remote{{end}}" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<input type="text" name="url" value="{{.RemoteURL}}" placeholder="git@github.com:voce/envguard-cofre.git" style="font-family:var(--mono)" aria-label="Endereço do repositório">
+<p class="note" style="margin:0">Usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Mesmo privado, o repositório mostra os nomes dos projetos e das variáveis; os valores vão cifrados. O repositório de um projeto e um repositório com outro conteúdo são recusados.</p>
+{{if .Status.VaultRemote}}<p class="note" style="margin:0">O repositório antigo continua com as versões cifradas que já recebeu.</p>{{end}}
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Testar e conectar</button></div></form>
+</div></div>{{end}}
 {{define "recuperacao-botoes"}}<form method="post" action="{{.Base}}/config/recuperacao/pasta"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Abrir a pasta</button></form><a class="btn primary" href="{{.Base}}/configuracao#apagar-recuperacao">Já guardei: apagar daqui</a>{{end}}
 {{define "pastas"}}{{$n := 0}}{{range .Folders}}{{if .Mine}}{{if $n}} · {{end}}{{.Path}}{{$n = 1}}{{end}}{{end}}{{if not .Here}}sem pasta neste computador{{end}}{{end}}
 {{define "seletor"}}{{with .Picker}}<div class="modal open" id="seletor" role="dialog" aria-labelledby="sel-t"><div class="box">

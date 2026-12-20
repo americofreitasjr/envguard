@@ -550,6 +550,10 @@ type pageData struct {
 	Reopen    string
 	RemoteURL string
 	LinkName  string // project name of LinkEntry
+	// CanRepo shows "Repositório do cofre" in Configuração; ConnectPage is
+	// where the connect modal is ("cofre" or "configuracao") (doc 06 §32.4).
+	CanRepo     bool
+	ConnectPage string
 	// Changed: files of the vault changed outside EnvGuard, by their
 	// project (Cofre).
 	Changed []string
@@ -677,19 +681,25 @@ func (s *Server) Run(ctx context.Context) error {
 		s.syncState(conflicts, err)
 		return msg, err
 	}))
-	mux.HandleFunc(base+"/cofre/remote", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
-		if s.VaultTest == nil || s.VaultConnect == nil {
-			return "", errNotFound
-		}
-		u := strings.TrimSpace(r.PostFormValue("url"))
-		if u == "" {
-			return "", fmt.Errorf("informe o endereço do repositório")
-		}
-		if err := s.VaultTest(u); err != nil {
-			return "", err
-		}
-		return s.lend(r.Context(), w, base, "/cofre", connectNotice(s.status()), opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
-	}))
+	// Conectar or Trocar repositório, from the Cofre or from Configuração
+	// (doc 06 §32.4): the refusals come before the approval.
+	connect := func(page string) http.HandlerFunc {
+		return s.actionW(host, base, page, func(w http.ResponseWriter, r *http.Request) (string, error) {
+			if s.VaultTest == nil || s.VaultConnect == nil {
+				return "", errNotFound
+			}
+			u := strings.TrimSpace(r.PostFormValue("url"))
+			if u == "" {
+				return "", fmt.Errorf("informe o endereço do repositório")
+			}
+			if err := s.VaultTest(u); err != nil {
+				return "", err
+			}
+			return s.lend(r.Context(), w, base, page, connectNotice(s.status()), opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
+		})
+	}
+	mux.HandleFunc(base+"/cofre/remote", connect("/cofre"))
+	mux.HandleFunc(base+"/configuracao/repositorio", connect("/configuracao"))
 	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
 			return "", errNotFound
@@ -1870,6 +1880,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		// §32.1): the projects, the search and choosing a folder are on
 		// Projetos.
 		d.Page, d.Title = "cofre", "Cofre"
+		d.ConnectPage = "cofre"
 		q := r.URL.Query()
 		if s.Vault != nil {
 			d.Vault = s.Vault(nil, nil)
@@ -1940,6 +1951,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 		}
 		d.CanConfig = st.Configured && s.SetWindow != nil
+		d.CanRepo = st.Configured && st.VaultExists && s.VaultTest != nil && s.VaultConnect != nil
+		d.ConnectPage = "configuracao"
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		if s.Update != nil {
 			u := s.Update()
@@ -2219,7 +2232,7 @@ func (s *Server) inWindow() bool {
 // modal (achado 84), like Ligar and Trocar tag.
 func (s *Server) refill(d *pageData, r *http.Request) {
 	switch {
-	case strings.HasSuffix(r.URL.Path, "/cofre/remote"):
+	case strings.HasSuffix(r.URL.Path, "/cofre/remote"), strings.HasSuffix(r.URL.Path, "/configuracao/repositorio"):
 		d.RemoteURL, d.Reopen = strings.TrimSpace(r.PostFormValue("url")), "conectar"
 	case strings.HasSuffix(r.URL.Path, "/cofre/acesso"):
 		d.GrantKey, d.GrantName, d.Reopen = strings.TrimSpace(r.PostFormValue("chave")), GrantName(r.PostFormValue("nome")), "dar-acesso"

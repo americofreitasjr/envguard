@@ -463,6 +463,10 @@ func (h *homeVault) test(url string) error {
 	if dev := h.device(); dev != nil && dev.Config.VaultRemote == url && h.a.vaultRepo(dev).Exists() {
 		return errors.New("o cofre já usa esse repositório")
 	}
+	// The address of a project, before any approval (doc 06 §32.4).
+	if err := h.a.projectRemote(url); err != nil {
+		return err
+	}
 	if h.a.send != nil && h.a.send.wake != nil {
 		// In the home, the address is tried by the git queue, before the
 		// approval, in connect (doc 06 §25.8): the page runs no git.
@@ -476,8 +480,9 @@ func (h *homeVault) test(url string) error {
 // page before any approval (achado A5 do manual).
 func (h *homeVault) tryRemote(url string) error {
 	var err error
-	h.a.inGit(func(*App) { _, err = vault.LsRemote(context.Background(), url) })
-	return plainGitError(err)
+	dev := h.device()
+	h.a.inGit(func(b *App) { _, err = b.vaultRemoteKind(context.Background(), dev, url) })
+	return err
 }
 
 // connect saves the remote after a full authentication, approved in the
@@ -488,7 +493,11 @@ func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
 			return "", err
 		}
 	}
-	return h.a.withHomeWindow(w, "Repositório conectado ao cofre.", "o repositório não foi conectado", func(b *App) int {
+	ok := "Repositório conectado ao cofre."
+	if dev := h.device(); dev != nil && dev.Config.VaultRemote != "" && dev.Config.VaultRemote != url {
+		ok = "Repositório do cofre trocado. O repositório antigo continua com as versões cifradas que já recebeu."
+	}
+	return h.a.withHomeWindow(w, ok, "o repositório não foi conectado", func(b *App) int {
 		code := b.vaultRemote(url)
 		if code != 0 {
 			fmt.Fprintln(h.a.stderr(), "EnvGuard: o repositório do cofre não foi gravado.")
