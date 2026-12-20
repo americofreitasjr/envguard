@@ -86,6 +86,32 @@ func findPasskey(cfg keystore.Config, id string) (keystore.Passkey, bool) {
 	return keystore.Passkey{}, false
 }
 
+// addPasskeyFromHome is Cadastrar passkey on the home: the code (or the
+// login) approves in the home's window, the registration page follows in
+// it, and at the end it goes back to Configuração (doc 06 §29.2). The way
+// back is the process's; the registration page takes no address.
+func (a *App) addPasskeyFromHome(w *homepage.Window, kind, name string) (string, error) {
+	return a.withHomeWindow(w, "Passkey cadastrada. A próxima aprovação já pode usar a passkey.", "a passkey não foi cadastrada", func(b *App) int {
+		if err := b.addPasskey(kind, name); err != nil {
+			fmt.Fprintf(b.stderr(), "erro: a passkey não foi cadastrada: %v\n", err)
+			return 1
+		}
+		return 0
+	})
+}
+
+// removePasskeyFromHome is Remover passkey on the home, approved in its
+// window (doc 06 §29.2).
+func (a *App) removePasskeyFromHome(w *homepage.Window, id string) (string, error) {
+	return a.withHomeWindow(w, "Passkey removida.", "a passkey não foi removida", func(b *App) int {
+		if err := b.removePasskey(id); err != nil {
+			fmt.Fprintf(b.stderr(), "erro: a passkey não foi removida: %v\n", err)
+			return 1
+		}
+		return 0
+	})
+}
+
 // addPasskey registers a passkey: the code or the login first, then the
 // registration page, on localhost, in the same window.
 func (a *App) addPasskey(kind, name string) error {
@@ -115,6 +141,9 @@ func (a *App) addPasskey(kind, name string) error {
 	added := false
 	cont := release.RegisterPasskey(release.PasskeyRegistration{
 		UserID: userID, Existing: dev.Config.Passkeys, Kind: kind, Name: name, Now: a.now,
+		// In the home's window, the end of the registration goes back to
+		// the home (doc 06 §29.2): fixed by this process.
+		Back: a.lend.handed,
 		Save: func(p keystore.Passkey) error {
 			cur := a.loadDeviceQuiet()
 			if cur == nil {

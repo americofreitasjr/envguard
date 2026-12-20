@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -15,11 +16,37 @@ import (
 // Configuração na home (doc 06 §13.2-3): changes that decide who can release
 // the secrets ask for the code or the login; the page only starts them.
 
-// setWindowFromHome changes the window without new code (approval in a new window).
-func (a *App) setWindowFromHome(sec int) {
-	if code := a.setReauthWindow(sec); code != 0 {
-		fmt.Fprintln(a.stderr(), "EnvGuard: o intervalo não foi mudado.")
+// setWindowFromHome changes the window without new code, approved in the
+// home's window (doc 06 §29.2). The home writes the result from the
+// configuration; "Negado." when the approval was denied.
+func (a *App) setWindowFromHome(w *homepage.Window, sec int) (string, error) {
+	return a.withHomeWindow(w, "", "o intervalo não foi mudado", func(b *App) int {
+		code := b.setReauthWindow(sec)
+		if code != 0 {
+			fmt.Fprintln(a.stderr(), "EnvGuard: o intervalo não foi mudado.")
+		}
+		return code
+	})
+}
+
+// newRecoveryFromHome is Criar outra chave de recuperação on the home: the
+// approval, when the vault has files, comes in the home's window (doc 06
+// §29.2). Its error says which unused file to delete, so it is kept even
+// when the approval was denied.
+func (a *App) newRecoveryFromHome(w *homepage.Window) (string, error) {
+	var msg string
+	var err error
+	denied, _ := a.withHomeWindow(w, "", "", func(b *App) int {
+		msg, err = b.newRecoveryKey()
+		return 0
+	})
+	if err != nil {
+		if strings.HasPrefix(denied, "Negado") {
+			return "", fmt.Errorf("negado: %w", err)
+		}
+		return "", err
 	}
+	return msg, nil
 }
 
 // newRecoveryKey creates a recovery key in Downloads and, with one approval,
@@ -112,13 +139,18 @@ func otherRecoveryFiles(path string) []string {
 }
 
 // includeRecovery adds the recovery key to vault files that do not open with
-// it (one approval).
-func (a *App) includeRecovery() {
-	dev := a.loadDevice()
-	if dev == nil || dev.Config.RecoveryRecipient == "" {
-		return
-	}
-	if code := a.cmdRecipients([]string{"add", dev.Config.RecoveryRecipient, "--cofre"}); code != 0 {
-		fmt.Fprintln(a.stderr(), "EnvGuard: a chave de recuperação não foi incluída.")
-	}
+// it (one approval, in the home's window, doc 06 §29.2).
+func (a *App) includeRecovery(w *homepage.Window) (string, error) {
+	return a.withHomeWindow(w, "Pronto: todos os arquivos do cofre abrem com a chave de recuperação.", "a chave de recuperação não foi incluída", func(b *App) int {
+		dev := b.loadDevice()
+		if dev == nil || dev.Config.RecoveryRecipient == "" {
+			fmt.Fprintln(b.stderr(), "erro: este computador não tem chave de recuperação")
+			return 1
+		}
+		code := b.cmdRecipients([]string{"add", dev.Config.RecoveryRecipient, "--cofre"})
+		if code != 0 {
+			fmt.Fprintln(a.stderr(), "EnvGuard: a chave de recuperação não foi incluída.")
+		}
+		return code
+	})
 }

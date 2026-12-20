@@ -49,7 +49,7 @@ func (s *Server) deletable(st Status) map[string]bool {
 	return ok
 }
 
-func (s *Server) deleteAction(r *http.Request) (string, error) {
+func (s *Server) deleteAction(w http.ResponseWriter, r *http.Request, base string) (string, error) {
 	st := s.status()
 	if !s.canDelete(st) {
 		return "", errNotFound
@@ -77,14 +77,17 @@ func (s *Server) deleteAction(r *http.Request) (string, error) {
 			return "", fmt.Errorf("para confirmar, digite: %s", want)
 		}
 	}
-	if err := s.start(func() { s.Delete(list) }); err != nil {
-		return "", err
-	}
-	what := "o arquivo sai"
+	// The approval comes in the home's window and goes back to Projetos
+	// with the result (doc 06 §29.2); the notice of the open operation
+	// names it (§29.3).
+	what, name := "o arquivo sai", "excluir 1 arquivo"
 	if len(list) > 1 {
-		what = fmt.Sprintf("os %d arquivos saem", len(list))
+		what, name = fmt.Sprintf("os %d arquivos saem", len(list)), fmt.Sprintf("excluir %d arquivos", len(list))
 	}
-	return "A aprovação abriu numa nova janela. Depois de aprovar, " + what + ". Para reimportar, use Proteger um projeto → Enviar arquivos.", nil
+	later := "A aprovação abriu numa nova janela. Depois de aprovar, " + what + ". Para reimportar, use Proteger um projeto → Enviar arquivos."
+	return s.lend(r.Context(), w, base, "/projetos", later, opKind{what: name}, func(win *Window) (string, error) {
+		return s.Delete(win, list)
+	})
 }
 
 // fillDelete sets the Excluir modals of the Projetos page. err is the error of

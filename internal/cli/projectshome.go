@@ -482,27 +482,39 @@ func (a *App) removeProjectFolder(dir string) (string, error) {
 // resignRegistry signs again this machine's section after it was changed
 // outside EnvGuard (doc 06 §24.3): an approval with full authentication that
 // lists the folders, like a configuration change.
-func (a *App) resignRegistry() {
+// It runs from the home, in its window (doc 06 §29.2): the result goes back
+// to Projetos.
+func (a *App) resignRegistry(w *homepage.Window) (string, error) {
+	return a.withHomeWindow(w, "Pronto: as pastas deste computador voltam a valer.", "as pastas não foram gravadas de novo", func(b *App) int {
+		return b.resignRegistryNow()
+	})
+}
+
+func (a *App) resignRegistryNow() int {
+	fail := func(msg string) int {
+		fmt.Fprintln(a.stderr(), "erro: "+msg)
+		return 1
+	}
 	s, ok := a.regSigner()
 	if !ok {
-		return
+		return fail("este computador ainda não foi configurado")
 	}
 	reg, _, err := a.loadRegistry()
 	if err != nil {
-		return
+		return fail(err.Error())
 	}
 	m := reg.Machines[s.Recipient]
 	if m == nil {
-		return
+		return fail("este computador não tem pastas no registro de projetos")
 	}
 	req, err := a.pageReq(request.NewNoFile("projects", []string{"envguard", "home", "regravar pastas"}))
 	if err != nil {
-		return
+		return fail(err.Error())
 	}
 	for _, f := range sortedKeys(m.Folders) {
 		req.Files = append(req.Files, request.FileRef{Path: f})
 	}
-	a.authorizeRequest(req, "projects", func() (map[string]any, error) {
+	return a.authorizeRequest(req, "projects", func() (map[string]any, error) {
 		unlock := a.lockVault()
 		defer unlock()
 		reg, _, err := a.loadRegistry()

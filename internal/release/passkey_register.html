@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<div class="card solo" data-eg="aprovar">
+<div class="card solo" data-eg="aprovar"{{if .Back}} data-volta="{{.Back}}"{{end}}>
 <div><h1>Cadastrar a passkey</h1><div class="sub">Aprovado. Agora confirme no {{if .Computer}}computador{{else if eq .Kind "celular"}}celular (escaneie o QR que o navegador mostrar){{else}}navegador e toque na chave{{end}}.</div></div>
 <div class="facts"><div><div class="k">Tipo</div><div class="v">{{.Label}}</div></div><div><div class="k">Nome</div><div class="v">{{.Name}}</div></div></div>
 {{if .Computer}}<div class="warnbox">Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar.</div>{{end}}

@@ -231,8 +231,9 @@ func TestOpenOperationNamesProject(t *testing.T) {
 	}
 }
 
-// Novo 31: a operação com janela própria diz o que está aberto e, quando a
-// ação conta a página dela, tem "Voltar à operação aberta".
+// Novo 31 e T156 (doc 06 §29.2): Atualizar, a única operação que ainda
+// aprova numa janela própria, diz o que está aberto e, quando a ação conta a
+// página dela, tem "Voltar à operação aberta".
 func TestOwnWindowOperation(t *testing.T) {
 	s, _, _ := setup(t)
 	var waiting atomic.Bool
@@ -240,13 +241,15 @@ func TestOwnWindowOperation(t *testing.T) {
 	page, closeApproval := fakeApproval(t, &waiting)
 	defer closeApproval()
 	release := make(chan struct{})
-	s.SetWindow = func(sec int) { s.OwnWindow(page); <-release }
+	s.Update = func() UpdateView { return UpdateView{Current: "0.4.0", Latest: "0.5.0", CanInstall: true} }
+	s.UpdateInstall = func() { s.OwnWindow(page); <-release }
+	s.SetWindow = func(*Window, int) (string, error) { t.Error("outra operação começou"); return "", nil }
 	u, stop := serve(t, s)
 	defer stop()
 	defer close(release)
 	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
 	csrf := csrfRe.FindStringSubmatch(body)[1]
-	_ = postFollow(t, u+"/config/intervalo", url.Values{"csrf": {csrf}, "segundos": {"300"}})
+	_ = postFollow(t, u+"/atualizacao/instalar", url.Values{"csrf": {csrf}})
 	var b string
 	for i := 0; i < 50; i++ {
 		b, _ = do(t, http.MethodGet, u+"/cofre", http.StatusOK)
@@ -254,12 +257,12 @@ func TestOwnWindowOperation(t *testing.T) {
 			break
 		}
 	}
-	for _, want := range []string{"Operação aberta: mudar o intervalo", `href="` + page + `"`, "Voltar à operação aberta", "Aprove ou negue na janela dela."} {
+	for _, want := range []string{"Operação aberta: atualizar o EnvGuard", `href="` + page + `"`, "Voltar à operação aberta", "Aprove ou negue na janela dela."} {
 		if !strings.Contains(b, want) {
 			t.Errorf("aviso sem %q", want)
 		}
 	}
-	if code, eb := postValues(t, u+"/config/intervalo", url.Values{"csrf": {csrf}, "segundos": {"300"}}); code != http.StatusBadRequest || !strings.Contains(eb, "outra operação aberta (mudar o intervalo)") {
+	if code, eb := postValues(t, u+"/config/intervalo", url.Values{"csrf": {csrf}, "segundos": {"300"}}); code != http.StatusBadRequest || !strings.Contains(eb, "outra operação aberta (atualizar o EnvGuard)") {
 		t.Errorf("segundo clique: %d", code)
 	}
 	// Not a local page: ignored.
@@ -347,7 +350,7 @@ func TestVaultLinkConflictAndSyncFail(t *testing.T) {
 func TestUninstallKeepsOnlyWhatApplies(t *testing.T) {
 	s, _, _ := setup(t) // app autenticador, fora do Windows
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux"} }
-	s.UninstallRun = func(all, revoke bool) {}
+	s.UninstallRun = func(w *Window, all, revoke bool) {}
 	u, stop := serve(t, s)
 	defer stop()
 	b, _ := do(t, http.MethodGet, u+"/desinstalar", http.StatusOK)

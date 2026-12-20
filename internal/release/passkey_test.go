@@ -405,3 +405,57 @@ func TestPasskeyCodeAlreadyUsed(t *testing.T) {
 		t.Fatalf("grant=%+v err=%v", g, err)
 	}
 }
+
+// T156 (doc 06 §29.2): in the home's window, the registration page goes back
+// to the home given by the process (data-volta and the answer's volta); a
+// "volta" sent in the form is ignored, and an address that is not a local
+// page is never used.
+func TestRegisterPasskeyGoesBackToHome(t *testing.T) {
+	code, _ := totp.Code(testTOTPSecret, totpNow)
+	for _, c := range []struct{ back, want string }{
+		{testHome, testHome},
+		{"https://evil.example/", ""},
+	} {
+		a := passkeytest.New()
+		var wg sync.WaitGroup
+		o := &TOTP{
+			Config:    keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: testTOTPSecret, TimeoutSec: 5},
+			Localhost: true,
+			Out:       &bytes.Buffer{},
+			Now:       func() time.Time { return totpNow },
+			OpenBrowser: func(u string) error {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					cl := noRedirectClient()
+					page := bodyString(t, mustGet(t, cl, u, http.StatusOK))
+					resp := mustPostForm(t, cl, u+"/approve", url.Values{"csrf": {extractCSRF(t, page)}, "code": {code}}, http.StatusSeeOther)
+					loc := resp.Header.Get("Location")
+					drain(resp)
+					reg := bodyString(t, mustGet(t, cl, origin(t, u)+loc, http.StatusOK))
+					if got := strings.Contains(reg, `data-volta="`+c.want+`"`); got != (c.want != "") || (c.want == "" && strings.Contains(reg, `data-volta="`)) {
+						t.Errorf("back %q: página de cadastro com volta errada", c.back)
+					}
+					m := regexp.MustCompile(`data-action="([^"]*)" data-csrf="([^"]*)"`).FindStringSubmatch(reg)
+					opts := html.UnescapeString(regexp.MustCompile(`data-passkey="([^"]*)"`).FindStringSubmatch(reg)[1])
+					d := postFetch(t, cl, origin(t, u)+m[1], url.Values{"csrf": {m[2]}, "volta": {"http://127.0.0.1:1/forjado"}, "passkey": {string(a.Create(opts, origin(t, u)))}})
+					if d.Result != "autorizado" || d.Back != c.want {
+						t.Errorf("back %q: resposta %+v", c.back, d)
+					}
+				}()
+				return nil
+			},
+			Continue: RegisterPasskey(PasskeyRegistration{
+				UserID: pkUser, Kind: keystore.PasskeyKey, Name: "Chave",
+				Save:    func(keystore.Passkey) error { return nil },
+				Timeout: 5 * time.Second,
+				Back:    func() string { return c.back },
+			}),
+		}
+		_, err := o.Release(context.Background(), &request.Request{ID: "reg", Op: "passkey-add", Argv: []string{"passkey", "cadastrar"}})
+		wg.Wait()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -99,6 +99,10 @@ type App struct {
 	// lend is the home's window lent to an action started on the home (doc
 	// 06 §27.3): its approval page goes there; nil elsewhere.
 	lend *homeLend
+	// ownWindow learns the approval page of an action started on the home
+	// that still opens in a window of its own (Atualizar, doc 06 §29.2), so
+	// that the home offers "Voltar à operação aberta"; nil elsewhere.
+	ownWindow func(url string)
 	// homeAfterSetup replaces opening the home at the end of the setup
 	// (tests); nil opens it.
 	homeAfterSetup func() int

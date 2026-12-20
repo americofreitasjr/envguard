@@ -274,11 +274,11 @@ func (s *Server) migrate(host, base string) http.HandlerFunc {
 }
 
 func (s *Server) resign(host, base string) http.HandlerFunc {
-	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+	return s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.Resign == nil || !s.regView().Tampered {
 			return "", errNotFound
 		}
-		go s.Resign()
-		return "A aprovação abriu numa nova janela. Depois de aprovar, as pastas deste computador voltam a valer.", nil
+		// Inside the lock of the home, in its window (doc 06 §29.2, §29.3).
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação abriu numa nova janela. Depois de aprovar, as pastas deste computador voltam a valer.", opKind{what: "gravar de novo as pastas deste computador"}, s.Resign)
 	})
 }

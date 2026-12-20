@@ -237,32 +237,24 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 	// an answer it does not have yet, never guess it (doc 06 §25.8).
 	sure := a.sure()
 	srv := &homepage.Server{
-		Notice:         a.send.takeAlert,
-		Git:            a.send.book,
-		Vault:          hv.view,
-		VaultSync:      hv.sync,
-		VaultTest:      hv.test,
-		VaultConnect:   hv.connect,
-		VaultCreate:    hv.create,
-		VaultCheckKey:  hv.checkKey,
-		VaultGrant:     hv.grant,
-		VaultRevoke:    hv.revoke,
-		VaultRemove:    hv.removeEntry,
-		VaultLink:      sure.homeVault().link,
-		VaultMove:      hv.moveInGit,
-		LinkCandidates: hv.linkCandidates,
-		ProtectPlan:    a.protectPlan,
-		SetWindow:      a.setWindowFromHome,
-		PasskeyAdd: func(kind, name string) {
-			if err := a.addPasskey(kind, name); err != nil {
-				fmt.Fprintf(stderr, "EnvGuard: a passkey não foi cadastrada: %v\n", err)
-			}
-		},
-		PasskeyRemove: func(id string) {
-			if err := a.removePasskey(id); err != nil {
-				fmt.Fprintf(stderr, "EnvGuard: a passkey não foi removida: %v\n", err)
-			}
-		},
+		Notice:           a.send.takeAlert,
+		Git:              a.send.book,
+		Vault:            hv.view,
+		VaultSync:        hv.sync,
+		VaultTest:        hv.test,
+		VaultConnect:     hv.connect,
+		VaultCreate:      hv.create,
+		VaultCheckKey:    hv.checkKey,
+		VaultGrant:       hv.grant,
+		VaultRevoke:      hv.revoke,
+		VaultRemove:      hv.removeEntry,
+		VaultLink:        sure.homeVault().link,
+		VaultMove:        hv.moveInGit,
+		LinkCandidates:   hv.linkCandidates,
+		ProtectPlan:      a.protectPlan,
+		SetWindow:        a.setWindowFromHome,
+		PasskeyAdd:       a.addPasskeyFromHome,
+		PasskeyRemove:    a.removePasskeyFromHome,
 		PasskeyPreferred: a.setPreferredPasskey,
 		PasskeyHintOff:   a.hidePasskeyHint,
 		Update:           hu.view,
@@ -289,7 +281,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		InstallName:      name,
 		InstallSide:      inst.Side,
 		TitleSide:        a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
-		NewRecovery:      a.newRecoveryKey,
+		NewRecovery:      a.newRecoveryFromHome,
 		IncludeRecovery:  a.includeRecovery,
 		Protect:          a.protectInGit,
 		UploadStore:      sure.uploadStore,
@@ -321,6 +313,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		Edit: a.editFromHome,
 	}
 	hv.srv = srv
+	hu.own = srv.OwnWindow
 	a.send.mu.Lock()
 	a.send.later = srv.Later
 	a.send.mu.Unlock()

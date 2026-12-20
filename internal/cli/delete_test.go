@@ -53,7 +53,7 @@ func TestDeleteFiles(t *testing.T) {
 	app.Releaser = func(keystore.Config) release.Releaser {
 		return fakeReleaser{err: release.ErrDenied}
 	}
-	if err := app.deleteNow([]string{prd, hml}); err == nil {
+	if _, err := app.deleteNow([]string{prd, hml}); err == nil {
 		t.Fatal("excluiu com a aprovação negada")
 	}
 	for _, f := range []string{prd, hml} {
@@ -69,7 +69,7 @@ func TestDeleteFiles(t *testing.T) {
 			return &release.Grant{Method: "oidc", Subject: "s", Email: "dev@example.com", AuthTime: time.Now()}, nil
 		}}
 	}
-	if err := app.deleteNow([]string{prd, hml, velho}); err != nil {
+	if _, err := app.deleteNow([]string{prd, hml, velho}); err != nil {
 		t.Fatal(err)
 	}
 	if seen == nil || seen.Op != "delete" || len(seen.Files) != 3 || seen.Files[0].Tag != "prd" {

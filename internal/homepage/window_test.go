@@ -232,7 +232,7 @@ func TestHomeCloseWaitsForAction(t *testing.T) {
 	s.OpenBrowser = func(string) error { return nil }
 	release := make(chan struct{})
 	ended := make(chan struct{})
-	if err := s.start(func() { <-release; close(ended) }); err != nil {
+	if err := s.startOp("", nil, func() { <-release; close(ended) }); err != nil {
 		t.Fatal(err)
 	}
 	returned := make(chan struct{})
@@ -258,7 +258,7 @@ func TestHomeCloseWaitsForAction(t *testing.T) {
 	s.OpenBrowser = func(string) error { return nil }
 	block := make(chan struct{})
 	defer close(block)
-	if err := s.start(func() { <-block }); err != nil {
+	if err := s.startOp("", nil, func() { <-block }); err != nil {
 		t.Fatal(err)
 	}
 	returned = make(chan struct{})
@@ -276,7 +276,7 @@ func TestHomeCloseWaitsForAction(t *testing.T) {
 	s.OpenBrowser = func(string) error { return nil }
 	block2 := make(chan struct{})
 	defer close(block2)
-	if err := s.start(func() { <-block2 }); err != nil {
+	if err := s.startOp("", nil, func() { <-block2 }); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

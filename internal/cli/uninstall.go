@@ -210,8 +210,21 @@ func (u *homeUninstall) removeHook(dir string) error {
 // opens with it. The uninstall is approved before the access changes: a
 // denied or expired approval never leaves EnvGuard installed on a computer
 // that lost its access (achado 74 da bateria de QA).
-func (u *homeUninstall) run(all, revoke bool) {
-	a := u.a
+//
+// From the home, the approvals come in its window (doc 06 §29.2) and the
+// result page shows there; the home closes after showing it.
+func (u *homeUninstall) run(w *homepage.Window, all, revoke bool) {
+	if w == nil {
+		u.runWith(u.a, all, revoke)
+		return
+	}
+	_, _ = u.a.withHomeWindow(w, "", "", func(b *App) int {
+		u.runWith(b, all, revoke)
+		return 0
+	})
+}
+
+func (u *homeUninstall) runWith(a *App, all, revoke bool) {
 	stderr := a.stderr()
 	dev := a.loadDevice()
 	if dev == nil {

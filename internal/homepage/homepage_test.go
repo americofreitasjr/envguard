@@ -727,8 +727,23 @@ func TestHomeConfigInterval(t *testing.T) {
 	s, _, _ := setup(t)
 	var got []int
 	var mu sync.Mutex
-	s.SetWindow = func(sec int) { mu.Lock(); got = append(got, sec); mu.Unlock() }
-	s.NewRecovery = func() (string, error) { return "", nil }
+	s.SetWindow = func(_ *Window, sec int) (string, error) {
+		mu.Lock()
+		got = append(got, sec)
+		mu.Unlock()
+		return "", nil
+	}
+	s.NewRecovery = func(*Window) (string, error) { return "", nil }
+	status := s.Status
+	s.Status = func() Status {
+		st := status()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(got) > 0 {
+			st.WindowSec = got[len(got)-1]
+		}
+		return st
+	}
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
@@ -882,7 +897,7 @@ func TestHomeUninstall(t *testing.T) {
 	s.Uninstall = func([]string) UninstallView {
 		return UninstallView{Which: "WSL", Program: []string{"/home/voce/.local/bin/envguard"}, Projects: []Cleanup{{Dir: "/p/api", Hook: true}}}
 	}
-	s.UninstallRun = func(all, revoke bool) {
+	s.UninstallRun = func(_ *Window, all, revoke bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		runs = append(runs, fmt.Sprint(all, revoke))
@@ -1112,9 +1127,19 @@ func TestHomePasskeys(t *testing.T) {
 		st.PasskeyHint, st.PasskeyComputer, st.Passkeys = hint, "Windows Hello", list
 		return st
 	}
-	s.SetWindow = func(int) {}
-	s.PasskeyAdd = func(kind, name string) { mu.Lock(); added = append(added, kind+":"+name); mu.Unlock() }
-	s.PasskeyRemove = func(id string) { mu.Lock(); removed = append(removed, id); mu.Unlock() }
+	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
+	s.PasskeyAdd = func(_ *Window, kind, name string) (string, error) {
+		mu.Lock()
+		added = append(added, kind+":"+name)
+		mu.Unlock()
+		return "Passkey cadastrada.", nil
+	}
+	s.PasskeyRemove = func(_ *Window, id string) (string, error) {
+		mu.Lock()
+		removed = append(removed, id)
+		mu.Unlock()
+		return "Passkey removida.", nil
+	}
 	s.PasskeyPreferred = func(id string) (string, error) { return "Preferida na aprovação: " + id + ".", nil }
 	s.PasskeyHintOff = func() error { mu.Lock(); hint = false; mu.Unlock(); return nil }
 	u, stop := serve(t, s)

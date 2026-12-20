@@ -222,17 +222,19 @@ type Server struct {
 	// FolderDefault and SetDefault: the default file of a folder (doc 06 §22).
 	FolderDefault func(dir string) FolderDefault
 	SetDefault    func(dir, file string) (string, error)
-	// Delete asks for approval and deletes files (doc 06 §16); DeleteInfo
-	// says where a file is and warns when it will not come back.
-	Delete     func(files []string)
+	// Delete asks for approval, in the home's window (doc 06 §29.2), and
+	// deletes files (doc 06 §16); DeleteInfo says where a file is and warns
+	// when it will not come back.
+	Delete     func(w *Window, files []string) (string, error)
 	DeleteInfo func(file string) (where, warn string)
-	// Configuração: each one asks for the code or the login in a new window.
-	SetWindow func(sec int)
+	// Configuração: each one asks for the code or the login in the home's
+	// window (doc 06 §29.2) and returns the result for the page.
+	SetWindow func(w *Window, sec int) (string, error)
 	// Passkeys (doc 06 §21): PasskeyAdd and PasskeyRemove ask for the code or
-	// the login in a new window; PasskeyPreferred and PasskeyHintOff change
-	// the page only, without approval.
-	PasskeyAdd       func(kind, name string)
-	PasskeyRemove    func(id string)
+	// the login in the home's window; PasskeyPreferred and PasskeyHintOff
+	// change the page only, without approval.
+	PasskeyAdd       func(w *Window, kind, name string) (string, error)
+	PasskeyRemove    func(w *Window, id string) (string, error)
 	PasskeyPreferred func(id string) (string, error)
 	PasskeyHintOff   func() error
 	Update           func() UpdateView
@@ -245,19 +247,19 @@ type Server struct {
 	AppWindowSet   func(app bool) error
 	AppWindowClear func() (string, error)
 	Uninstall      func(roots []string) UninstallView
-	UninstallRun   func(all, revoke bool)
+	UninstallRun   func(w *Window, all, revoke bool)
 	RemoveHook     func(dir string) error
 	Uninstalled    func() string // non-empty once uninstalled: every page shows it
 	// Registry is the project registry of the vault (doc 06 §24); the others
 	// change it: no approval (they reveal no value), except Resign, which
-	// asks for the code or the login in a new window.
+	// asks for the code or the login in the home's window.
 	Registry      func() RegView
 	RenameProject func(id, name string) (string, error)
 	JoinProject   func(into, from string) (string, error)
 	AddFolder     func(id, dir string) (string, error)
 	RemoveFolder  func(dir string) (string, error)
 	Migrate       func(defaults map[string]string) (string, error)
-	Resign        func()
+	Resign        func(w *Window) (string, error)
 	// VaultMap gives the vault folder and its entries (entry -> project folder
 	// here, "" if unknown), so that vault files show under their project.
 	VaultMap func(scan []string) (string, map[string][]string)
@@ -282,8 +284,8 @@ type Server struct {
 	// ActionWait is how long closing by Stop or by the time limit waits for
 	// the action in progress (dar acesso, recifrar, …); 0 => 3 minutes.
 	ActionWait      time.Duration
-	NewRecovery     func() (string, error)
-	IncludeRecovery func()
+	NewRecovery     func(w *Window) (string, error)
+	IncludeRecovery func(w *Window) (string, error)
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
 	// remote (the connection asks for a full authentication, in the home's
@@ -749,8 +751,10 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/projeto/remover-pasta", s.removeFolder(host, base))
 	mux.HandleFunc(base+"/projetos/migrar", s.migrate(host, base))
 	mux.HandleFunc(base+"/projetos/regravar", s.resign(host, base))
-	mux.HandleFunc(base+"/excluir", s.action(host, base, "/projetos", s.deleteAction))
-	mux.HandleFunc(base+"/config/intervalo", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/excluir", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		return s.deleteAction(w, r, base)
+	}))
+	mux.HandleFunc(base+"/config/intervalo", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.SetWindow == nil {
 			return "", errNotFound
 		}
@@ -762,12 +766,16 @@ func (s *Server) Run(ctx context.Context) error {
 		if !ok {
 			return "", fmt.Errorf("escolha um intervalo da lista")
 		}
-		return "A aprovação abriu numa nova janela (pede " + authAsk(s.status()) + ").", s.startResult("mudar o intervalo", func() (string, error) {
-			s.SetWindow(sec)
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "trocar o intervalo sem novo " + authWords(s.status())}, func(win *Window) (string, error) {
+			// "Negado." (or the error) as it came; otherwise the result is
+			// read from the configuration, never from the action's words.
+			if msg, err := s.SetWindow(win, sec); err != nil || strings.HasPrefix(msg, "Negado") {
+				return msg, err
+			}
 			return windowResult(sec, s.status())
 		})
 	}))
-	mux.HandleFunc(base+"/config/passkey/cadastrar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/config/passkey/cadastrar", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.PasskeyAdd == nil {
 			return "", errNotFound
 		}
@@ -776,14 +784,18 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("escolha o tipo da passkey")
 		}
 		name := r.PostFormValue("nome")
-		return "A aprovação abriu numa nova janela: primeiro " + authAsk(Status{TOTP: s.status().TOTP}) + ", depois a passkey.", s.startOp("cadastrar uma passkey", nil, func() { s.PasskeyAdd(kind, name) })
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela: primeiro "+authAsk(Status{TOTP: s.status().TOTP})+", depois a passkey.", opKind{what: "cadastrar uma passkey"}, func(win *Window) (string, error) {
+			return s.PasskeyAdd(win, kind, name)
+		})
 	}))
-	mux.HandleFunc(base+"/config/passkey/remover", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/config/passkey/remover", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.PasskeyRemove == nil {
 			return "", errNotFound
 		}
 		id := r.PostFormValue("id")
-		return "A aprovação abriu numa nova janela (pede " + authAsk(s.status()) + ").", s.startOp("remover uma passkey", nil, func() { s.PasskeyRemove(id) })
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "remover uma passkey"}, func(win *Window) (string, error) {
+			return s.PasskeyRemove(win, id)
+		})
 	}))
 	mux.HandleFunc(base+"/config/passkey/preferida", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.PasskeyPreferred == nil {
@@ -797,23 +809,23 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return "", s.PasskeyHintOff()
 	}))
-	mux.HandleFunc(base+"/config/recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/config/recuperacao", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.NewRecovery == nil {
 			return "", errNotFound
 		}
-		return "Criando a chave nova. Se o cofre tem arquivos, a aprovação abre numa nova janela; depois, o resultado aparece aqui.", s.startResult("criar a chave de recuperação", func() (string, error) {
-			msg, err := s.NewRecovery()
+		return s.lend(r.Context(), w, base, "/configuracao", "Criando a chave nova. A aprovação abriu numa nova janela; depois, o resultado aparece aqui.", opKind{what: "criar a chave de recuperação"}, func(win *Window) (string, error) {
+			msg, err := s.NewRecovery(win)
 			if err != nil {
 				fmt.Fprintf(s.out(), "EnvGuard: %v\n", err)
 			}
 			return msg, err
 		})
 	}))
-	mux.HandleFunc(base+"/config/incluir-recuperacao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/config/incluir-recuperacao", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.IncludeRecovery == nil {
 			return "", errNotFound
 		}
-		return "A aprovação abriu numa nova janela. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", s.startOp("incluir a chave de recuperação no cofre", nil, s.IncludeRecovery)
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", opKind{what: "incluir a chave de recuperação no cofre"}, s.IncludeRecovery)
 	}))
 	mux.HandleFunc(base+"/atualizacao/verificar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateCheck == nil {
@@ -911,7 +923,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return "Hook removido de " + dir + ".", nil
 	}))
-	mux.HandleFunc(base+"/desinstalar/remover", s.action(host, base, "/desinstalar", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/desinstalar/remover", s.actionW(host, base, "/desinstalar", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.UninstallRun == nil {
 			return "", errNotFound
 		}
@@ -920,8 +932,8 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("para remover tudo, marque que leu a lista e digite remover")
 		}
 		revoke := all && r.PostFormValue("tirar") == "1"
-		return "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", s.startResult("desinstalar", func() (string, error) {
-			s.UninstallRun(all, revoke)
+		return s.lend(r.Context(), w, base, "/desinstalar", "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", opKind{what: "desinstalar o EnvGuard"}, func(win *Window) (string, error) {
+			s.UninstallRun(win, all, revoke)
 			if s.Uninstalled != nil && s.Uninstalled() != "" {
 				return "", nil // every page shows the end
 			}
@@ -1112,26 +1124,6 @@ const notFoundText = "Este endereço não é de uma página da home aberta. Para
 // errBusy is shown when another action is still open; the notice at the top
 // of the page says which, until when, and offers to go back or cancel it.
 var errBusy = fmt.Errorf("Ainda há outra operação aberta. Volte a ela ou cancele-a no aviso acima.")
-
-// start runs fn in the background, one action at a time.
-func (s *Server) start(fn func()) error {
-	return s.startOp("", nil, fn)
-}
-
-// startResult is start for an action with a result: its message, or its
-// error, shows once on the next page of the home (achados 87, 89 e 74 da
-// bateria de QA), as the result of an action that borrowed the window.
-func (s *Server) startResult(what string, fn func() (string, error)) error {
-	return s.startOp(what, nil, func() {
-		msg, err := fn()
-		if msg == "" && err == nil {
-			return
-		}
-		s.mu.Lock()
-		s.result = &actionResult{msg: msg, err: err, what: what}
-		s.mu.Unlock()
-	})
-}
 
 // errUninstallNotDone: Desinstalar ended without removing anything (the
 // approval was denied or expired, or the access could not be taken out).

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,47 +57,56 @@ func (a *App) inProjectGit(dir, name string) bool {
 	return book.Answered(root, rel) && !st.Untracked[k] && !st.Ignored[k]
 }
 
-// deleteFiles asks for approval and deletes files. It runs from the home, so
-// it reports on stderr, like Remover do cofre.
-func (a *App) deleteFiles(files []string) {
-	stderr := a.stderr()
-	if err := a.deleteNow(files); err != nil {
-		fmt.Fprintf(stderr, "EnvGuard: nada foi excluído: %v\n", err)
-	}
+// deleteFiles asks for approval and deletes files. It runs from the home,
+// in its window (doc 06 §29.2): the result goes back to Projetos; it also
+// reports on stderr, like Remover do cofre.
+func (a *App) deleteFiles(w *homepage.Window, files []string) (string, error) {
+	var msg string
+	return a.withHomeWindow(w, "", "nada foi excluído", func(b *App) int {
+		var err error
+		msg, err = b.deleteNow(files)
+		if err != nil {
+			fmt.Fprintf(b.stderr(), "erro: nada foi excluído: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(b.stdout(), msg)
+		return 0
+	})
 }
 
-func (a *App) deleteNow(files []string) error {
+// deleteNow deletes files after the approval and says how many went.
+func (a *App) deleteNow(files []string) (string, error) {
 	if len(files) == 0 {
-		return errors.New("nenhum arquivo escolhido")
+		return "", errors.New("nenhum arquivo escolhido")
 	}
 	for _, f := range files {
 		if !filepath.IsAbs(f) {
-			return fmt.Errorf("arquivo inválido: %s", f)
+			return "", fmt.Errorf("arquivo inválido: %s", f)
 		}
 		if _, _, err := readEnc(f); err != nil {
-			return err
+			return "", err
 		}
 	}
 	dev := a.loadDevice()
 	if dev == nil {
-		return errors.New("este computador ainda não foi configurado")
+		return "", errors.New("este computador ainda não foi configurado")
 	}
 	req, err := a.pageReq(request.NewBatch("delete", files, []string{"excluir", fmt.Sprint(len(files))}))
 	if err != nil {
-		return fmt.Errorf("erro ao preparar pedido: %v", err)
+		return "", fmt.Errorf("erro ao preparar pedido: %v", err)
 	}
 	log := audit.Open(a.auditPath())
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
-		return fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
+		return "", fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
 	}
 	// Full authentication, never the window without reauthentication (decision 16).
 	grant, err := a.releaser(dev.Config).Release(a.baseCtx(), req)
 	if err != nil {
 		a.releaseFailed(log, req.ID, err)
-		return errors.New("o pedido não foi aprovado")
+		return "", errors.New("o pedido não foi aprovado")
 	}
 	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
-		return fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
+		return "", fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
 	}
 	repo := a.vaultRepo(dev)
 	var rels []string
@@ -144,5 +154,12 @@ func (a *App) deleteNow(files []string) error {
 		}
 	}
 	fmt.Fprintf(a.stderr(), "EnvGuard: %d de %s %s.\n", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
-	return nil
+	if gone == 0 {
+		return "", errors.New("nenhum arquivo foi excluído")
+	}
+	msg := fmt.Sprintf("%d de %s %s. Para reimportar, use Proteger um projeto → Enviar arquivos.", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
+	if gone == 1 && len(req.Files) == 1 {
+		msg = "Arquivo excluído. Para reimportar, use Proteger um projeto → Enviar arquivos."
+	}
+	return msg, nil
 }

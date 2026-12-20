@@ -299,7 +299,7 @@ func TestSmokeJourney(t *testing.T) {
 	}
 
 	// 8. Excluir o arquivo de produção.
-	if err := app.deleteNow([]string{prdEnc}); err != nil {
+	if _, err := app.deleteNow([]string{prdEnc}); err != nil {
 		t.Fatalf("excluir: %v", err)
 	}
 	if fileExists(prdEnc) {

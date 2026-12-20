@@ -241,7 +241,7 @@ func TestUninstallRevokeReachesRepository(t *testing.T) {
 	if !listed {
 		t.Fatalf("projeto fora do cofre não listado: %+v", v.Projects)
 	}
-	u.run(true, true)
+	u.run(nil, true, true)
 	if fileExists(app.vaultDir()) {
 		t.Fatalf("o cofre ficou: %s", u.finished())
 	}
@@ -274,7 +274,7 @@ func TestUninstallRevokeNeedsRepository(t *testing.T) {
 	_ = os.WriteFile(bin, []byte("binario"), 0o755)
 	u := newHomeUninstall(app)
 	u.exe = func() (string, error) { return bin, nil }
-	u.run(true, true)
+	u.run(nil, true, true)
 	if !fileExists(app.vaultDir()) || !fileExists(bin) || u.finished() != "" {
 		t.Fatal("removeu sem enviar a retirada do acesso")
 	}

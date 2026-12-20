@@ -52,12 +52,12 @@ func TestUninstallFromHome(t *testing.T) {
 	}
 
 	app.Releaser = countingReleaser(new(int), errors.New("negado"))
-	u.run(false, false)
+	u.run(nil, false, false)
 	if !fileExists(bin) || u.finished() != "" {
 		t.Fatal("aprovação negada, mas removeu")
 	}
 	approveAll(app)
-	u.run(false, false)
+	u.run(nil, false, false)
 	if fileExists(bin) || fileExists(oldExecutable(bin)) || !fileExists(app.devicePath()) || !fileExists(app.vaultDir()) || !fileExists(prof) {
 		t.Fatal("só o programa: removeu demais ou de menos")
 	}
@@ -80,7 +80,7 @@ func TestUninstallFromHome(t *testing.T) {
 	}
 	u2 := newHomeUninstall(app)
 	u2.exe = func() (string, error) { return bin, nil }
-	u2.run(true, false)
+	u2.run(nil, true, false)
 	for _, p := range []string{app.devicePath(), app.vaultDir(), app.auditPath(), prof, app.defaultsPath()} {
 		if fileExists(p) {
 			t.Fatalf("tudo: %s ficou", p)
@@ -124,7 +124,7 @@ func TestUninstallRemovesBothExecutables(t *testing.T) {
 	if len(v.Program) < 4 || strings.Join(v.Program[:4], "|") != strings.Join(want, "|") {
 		t.Fatalf("programa listado: %q", v.Program)
 	}
-	u.run(false, false)
+	u.run(nil, false, false)
 	for _, p := range want {
 		if fileExists(p) {
 			t.Fatalf("%s ficou", p)

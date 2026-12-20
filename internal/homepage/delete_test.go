@@ -16,7 +16,12 @@ func deleteServer(t *testing.T) (*Server, string, string, *[][]string, *sync.Mut
 	s.Scan = []string{filepath.Join(dir, "varrer")}
 	var mu sync.Mutex
 	var got [][]string
-	s.Delete = func(files []string) { mu.Lock(); got = append(got, files); mu.Unlock() }
+	s.Delete = func(_ *Window, files []string) (string, error) {
+		mu.Lock()
+		got = append(got, files)
+		mu.Unlock()
+		return "Arquivos excluídos de teste.", nil
+	}
 	s.DeleteInfo = func(file string) (string, string) {
 		if strings.Contains(file, "worker") {
 			return "na pasta do projeto", "não está no git do projeto: não volta depois de excluído"
@@ -65,7 +70,7 @@ func TestDeleteFromHome(t *testing.T) {
 		t.Fatal("a lista reaberta perdeu as marcas")
 	}
 	two.Set("confirmar", "Excluir  2")
-	if code, page = postDelete(t, u, "", two); code != http.StatusOK || !strings.Contains(page, "A aprovação abriu") {
+	if code, page = postDelete(t, u, "", two); code != http.StatusOK || !strings.Contains(page, "Arquivos excluídos de teste.") {
 		t.Fatalf("com confirmação = %d", code)
 	}
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(*got) == 1 && len((*got)[0]) == 2 })

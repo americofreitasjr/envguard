@@ -233,7 +233,7 @@ func TestUploadNamesAndFolders(t *testing.T) {
 // list names the project by its registry name; Ligar answers with the name.
 func TestOrganizeFilteredAndNamed(t *testing.T) {
 	s, _, _ := uploadServer(t)
-	s.Delete = func([]string) {}
+	s.Delete = func(*Window, []string) (string, error) { return "", nil }
 	s.DeleteInfo = func(string) (string, string) { return "no cofre", "" }
 	s.Registry = func() RegView {
 		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja API Ação", Entry: "local/loja"}}}
@@ -266,7 +266,7 @@ func TestOrganizeFilteredAndNamed(t *testing.T) {
 // The Excluir list names a registry project by its name, not by the folder.
 func TestDeleteListUsesProjectName(t *testing.T) {
 	s, _, _, cloneA, _, _, _ := groupServer(t)
-	s.Delete = func([]string) {}
+	s.Delete = func(*Window, []string) (string, error) { return "", nil }
 	s.DeleteInfo = func(string) (string, string) { return "no cofre", "" }
 	s.Registry = func() RegView {
 		return RegView{Projects: []RegProject{{ID: "0123456789abcdef", Name: "Loja API Ação", Entry: "github.com/acme/app", Here: true,

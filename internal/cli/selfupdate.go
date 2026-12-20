@@ -36,6 +36,10 @@ type homeUpdate struct {
 	// from it: after the swap, os.Executable on Linux names the old file
 	// (envguard.old), which would reopen the previous version.
 	installed string
+	// own is the home's OwnWindow: the approval of the update opens in a
+	// window of its own (the home is replaced by the new version), and the
+	// home offers the way back to it (doc 06 §29.2).
+	own func(url string)
 }
 
 func newHomeUpdate(a *App) *homeUpdate {
@@ -126,7 +130,9 @@ func (u *homeUpdate) install() {
 		u.fail(err)
 		return
 	}
-	code := u.a.authorizeNoFile("update", "updated", []string{"update", rel.Tag}, func() (map[string]any, error) {
+	b := *u.a
+	b.ownWindow = u.own
+	code := b.authorizeNoFile("update", "updated", []string{"update", rel.Tag}, func() (map[string]any, error) {
 		targets := make([]update.Target, len(names))
 		for i, n := range names {
 			targets[i] = update.Target{Path: paths[i], Data: files[n]}

@@ -168,6 +168,7 @@ var registerHTML string
 var registerTmpl = template.Must(template.New("passkey").Funcs(webui.Funcs()).Parse(registerHTML))
 
 type registerData struct {
+	Back           string
 	Action, Cancel string
 	Csrf           string
 	Options        string
@@ -189,6 +190,11 @@ type PasskeyRegistration struct {
 	Save func(keystore.Passkey) error
 	// Timeout ends the registration page; default 5 minutes.
 	Timeout time.Duration
+	// Back, when set, gives the home's address once the approval is given,
+	// when the registration came in the home's window (doc 06 §29.2): at the
+	// end, the page goes there instead of closing. It comes from the process
+	// that asked, never from the page; only a local page is accepted.
+	Back func() string
 }
 
 // ErrPasskeyCanceled: the registration page was canceled.
@@ -214,6 +220,10 @@ func RegisterPasskey(pr PasskeyRegistration) Continuation {
 			timeout = 5 * time.Minute
 		}
 		done := make(chan error, 1)
+		back := ""
+		if pr.Back != nil && LocalPage(pr.Back()) {
+			back = pr.Back()
+		}
 		var mu sync.Mutex
 		var reg *passkey.Registration
 		var regPort int
@@ -246,6 +256,7 @@ func RegisterPasskey(pr PasskeyRegistration) Continuation {
 		}
 		page := func(w http.ResponseWriter, errMsg string) {
 			d := registerData{
+				Back:   back,
 				Action: base + "/cadastrar", Cancel: base + "/cancelar", Csrf: csrf,
 				Options: reg.Options(), Kind: pr.Kind, Name: pr.Name,
 				Label:    kindLabel(pr.Kind),
@@ -263,7 +274,7 @@ func RegisterPasskey(pr PasskeyRegistration) Continuation {
 			mu.Lock()
 			defer mu.Unlock()
 			if finished {
-				writeResultPage(w, http.StatusConflict, "Cadastro encerrado", "Este cadastro já terminou. Veja a home.")
+				writeResultPageBack(w, http.StatusConflict, "Cadastro encerrado", "Este cadastro já terminou. Veja a home.", back)
 				return
 			}
 			port := localPort(r)
@@ -305,7 +316,7 @@ func RegisterPasskey(pr PasskeyRegistration) Continuation {
 			}
 			timer.Stop()
 			finish(ErrPasskeyCanceled)
-			writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: "Cadastro cancelado", Message: "Nenhuma passkey foi cadastrada."})
+			writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: "Cadastro cancelado", Message: "Nenhuma passkey foi cadastrada.", Back: back})
 		})
 		mount("/cadastrar", func(w http.ResponseWriter, r *http.Request) {
 			if !post(w, r) {
@@ -323,19 +334,19 @@ func RegisterPasskey(pr PasskeyRegistration) Continuation {
 				if err != nil {
 					timer.Stop()
 					finish(err)
-					writeDecision(w, r, http.StatusOK, decision{Result: "erro", Title: "Erro", Message: "A passkey não foi guardada: " + err.Error()})
+					writeDecision(w, r, http.StatusOK, decision{Result: "erro", Title: "Erro", Message: "A passkey não foi guardada: " + err.Error(), Back: back})
 					return
 				}
 				timer.Stop()
 				finish(nil)
-				writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Passkey cadastrada", Message: "A próxima aprovação já pode usar a passkey. Pode fechar esta janela."})
+				writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Passkey cadastrada", Message: "A próxima aprovação já pode usar a passkey. Pode fechar esta janela.", Back: back})
 				return
 			}
 			attempts++
 			if attempts >= MaxCodeAttempts {
 				timer.Stop()
 				finish(fmt.Errorf("a passkey não foi aceita (%d tentativas)", attempts))
-				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: "Cadastro encerrado", Message: "A passkey não foi aceita. Nada foi cadastrado."})
+				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: "Cadastro encerrado", Message: "A passkey não foi aceita. Nada foi cadastrado.", Back: back})
 				return
 			}
 			writeDecision(w, r, http.StatusOK, decision{Result: "tentar", Message: "A passkey não foi aceita. Tente de novo.", AttemptsLeft: MaxCodeAttempts - attempts})

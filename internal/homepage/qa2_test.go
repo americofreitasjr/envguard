@@ -138,13 +138,13 @@ func TestHomeBackgroundResults(t *testing.T) {
 	win := 0
 	base := s.Status
 	s.Status = func() Status { st := base(); mu.Lock(); st.WindowSec = win; mu.Unlock(); return st }
-	s.SetWindow = func(sec int) { mu.Lock(); win = sec; mu.Unlock() }
-	s.NewRecovery = func() (string, error) {
+	s.SetWindow = func(_ *Window, sec int) (string, error) { mu.Lock(); win = sec; mu.Unlock(); return "", nil }
+	s.NewRecovery = func(*Window) (string, error) {
 		return "Chave de recuperação nova em /home/ana/Downloads/recuperacao-envguard.txt. Apague a antiga de /home/ana.", nil
 	}
 	ran := make(chan struct{}, 1)
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux"} }
-	s.UninstallRun = func(all, revoke bool) { ran <- struct{}{} } // denied: nothing removed
+	s.UninstallRun = func(_ *Window, all, revoke bool) { ran <- struct{}{} } // denied: nothing removed
 	s.Uninstalled = func() string { return "" }
 	u, stop := serve(t, s)
 	defer stop()
@@ -163,7 +163,9 @@ func TestHomeBackgroundResults(t *testing.T) {
 		_, _ = b.ReadFrom(resp.Body)
 		resp.Body.Close()
 		last = b.String()
-		if resp.StatusCode != http.StatusOK {
+		// 400: the action ended before the answer, with an error, shown
+		// on the page itself (doc 06 §29.2).
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("POST %s = %d", path, resp.StatusCode)
 		}
 	}
@@ -191,12 +193,17 @@ func TestHomeBackgroundResults(t *testing.T) {
 	next("/desinstalar", "nada foi removido e o EnvGuard continua instalado")
 
 	// A change that did not happen (denied) says so.
-	s.SetWindow = func(int) {}
+	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
 	post("/config/intervalo", url.Values{"segundos": {"900"}})
 	next("/configuracao", "o intervalo não mudou; continua 5 minutos")
-	s.NewRecovery = func() (string, error) { return "", errors.New("pedido negado") }
+	s.NewRecovery = func(*Window) (string, error) { return "", errors.New("pedido negado") }
 	post("/config/recuperacao", url.Values{})
-	next("/configuracao", "A última operação (criar a chave de recuperação) não foi concluída: pedido negado")
+	next("/configuracao", "pedido negado")
+	// Denied in the home's window: "Negado." as it came, never the
+	// interval read from the configuration.
+	s.SetWindow = func(*Window, int) (string, error) { return "Negado.", nil }
+	post("/config/intervalo", url.Values{"segundos": {"900"}})
+	next("/configuracao", "Negado.")
 }
 
 // Achado 48: Início counts the files in A organizar.
