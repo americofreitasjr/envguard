@@ -200,7 +200,9 @@ func Toplevel(dir string) string {
 		if err != nil {
 			return ""
 		}
-		return strings.TrimSpace(string(out))
+		// git answers with "/" on Windows too (C:/Users/...): the path
+		// goes back in the form of this system, like every other path.
+		return filepath.Clean(filepath.FromSlash(strings.TrimSpace(string(out))))
 	}
 	st, ok := repoStamp(repo)
 	if !ok {
