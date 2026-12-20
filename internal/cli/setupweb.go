@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sync"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
@@ -103,11 +104,29 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			_ = audit.Open(a.auditPath()).Append("setup", "", fields)
 			return d.Recipient(), nil
 		},
+		TestNewVault: func(remote string) error {
+			var kind vault.RemoteState
+			var err error
+			// One git at a time, apart from the page's handling (doc 06
+			// §25.8, §30.4).
+			setupGit(func() { kind, err = vault.RemoteKind(context.Background(), remote) })
+			switch {
+			case err != nil:
+				return err
+			case kind == vault.RemoteVault:
+				return setup.ErrRepoHasVault
+			case kind == vault.RemoteContent:
+				return setup.ErrRepoHasContent
+			}
+			return nil
+		},
 		TestVault: func(remote string) error {
 			if _, err := exec.LookPath("git"); err != nil {
 				return vault.ErrNoGit
 			}
-			empty, err := vault.LsRemote(context.Background(), remote)
+			var empty bool
+			var err error
+			setupGit(func() { empty, err = vault.LsRemote(context.Background(), remote) })
 			if err != nil {
 				return err
 			}
@@ -209,10 +228,35 @@ func (a *App) setupWebHere(path string, detached bool) int {
 	case res.VaultRemote != "":
 		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, home → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
 	}
+	if res.ConnectTo != "" && res.VaultError == "" {
+		fmt.Fprintf(stdout, "Cofre novo, com a cópia em %s; se o envio falhar, a home mostra Tentar de novo.\n", res.ConnectTo)
+	}
 	if res.RecoveryPath != "" && !res.RecoveryDeleted {
 		fmt.Fprintf(stdout, "Chave de recuperação em %s: copie para fora deste computador e apague daqui.\n", res.RecoveryPath)
 	}
 	return a.openHomeAfterSetup()
+}
+
+// setupJobs is the setup's single git worker (doc 06 §25.8, §30.4): the
+// page's handler hands git over and waits, and two pages never run git at
+// the same time.
+var (
+	setupJobs     chan func()
+	setupJobsOnce sync.Once
+)
+
+func setupGit(job func()) {
+	setupJobsOnce.Do(func() {
+		setupJobs = make(chan func())
+		go func() {
+			for j := range setupJobs {
+				j()
+			}
+		}()
+	})
+	done := make(chan struct{})
+	setupJobs <- func() { defer close(done); job() }
+	<-done
 }
 
 // openHomeAfterSetup opens the home in this same process when the setup ends

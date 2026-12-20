@@ -464,7 +464,7 @@ func TestVaultStepShowsOnlyChosenFields(t *testing.T) {
 	for _, want := range []string{
 		`<label class="field so-repo" for="cofre_url">`,
 		`<span class="field so-perdi"`, `<span class="so-perdi"`,
-		`@supports selector(:has(*))`, `.so-repo, .so-perdi { display:none !important; }`,
+		`@supports selector(:has(*))`, `.so-repo, .so-perdi, .so-novo { display:none !important; }`,
 		`form:has(input[name=cofre][value=existente]:checked) .so-repo`,
 		`form:has(input[name=cofre][value=perdi]:checked) .so-repo`,
 		`form:has(input[name=cofre][value=perdi]:checked) .so-perdi`,
@@ -786,5 +786,57 @@ func TestT171SetupRecoveryButtons(t *testing.T) {
 	})
 	if err != nil || !res.RecoveryDeleted || res.RecoveryPath != created {
 		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
+
+// T166 (doc 06 §30.4): em "Primeiro computador", o repositório é opcional; um
+// com cofre ou com qualquer outro conteúdo é recusado antes de concluir, sem
+// salvar nada; um vazio vira o endereço do cofre sem aprovação, o cofre é
+// criado novo (não trazido) e a chave de recuperação vem depois.
+func TestT166NewVaultRepository(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var order []string
+	answers := map[string]error{
+		"git@github.com:voce/cofre-antigo.git":   ErrRepoHasVault,
+		"git@github.com:voce/loja-api.git":       ErrRepoHasContent,
+		"git@github.com:voce/envguard-cofre.git": nil,
+	}
+	srv := &Server{Now: func() time.Time { return now },
+		TestVault:    func(string) error { t.Error("TestVault em Primeiro computador"); return nil },
+		TestNewVault: func(u string) error { order = append(order, "testar "+u); return answers[u] },
+		PrepareVault: func(remote string) (int, error) { order = append(order, "preparar "+remote); return 0, nil },
+	}
+	res, err := run(t, srv, func(h *harness) {
+		page := enrollTOTP(t, h, now)
+		if !strings.Contains(page, "Repositório privado para a cópia do cofre (pode ficar para depois)") || !strings.Contains(page, `name="novo_url"`) {
+			t.Fatalf("campo opcional ausente: %s", page)
+		}
+		_, page = h.post("vault", url.Values{"cofre": {"novo"}, "novo_url": {"git@github.com:voce/cofre-antigo.git"}})
+		if !strings.Contains(page, "Esse repositório já tem um cofre: escolha Já uso o EnvGuard em outro computador.") {
+			t.Fatalf("com cofre: %s", page)
+		}
+		_, page = h.post("vault", url.Values{"cofre": {"novo"}, "novo_url": {"git@github.com:voce/loja-api.git"}})
+		if !strings.Contains(page, "Esse repositório já tem conteúdo; use um repositório vazio só para o cofre.") {
+			t.Fatalf("com conteúdo: %s", page)
+		}
+		if h.saved != nil {
+			t.Fatal("salvou antes de um repositório vazio")
+		}
+		h.post("vault", url.Values{"cofre": {"novo"}, "novo_url": {"git@github.com:voce/envguard-cofre.git"}})
+		_, page = h.post("recovery", url.Values{"action": {"finish"}})
+		if !strings.Contains(page, "novo, com a cópia em git@github.com:voce/envguard-cofre.git") {
+			t.Fatalf("página final: %s", page)
+		}
+		// No approval: the address is the device's first one, saved with it.
+		if h.saved == nil || h.saved.VaultRemote != "git@github.com:voce/envguard-cofre.git" {
+			t.Fatalf("endereço salvo: %+v", h.saved)
+		}
+	})
+	if err != nil || res.ConnectTo != "git@github.com:voce/envguard-cofre.git" || res.VaultRemote != "" || res.RecoveryPath == "" {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+
+	if res2 := order[len(order)-1]; res2 != "preparar " {
+		t.Fatalf("o cofre não foi criado novo: %v", order)
 	}
 }

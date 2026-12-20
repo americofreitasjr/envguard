@@ -70,6 +70,9 @@ type Result struct {
 	// RecoveryDeleted: "Já guardei: apagar daqui" removed the key file from
 	// this computer (doc 06 §30.9).
 	RecoveryDeleted bool
+	// ConnectTo is the empty repository of "Primeiro computador" (doc 06
+	// §30.4), saved as the vault's remote; the home sends the vault there.
+	ConnectTo string
 	// SameVault: "Usar o mesmo cofre do Windows deste computador" (doc 06
 	// §20.3). AccessError says why the other side's home did not open.
 	SameVault   bool
@@ -144,6 +147,11 @@ type Server struct {
 	// holds (doc 05 §7). Nil TestVault hides the vault choice.
 	TestVault    func(remote string) error
 	PrepareVault func(remote string) (int, error)
+	// TestNewVault checks the optional repository of "Primeiro computador"
+	// (doc 06 §30.4): nil when it is empty (no ref at all), ErrRepoHasVault
+	// or ErrRepoHasContent otherwise. Nothing is sent before the setup ends;
+	// the home sends the new vault there when it opens. Nil hides the field.
+	TestNewVault func(remote string) error
 	// CheckRecovery validates the recovery key file of "Perdi meu computador".
 	CheckRecovery func(path string) error
 	// OpenFolder opens the folder of the recovery key in the file manager;
@@ -234,6 +242,10 @@ type pageData struct {
 	HomeNext    bool
 	// RecoveryButtons shows Abrir a pasta and Já guardei: apagar daqui.
 	RecoveryButtons bool
+	// NewRepo shows the optional repository of "Primeiro computador";
+	// NewURL is what was typed in it.
+	NewRepo bool
+	NewURL  string
 }
 
 type session struct {
@@ -246,7 +258,11 @@ type session struct {
 	result   Result
 	reauth   int    // chosen reauthentication window, seconds
 	vaultURL string // remote of an existing vault, if chosen
-	pending  *keystore.Config
+	// connectURL is the empty repository given in "Primeiro computador"
+	// (doc 06 §30.4): saved as the vault's remote, without approval, as the
+	// first address.
+	connectURL string
+	pending    *keystore.Config
 	// totpOK keeps the app's code verified when going back from step 2 to
 	// step 1 (doc 06 §30.10), while the setup is open; choosing Google
 	// discards it.
@@ -384,7 +400,8 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			WindowNotice: windowNotice(),
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
 			RecoveryButtons: s.OpenFolder != nil && s.DeleteRecovery != nil,
-			VaultChoice:     s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
+			NewRepo:         s.TestNewVault != nil, NewURL: sess.connectURL,
+			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
 			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
 			Name: sess.result.Name, Same: s.SameVault, HomeNext: s.HomeNext,
 			Follow: sess.state == stDone && s.Next != nil,
@@ -529,6 +546,9 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	// another window meanwhile (the page then says so and the setup ends).
 	commit := func(cfg keystore.Config) bool {
 		cfg.VaultRemote = sess.vaultURL
+		if sess.connectURL != "" {
+			cfg.VaultRemote = sess.connectURL
+		}
 		pub, err := s.Save(cfg)
 		if errors.Is(err, fs.ErrExist) {
 			sess.pending = nil
@@ -540,7 +560,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			return true
 		}
 		sess.pending = nil
-		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec, VaultRemote: sess.vaultURL}
+		sess.result = Result{Method: cfg.Method, Emails: append([]string(nil), cfg.AllowedEmails...), PublicKey: pub, ReauthWindowSec: cfg.ReauthWindowSec, VaultRemote: sess.vaultURL, ConnectTo: sess.connectURL}
 		if s.PrepareVault != nil {
 			n, err := s.PrepareVault(sess.vaultURL)
 			sess.result.VaultFiles = n
@@ -589,10 +609,20 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			return
 		}
 		mode := r.PostFormValue("cofre")
-		sess.mode, sess.vaultURL, sess.recover = mode, "", ""
+		sess.mode, sess.vaultURL, sess.recover, sess.connectURL = mode, "", "", ""
 		sess.rotate = r.PostFormValue("trocar") == "1"
 		switch mode {
 		case "novo":
+			// The optional repository (doc 06 §30.4) must be empty: any ref
+			// (a vault, a project, other branches) is refused here.
+			if u := strings.TrimSpace(r.PostFormValue("novo_url")); u != "" && s.TestNewVault != nil {
+				sess.connectURL = u
+				if err := s.TestNewVault(u); err != nil {
+					sess.errMsg = vaultErrMsg(err)
+					back(w, r)
+					return
+				}
+			}
 		case "mesmo":
 			sv := s.SameVault
 			if sv == nil || sv.Remote == "" || sv.RequestAccess == nil {
@@ -851,6 +881,10 @@ var (
 	// ErrVaultEmpty is what TestVault returns for a repository without a
 	// vault yet; the page suggests "Primeiro computador".
 	ErrVaultEmpty = errors.New("o repositório do cofre está vazio")
+	// ErrRepoHasVault and ErrRepoHasContent: the repository of "Primeiro
+	// computador" is not empty (doc 06 §30.4).
+	ErrRepoHasVault   = errors.New("o repositório já tem um cofre")
+	ErrRepoHasContent = errors.New("o repositório já tem conteúdo")
 )
 
 const (
@@ -864,6 +898,10 @@ func vaultErrMsg(err error) string {
 	switch {
 	case errors.Is(err, vault.ErrNoGit):
 		return "Para trazer o cofre, instale o git (https://git-scm.com) e tente de novo."
+	case errors.Is(err, ErrRepoHasVault):
+		return "Esse repositório já tem um cofre: escolha Já uso o EnvGuard em outro computador."
+	case errors.Is(err, ErrRepoHasContent):
+		return "Esse repositório já tem conteúdo; use um repositório vazio só para o cofre."
 	case errors.Is(err, ErrVaultEmpty) || strings.Contains(err.Error(), "está vazio"):
 		return "Esse repositório ainda não tem um cofre. Se este é o seu primeiro computador, escolha Primeiro computador."
 	default:

@@ -45,7 +45,8 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 .so-sem-has { display:none; }
 @supports not selector(:has(*)) { .so-sem-has { display:inline; } }
 @supports selector(:has(*)) {
-  .so-repo, .so-perdi { display:none !important; }
+  .so-repo, .so-perdi, .so-novo { display:none !important; }
+  form:has(input[name=cofre][value=novo]:checked) .so-novo { display:flex !important; }
   form:has(input[name=cofre][value=existente]:checked) .so-repo,
   form:has(input[name=cofre][value=perdi]:checked) .so-repo,
   form:has(input[name=cofre][value=perdi]:checked) .so-perdi { display:flex !important; }
@@ -120,7 +121,8 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{else}}<label class="opt" style="opacity:.6"><input type="radio" name="cofre" value="mesmo" disabled>
 <span><b>Usar o mesmo cofre do {{.Side}} deste computador</b><p>Para usar o mesmo cofre nos dois lados, ligue o repositório privado no {{.Side}} primeiro: na home do {{.Side}}, Cofre → Conectar repositório.</p></span></label>{{end}}{{end}}
 <label class="opt"><input type="radio" name="cofre" value="novo"{{if eq .VaultMode "novo"}} checked{{end}}>
-<span><b>Primeiro computador</b><p>Começa um cofre novo. O repositório privado é conectado depois, pela home.</p></span></label>
+<span><b>Primeiro computador</b><p>Começa um cofre novo.{{if not .NewRepo}} O repositório privado é conectado depois, pela home.{{end}}</p>
+{{if .NewRepo}}<span class="field so-novo" style="margin-top:10px"><b>Repositório privado para a cópia do cofre (pode ficar para depois)</b><input name="novo_url" value="{{.NewURL}}" placeholder="git@github.com:voce/envguard-cofre.git" autocomplete="off" spellcheck="false" style="width:100%;font:13px var(--mono);height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px"><span class="hint">Opcional. Um repositório vazio, só para o cofre; a cópia vai para lá quando a home abrir. Sem ele, conecte depois, pela home.</span></span>{{end}}</span></label>
 <label class="opt"><input type="radio" name="cofre" value="existente"{{if eq .VaultMode "existente"}} checked{{end}}>
 <span><b>Já uso o EnvGuard em outro computador</b><p>Traz o cofre do repositório privado. Depois, o outro computador dá acesso a este.</p></span></label>
 <label class="opt"><input type="radio" name="cofre" value="perdi"{{if eq .VaultMode "perdi"}} checked{{end}}>
@@ -162,7 +164,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{if .Result.Name}}<dt>Nome</dt><dd>{{.Result.Name}}</dd>{{end}}
 <dt>Recuperação</dt><dd>{{if .Result.RecoveryDeleted}}criada e apagada deste computador{{else if .Result.RecoveryPath}}{{.Result.RecoveryPath}}{{else if .Result.SharedRecovery}}a mesma do primeiro computador{{else if .Result.RecoverWith}}a do pendrive{{if .Result.Rotate}}, trocada em seguida{{end}}{{else}}não criada — crie na home, em Configuração{{end}}</dd>
 <dt>Chave deste computador</dt><dd class="mono">{{.Result.PublicKey}}</dd>
-{{if .VaultChoice}}<dt>Cofre</dt><dd>{{if .Result.VaultError}}não criado — {{.Result.VaultError}}{{else if .Result.VaultRemote}}trazido de {{.Result.VaultRemote}} ({{.Result.VaultFiles}} arquivos){{else}}novo{{end}}</dd>{{end}}</dl>
+{{if .VaultChoice}}<dt>Cofre</dt><dd>{{if .Result.VaultError}}não criado — {{.Result.VaultError}}{{else if .Result.VaultRemote}}trazido de {{.Result.VaultRemote}} ({{.Result.VaultFiles}} arquivos){{else if .Result.ConnectTo}}novo, com a cópia em {{.Result.ConnectTo}} (enviada quando a home abrir){{else}}novo{{end}}</dd>{{end}}</dl>
 {{if .Result.SameVault}}{{if .Result.AccessError}}<div class="note warn"><b>A home do {{.Same.Side}} não abriu</b> ({{.Result.AccessError}}). No {{.Same.Side}}, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>
 {{else}}<div class="note"><b>Falta aprovar na home do {{.Same.Side}}.</b> Ela abriu em Cofre → Dar acesso, com a chave deste lado já preenchida: confira o final da chave, clique em Dar acesso e aprove. Depois, aqui: home → Cofre → Sincronizar.</div>{{end}}
 {{else if and .Result.VaultRemote (gt .Result.VaultFiles 0) (not .Result.RecoverWith)}}<div class="note"><b>Falta dar acesso a este computador.</b> No outro computador, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>

@@ -539,6 +539,91 @@ func LsRemote(ctx context.Context, remote string) (empty bool, err error) {
 	return strings.TrimSpace(out) == "", nil
 }
 
+// RemoteState is what a remote holds, for the vault's first address (doc 06
+// §30.4).
+type RemoteState int
+
+const (
+	RemoteEmpty   RemoteState = iota // no ref at all
+	RemoteVault                      // a main whose tree is a vault's
+	RemoteContent                    // anything else: a project, other branches
+)
+
+// RemoteKind tells whether remote is empty (no ref at all), holds a vault, or
+// something else. Only an empty one may receive a new vault: a repository
+// with only other branches is refused too. To tell a vault, it fetches the
+// last commit of main (depth 1) into a temporary bare repository, removed
+// after; what comes is the vault's ciphertext, never a value in plain text.
+func RemoteKind(ctx context.Context, remote string) (RemoteState, error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return 0, ErrNoGit
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*GitTimeout)
+	defer cancel()
+	out, err := git(ctx, "", netEnv(), "ls-remote", "--", remote)
+	if err != nil {
+		return 0, fmt.Errorf("não foi possível acessar %s: %w", redact(remote), err)
+	}
+	if strings.TrimSpace(out) == "" {
+		return RemoteEmpty, nil
+	}
+	hasMain := false
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[1] == "refs/heads/"+Branch {
+			hasMain = true
+		}
+	}
+	if !hasMain {
+		return RemoteContent, nil
+	}
+	tmp, err := os.MkdirTemp("", "envguard-repo-")
+	if err != nil {
+		return RemoteContent, nil
+	}
+	defer os.RemoveAll(tmp)
+	if _, err := git(ctx, tmp, nil, "init", "-q", "--bare"); err != nil {
+		return RemoteContent, nil
+	}
+	if _, err := git(ctx, tmp, netEnv(), "fetch", "-q", "--depth", "1", "--", remote, "refs/heads/"+Branch+":refs/heads/conferir"); err != nil {
+		return 0, fmt.Errorf("não foi possível acessar %s: %w", redact(remote), err)
+	}
+	names, err := git(ctx, tmp, nil, "ls-tree", "-r", "--name-only", "refs/heads/conferir")
+	if err != nil {
+		return RemoteContent, nil
+	}
+	if isVaultTree(strings.Split(names, "\n")) {
+		return RemoteVault, nil
+	}
+	return RemoteContent, nil
+}
+
+// isVaultTree: the files of a vault's tree: at the root only the vault's own
+// files (LEIA-ME.txt, projetos.json, computadores.json, .gitattributes), at
+// least one of them, and only .enc files in the folders.
+func isVaultTree(names []string) bool {
+	marker := false
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		if !strings.Contains(n, "/") {
+			switch n {
+			case "LEIA-ME.txt", "projetos.json", "computadores.json", "ligacoes.json":
+				marker = true
+			case ".gitattributes":
+			default:
+				return false
+			}
+			continue
+		}
+		if !strings.HasSuffix(n, ".enc") {
+			return false
+		}
+	}
+	return marker
+}
+
 // Clone creates the vault from a remote (new machine, doc 05 §7). The vault
 // folder must not exist or be empty.
 func Clone(ctx context.Context, remote, dir string) error {

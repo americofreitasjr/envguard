@@ -4,16 +4,21 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
+	"github.com/americofreitasjr/envguard/internal/totp"
 )
 
 // T175 (doc 06 §30.13): comando desconhecido diz só a frase e onde achar a
@@ -394,4 +399,79 @@ func TestT171HomeRecoveryActions(t *testing.T) {
 	if _, err := app.recoveryDeleteFromHome(); err == nil {
 		t.Fatal("apagar de novo deveria dizer que não há chave")
 	}
+}
+
+// T166 (doc 06 §30.4), com o App: em "Primeiro computador", um repositório
+// vazio vira o endereço do cofre sem aprovação e nada é enviado antes de
+// concluir; a home, ao abrir, envia o cofre, já com a chave de recuperação.
+// Se o envio falhar, o computador continua configurado, com o envio pendente.
+func TestT166SetupConnectsEmptyRepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não instalado")
+	}
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	app, out, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	now := time.Unix(1_800_000_000, 0)
+	app.Now = func() time.Time { return now }
+	remote := filepath.Join(t.TempDir(), "envguard-cofre.git")
+	gitT(t, "", "init", "-q", "--bare", remote)
+	refs := func() string { return gitT(t, "", "ls-remote", "--", remote) }
+
+	b := browser{t: t, c: &http.Client{Timeout: 10 * time.Second}}
+	var wg sync.WaitGroup
+	app.OpenBrowser = func(u string) error {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b.post(u, "choose", url.Values{"method": {"totp"}})
+			m := totpKeyRE.FindStringSubmatch(b.get(u))
+			if m == nil {
+				t.Error("chave do app ausente")
+				return
+			}
+			code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+			b.post(u, "totp", url.Values{"code": {code}})
+			b.post(u, "vault", url.Values{"cofre": {"novo"}, "novo_url": {remote}})
+			if r := refs(); r != "" {
+				t.Errorf("enviou antes de concluir: %q", r)
+			}
+			// The repository goes away before the end: the sending fails.
+			_ = os.RemoveAll(remote)
+			b.post(u, "recovery", url.Values{"action": {"finish"}})
+		}()
+		return nil
+	}
+	mustRun(t, app, 0, "setup")
+	wg.Wait()
+	dev := mustDevice(t, app)
+	if dev.Config.VaultRemote != remote || dev.Config.RecoveryRecipient == "" {
+		t.Fatalf("dispositivo: remote=%q recovery=%q", dev.Config.VaultRemote, dev.Config.RecoveryRecipient)
+	}
+	events, _ := audit.ReadAll(app.AuditPath)
+	if hasType(events, "requested") || hasType(events, "approved") {
+		t.Fatal("pediu aprovação para o primeiro endereço")
+	}
+	// Configured anyway, with the sending pending (the home shows Tentar de
+	// novo).
+	if st := app.vaultState(app.vaultRepo(dev)); st.Pending == 0 || st.Remote != remote {
+		t.Fatalf("sem envio pendente: %+v (%s)", st, out.String())
+	}
+
+	// With the repository back, the home, when it opens, sends the vault.
+	gitT(t, "", "init", "-q", "--bare", remote)
+	hv := &homeVault{a: app}
+	app.send = newGitQueue(app)
+	hv.startSync()
+	deadline := time.Now().Add(15 * time.Second)
+	for !strings.Contains(refs(), "refs/heads/main") {
+		if time.Now().After(deadline) {
+			t.Fatal("a home não enviou o cofre")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	app.send.close(10 * time.Second)
+	app.send = nil
 }

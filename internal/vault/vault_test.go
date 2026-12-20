@@ -409,3 +409,54 @@ func TestContainsThroughLinkNotYetCreated(t *testing.T) {
 		t.Fatalf("Contains = %q, %v", rel, ok)
 	}
 }
+
+// T166 (doc 06 §30.4): só um repositório sem nenhuma ref é vazio; um com só
+// outras branches, ou com o main de um projeto, tem conteúdo; o main de um
+// cofre é um cofre. Nada é enviado ao repositório.
+func TestT166RemoteKind(t *testing.T) {
+	needGit(t)
+	tmp := t.TempDir()
+	bare := func(name string) string {
+		p := filepath.Join(tmp, name+".git")
+		run(t, "", "init", "-q", "--bare", p)
+		return p
+	}
+	push := func(remote, branch string, files map[string]string) {
+		work := filepath.Join(tmp, "work-"+filepath.Base(remote)+"-"+branch)
+		run(t, "", "init", "-q", work)
+		for name, body := range files {
+			p := filepath.Join(work, filepath.FromSlash(name))
+			_ = os.MkdirAll(filepath.Dir(p), 0o700)
+			_ = os.WriteFile(p, []byte(body), 0o600)
+		}
+		run(t, work, "add", "-A")
+		run(t, work, append(append([]string{}, commitConfig...), "commit", "-q", "-m", "x")...)
+		run(t, work, "push", "-q", remote, "HEAD:refs/heads/"+branch)
+	}
+	ctx := context.Background()
+	empty := bare("vazio")
+	if k, err := RemoteKind(ctx, empty); err != nil || k != RemoteEmpty {
+		t.Fatalf("vazio: %v %v", k, err)
+	}
+	onlyDev := bare("so-dev")
+	push(onlyDev, "dev", map[string]string{"README.md": "x"})
+	if k, err := RemoteKind(ctx, onlyDev); err != nil || k != RemoteContent {
+		t.Fatalf("só outra branch: %v %v", k, err)
+	}
+	project := bare("projeto")
+	push(project, Branch, map[string]string{"package.json": "{}", "src/index.js": ""})
+	if k, err := RemoteKind(ctx, project); err != nil || k != RemoteContent {
+		t.Fatalf("projeto: %v %v", k, err)
+	}
+	cofre := bare("cofre")
+	push(cofre, Branch, map[string]string{"LEIA-ME.txt": "x", "computadores.json": "{}", "github.com/voce/api/.env.enc": "x"})
+	if k, err := RemoteKind(ctx, cofre); err != nil || k != RemoteVault {
+		t.Fatalf("cofre: %v %v", k, err)
+	}
+	if out := run(t, "", "ls-remote", "--", empty); out != "" {
+		t.Fatalf("o vazio recebeu algo: %q", out)
+	}
+	if _, err := RemoteKind(ctx, filepath.Join(tmp, "nao-existe.git")); err == nil {
+		t.Fatal("endereço inexistente sem erro")
+	}
+}
