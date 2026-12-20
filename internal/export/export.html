@@ -34,7 +34,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 </style>
 </head>
 <body>
-<form class="card" method="post" action="{{.Base}}/baixar" autocomplete="off" data-eg="baixar" data-eg-feito="{{if .Back}}Baixado. O arquivo está em Downloads. Volte à home para ver o resultado.{{else}}Baixado. O arquivo está em Downloads; pode fechar esta janela.{{end}}">
+<form class="card" method="post" action="{{.Base}}/baixar" autocomplete="off" data-eg="baixar" data-eg-feito="{{if .Back}}Download iniciado. Voltando à home…{{else}}Baixado. O arquivo está em Downloads; pode fechar esta janela.{{end}}"{{if .Back}} data-volta="{{.Back}}"{{end}}>
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <button type="submit" class="padrao" tabindex="-1" aria-hidden="true" data-eg-baixar-fim>Baixar</button>
 <section class="head">
@@ -69,9 +69,9 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 </div>
 </section>
 <div class="foot">
-{{if .Back}}<span class="grow" data-eg-aviso>O download acontece uma vez. Depois, esta página não muda: o arquivo está em Downloads. Volte à home para ver o resultado.</span>
+{{if .Back}}<span class="grow" data-eg-aviso>O download acontece uma vez. Depois, o arquivo está em Downloads e a home mostra o resultado.</span>
 <button class="btn" type="submit" formaction="{{.Base}}/cancelar" formnovalidate data-eg-baixar-fim>Cancelar</button>
-<button class="btn" type="submit" formaction="{{.Base}}/voltar" formnovalidate>Voltar à home</button>
+<a class="btn" href="{{.Back}}">Voltar à home</a>
 {{else}}<span class="grow" data-eg-aviso>O download acontece uma vez. Depois, esta página não muda: o arquivo está em Downloads, e recarregar a página confirma.</span>
 <button class="btn" type="submit" formaction="{{.Base}}/cancelar" formnovalidate data-eg-baixar-fim>Cancelar</button>{{end}}
 <button class="btn primary" type="submit" data-eg-baixar-fim>Baixar</button>

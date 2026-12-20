@@ -47,10 +47,10 @@ func TestNames(t *testing.T) {
 	}
 }
 
-// T117 (doc 06 §27.3, export): in the home's window, the export page has
-// "Voltar à home"; before the download it cancels, after it only goes back,
-// always by a page (meta refresh and link), never by a redirect of the form
-// to the home's port. Without Back, nothing changes.
+// T117 (doc 06 §27.3) e T163 (§29.9): in the home's window, the export page
+// has "Voltar à home" as a link (GET) to the home's address, never a form to
+// this server; cancelling still goes back by a page. The export ends right
+// with the download, also with Back. Without Back, there is no link.
 func TestExportGoesBackToHome(t *testing.T) {
 	const home = "http://127.0.0.1:47613/h/abc/volta"
 	run := func(back string, steps func(c *http.Client, base, csrf string)) error {
@@ -73,8 +73,11 @@ func TestExportGoesBackToHome(t *testing.T) {
 		if m == nil {
 			t.Fatal("página sem csrf")
 		}
-		if got := strings.Contains(string(b), `formaction="/e/x/voltar"`); got != (back != "") {
-			t.Fatalf("Voltar à home na página = %v com Back %q", got, back)
+		if got := strings.Contains(string(b), `<a class="btn" href="`+back+`">Voltar à home</a>`); got != (back != "") {
+			t.Fatalf("link Voltar à home na página = %v com Back %q", got, back)
+		}
+		if strings.Contains(string(b), "/voltar") {
+			t.Fatal("Voltar à home ainda posta para a exportação")
 		}
 		steps(c, srv.URL+"/e/x", m[1])
 		return <-done
@@ -90,22 +93,16 @@ func TestExportGoesBackToHome(t *testing.T) {
 	}
 	refresh := `<meta http-equiv="refresh" content="1;url=` + home + `">`
 	err := run(home, func(c *http.Client, base, csrf string) {
-		if code, b := post(c, base+"/voltar", url.Values{"csrf": {csrf}}); code != http.StatusOK || !strings.Contains(b, refresh) || !strings.Contains(b, "Nada foi baixado") {
-			t.Errorf("voltar antes de baixar: %d %s", code, b)
+		if code, b := post(c, base+"/cancelar", url.Values{"csrf": {csrf}}); code != http.StatusOK || !strings.Contains(b, refresh) || !strings.Contains(b, "Nada foi baixado") {
+			t.Errorf("cancelar na janela da home: %d %s", code, b)
 		}
 	})
 	if !errors.Is(err, ErrCancelled) {
-		t.Fatalf("voltar antes de baixar não cancelou: %v", err)
+		t.Fatalf("cancelar não cancelou: %v", err)
 	}
 	err = run(home, func(c *http.Client, base, csrf string) {
 		if code, _ := post(c, base+"/baixar", url.Values{"csrf": {csrf}, "formato": {FormatPlain}, "entendo": {"sim"}}); code != http.StatusOK {
 			t.Errorf("baixar = %d", code)
-		}
-		if code, b := post(c, base+"/voltar", url.Values{"csrf": {csrf}}); code != http.StatusOK || !strings.Contains(b, refresh) || !strings.Contains(b, "foi baixado") || strings.Contains(b, "ENVGUARD_CANARY") {
-			t.Errorf("voltar depois de baixar: %d %s", code, b)
-		}
-		if code, _ := post(c, base+"/voltar", url.Values{"csrf": {"0"}}); code != http.StatusForbidden {
-			t.Errorf("voltar sem csrf = %d", code)
 		}
 	})
 	if err != nil {
@@ -113,7 +110,7 @@ func TestExportGoesBackToHome(t *testing.T) {
 	}
 	err = run("", func(c *http.Client, base, csrf string) {
 		if code, _ := post(c, base+"/voltar", url.Values{"csrf": {csrf}}); code != http.StatusNotFound {
-			t.Errorf("voltar sem a home = %d", code)
+			t.Errorf("voltar = %d", code)
 		}
 		if _, b := post(c, base+"/cancelar", url.Values{"csrf": {csrf}}); strings.Contains(b, "refresh") || !strings.Contains(b, "Pode fechar esta janela") {
 			t.Errorf("cancelar sem a home: %s", b)
@@ -124,94 +121,36 @@ func TestExportGoesBackToHome(t *testing.T) {
 	}
 }
 
-// Like the release: the server of the approval goes down as soon as done
-// delivers. In the home's window, "Voltar à home" after the download must
-// still be answered (the export ends with it); past BackAfter it ends by
-// itself; without Back, it ends with the download, as before.
-func TestExportBackAfterDownloadWithServerDown(t *testing.T) {
-	type result struct{ err error }
-	start := func(back string, after time.Duration) (*http.Client, string, string, chan result) {
+// T163 (doc 06 §29.9): the server of the approval goes down as soon as done
+// delivers; the export ends with the download, with or without the home, so
+// that the home's operation ends right away. The way back is the home's own
+// link, which needs no page of this server.
+func TestExportEndsWithDownload(t *testing.T) {
+	for _, back := range []string{"http://127.0.0.1:47613/h/abc/volta", ""} {
 		mux := http.NewServeMux()
 		srv := httptest.NewServer(mux)
-		s := &Session{Single: true, Back: back, BackAfter: after, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_down"}}}}}
-		path, done, err := s.Continue(context.Background(), nil, func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/x"+p, h) }, "/e/x")
+		var exported []string
+		s := &Session{Single: true, Back: back, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_down"}}}}}
+		s.Done = func(format, name string) error { exported = append(exported, format); return nil }
+		_, done, err := s.Continue(context.Background(), nil, func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/x"+p, h) }, "/e/x")
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := make(chan result, 1)
-		go func() {
-			err := <-done
-			srv.Close() // release: server.Shutdown after waitOutcome
-			out <- result{err}
-		}()
-		c := srv.Client()
-		resp, err := c.Get(srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		m := regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`).FindStringSubmatch(string(b))
-		if m == nil {
-			t.Fatal("página sem csrf")
-		}
-		resp, err = c.PostForm(srv.URL+"/e/x/baixar", url.Values{"csrf": {m[1]}, "formato": {FormatPlain}, "entendo": {"sim"}})
+		resp, err := srv.Client().PostForm(srv.URL+"/e/x/baixar", url.Values{"csrf": {s.csrf}, "formato": {FormatPlain}, "entendo": {"sim"}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("baixar = %d", resp.StatusCode)
+		select {
+		case err := <-done:
+			if err != nil || len(exported) != 1 {
+				t.Errorf("Back %q: %v, exportado %v", back, err, exported)
+			}
+		case <-time.After(time.Second):
+			t.Errorf("Back %q: a exportação não terminou com o download", back)
 		}
-		return c, srv.URL + "/e/x", m[1], out
-	}
-	const home = "http://127.0.0.1:47613/h/abc/volta"
-
-	c, base, csrf, out := start(home, time.Minute)
-	select {
-	case r := <-out:
-		t.Fatalf("a exportação terminou (e o servidor caiu) antes de Voltar à home: %v", r.err)
-	case <-time.After(200 * time.Millisecond):
-	}
-	resp, err := c.PostForm(base+"/voltar", url.Values{"csrf": {csrf}})
-	if err != nil {
-		t.Fatalf("Voltar à home depois do download não chegou: %v", err)
-	}
-	b, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `content="1;url=`+home+`"`) || strings.Contains(string(b), "ENVGUARD_CANARY") {
-		t.Fatalf("voltar depois de baixar: %d %s", resp.StatusCode, b)
-	}
-	select {
-	case r := <-out:
-		if r.err != nil {
-			t.Fatal(r.err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("a exportação não terminou depois de Voltar à home")
-	}
-
-	// Nobody clicks: it ends by itself, exported.
-	_, _, _, out = start(home, 50*time.Millisecond)
-	select {
-	case r := <-out:
-		if r.err != nil {
-			t.Fatal(r.err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("a exportação não terminou sozinha")
-	}
-
-	// Without the home: it ends with the download.
-	_, _, _, out = start("", time.Minute)
-	select {
-	case r := <-out:
-		if r.err != nil {
-			t.Fatal(r.err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("sem a home, a exportação não terminou com o download")
+		srv.Close()
 	}
 }
 
@@ -270,7 +209,7 @@ func TestExportAfterDownload(t *testing.T) {
 			page := string(b)
 			ok := resp.StatusCode == status && strings.Contains(page, "api.env.txt foi baixado às") && !strings.Contains(page, "ENVGUARD_CANARY")
 			if back != "" {
-				ok = ok && strings.Contains(page, `action="/e/x/voltar"`) && strings.Contains(page, "Voltar à home") && !strings.Contains(page, "Pode fechar")
+				ok = ok && strings.Contains(page, `href="`+back+`">Voltar à home</a>`) && !strings.Contains(page, "Pode fechar")
 			} else {
 				ok = ok && strings.Contains(page, "Pode fechar esta janela")
 			}
@@ -307,17 +246,18 @@ func TestExportPageBaixarBehavior(t *testing.T) {
 			t.Fatalf("Back %q: %d scripts, CSP %s", back, len(scripts), csp)
 		}
 		html := page[:strings.Index(page, "<script>")] // the script names the markers too
-		if !strings.Contains(html, `data-eg="baixar"`) || !strings.Contains(page, `data-eg-feito="Baixado. O arquivo está em Downloads`) || strings.Count(html, "data-eg-aviso") != 1 {
+		feito := `data-eg-feito="Baixado. O arquivo está em Downloads`
+		if back != "" {
+			feito = `data-eg-feito="Download iniciado. Voltando à home…" data-volta="` + back + `"`
+		}
+		if !strings.Contains(html, `data-eg="baixar"`) || !strings.Contains(page, feito) || strings.Count(html, "data-eg-aviso") != 1 {
 			t.Errorf("Back %q: sem o comportamento baixar", back)
 		}
 		if n := strings.Count(html, "data-eg-baixar-fim"); n != 3 {
 			t.Errorf("Back %q: %d botões desativados depois do download, esperado 3", back, n)
 		}
-		if back != "" && regexp.MustCompile(`formaction="/e/x/voltar"[^>]*data-eg-baixar-fim`).MatchString(page) {
-			t.Error("Voltar à home não pode ser desativado")
-		}
-		if back != "" && !strings.Contains(page, "Volte à home para ver o resultado.") {
-			t.Error("sem a volta à home na mensagem")
+		if back != "" && !strings.Contains(html, `<a class="btn" href="`+back+`">Voltar à home</a>`) {
+			t.Error("Voltar à home não é um link para a home")
 		}
 	}
 }

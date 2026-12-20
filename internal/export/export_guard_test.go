@@ -389,13 +389,13 @@ func badTokens(csrf string) []string {
 	return []string{"", "x", strings.Repeat("0", len(csrf)), csrf[:len(csrf)-1], csrf[:8], csrf + "0", csrf[:len(csrf)-1] + string(other)}
 }
 
-// A wrong token is refused with 403 at every action, Voltar included, and
+// A wrong token is refused with 403 at every action, and
 // nothing is downloaded, recorded or closed.
 func TestExportRefusesNearTokens(t *testing.T) {
 	s := &Session{Items: items(), Back: "/home"}
 	s.Done = func(string, string) error { t.Error("exportou com token errado"); return nil }
 	e := startExport(t, context.Background(), s)
-	for _, p := range []string{"/baixar", "/cancelar", "/voltar"} {
+	for _, p := range []string{"/baixar", "/cancelar"} {
 		for _, tok := range badTokens(s.csrf) {
 			resp, b := e.do(http.MethodPost, p, url.Values{"csrf": {tok}, "formato": {FormatPlain}, "entendo": {"sim"}})
 			if resp.StatusCode != http.StatusForbidden || bytes.Contains(b, []byte("ENVGUARD_CANARY")) {
@@ -420,22 +420,5 @@ func TestExportPageZeroVariables(t *testing.T) {
 	resp, b := e.do(http.MethodGet, "", nil)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "0 variáveis<") || strings.Contains(string(b), "0 variável<") {
 		t.Errorf("página com arquivo vazio: %d", resp.StatusCode)
-	}
-}
-
-// Prova da segunda leva: depois de cancelar, Voltar não cancela de novo nem
-// mostra outra página de fim; responde que a exportação acabou.
-func TestExportVoltarAfterCloseIsGone(t *testing.T) {
-	s := &Session{Items: items(), Back: "http://127.0.0.1:1/h/x"}
-	e := startExport(t, context.Background(), s)
-	if resp, _ := e.do(http.MethodPost, "/cancelar", url.Values{"csrf": {s.csrf}}); resp.StatusCode != http.StatusOK {
-		t.Fatalf("cancelar: %d", resp.StatusCode)
-	}
-	if err := e.wait(); !errors.Is(err, ErrCancelled) {
-		t.Fatalf("done = %v", err)
-	}
-	resp, b := e.do(http.MethodPost, "/voltar", url.Values{"csrf": {s.csrf}})
-	if resp.StatusCode != http.StatusGone || strings.Contains(string(b), "Exportação cancelada") {
-		t.Fatalf("voltar depois de cancelar: %d %s", resp.StatusCode, b)
 	}
 }

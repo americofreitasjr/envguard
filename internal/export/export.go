@@ -61,12 +61,9 @@ type Session struct {
 	Done func(format, filename string) error
 	// Back is the home's address when the export started on the home and its
 	// approval came in the home's window (doc 06 §27.3): the page has "Voltar
-	// à home", and canceling goes back there. Fixed by the process, never
-	// read from the page.
+	// à home", a link to it, and canceling goes back there. Fixed by the
+	// process, never read from the page.
 	Back string
-	// BackAfter is how long the page stays served after the download, in
-	// the home's window, waiting for "Voltar à home"; 0 => 2 minutes.
-	BackAfter time.Duration
 	// scryptWorkFactor overrides the age default (tests only).
 	scryptWorkFactor int
 
@@ -105,13 +102,6 @@ func (s *Session) now() time.Time {
 		return s.Now()
 	}
 	return time.Now()
-}
-
-func (s *Session) backAfter() time.Duration {
-	if s.BackAfter > 0 {
-		return s.BackAfter
-	}
-	return 2 * time.Minute
 }
 
 func (s *Session) finish(err error) { s.once.Do(func() { s.done <- err }) }
@@ -232,13 +222,9 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
 		downloaded, at = name, time.Now().Format("15:04")
-		if s.Back != "" {
-			// In the home's window the page stays, with "Voltar à home":
-			// the export ends when it is clicked (or after backAfter), so
-			// the page that answers it is still served (doc 06 §27.13).
-			time.AfterFunc(s.backAfter(), func() { s.finish(nil) })
-			return
-		}
+		// The export ends with the download, also in the home's window
+		// (doc 06 §29.9): the home's operation ends now, and "Voltar à
+		// home" is a link to the home, which needs no page of this server.
 		s.finish(nil)
 	}))
 	mount("/cancelar", guard(func(w http.ResponseWriter, r *http.Request) {
@@ -250,32 +236,6 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		s.writeEnd(w, "Exportação cancelada. Nada foi baixado.")
 		s.finish(ErrCancelled)
 	}))
-	// Voltar à home (doc 06 §27.3): after the download, only goes back;
-	// before it, cancels, like Cancelar.
-	mount("/voltar", func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		if s.Back == "" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		if !s.checkPost(w, r) {
-			return
-		}
-		if closed && downloaded != "" {
-			s.writeEnd(w, downloaded+" foi baixado às "+at+".")
-			s.finish(nil)
-			return
-		}
-		if closed {
-			http.Error(w, "exportação encerrada", http.StatusGone)
-			return
-		}
-		closed = true
-		timer.Stop()
-		s.writeEnd(w, "Exportação cancelada. Nada foi baixado.")
-		s.finish(ErrCancelled)
-	})
 	return base, s.done, nil
 }
 
@@ -288,7 +248,7 @@ h1 { font-size:18px; margin-bottom:6px; } p { color:var(--muted); margin:0 0 16p
 @media (max-width:560px) { .card { margin:16px; padding:24px 16px; } }
 </style></head><body><div class="card"><h1>{{.Name}} foi baixado às {{.At}}</h1>
 <p>Ele está em Downloads e não pode ser baixado de novo.{{if not .Back}} Pode fechar esta janela.{{end}}</p>
-{{if .Back}}<form method="post" action="{{.Base}}/voltar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Voltar à home</button></form>{{end}}
+{{if .Back}}<a class="btn primary" href="{{.Back}}">Voltar à home</a>{{end}}
 </div></body></html>`))
 
 // renderDone is the page after the download, for a reload or another click.

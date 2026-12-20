@@ -181,6 +181,8 @@ func TestBaixarBehavior(t *testing.T) {
 		`EG.comportamento("baixar"`, `hasAttribute("formaction")`, `setTimeout(`,
 		`[data-eg-baixar-fim]`, `el.disabled = true`, `[data-eg-aviso]`,
 		`getAttribute("data-eg-feito")`, `textContent`, `"texto_puro"`, `a.value === b.value`,
+		// T163: in the home's window, back to the home 3 s after the download.
+		`getAttribute("data-volta")`, `location.replace(volta)`, `}, 3000)`,
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("40-baixar.js sem %q", want)
