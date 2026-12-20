@@ -1860,6 +1860,14 @@ T190 a T196 (doc 03).
 - **74. Gerar senha.** Recomendado: **sim**.
 - **75. Colar a chave de recuperação.** Recomendado: **sim**.
 
+### 33.9 Notas de implementação
+
+- **§33.6, chave de computador recusada:** a página do setup só confere o repositório com `ls-remote`; o cofre só chega depois de salvar. Por isso a página confere que o texto tem uma só chave e que ela é uma chave X25519 válida, e a recusa da chave de um computador (a deste ou uma que o cofre lista em `computadores.json`, fora a de recuperação) acontece ao abrir o cofre, antes de pedir aprovação, com a mensagem "esta é a chave de um computador, não a chave de recuperação". A mesma conferência vale para o caminho do arquivo.
+- **§33.6, descarte:** além do fim da ação, a chave colada é zerada quando o setup termina sem entregá-la, quando o passo é enviado de novo e quando a home do setup fecha sem ter começado a ação.
+- **§33.4, ordem:** as partes são lidas na ordem em que chegam; um `.env` antes da senha faz a senha ser recusada, e um `.age` antes da senha é recusado na hora, pedindo a senha no campo de cima. O `.age` enviado entra como "original" na tela Feito (§31.5), com Apagar, se ainda estiver em Downloads.
+- **§33.3, formato:** a senha usa o base32 de Crockford em minúsculas (32 símbolos, sem i, l, o e u): 20 símbolos de 5 bits, em 4 grupos de 5.
+- **§33.5, apagar:** "Apagar a chave anterior" apaga de uma vez todas as chaves anteriores desta instalação achadas em Downloads e na pasta pessoal; um arquivo com a chave atual e uma anterior juntas não é apagado. Ao abrir o cofre em "Perdi meu computador", só a chave nova (quando trocada) é registrada; a chave usada para abrir nunca vira "anterior".
+
 ## 34. Desinstalar num pedido só
 
 > Status: **aprovado em 20/12/2026** (decisões 76 e 77 conforme a recomendação). Issue [#25](https://github.com/americofreitasjr/envguard/issues/25). Atritos 7, 40 e 42. Telas na página "#25 · Desinstalar num pedido só" do Figma.
