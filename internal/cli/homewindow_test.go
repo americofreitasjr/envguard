@@ -162,7 +162,7 @@ func freeHomePort(t *testing.T) int {
 
 // T121: on WSL, Linux and macOS, with the application window, `envguard`
 // and `envguard home` start the home apart (home --janela) and give the
-// terminal back; with the default browser, or on Windows, they do not.
+// terminal back; since doc 06 §30.5 (T167), also with the default browser.
 func TestT121GivesTerminalBack(t *testing.T) {
 	if !givesTerminalBackOn("linux", false) || !givesTerminalBackOn("darwin", false) || givesTerminalBackOn("windows", false) || givesTerminalBackOn("linux", true) {
 		t.Fatal("onde o terminal volta")
@@ -191,10 +191,19 @@ func TestT121GivesTerminalBack(t *testing.T) {
 		t.Fatalf("mensagem no terminal: %q", s)
 	}
 
-	// Without a compatible browser, the home stays in the terminal as before.
+	// Without a compatible browser, the home also goes apart (doc 06 §30.5),
+	// except on a Linux without a desktop, where the terminal shows its
+	// address.
 	findAppWindow = func() (appwindow.Browser, bool) { return appwindow.Browser{}, false }
+	oldDesk := hasDesktop
+	t.Cleanup(func() { hasDesktop = oldDesk })
+	hasDesktop = func() bool { return true }
+	if !app.givesTerminalBack() {
+		t.Fatal("sem janela de aplicativo, prendeu o terminal")
+	}
+	hasDesktop = func() bool { return false }
 	if app.givesTerminalBack() {
-		t.Fatal("sem janela de aplicativo, devolveu o terminal")
+		t.Fatal("sem área de trabalho, devolveu o terminal")
 	}
 	// Tests and the default browser never follow a window.
 	findAppWindow = func() (appwindow.Browser, bool) { return appwindow.Browser{Name: "Chrome"}, true }

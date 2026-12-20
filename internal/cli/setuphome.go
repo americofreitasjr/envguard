@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -83,15 +84,23 @@ func (a *App) recoverFromHome(w *homepage.Window, path string, rotate bool) (str
 // `setup --janela`, apart from the terminal, and goes on to the home in the
 // same process; the terminal comes back at once.
 func (a *App) startDetachedSetup() int {
-	exe, err := currentExecutable()
+	exe, err := detachedExe()
 	if err != nil {
 		fmt.Fprintf(a.stderr(), "erro: não foi possível achar o executável: %v\n", err)
 		return 1
 	}
 	log := winmode.LogPath(a.auditPath())
-	if err := spawnHome(exe, []string{"setup", "--janela"}); err != nil {
+	args := []string{"setup", "--janela"}
+	if runtime.GOOS == "windows" {
+		args = []string{"setup"} // envguardw.exe has no terminal already
+	}
+	if err := spawnHome(exe, args); err != nil {
 		fmt.Fprintf(a.stderr(), "erro: a configuração não abriu (%v). Detalhes em %s\n", err, log)
 		return 1
+	}
+	if !a.tracksWindow() {
+		fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu no navegador. Conclua lá; a home abre em seguida, na mesma aba.")
+		return 0
 	}
 	fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu na janela do EnvGuard.")
 	return 0

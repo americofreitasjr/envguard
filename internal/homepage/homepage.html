@@ -156,7 +156,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
 {{if .Install}}<div class="where" title="Esta instalação do EnvGuard">{{.Install}}</div>{{end}}
 {{range .Nav}}<a href="{{.URL}}"{{if eq .Key $.Page}} class="on"{{end}}>{{.Label}}</a>{{end}}
-<div class="foot">{{if .InWindow}}Fechar esta janela encerra a home{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal encerra a home{{end}}</div>
+<div class="foot">{{if .InWindow}}Fechar esta janela encerra a home{{else if .NoTerminal}}127.0.0.1 · encerra às {{.Expires}}{{if .Nav}}<form method="post" action="{{.Base}}/encerrar" style="margin-top:6px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Encerrar a home</button></form>{{end}}{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal encerra a home{{end}}</div>
 </aside>
 <main>
 {{with .Open}}<div class="alert opbar" role="status"{{if not .CanCancel}} data-eg="acompanhar"{{end}}><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if and (not .CanCancel) (eq .State "esperando a aprovação")}} Aprove ou negue na janela dela{{if not .URL}}; se ela foi fechada, espere a operação se encerrar{{end}}.{{end}}</div>
@@ -626,6 +626,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </section>
 </div>{{end}}
 
+{{else if eq .Page "encerrada"}}
+<div class="ended-page"><h1>A home foi encerrada</h1><p>Para abrir de novo: <code>envguard</code>.</p><p class="sub">Pode fechar esta aba.</p></div>
 {{else if eq .Page "fim"}}
 <div class="ended-page"><h1>Desinstalado</h1><p>{{.Done}}</p><p class="sub">Esta página sai do ar em seguida. {{if .InWindow}}Pode fechar esta janela.{{else}}Pode fechar esta aba.{{end}}</p></div>
 {{end}}

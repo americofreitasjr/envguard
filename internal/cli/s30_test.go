@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
 )
@@ -249,4 +252,39 @@ func TestT169VaultMessagesUseProjectName(t *testing.T) {
 		t.Fatalf("o cofre já tem: %q", s)
 	}
 	_ = os.Remove(filepath.Join(tmp, ".env"))
+}
+
+// T167 (doc 06 §30.5): sem janela de aplicativo, envguard init abre a home em
+// segundo plano (home --janela, direto em Proteger) e termina com o horário e
+// o --fechar.
+func TestT167InitGivesTerminalBackWithBrowser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Windows, pelo envguardw.exe (teste manual)")
+	}
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	app.Getwd = func() (string, error) { return tmp, nil }
+	if err := os.WriteFile(filepath.Join(tmp, ".env"), []byte("PORTA=3000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.HomePort = freeHomePort(t)
+	now := time.Date(2026, 12, 20, 14, 5, 0, 0, time.Local)
+	app.Now = func() time.Time { return now }
+	oldFind, oldSpawn, oldDesk := findAppWindow, spawnHome, hasDesktop
+	t.Cleanup(func() { findAppWindow, spawnHome, hasDesktop = oldFind, oldSpawn, oldDesk })
+	findAppWindow = func() (appwindow.Browser, bool) { return appwindow.Browser{}, false }
+	hasDesktop = func() bool { return true }
+	var gotArgs []string
+	spawnHome = func(exe string, args []string) error { gotArgs = args; return nil }
+	out.Reset()
+	if code := app.Main([]string{"init"}); code != 0 {
+		t.Fatalf("código %d: %s", code, out.String())
+	}
+	if want := "home --janela --inicio " + homepage.ProtectStart(tmp); strings.Join(gotArgs, " ") != want {
+		t.Fatalf("argumentos: %q, want %q", gotArgs, want)
+	}
+	if s := out.String(); !strings.Contains(s, "EnvGuard: a home abriu no navegador. Ela se encerra às 14:35, pelo botão Encerrar a home ou com envguard home --fechar.") {
+		t.Fatalf("mensagem: %q", s)
+	}
 }

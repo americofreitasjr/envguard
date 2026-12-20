@@ -298,6 +298,10 @@ type Server struct {
 	TitleSide   bool
 	// Stop closes the home (after an update, so that the new version reopens it).
 	Stop <-chan struct{}
+	// NoTerminal: the home has no terminal (apart from it, or envguardw.exe):
+	// out of the application window, the side bar offers "Encerrar a home"
+	// (doc 06 §30.6).
+	NoTerminal bool
 	// Started is called once the page is served by this process (not when
 	// another home of the installation was already open and only reopened).
 	Started func()
@@ -340,6 +344,8 @@ type Server struct {
 	expires   time.Time
 	extend    chan struct{} // SetExpires moved expires
 	window    bool          // shown in the application window it follows
+	quit      chan struct{} // closed by "Encerrar a home"
+	quitOnce  sync.Once
 	mu        sync.Mutex
 	busy      bool
 	actions   sync.WaitGroup // the action started by start, while it runs
@@ -411,7 +417,9 @@ type pageData struct {
 	Nav      []nav
 	Expires  string
 	InWindow bool // the home closes with the application window
-	Status   Status
+	// NoTerminal: out of the window, the side bar has "Encerrar a home".
+	NoTerminal bool
+	Status     Status
 	// GrantKey and GrantName prefill "Dar acesso a outro computador" (doc 06
 	// §20.3).
 	GrantKey, GrantName string
@@ -1001,6 +1009,8 @@ func (s *Server) Run(ctx context.Context) error {
 		s.firstPath = first
 		mux.HandleFunc(base+first, s.firstAction(host, base))
 	}
+	s.quit = make(chan struct{})
+	mux.HandleFunc(base+"/encerrar", s.quitHome(host, base))
 	mux.HandleFunc(base+"/operacao/cancelar", func(w http.ResponseWriter, r *http.Request) {
 		// Back to the page where the notice was clicked (a known page only).
 		page := r.PostFormValue("pagina")
@@ -1056,6 +1066,10 @@ wait:
 		case <-s.Stop:
 			t.Stop()
 			break wait
+		case <-s.quit:
+			t.Stop()
+			fmt.Fprintln(out, "EnvGuard: a home encerrou pelo botão Encerrar a home.")
+			break wait
 		case <-extend:
 			t.Stop()
 		}
@@ -1065,6 +1079,45 @@ wait:
 	// §27.12); the page stays served meanwhile.
 	s.waitActions(ctx, out)
 	return nil
+}
+
+// quitHome is "Encerrar a home" (doc 06 §30.6): a POST with the token, without
+// approval, only in a home with no terminal. The page says the home ended;
+// the home then waits for the approved action in progress and for the vault
+// sending, as when its window closes.
+func (s *Server) quitHome(host, base string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setHeaders(w)
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Host != host {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		got := r.PostFormValue("csrf")
+		if len(got) != len(s.csrf) || subtle.ConstantTimeCompare([]byte(got), []byte(s.csrf)) != 1 {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if !s.NoTerminal {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		d := s.build(r, base, "/configuracao", time.Time{})
+		d.Page, d.Title, d.Nav = "encerrada", "Home encerrada", nil
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = pageTmpl.Execute(w, d)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		s.quitOnce.Do(func() { close(s.quit) })
+	}
 }
 
 // SetExpires moves the time the home closes by itself, shown on the page
@@ -1487,6 +1540,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		Status:       st,
 		Expires:      s.expiresAt().Format("15:04"),
 		InWindow:     s.inWindow(),
+		NoTerminal:   s.NoTerminal,
 		Install:      s.InstallName,
 		Csrf:         s.csrf,
 		CanExport:    s.Export != nil && st.Configured,

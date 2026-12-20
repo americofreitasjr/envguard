@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 )
 
@@ -152,17 +154,63 @@ func (a *App) tracksWindow() bool {
 	return ok
 }
 
-// givesTerminalBack tells whether `envguard` and `envguard home` run the home
-// apart and give the terminal back: on WSL, Linux and macOS, with the
-// application window (doc 06 §27.7). On Windows, envguardw.exe opens the home
-// without a terminal (§27.6), and envguard.exe home in a terminal stays as it
-// was, closing with the window.
+// givesTerminalBack tells whether `envguard`, `envguard home`, `envguard
+// init` and the setup run apart and give the terminal back (doc 06 §27.7,
+// §30.5): on WSL, Linux and macOS, with the application window or the default
+// browser; on Windows, through envguardw.exe next to envguard.exe (§27.6).
+// A Linux without a desktop (no browser to open) keeps the home in the
+// terminal, where its address is printed. Tests (OpenBrowser or HomePort -1)
+// never go apart.
 func (a *App) givesTerminalBack() bool {
-	return givesTerminalBackOn(runtime.GOOS, a.Window) && a.tracksWindow()
+	if a.Window || a.OpenBrowser != nil || a.HomePort < 0 {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return windowExe() != ""
+	}
+	return a.tracksWindow() || hasDesktop()
 }
 
 func givesTerminalBackOn(goos string, window bool) bool {
 	return goos != "windows" && !window
+}
+
+// hasDesktop tells whether a browser can open apart from the terminal: WSL
+// (the Windows browser), macOS, or Linux with a graphical session. Replaced
+// in tests.
+var hasDesktop = func() bool {
+	if runtime.GOOS != "linux" || notify.IsWSL() {
+		return true
+	}
+	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+}
+
+// windowExe is envguardw.exe next to this envguard.exe (doc 06 §27.6), ""
+// when there is none. Replaced in tests.
+var windowExe = func() string {
+	exe, err := currentExecutable()
+	if err != nil {
+		return ""
+	}
+	_, w, ok := instance.Executables(exe)
+	if !ok || w == "" || w == exe {
+		return ""
+	}
+	if _, err := os.Stat(w); err != nil {
+		return ""
+	}
+	return w
+}
+
+// detachedExe is the program that runs the home or the setup apart: this
+// one, or envguardw.exe on Windows.
+func detachedExe() (string, error) {
+	if runtime.GOOS == "windows" {
+		if w := windowExe(); w != "" {
+			return w, nil
+		}
+	}
+	return currentExecutable()
 }
 
 // spawnHome starts the home apart from the terminal; replaced in tests.
@@ -202,7 +250,7 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 			return 0
 		}
 	}
-	exe, err := currentExecutable()
+	exe, err := detachedExe()
 	if err != nil {
 		fmt.Fprintf(a.stderr(), "erro: não foi possível achar o executável: %v\n", err)
 		return 1
@@ -221,6 +269,12 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 	if err := spawnHome(exe, args); err != nil {
 		fmt.Fprintf(a.stderr(), "erro: a home não abriu (%v). Detalhes em %s\n", err, log)
 		return 1
+	}
+	if !a.tracksWindow() {
+		// Without the application window: the default browser (doc 06
+		// §30.5); the page has the button "Encerrar a home" (§30.6).
+		fmt.Fprintf(a.stderr(), "EnvGuard: a home abriu no navegador. Ela se encerra às %s, pelo botão Encerrar a home ou com %s home --fechar.\n", a.now().Add(homeTimeout()).Format("15:04"), instance.Command())
+		return 0
 	}
 	fmt.Fprintf(a.stderr(), "EnvGuard: a home de %s abriu na janela do EnvGuard (registro em %s).\n", a.machineName(), log)
 	fmt.Fprintln(a.stderr(), "Feche a janela do EnvGuard para encerrar. Para fechar por aqui: "+instance.Command()+" home --fechar")

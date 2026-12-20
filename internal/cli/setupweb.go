@@ -38,6 +38,9 @@ func (a *App) setupWeb(detached bool) int {
 	if !detached && a.givesTerminalBack() {
 		return a.startDetachedSetup()
 	}
+	if detached {
+		a.apart = true
+	}
 	if detached && !a.Window {
 		// Apart from the terminal, what would go there goes to home.log.
 		out := winmode.Open(a.auditPath())

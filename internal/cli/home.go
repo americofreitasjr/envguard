@@ -109,6 +109,9 @@ func (a *App) runHome(args []string, startPath string) int {
 	if !*detached && a.reopenedOpenHome(startPath) {
 		return 0
 	}
+	if *detached {
+		a.apart = true
+	}
 	if *detached && !a.Window {
 		// Apart from the terminal, what would go there goes to home.log.
 		out := winmode.Open(a.auditPath())
@@ -331,6 +334,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		},
 		Edit: a.editFromHome,
 	}
+	srv.NoTerminal = a.apart || a.Window
 	if h := a.handoff; h != nil {
 		// After the setup, in the same process and window (doc 06 §29.7).
 		srv.Fixed, srv.Ready, srv.First, srv.NoOpen = h.fixed, h.homeReady, h.first, true

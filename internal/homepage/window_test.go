@@ -493,3 +493,79 @@ func postFollow(t *testing.T, u string, form url.Values) string {
 	b, _ := io.ReadAll(resp.Body)
 	return string(b)
 }
+
+// T168 (doc 06 §30.6): sem terminal nem janela, o rodapé mostra "Encerrar a
+// home"; o POST precisa do token, espera a operação em andamento e encerra;
+// com terminal, o rodapé não muda e a rota não existe.
+func TestT168QuitHome(t *testing.T) {
+	s, _, _ := setup(t)
+	s.NoTerminal = true
+	urls := make(chan string, 1)
+	s.Out = io.Discard
+	s.OpenBrowser = func(u string) error { urls <- u; return nil }
+	returned := make(chan struct{})
+	go func() { _ = s.Run(context.Background()); close(returned) }()
+	var u string
+	select {
+	case u = <-urls:
+	case <-time.After(5 * time.Second):
+		t.Fatal("servidor não abriu")
+	}
+	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(body, "127.0.0.1 · encerra às") || !strings.Contains(body, `/encerrar" style`) || !strings.Contains(body, ">Encerrar a home</button>") || strings.Contains(body, "Fechar o terminal") {
+		t.Fatalf("rodapé sem terminal: %s", body)
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	release := make(chan struct{})
+	ended := make(chan struct{})
+	if err := s.startOp("", nil, func() { <-release; close(ended) }); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.PostForm(u+"/encerrar", url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("sem token = %d", resp.StatusCode)
+	}
+	resp, err = http.PostForm(u+"/encerrar", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(page), "A home foi encerrada") || !strings.Contains(string(page), "Para abrir de novo: <code>envguard</code>") {
+		t.Fatalf("resposta do Encerrar (%d): %s", resp.StatusCode, page)
+	}
+	select {
+	case <-returned:
+		t.Fatal("a home encerrou no meio da operação")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a home não encerrou depois da operação")
+	}
+	<-ended
+
+	// With a terminal: the footer of today and no route.
+	s2, _, _ := setup(t)
+	u2, stop := serve(t, s2)
+	defer stop()
+	body, _ = do(t, http.MethodGet, u2+"/projetos", http.StatusOK)
+	if strings.Contains(body, "Encerrar a home") || !strings.Contains(body, "Fechar o terminal encerra a home") {
+		t.Fatal("com terminal, o rodapé mudou")
+	}
+	csrf = csrfRe.FindStringSubmatch(body)[1]
+	resp, err = http.PostForm(u2+"/encerrar", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("Encerrar com terminal = %d", resp.StatusCode)
+	}
+}
