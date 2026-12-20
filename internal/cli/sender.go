@@ -87,6 +87,7 @@ type gitQueue struct {
 	exited   bool
 	inJob    atomic.Bool // a job runs: a request it makes asks git in place
 	wake     chan struct{}
+	jobWake  chan struct{} // a job came: it does not wait for the interval
 	closeCh  chan struct{}
 	stopped  chan struct{}
 	snap     atomic.Pointer[gitSnapshot]
@@ -110,6 +111,7 @@ func newGitQueue(a *App) *gitQueue {
 		a:        a,
 		interval: gitRoundInterval,
 		wake:     make(chan struct{}, 1),
+		jobWake:  make(chan struct{}, 1),
 		closeCh:  make(chan struct{}),
 		stopped:  make(chan struct{}),
 		book:     &gitinfo.Book{},
@@ -193,6 +195,12 @@ func (q *gitQueue) add(e gitEvent) {
 	select {
 	case q.wake <- struct{}{}:
 	default:
+	}
+	if e.kind == evJob {
+		select {
+		case q.jobWake <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -329,8 +337,7 @@ func (q *gitQueue) run() {
 		if !q.waitWork() {
 			return
 		}
-		q.hold.Lock()
-		q.hold.Unlock()
+		q.pause()
 		q.round()
 		q.mu.Lock()
 		closing := q.closing
@@ -338,10 +345,51 @@ func (q *gitQueue) run() {
 		if closing {
 			continue // the final round goes at once
 		}
+		q.rest()
+	}
+}
+
+// pause is where the tests stop the worker (hold).
+func (q *gitQueue) pause() {
+	q.hold.Lock()
+	q.hold.Unlock()
+}
+
+// rest waits gitRoundInterval before the next round. An action that needs a
+// git answer now (a job: Proteger, the details of an approval, one git call
+// at a time) does not wait for it: it runs at once, alone; what it commits
+// goes in the next round.
+func (q *gitQueue) rest() {
+	timer := time.NewTimer(q.interval)
+	defer timer.Stop()
+	for {
 		select {
-		case <-time.After(q.interval):
+		case <-timer.C:
+			return
 		case <-q.closeCh:
+			return
+		case <-q.jobWake:
+			q.pause()
+			q.runJobs()
 		}
+	}
+}
+
+// runJobs runs the jobs in the queue, out of a round.
+func (q *gitQueue) runJobs() {
+	q.mu.Lock()
+	q.inRound = true
+	q.mu.Unlock()
+	defer func() {
+		q.mu.Lock()
+		q.inRound = false
+		q.idle.Broadcast()
+		q.mu.Unlock()
+	}()
+	for _, e := range q.take(func(e gitEvent) bool { return e.kind == evJob }) {
+		q.inJob.Store(true)
+		e.job()
+		q.inJob.Store(false)
 	}
 }
 
