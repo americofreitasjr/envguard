@@ -1798,6 +1798,12 @@ T183 a T189 (doc 03).
 - **71. `gh` opcional para criar o repositório.** Recomendado: **sim**.
 - **72. Segunda faixa, só local, na fila do git.** Recomendado: **sim**.
 
+### 32.9 Notas de implementação
+
+- **§32.4, conferir o `main`:** um `fetch --depth 1` para uma ref temporária dentro do cofre deixaria o repositório do cofre raso (o git grava o commit buscado como limite do histórico), o que corta o histórico do cofre. Por isso a conferência usa o commit que o `ls-remote` informa: se ele já existe no cofre local, o repositório é deste cofre, sem buscar nada; senão, o `main` vem com profundidade 1 para um repositório temporário fora do cofre (o mesmo da regra do setup, §30.4), só a árvore é olhada, e o repositório temporário é apagado. O histórico do projeto nunca é baixado e nada é enviado ao endereço.
+- **§32.1:** sem a tabela, um arquivo do cofre alterado fora do EnvGuard aparece como aviso no Cofre, com o nome do projeto.
+- **§32.6:** além das perguntas das ações, a faixa local também atualiza as respostas que as páginas pedem sobre pastas de projeto; a pasta do cofre fica sempre com a rodada.
+
 ## 33. Exportar e recuperar
 
 > Status: **aprovado em 20/12/2026** (decisões 73 a 75 conforme a recomendação). Issue [#24](https://github.com/americofreitasjr/envguard/issues/24). Atritos 35, 37, 38 e 39. Telas na página "#24 · Exportar e recuperar" do Figma.
