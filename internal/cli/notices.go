@@ -177,6 +177,8 @@ func (a *App) noticesView() homepage.NoticesView {
 				v.Registered = st.Registered
 				v.CanRegisterWSL = !st.WindowsInstalled
 				v.FromWSL = st.FromWSL
+				// The shortcut opens this WSL's home (doc 06 §30.12).
+				v.OldWSL = st.NoWSLG && !st.WindowsInstalled
 			}
 		} else if runtime.GOOS == "windows" {
 			if f, err := notify.FindWindowsFolders(); err == nil {
@@ -204,7 +206,9 @@ func (a *App) wslNoticeState() (notify.WSLState, bool) {
 	if err != nil {
 		return notify.WSLState{}, false
 	}
-	return notify.StateOf(f), true
+	st := notify.StateOf(f)
+	st.NoWSLG = notify.FindWSLG() == ""
+	return st, true
 }
 
 // setNotices turns the notices on or off. It does not decide who releases

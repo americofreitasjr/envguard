@@ -229,6 +229,24 @@ func TestNoticesView(t *testing.T) {
 	if v := app.noticesView(); v.CanRegisterWSL || !v.Registered {
 		t.Errorf("com o Windows instalado: %+v", v)
 	}
+	// T174 (doc 06 §30.12): the older WSL, whose shortcut opens this WSL's
+	// home, says so; with wslg.exe, or with the Windows installation, not.
+	app.WSLState = func() (notify.WSLState, bool) {
+		return notify.WSLState{Registered: true, FromWSL: true, NoWSLG: true}, true
+	}
+	if v := app.noticesView(); !v.OldWSL {
+		t.Errorf("WSL antigo: %+v", v)
+	}
+	app.WSLState = func() (notify.WSLState, bool) { return notify.WSLState{Registered: true, FromWSL: true}, true }
+	if v := app.noticesView(); v.OldWSL {
+		t.Errorf("WSL com wslg: %+v", v)
+	}
+	app.WSLState = func() (notify.WSLState, bool) {
+		return notify.WSLState{WindowsInstalled: true, Registered: true, NoWSLG: true}, true
+	}
+	if v := app.noticesView(); v.OldWSL {
+		t.Errorf("WSL antigo com o Windows instalado: %+v", v)
+	}
 	app.NoticeEnv = &notify.Env{GOOS: "darwin"}
 	if v := app.noticesView(); v.Unsupported == "" {
 		t.Errorf("mac: %+v", v)

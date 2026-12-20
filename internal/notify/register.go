@@ -257,6 +257,10 @@ type WSLState struct {
 	Registered bool
 	// FromWSL: the registration was made by "Ligar avisos do Windows".
 	FromWSL bool
+	// NoWSLG: this WSL is the older one, without wslg.exe (doc 06 §30.12):
+	// its shortcut opens the home with a terminal window. Not set by
+	// StateOf; the caller asks FindWSLG.
+	NoWSLG bool
 }
 
 // StateOf reads the Windows side from f.

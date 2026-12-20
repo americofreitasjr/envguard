@@ -69,3 +69,25 @@ func TestHomeNotices(t *testing.T) {
 		t.Errorf("tests=%d registers=%d", tests, registers)
 	}
 }
+
+// T174 (doc 06 §30.12): no WSL antigo, Avisos diz como abrir sem terminal; no
+// novo, não.
+func TestT174OldWSLNotice(t *testing.T) {
+	s, _, _ := setup(t)
+	var mu sync.Mutex
+	view := NoticesView{On: true, Where: "WSL", CanRegisterWSL: true, FromWSL: true, Registered: true, OldWSL: true}
+	s.Notices = func() NoticesView { mu.Lock(); defer mu.Unlock(); return view }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, "Este WSL é a versão antiga, que vem com o Windows") || !strings.Contains(body, "<code>wsl --update</code>") {
+		t.Fatal("aviso do WSL antigo ausente")
+	}
+	mu.Lock()
+	view.OldWSL = false
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if strings.Contains(body, "versão antiga") {
+		t.Fatal("aviso do WSL antigo com wslg.exe")
+	}
+}

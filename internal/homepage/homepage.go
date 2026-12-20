@@ -103,6 +103,9 @@ type NoticesView struct {
 	// installation. FromWSL: that registration was already made.
 	CanRegisterWSL bool
 	FromWSL        bool
+	// OldWSL: the older WSL, without wslg.exe; the shortcut opens the home
+	// with a terminal window (doc 06 §30.12).
+	OldWSL bool
 }
 
 // UninstallView is the Desinstalar page (doc 06 §11).
