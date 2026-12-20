@@ -118,12 +118,14 @@ func Match(secret, code string, now time.Time) (int64, bool) {
 	return matched, found
 }
 
-// URI is the otpauth:// link encoded in the enrollment QR code.
-func URI(secret, account string) string {
-	label := url.PathEscape("EnvGuard:" + account)
+// URI is the otpauth:// link encoded in the enrollment QR code: the account
+// is shown by the app under the issuer (doc 06 §30.3: the installation's name,
+// under "EnvGuard" or "EnvGuard RC").
+func URI(secret, issuer, account string) string {
+	label := url.PathEscape(issuer + ":" + account)
 	q := url.Values{}
 	q.Set("secret", secret)
-	q.Set("issuer", "EnvGuard")
+	q.Set("issuer", issuer)
 	q.Set("algorithm", "SHA1")
 	q.Set("digits", fmt.Sprint(Digits))
 	q.Set("period", fmt.Sprint(Period))

@@ -53,8 +53,13 @@ func TestVerifyWindowAndReplay(t *testing.T) {
 }
 
 func TestURIAndGroup(t *testing.T) {
-	u := URI("JBSWY3DPEHPK3PXP", "meu pc")
-	if !strings.HasPrefix(u, "otpauth://totp/EnvGuard:meu%20pc?") || !strings.Contains(u, "secret=JBSWY3DPEHPK3PXP") || !strings.Contains(u, "issuer=EnvGuard") {
+	u := URI("JBSWY3DPEHPK3PXP", "EnvGuard", "meu pc")
+	if !strings.HasPrefix(u, "otpauth://totp/EnvGuard:meu%20pc?") || !strings.Contains(u, "secret=JBSWY3DPEHPK3PXP") || !strings.Contains(u, "issuer=EnvGuard&") {
+		t.Fatalf("bad URI %s", u)
+	}
+	// T165 (doc 06 §30.3): the test installation has its own issuer.
+	u = URI("JBSWY3DPEHPK3PXP", "EnvGuard RC", "DEV-2024 · WSL (Ubuntu)")
+	if !strings.HasPrefix(u, "otpauth://totp/EnvGuard%20RC:DEV-2024%20%C2%B7%20WSL%20%28Ubuntu%29?") || !strings.Contains(u, "issuer=EnvGuard+RC") {
 		t.Fatalf("bad URI %s", u)
 	}
 	if Group("ABCDEFGHIJ") != "ABCD EFGH IJ" {

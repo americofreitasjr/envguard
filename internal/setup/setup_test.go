@@ -691,3 +691,28 @@ func TestSingleSetup(t *testing.T) {
 		}
 	})
 }
+
+// T165 (doc 06 §30.3): a conta do app é o nome da instalação, a mesma que a
+// página mostra; Windows e WSL do mesmo computador têm contas diferentes; na
+// instalação de teste, emissor e prefixo são "EnvGuard RC".
+func TestT165AppAccountIsInstallationName(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	wsl := &Server{Now: func() time.Time { return now }, Account: "DEV-2024 · WSL (Ubuntu)", Hostname: "DEV-2024"}
+	_, _ = run(t, wsl, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		page := h.get()
+		if !strings.Contains(page, "No app, procure a conta <b>DEV-2024 · WSL (Ubuntu)</b>, do emissor EnvGuard.") {
+			t.Errorf("página sem a conta: %s", page)
+		}
+		h.post("cancel", nil)
+	})
+	win := &Server{Account: "DEV-2024 · Windows"}
+	a, b := wsl.enrollURI("JBSWY3DPEHPK3PXP"), win.enrollURI("JBSWY3DPEHPK3PXP")
+	if !strings.HasPrefix(a, "otpauth://totp/EnvGuard:DEV-2024%20%C2%B7%20WSL%20%28Ubuntu%29?") || a == b {
+		t.Fatalf("contas: %s / %s", a, b)
+	}
+	rc := &Server{Account: "DEV-2024 · Windows", AppIssuer: "EnvGuard RC"}
+	if u := rc.enrollURI("JBSWY3DPEHPK3PXP"); !strings.HasPrefix(u, "otpauth://totp/EnvGuard%20RC:DEV-2024") || !strings.Contains(u, "issuer=EnvGuard+RC") {
+		t.Fatalf("instalação de teste: %s", u)
+	}
+}

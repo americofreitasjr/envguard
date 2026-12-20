@@ -125,8 +125,11 @@ type Server struct {
 	Out          io.Writer
 	Now          func() time.Time
 	Timeout      time.Duration // whole session; default 10 minutes
-	// Account is the label shown in the authenticator app, e.g. "user@host".
+	// Account is the label shown in the authenticator app: the
+	// installation's name, "DEV-2024 · WSL (Ubuntu)" (doc 06 §30.3).
 	Account string
+	// AppIssuer is the issuer shown in the app; "" means "EnvGuard".
+	AppIssuer string
 	// Save creates the device file from cfg and returns its public key.
 	Save func(cfg keystore.Config) (string, error)
 	// CreateRecovery writes the recovery key file and returns its path.
@@ -166,6 +169,18 @@ type Server struct {
 	Next func(ctx context.Context) string
 }
 
+// enrollURI is the link of the enrollment QR code (doc 06 §30.3).
+func (s *Server) enrollURI(secret string) string {
+	return totp.URI(secret, s.appIssuer(), s.Account)
+}
+
+func (s *Server) appIssuer() string {
+	if s.AppIssuer == "" {
+		return "EnvGuard"
+	}
+	return s.AppIssuer
+}
+
 // followWait is how long …/seguir waits for the home, and how long the
 // setup's page stays served after Run for it.
 var followWait = 60 * time.Second
@@ -192,6 +207,8 @@ type pageData struct {
 	WindowNotice string
 	QR           template.HTML
 	TOTPKey      string
+	AppAccount   string
+	AppIssuer    string
 	RecoveryPath string
 	Result       Result
 	MethodLabel  string
@@ -371,7 +388,8 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			d.MethodLabel = "Google do EnvGuard"
 		}
 		if sess.state == stTOTP {
-			d.QR = qrSVG(totp.URI(secret, s.Account))
+			d.QR = qrSVG(s.enrollURI(secret))
+			d.AppAccount, d.AppIssuer = s.Account, s.appIssuer()
 			d.TOTPKey = totp.Group(secret)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
