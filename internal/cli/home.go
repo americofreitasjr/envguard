@@ -182,6 +182,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 	})()
 	hv := &homeVault{a: a}
 	hv.startSync()
+	a.ghReady() // asked once, by the git queue, before the modal of connecting opens (doc 06 §32.5)
 	hu := newHomeUpdate(a)
 	hu.checkOnOpen()
 	if a.OpenBrowser == nil && a.HomePort >= 0 { // not in tests
@@ -274,6 +275,8 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		VaultMove:        hv.moveInGit,
 		LinkCandidates:   hv.linkCandidates,
 		ForgetSearch:     forgetSearch,
+		GhReady:          a.ghReady,
+		GhCreate:         a.ghCreateFromHome,
 		ProtectPlan:      a.protectPlan,
 		SetWindow:        a.setWindowFromHome,
 		PasskeyAdd:       a.addPasskeyFromHome,

@@ -351,6 +351,11 @@ type Server struct {
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
+	// GhReady reports whether gh (GitHub's program) is installed and logged
+	// in; GhCreate creates a private repository with it and returns its
+	// address, writing nothing (doc 06 §32.5).
+	GhReady  func() bool
+	GhCreate func(name string) (string, error)
 	// ForgetSearch drops what the search of a folder found from the cache,
 	// when its ✕ is clicked (doc 06 §32.3).
 	ForgetSearch func(dir string)
@@ -554,6 +559,10 @@ type pageData struct {
 	// where the connect modal is ("cofre" or "configuracao") (doc 06 §32.4).
 	CanRepo     bool
 	ConnectPage string
+	// Gh: gh is installed and logged in, the modal offers to create the
+	// repository; GhName is the name typed (doc 06 §32.5).
+	Gh     bool
+	GhName string
 	// Changed: files of the vault changed outside EnvGuard, by their
 	// project (Cofre).
 	Changed []string
@@ -700,6 +709,28 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	mux.HandleFunc(base+"/cofre/remote", connect("/cofre"))
 	mux.HandleFunc(base+"/configuracao/repositorio", connect("/configuracao"))
+	// Criar repositório privado no GitHub (doc 06 §32.5): gh creates it and
+	// the address fills the field of the modal; connecting is the next step,
+	// with the approval as always (R37).
+	create := func(page string) http.HandlerFunc {
+		return s.actionW(host, base, page, func(w http.ResponseWriter, r *http.Request) (string, error) {
+			if s.GhCreate == nil || s.GhReady == nil || !s.GhReady() {
+				return "", errNotFound
+			}
+			addr, err := s.GhCreate(strings.TrimSpace(r.PostFormValue("nome")))
+			if err != nil {
+				return "", err
+			}
+			d := s.build(r, base, page, time.Time{})
+			d.Reopen, d.RemoteURL = "conectar", addr
+			d.Notice = "Repositório privado criado no GitHub. Confira o endereço abaixo e clique em Testar e conectar."
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_ = pageTmpl.Execute(w, d)
+			return "", errAnswered
+		})
+	}
+	mux.HandleFunc(base+"/cofre/criar-repositorio", create("/cofre"))
+	mux.HandleFunc(base+"/configuracao/criar-repositorio", create("/configuracao"))
 	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
 			return "", errNotFound
@@ -1881,6 +1912,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		// Projetos.
 		d.Page, d.Title = "cofre", "Cofre"
 		d.ConnectPage = "cofre"
+		d.Gh = st.Configured && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
 		q := r.URL.Query()
 		if s.Vault != nil {
 			d.Vault = s.Vault(nil, nil)
@@ -1953,6 +1985,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanConfig = st.Configured && s.SetWindow != nil
 		d.CanRepo = st.Configured && st.VaultExists && s.VaultTest != nil && s.VaultConnect != nil
 		d.ConnectPage = "configuracao"
+		d.Gh = d.CanRepo && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		if s.Update != nil {
 			u := s.Update()
@@ -2234,6 +2267,8 @@ func (s *Server) refill(d *pageData, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/cofre/remote"), strings.HasSuffix(r.URL.Path, "/configuracao/repositorio"):
 		d.RemoteURL, d.Reopen = strings.TrimSpace(r.PostFormValue("url")), "conectar"
+	case strings.HasSuffix(r.URL.Path, "/criar-repositorio"):
+		d.GhName, d.Reopen = strings.TrimSpace(r.PostFormValue("nome")), "conectar"
 	case strings.HasSuffix(r.URL.Path, "/cofre/acesso"):
 		d.GrantKey, d.GrantName, d.Reopen = strings.TrimSpace(r.PostFormValue("chave")), GrantName(r.PostFormValue("nome")), "dar-acesso"
 	case strings.HasSuffix(r.URL.Path, "/cofre/ligar"):

@@ -156,3 +156,55 @@ func TestConfigVaultRepository(t *testing.T) {
 		t.Error("Configuração sem Conectar repositório…")
 	}
 }
+
+// The connect modal offers "Criar repositório privado no GitHub" only with gh
+// ready; creating fills the address field and opens the modal again, without
+// connecting: Testar e conectar still asks for the approval (doc 06 §32.5,
+// R37). T187.
+func TestConnectModalCreatesWithGh(t *testing.T) {
+	s, _, _ := setup(t)
+	base := s.Status
+	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
+	ready := false
+	var names []string
+	s.GhReady = func() bool { return ready }
+	s.GhCreate = func(name string) (string, error) {
+		names = append(names, name)
+		if name == "ja-existe" {
+			return "", errors.New("já existe um repositório com esse nome na sua conta; escolha outro nome")
+		}
+		return "git@github.com:ana/" + name + ".git", nil
+	}
+	s.VaultTest = func(string) error { return nil }
+	connected := 0
+	s.VaultConnect = func(*Window, string) (string, error) { connected++; return "ok", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if strings.Contains(page, "Criar repositório privado no GitHub") {
+		t.Fatal("sem gh, o botão aparece")
+	}
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	if code, _ := postValues(t, u+"/configuracao/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"x"}}); code != http.StatusNotFound || len(names) != 0 {
+		t.Fatalf("sem gh, criar respondeu %d", code)
+	}
+	ready = true
+	page, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(page, "Criar repositório privado no GitHub") || !strings.Contains(page, `value="envguard-cofre"`) {
+		t.Fatal("com gh, o botão não aparece com o nome padrão")
+	}
+	if code, _ := postValues(t, u+"/configuracao/criar-repositorio", url.Values{"nome": {"x"}}); code != http.StatusForbidden {
+		t.Fatalf("criar sem o token: %d", code)
+	}
+	code, b := postValues(t, u+"/configuracao/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"meu-cofre"}})
+	if code != http.StatusOK || !strings.Contains(b, `class="modal open" id="conectar"`) || !strings.Contains(b, `name="url" value="git@github.com:ana/meu-cofre.git"`) || !strings.Contains(b, "Testar e conectar") {
+		t.Fatalf("criar: %d", code)
+	}
+	if connected != 0 {
+		t.Fatal("criar conectou sem aprovação")
+	}
+	code, b = postValues(t, u+"/configuracao/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"ja-existe"}})
+	if code != http.StatusBadRequest || !strings.Contains(b, "já existe um repositório com esse nome na sua conta") || !strings.Contains(b, `value="ja-existe"`) {
+		t.Fatalf("erro do gh: %d", code)
+	}
+}

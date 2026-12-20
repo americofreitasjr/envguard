@@ -112,6 +112,8 @@ type gitQueue struct {
 	localBusy    atomic.Bool // a refresh of the local lane waits or runs
 
 	sending atomic.Bool // a round is between the fetch and the push
+
+	gh ghState // gh installed and logged in, asked once (doc 06 §32.5)
 }
 
 // homeJobWait is how long a page waits for an action it gave to the git

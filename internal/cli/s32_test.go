@@ -417,3 +417,123 @@ func gitRun(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
 	return string(out), err
 }
+
+// fakeGh puts a fake gh in a folder and points ghProgram to it. It logs its
+// arguments; "auth status" fails when logged is false; a name with "existe"
+// already exists; one with "publico" comes back public. It never sees a
+// token: there is none.
+func fakeGh(t *testing.T, logged bool) func() []string {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "gh.log")
+	auth := "exit 0"
+	if !logged {
+		auth = "echo 'You are not logged into any GitHub hosts.' >&2; exit 1"
+	}
+	script := `#!/bin/sh
+echo "$*" >> '` + log + `'
+case "$1 $2" in
+"auth status") ` + auth + ` ;;
+"repo create")
+  for n; do name="$n"; done
+  case "$name" in *existe*) echo 'GraphQL: Name already exists on this account (createRepository)' >&2; exit 1 ;; esac
+  echo "https://github.com/ana/$name" ;;
+"repo view")
+  for n; do name="$n"; done
+  vis=PRIVATE
+  case "$name" in *publico*) vis=PUBLIC ;; esac
+  printf '{"sshUrl":"git@github.com:ana/%s.git","url":"https://github.com/ana/%s","visibility":"%s"}\n' "$name" "$name" "$vis" ;;
+"config get") echo ssh ;;
+*) exit 2 ;;
+esac
+`
+	prog := filepath.Join(dir, "gh")
+	if err := os.WriteFile(prog, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := ghProgram
+	ghProgram = prog
+	t.Cleanup(func() { ghProgram = old })
+	return func() []string {
+		data, _ := os.ReadFile(log)
+		return strings.Split(strings.TrimSpace(string(data)), "\n")
+	}
+}
+
+// Criar repositório privado com o gh: with a gh logged in, it is offered;
+// creating runs "gh repo create --private -- <nome>", checks that it came
+// back private, fills only the address (SSH, as gh is set) and saves nothing;
+// a name starting with "-" is refused without running gh; without gh, or
+// with gh not logged in, nothing is offered (doc 06 §32.5, R37). T187.
+func TestGhCreatesPrivateRepository(t *testing.T) {
+	if ghDetect() {
+		t.Fatal("o gh de teste respondeu sem existir")
+	}
+	calls := fakeGh(t, true)
+	if !ghDetect() {
+		t.Fatal("gh logado não detectado")
+	}
+	app, _, asked := vaultRemoteApp(t)
+	before := mustDevice(t, app).Config.VaultRemote
+	addr, err := ghCreateRepo("envguard-cofre")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if addr != "git@github.com:ana/envguard-cofre.git" {
+		t.Fatalf("endereço: %q", addr)
+	}
+	if !containsStr(calls(), "repo create --private -- envguard-cofre") {
+		t.Fatalf("chamadas: %v", calls())
+	}
+	if got := mustDevice(t, app).Config.VaultRemote; got != before || *asked != 0 {
+		t.Fatal("criar gravou o endereço ou pediu aprovação")
+	}
+	n := len(calls())
+	for _, bad := range []string{"-x", "--private", "a b", "nome;rm", strings.Repeat("a", 101), "..", ""} {
+		if _, err := ghCreateRepo(bad); err == nil {
+			t.Errorf("nome %q aceito", bad)
+		}
+	}
+	if len(calls()) != n {
+		t.Fatalf("um nome inválido chamou o gh: %v", calls()[n:])
+	}
+	if _, err := ghCreateRepo("cofre-publico"); err == nil || !strings.Contains(err.Error(), "não está privado") {
+		t.Fatalf("repositório público aceito: %v", err)
+	}
+	if _, err := ghCreateRepo("ja-existe"); err == nil || !strings.Contains(err.Error(), "já existe um repositório com esse nome na sua conta") {
+		t.Fatalf("erro em português: %v", err)
+	}
+	// Not logged in: not offered.
+	fakeGh(t, false)
+	if ghDetect() {
+		t.Fatal("gh sem login detectado como pronto")
+	}
+}
+
+// In the home, the detection runs once, by the git queue, and the page
+// learns it on a next visit (doc 06 §32.5). T187.
+func TestHomeGhDetectedOnceByGitQueue(t *testing.T) {
+	calls := fakeGh(t, true)
+	app, _ := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-32gh00aa11bb22cc\n")
+	app.send = newGitQueue(app)
+	defer app.send.close(30 * time.Second)
+	app.send.hold.Lock()
+	if app.ghReady() {
+		t.Fatal("a página recebeu a resposta antes da fila")
+	}
+	if len(calls()) != 1 || calls()[0] != "" {
+		t.Fatalf("a página rodou o gh: %v", calls())
+	}
+	app.send.hold.Unlock()
+	if !app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	for i := 0; i < 3; i++ {
+		if !app.ghReady() {
+			t.Fatal("gh logado não detectado")
+		}
+	}
+	if got := calls(); len(got) != 1 || got[0] != "auth status" {
+		t.Fatalf("detecção: %v", got)
+	}
+}

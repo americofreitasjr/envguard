@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 	// Nor show real approval notices or touch their registration (doc 06 §19).
 	systemNotify = func(context.Context, notify.Notice, func(string) error) error { return notify.ErrUnsupported }
 	noticeRegistrationFor = func() noticeReg { return noticeReg{} }
+	// Nor run the real gh (doc 06 §32.5): the tests that need it put a fake.
+	ghProgram = "envguard-teste-sem-gh"
 	dir, err := os.MkdirTemp("", "envguard-cofre-teste")
 	if err != nil {
 		panic(err)
