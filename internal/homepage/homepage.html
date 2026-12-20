@@ -650,14 +650,14 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>{{end}}
 
 {{else if eq .Page "encerrada"}}
-<div class="ended-page"><h1>A home foi encerrada</h1><p>Para abrir de novo: <code>envguard</code>.</p><p class="sub">Pode fechar esta aba.</p></div>
+<div class="ended-page"><h1>A home foi encerrada</h1><p>Para abrir de novo: <code>{{cmd}}</code>.</p><p class="sub">Pode fechar esta aba.</p></div>
 {{else if eq .Page "fim"}}
 <div class="ended-page"><h1>Desinstalado</h1><p>{{.Done}}</p><p class="sub">Esta página sai do ar em seguida. {{if .InWindow}}Pode fechar esta janela.{{else}}Pode fechar esta aba.{{end}}</p></div>
 {{end}}
 </main>
 </div>
-<div class="toast" style="animation-delay:{{.WarnIn}}s" role="status">A home encerra em 2 minutos. Termine o que estiver fazendo; para continuar depois, rode envguard.</div>
-<div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>A home foi encerrada</h2><p>{{if .OpenFor}}Ela fica aberta por até {{.OpenFor}}{{else}}Ela encerra sozinha depois de um tempo{{end}}, para não deixar uma página local no ar.</p><pre>envguard</pre><p>Rode no terminal para abrir de novo.</p></div></div>
+<div class="toast" style="animation-delay:{{.WarnIn}}s" role="status">A home encerra em 2 minutos. Termine o que estiver fazendo; para continuar depois, rode {{cmd}}.</div>
+<div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>A home foi encerrada</h2><p>{{if .OpenFor}}Ela fica aberta por até {{.OpenFor}}{{else}}Ela encerra sozinha depois de um tempo{{end}}, para não deixar uma página local no ar.</p><pre>{{cmd}}</pre><p>Rode no terminal para abrir de novo.</p></div></div>
 <script>{{egScript}}</script>
 </body>
 </html>

@@ -41,6 +41,8 @@ var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	"join":     strings.Join,
 	"egScript": webui.Script,
 	"egStyle":  webui.Style,
+	// cmd is this installation's command (envguard or envguard-rc, §23).
+	"cmd": instance.Command,
 }).Parse(pageHTML + logpage.Fragments))
 
 // Status is the device state shown on the page. It never carries secrets.

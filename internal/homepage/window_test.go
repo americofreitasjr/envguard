@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
@@ -500,6 +501,8 @@ func postFollow(t *testing.T, u string, form url.Values) string {
 func TestT168QuitHome(t *testing.T) {
 	s, _, _ := setup(t)
 	s.NoTerminal = true
+	// The test installation (§23): the page names its own command.
+	restoreInstance := instance.SetForTest(true)
 	urls := make(chan string, 1)
 	s.Out = io.Discard
 	s.OpenBrowser = func(u string) error { urls <- u; return nil }
@@ -535,7 +538,7 @@ func TestT168QuitHome(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(page), "A home foi encerrada") || !strings.Contains(string(page), "Para abrir de novo: <code>envguard</code>") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(page), "A home foi encerrada") || !strings.Contains(string(page), "Para abrir de novo: <code>envguard-rc</code>") {
 		t.Fatalf("resposta do Encerrar (%d): %s", resp.StatusCode, page)
 	}
 	select {
@@ -550,6 +553,7 @@ func TestT168QuitHome(t *testing.T) {
 		t.Fatal("a home não encerrou depois da operação")
 	}
 	<-ended
+	restoreInstance()
 
 	// With a terminal: the footer of today and no route.
 	s2, _, _ := setup(t)
