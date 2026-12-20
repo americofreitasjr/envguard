@@ -161,3 +161,44 @@ func TestBookRefreshSeesChanges(t *testing.T) {
 		t.Fatalf("origin depois do Refresh: %q", b.Origin(dir))
 	}
 }
+
+// RefreshWhere asks only the folders keep accepts and adds the answers to
+// those kept: the local lane of the home answers the project folders without
+// asking about the vault's (doc 06 §32.6). Sure tells run which folder the
+// question is about. T189.
+func TestBookRefreshWhere(t *testing.T) {
+	live := &fakeLive{}
+	b := &Book{live: live}
+	b.Origin("/cofre")
+	b.Toplevel("/projeto")
+	b.Origin("/projeto")
+	b.Hooks("/projeto")
+	b.FilesState("/projeto", []string{".env.enc"})
+	b.FilesState("/cofre", []string{"a/.env.enc"})
+	b.RefreshWhere(func(dir string) bool { return dir != "/cofre" })
+	if live.asked != 4 {
+		t.Fatalf("perguntas ao git: %d, quer 4 (só a pasta do projeto)", live.asked)
+	}
+	if b.Origin("/projeto") == "" || b.Toplevel("/projeto") != "/top" || b.Hooks("/projeto") != "/top/.git/hooks" || !b.Answered("/projeto", ".env.enc") {
+		t.Fatal("as respostas da pasta do projeto não chegaram")
+	}
+	if b.Answered("/cofre", "a/.env.enc") || b.Origin("/cofre") != "" {
+		t.Fatal("a pasta do cofre foi perguntada")
+	}
+	// A later RefreshWhere keeps what the other one answered.
+	b.RefreshWhere(func(dir string) bool { return false })
+	if b.Origin("/projeto") == "" {
+		t.Fatal("RefreshWhere apagou respostas")
+	}
+	b.RefreshWhere(nil) // nil: every folder
+	if b.Origin("/cofre") == "" {
+		t.Fatal("RefreshWhere(nil) não perguntou tudo")
+	}
+	var dirs []string
+	s := (&Book{live: live}).Sure(func(dir string, ask func()) { dirs = append(dirs, dir); ask() })
+	s.Origin("/a")
+	s.FilesState("/b", []string{".env.enc"})
+	if !reflect.DeepEqual(dirs, []string{"/a", "/b"}) {
+		t.Fatalf("Sure passou as pastas %v", dirs)
+	}
+}
