@@ -153,7 +153,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <form method="post" action="{{.Base}}/recovery" id="fim"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="action" value="finish">
 <label class="field" for="nome" style="margin:0"><b>Nome deste computador</b>
 <input id="nome" name="nome" value="{{.Name}}" maxlength="60" style="font:inherit;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px">
-<span class="hint">Aparece na lista de computadores com acesso. Veio do nome do computador; mude se quiser.</span></label></form>
+<span class="hint">Aparece na lista de computadores com acesso. Veio do nome do computador; mude se quiser.{{if and .Result.SameVault .Same}} Ao concluir, o pedido de acesso vai para a home do {{.Same.Side}} com este nome.{{end}}</span></label></form>
 <div class="foot"><span class="grow"></span><button class="btn primary" type="submit" form="fim">Concluir</button></div>
 
 {{else if eq .State "done"}}
@@ -166,6 +166,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <dt>Chave deste computador</dt><dd class="mono">{{.Result.PublicKey}}</dd>
 {{if .VaultChoice}}<dt>Cofre</dt><dd>{{if .Result.VaultError}}não criado — {{.Result.VaultError}}{{else if .Result.VaultRemote}}trazido de {{.Result.VaultRemote}} ({{.Result.VaultFiles}} arquivos){{else if .Result.ConnectTo}}novo, com a cópia em {{.Result.ConnectTo}} (enviada quando a home abrir){{else}}novo{{end}}</dd>{{end}}</dl>
 {{if .Result.SameVault}}{{if .Result.AccessError}}<div class="note warn"><b>A home do {{.Same.Side}} não abriu</b> ({{.Result.AccessError}}). No {{.Same.Side}}, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>
+{{else if .Follow}}<div class="note"><b>Falta aprovar na home do {{.Same.Side}}.</b> Ela abriu em Cofre → Dar acesso, com a chave deste lado já preenchida: confira o final da chave, clique em Dar acesso e aprove. A home deste lado espera o acesso e continua sozinha.</div>
 {{else}}<div class="note"><b>Falta aprovar na home do {{.Same.Side}}.</b> Ela abriu em Cofre → Dar acesso, com a chave deste lado já preenchida: confira o final da chave, clique em Dar acesso e aprove. Depois, aqui: home → Cofre → Sincronizar.</div>{{end}}
 {{else if and .Result.VaultRemote (gt .Result.VaultFiles 0) (not .Result.RecoverWith)}}<div class="note"><b>Falta dar acesso a este computador.</b> No outro computador, abra a home → Cofre → <b>Dar acesso a outro computador</b> e cole a chave acima. Depois, aqui: home → Cofre → Sincronizar.</div>
 {{else if and (not .Result.RecoverWith) (not .HomeNext)}}<div><p style="margin:0 0 8px;font-weight:500;font-size:13px">Próximo passo: abra a home pelo atalho EnvGuard ou, num terminal, com</p><div class="code-box">envguard</div><p class="sub" style="margin-top:6px;font-size:13px">Lá, use <b>Proteger um projeto</b>.</p></div>{{end}}

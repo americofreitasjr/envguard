@@ -409,8 +409,15 @@ func TestSameVault(t *testing.T) {
 		if i < 0 || j < i || !strings.Contains(page, `value="mesmo" checked`) {
 			t.Error("a opção do mesmo cofre não vem primeiro e marcada")
 		}
-		h.post("vault", url.Values{"cofre": {"mesmo"}})
-		_, p := h.post("recovery", url.Values{"action": {"finish"}})
+		_, p3 := h.post("vault", url.Values{"cofre": {"mesmo"}})
+		// T201 (doc 06 §35.1): nothing is asked before the name is chosen.
+		if len(asked) != 0 {
+			t.Errorf("pediu acesso antes do nome: %q", asked)
+		}
+		if !strings.Contains(p3, "o pedido de acesso vai para a home do Windows com este nome") {
+			t.Error("o passo 3 não diz que o pedido sai com o nome")
+		}
+		_, p := h.post("recovery", url.Values{"action": {"finish"}, "nome": {"Notebook da Ana · WSL"}})
 		if !strings.Contains(p, "Falta aprovar na home do Windows") {
 			t.Error("página final sem a aprovação no Windows")
 		}
@@ -418,8 +425,35 @@ func TestSameVault(t *testing.T) {
 	if err != nil || res.VaultRemote != "git@github.com:ana/envguard-cofre.git" || !res.SameVault || !res.SharedRecovery || res.RecoveryPath != "" {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
-	if len(asked) != 2 || asked[0] != "age1pub" || asked[1] != "DEV-2024 · WSL (Ubuntu)" {
+	// T201: the Windows receives the name typed in step 3.
+	if len(asked) != 2 || asked[0] != "age1pub" || asked[1] != "Notebook da Ana · WSL" || res.Name != "Notebook da Ana · WSL" {
 		t.Fatalf("pedido de acesso = %q", asked)
+	}
+}
+
+// T201: the request fails at the end of step 3: the last page says why and
+// the setup still ends well.
+func TestSameVaultRequestFails(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	srv := &Server{Now: func() time.Time { return now }, Hostname: "DEV-2024 · WSL (Ubuntu)",
+		TestVault:    func(string) error { return nil },
+		PrepareVault: func(string) (int, error) { return 4, nil },
+		SameVault: &SameVault{Side: "Windows", Where: "DEV-2024 · Windows", Remote: "git@github.com:ana/envguard-cofre.git",
+			RequestAccess: func(pub, name string) error { return errors.New("a interop não respondeu") }},
+	}
+	res, err := run(t, srv, func(h *harness) {
+		h.post("choose", url.Values{"method": {"totp"}})
+		m := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(h.get())
+		code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
+		h.post("totp", url.Values{"code": {code}})
+		h.post("vault", url.Values{"cofre": {"mesmo"}})
+		_, p := h.post("recovery", url.Values{"action": {"finish"}})
+		if !strings.Contains(p, "A home do Windows não abriu") || !strings.Contains(p, "a interop não respondeu") {
+			t.Error("página final sem o erro do pedido")
+		}
+	})
+	if err != nil || !res.SameVault || res.AccessError == "" || res.Name != "DEV-2024 · WSL (Ubuntu)" {
+		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
 

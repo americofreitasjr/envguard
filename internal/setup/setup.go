@@ -608,10 +608,9 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			sess.result.RecoveryPath = p
 		}
 		if sess.mode == "mesmo" && sess.result.VaultError == "" {
+			// The request to the other side goes at the end of step 3, with
+			// the name chosen there (doc 06 §35.1).
 			sess.result.SameVault = true
-			if err := s.SameVault.RequestAccess(pub, s.Hostname); err != nil {
-				sess.result.AccessError = err.Error()
-			}
 		}
 		sess.state = stRecovery
 		return true
@@ -782,6 +781,13 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		if sess.result.Name == "" {
 			// An empty name would leave this computer "Sem nome" in the list.
 			sess.result.Name = strings.TrimSpace(s.Hostname)
+		}
+		// The access request leaves after the name (doc 06 §35.1, T201):
+		// the other side receives the name chosen here, not the system's.
+		if sess.result.SameVault && s.SameVault != nil && s.SameVault.RequestAccess != nil {
+			if err := s.SameVault.RequestAccess(sess.result.PublicKey, sess.result.Name); err != nil {
+				sess.result.AccessError = err.Error()
+			}
 		}
 		sess.state = stDone
 		back(w, r)
