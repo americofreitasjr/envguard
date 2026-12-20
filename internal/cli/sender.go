@@ -172,6 +172,13 @@ func (q *gitQueue) add(e gitEvent) {
 		if e.job != nil {
 			e.job()
 		}
+		if e.kind == evCommit {
+			// Committed here, so it is not left as a change made outside
+			// EnvGuard; it is sent by the next sync.
+			if repo := q.a.vaultRepo(q.a.loadDeviceQuiet()); repo.Exists() {
+				q.commitAll(repo, []gitEvent{e})
+			}
+		}
 		if e.done != nil {
 			e.done <- syncOutcome{err: errGitLate}
 		}
@@ -375,13 +382,20 @@ func (q *gitQueue) round() {
 	a := q.a
 	events := q.take(nil)
 
-	// Actions that need git run first: what they commit goes in this round.
+	isCommit := func(e gitEvent) bool { return e.kind == evCommit }
+	// Actions that need git run first: what they commit goes in this round,
+	// and is sent in it.
+	jobs := false
 	for _, e := range events {
 		if e.kind == evJob {
+			jobs = true
 			q.inJob.Store(true)
 			e.job()
 			q.inJob.Store(false)
 		}
+	}
+	if jobs {
+		events = append(events, q.take(isCommit)...)
 	}
 	var waiters []chan syncOutcome
 	prefer, wantSync, commits := "", false, 0
@@ -403,7 +417,6 @@ func (q *gitQueue) round() {
 
 	dev := a.loadDeviceQuiet()
 	repo := a.vaultRepo(dev)
-	isCommit := func(e gitEvent) bool { return e.kind == evCommit }
 	out := syncOutcome{}
 	synced := false
 	if repo.Exists() {
@@ -417,8 +430,14 @@ func (q *gitQueue) round() {
 		}
 		q.local.Lock()
 		// Everything written until now goes in one commit, events taken at
-		// the start of the round and those that came during the fetch.
-		q.commitAll(repo, append(filterEvents(events, isCommit), q.take(isCommit)...))
+		// the start of the round and those that came during the fetch. A
+		// round without a sync leaves those that came late to the next one,
+		// which sends them (they would stay here, not sent).
+		late := []gitEvent(nil)
+		if synced || repo.Remote == "" {
+			late = q.take(isCommit)
+		}
+		q.commitAll(repo, append(filterEvents(events, isCommit), late...))
 		push := false
 		if synced {
 			out.err = ferr

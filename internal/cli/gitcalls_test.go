@@ -541,3 +541,55 @@ func TestGitQueueCloseRunsPending(t *testing.T) {
 		t.Fatal("o que estava na fila não foi enviado ao fechar")
 	}
 }
+
+// What an action run by the git queue commits (Proteger, Levar para o
+// cofre, Conectar) is sent in the same round, even when nothing else was
+// waiting: the round that ran it also syncs (doc 06 §25.8). T148.
+func TestGitQueueJobCommitIsSent(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-25jb00aa11bb22cc\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+	id := app.regFind(tmp).ID
+
+	app.send = newGitQueue(app)
+	app.send.interval = 50 * time.Millisecond
+	defer app.send.close(30 * time.Second)
+	app.inGit(func(b *App) {
+		if _, err := b.renameProject(id, "Pela fila"); err != nil {
+			t.Error(err)
+		}
+	})
+	if !app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	if names := gitT(t, bare, "show", vault.Branch+":projetos.json"); !strings.Contains(names, "Pela fila") {
+		t.Fatal("o commit feito pela ação da fila não foi enviado ao repositório")
+	}
+}
+
+// A file written after the git queue ended (an action that finished while
+// the home closed) is still committed in the vault: it would stay there as
+// a change made outside EnvGuard (doc 06 §25.8). T149.
+func TestGitQueueCommitAfterCloseIsKept(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-25ac00aa11bb22cc\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	id := app.regFind(tmp).ID
+
+	app.send = newGitQueue(app)
+	if !app.send.close(30 * time.Second) {
+		t.Fatal("fechar não terminou")
+	}
+	if _, err := app.renameProject(id, "Depois de fechar"); err != nil {
+		t.Fatal(err)
+	}
+	if st := gitT(t, app.vaultDir(), "status", "--porcelain"); strings.TrimSpace(st) != "" {
+		t.Fatalf("o cofre ficou com alterações sem commit: %s", st)
+	}
+	if log := gitT(t, app.vaultDir(), "log", "-1", "--format=%s"); !strings.Contains(log, "projetos: renomear") {
+		t.Fatalf("último commit: %q", log)
+	}
+}
