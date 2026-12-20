@@ -235,6 +235,10 @@ type session struct {
 	reauth   int    // chosen reauthentication window, seconds
 	vaultURL string // remote of an existing vault, if chosen
 	pending  *keystore.Config
+	// totpOK keeps the app's code verified when going back from step 2 to
+	// step 1 (doc 06 §30.10), while the setup is open; choosing Google
+	// discards it.
+	totpOK   *keystore.Config
 	mode     string // novo, existente, perdi
 	recover  string
 	rotate   bool
@@ -449,9 +453,17 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		switch r.PostFormValue("method") {
 		case "totp":
+			if sess.totpOK != nil && s.TestVault != nil {
+				cfg := *sess.totpOK
+				sess.pending, sess.state = &cfg, stVault
+				sess.notice = "Código do app já verificado."
+				back(w, r)
+				return
+			}
 			sess.state = stTOTP
 			back(w, r)
 		case "google":
+			sess.totpOK = nil
 			if provider == nil {
 				sess.errMsg = googleReason
 				back(w, r)
@@ -484,6 +496,9 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		back(w, r)
 	})
 	handlePost("back", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state == stVault && sess.pending != nil && sess.pending.Method == keystore.MethodTOTP {
+			sess.totpOK = sess.pending
+		}
 		if sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault {
 			sess.state, sess.emails, sess.pending = stChoose, nil, nil
 		}

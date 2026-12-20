@@ -716,3 +716,34 @@ func TestT165AppAccountIsInstallationName(t *testing.T) {
 		t.Fatalf("instalação de teste: %s", u)
 	}
 }
+
+// T172 (doc 06 §30.10): voltar do passo 2 e escolher o app de novo vai direto
+// ao passo 2, com "Código do app já verificado"; escolher o Google descarta a
+// verificação, e o app volta a pedir o código.
+func TestT172SetupRemembersVerifiedCode(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	srv := &Server{Now: func() time.Time { return now },
+		TestVault:    func(string) error { return nil },
+		PrepareVault: func(string) (int, error) { return 0, nil },
+	}
+	res, err := run(t, srv, func(h *harness) {
+		enrollTOTP(t, h, now)
+		h.post("back", nil)
+		_, page := h.post("choose", url.Values{"method": {"totp"}})
+		if !strings.Contains(page, "Código do app já verificado.") || strings.Contains(page, `<svg class="qr"`) || !strings.Contains(page, `name="cofre"`) {
+			t.Fatalf("não foi direto ao passo 2: %s", page)
+		}
+		h.post("back", nil)
+		h.post("choose", url.Values{"method": {"google"}}) // unavailable here, but discards
+		_, page = h.post("choose", url.Values{"method": {"totp"}})
+		if !strings.Contains(page, `<svg class="qr"`) || strings.Contains(page, "já verificado") {
+			t.Fatalf("escolher o Google não descartou a verificação: %s", page)
+		}
+		enrollTOTP(t, h, now.Add(30*time.Second))
+		h.post("vault", url.Values{"cofre": {"novo"}})
+		h.post("recovery", url.Values{"action": {"finish"}})
+	})
+	if err != nil || res.Method != keystore.MethodTOTP {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
