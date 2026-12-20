@@ -1,10 +1,15 @@
 package cli
 
 import (
+	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/install"
 )
 
 // T175 (doc 06 §30.13): comando desconhecido diz só a frase e onde achar a
@@ -115,5 +120,58 @@ func TestT170RunOutsideProject(t *testing.T) {
 
 	if s := run(t.TempDir()); !strings.Contains(s, ".env.enc não existe; crie com: envguard init") {
 		t.Fatalf("resto: %q", s)
+	}
+}
+
+// T173 (doc 06 §30.11): com o setup aberto, run, edit e init pedem a página
+// de novo e saem com 1, com a frase do setup; os outros comandos mantêm a
+// mensagem de computador não configurado.
+func TestT173SetupOpenReopens(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	app.Getwd = func() (string, error) { return tmp, nil }
+	app.Exec = func(argv, env []string) (int, error) { t.Error("rodou o comando"); return 0, nil }
+	port := freeHomePort(t)
+	app.HomePort = port
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skip(err)
+	}
+	reopened := 0
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/abrir" || r.Header.Get("X-EnvGuard") != "1" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		reopened++
+		fmt.Fprint(w, "envguard-home\n"+install.Current().ID)
+	})}
+	go func() { _ = srv.Serve(l) }()
+	defer srv.Close()
+
+	for _, args := range [][]string{{"run", "--", "node", "app.js"}, {"edit"}, {"init"}} {
+		out.Reset()
+		before := reopened
+		mustRun(t, app, 1, args...)
+		if s := out.String(); !strings.Contains(s, "EnvGuard: a configuração deste computador está aberta; abri a página de novo. Conclua lá e rode o comando outra vez.") || strings.Contains(s, "ainda não foi configurado") {
+			t.Fatalf("%v: %q", args, s)
+		}
+		if reopened != before+1 {
+			t.Fatalf("%v: não pediu a página de novo", args)
+		}
+	}
+	out.Reset()
+	before := reopened
+	app.Main([]string{"config"})
+	if s := out.String(); strings.Contains(s, "configuração deste computador está aberta") || !strings.Contains(s, "ainda não foi configurado") || reopened != before {
+		t.Fatalf("outro comando: %q", s)
+	}
+
+	// Without the setup open, the message of today.
+	srv.Close()
+	out.Reset()
+	mustRun(t, app, 1, "run", "--", "node", "app.js")
+	if s := out.String(); !strings.Contains(s, "ainda não foi configurado") {
+		t.Fatalf("sem setup aberto: %q", s)
 	}
 }

@@ -21,6 +21,8 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/notify"
@@ -284,6 +286,12 @@ func (a *App) Main(args []string) int {
 		return 0
 	}
 	switch args[0] {
+	case "run", "edit", "init":
+		if a.setupStillOpen() {
+			return 1
+		}
+	}
+	switch args[0] {
 	case "help", "-h", "--help":
 		if len(args) > 1 {
 			if !a.printCommandHelp(a.stdout(), args[1]) {
@@ -349,6 +357,34 @@ func (a *App) Main(args []string) int {
 		fmt.Fprintln(a.stderr(), "Ajuda: envguard help") // short (doc 06 §30.13)
 		return 2
 	}
+}
+
+// setupStillOpen: on a computer not yet configured whose setup page is open,
+// run, edit and init show that page again and say so, instead of "ainda não
+// foi configurado" (doc 06 §30.11). It reports whether it did.
+func (a *App) setupStillOpen() bool {
+	p := a.devicePath()
+	if p == "" {
+		return false
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		return false
+	}
+	port := a.homePort()
+	if port <= 0 {
+		return false
+	}
+	ok, err := homepage.OpenExisting(port, "", install.Current().ID)
+	if err != nil {
+		// The setup is ending: its home is about to open.
+		fmt.Fprintln(a.stderr(), "EnvGuard: "+err.Error()+".")
+		return true
+	}
+	if !ok {
+		return false
+	}
+	fmt.Fprintln(a.stderr(), "EnvGuard: a configuração deste computador está aberta; abri a página de novo. Conclua lá e rode o comando outra vez.")
+	return true
 }
 
 // loadDeviceQuiet loads the device without printing anything; nil if absent.
