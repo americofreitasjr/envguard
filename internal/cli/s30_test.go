@@ -68,3 +68,52 @@ func TestT175InitPlanErrorsStayInTerminal(t *testing.T) {
 		t.Fatalf("pasta vazia: %q", s)
 	}
 }
+
+// T170 (doc 06 §30.8): run fora de um projeto diz onde está o problema: na
+// pasta pessoal, a da pasta pessoal; com .env sem proteção, a de proteger (sem
+// ler o .env); só com o modelo, cita o modelo; o resto, a mensagem de hoje.
+func TestT170RunOutsideProject(t *testing.T) {
+	tmp := t.TempDir()
+	app, out, _ := newTestApp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	app.Exec = func(argv, env []string) (int, error) { t.Error("rodou o comando"); return 0, nil }
+	run := func(dir string) string {
+		t.Helper()
+		app.Getwd = func() (string, error) { return dir, nil }
+		out.Reset()
+		mustRun(t, app, 1, "run", "--", "node", "app.js")
+		return out.String()
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if s := run(home); !strings.Contains(s, "erro: esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>") {
+		t.Fatalf("pasta pessoal: %q", s)
+	}
+	if s := run(string(filepath.Separator)); !strings.Contains(s, "pasta pessoal, não a de um projeto") {
+		t.Fatalf("raiz: %q", s)
+	}
+
+	plain := t.TempDir()
+	// Unreadable: the message comes from the file existing, never from its
+	// contents (G3).
+	if err := os.WriteFile(filepath.Join(plain, ".env"), []byte("PORTA=3000\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if s := run(plain); !strings.Contains(s, "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e rode de novo.") {
+		t.Fatalf(".env: %q", s)
+	}
+
+	tpl := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tpl, ".env.example"), []byte("PORTA=\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := run(tpl); !strings.Contains(s, "só tem o modelo .env.example") || !strings.Contains(s, "envguard init") {
+		t.Fatalf("modelo: %q", s)
+	}
+
+	if s := run(t.TempDir()); !strings.Contains(s, ".env.enc não existe; crie com: envguard init") {
+		t.Fatalf("resto: %q", s)
+	}
+}

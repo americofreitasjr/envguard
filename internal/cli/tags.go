@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -283,6 +285,7 @@ func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget,
 		t, err = a.resolveNamed(file)
 		return t, false, err
 	}
+	here := a.cwd()
 	a = a.inDir(a.filesDir())
 	if tag != "" {
 		t, err = a.resolveTag(tag)
@@ -299,6 +302,11 @@ func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget,
 		if hint := a.noDefaultHint(cmd); hint != "" {
 			return encTarget{}, false, fmt.Errorf("%s", hint)
 		}
+		if file == ".env.enc" {
+			if hint := outsideProjectHint(here, cmd); hint != "" {
+				return encTarget{}, false, errors.New(hint)
+			}
+		}
 		return t, false, err
 	}
 	return t, true, nil
@@ -313,4 +321,62 @@ func flagSet(fs interface{ Visit(func(*flag.Flag)) }, name string) bool {
 		}
 	})
 	return found
+}
+
+// outsideProjectHint explains a run (or edit) outside a project, when nothing
+// protected was found (doc 06 §30.8): the personal folder or the root, a
+// .env not yet protected, or only a template. It only checks that the files
+// exist and never reads the .env (G3). "" when none applies.
+func outsideProjectHint(dir, cmd string) string {
+	if dir == "" {
+		return ""
+	}
+	usage := "envguard run -- <comando>"
+	if cmd != "run" {
+		usage = "envguard " + cmd
+	}
+	if isHomeOrRoot(dir) {
+		return "esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && " + usage
+	}
+	again := "rode de novo"
+	if cmd != "run" {
+		again = "tente de novo"
+	}
+	if exists(filepath.Join(dir, ".env")) {
+		return "o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e " + again + "."
+	}
+	for _, tpl := range envTemplates {
+		if exists(filepath.Join(dir, tpl)) {
+			return fmt.Sprintf("esta pasta só tem o modelo %s, ainda sem arquivo protegido. Proteja com envguard init (abre a home em Proteger, a partir do modelo) e %s.", tpl, again)
+		}
+	}
+	return ""
+}
+
+// exists reports whether path exists, without reading it.
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// isHomeOrRoot: dir is the personal folder or the root of a disk.
+func isHomeOrRoot(dir string) bool {
+	dir = filepath.Clean(dir)
+	if filepath.Dir(dir) == dir {
+		return true
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	home = filepath.Clean(home)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(home, dir)
+	}
+	if home == dir {
+		return true
+	}
+	a, errA := filepath.EvalSymlinks(home)
+	b, errB := filepath.EvalSymlinks(dir)
+	return errA == nil && errB == nil && a == b
 }
