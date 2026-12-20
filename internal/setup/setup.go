@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -66,6 +67,9 @@ type Result struct {
 	// key is the vault's, created on the first computer.
 	SharedRecovery bool
 	Rotate         bool
+	// RecoveryDeleted: "Já guardei: apagar daqui" removed the key file from
+	// this computer (doc 06 §30.9).
+	RecoveryDeleted bool
 	// SameVault: "Usar o mesmo cofre do Windows deste computador" (doc 06
 	// §20.3). AccessError says why the other side's home did not open.
 	SameVault   bool
@@ -142,6 +146,12 @@ type Server struct {
 	PrepareVault func(remote string) (int, error)
 	// CheckRecovery validates the recovery key file of "Perdi meu computador".
 	CheckRecovery func(path string) error
+	// OpenFolder opens the folder of the recovery key in the file manager;
+	// DeleteRecovery removes the recovery key file the setup created (doc 06
+	// §30.9): the path is always Result.RecoveryPath, never the form's. Nil
+	// hides the buttons.
+	OpenFolder     func(dir string) error
+	DeleteRecovery func(path string) error
 	// Hostname prefills the computer's name.
 	Hostname string
 	// SameVault, when set, offers the vault of the other side of this
@@ -222,6 +232,8 @@ type pageData struct {
 	Rotate      bool
 	Name        string
 	HomeNext    bool
+	// RecoveryButtons shows Abrir a pasta and Já guardei: apagar daqui.
+	RecoveryButtons bool
 }
 
 type session struct {
@@ -371,7 +383,8 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			Error:  sess.errMsg, Notice: sess.notice,
 			WindowNotice: windowNotice(),
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
-			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
+			RecoveryButtons: s.OpenFolder != nil && s.DeleteRecovery != nil,
+			VaultChoice:     s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
 			RecoverPath: sess.recover, Rotate: sess.rotate || sess.mode != "perdi",
 			Name: sess.result.Name, Same: s.SameVault, HomeNext: s.HomeNext,
 			Follow: sess.state == stDone && s.Next != nil,
@@ -660,6 +673,29 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	})
 	handlePost("recovery", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state != stRecovery {
+			back(w, r)
+			return
+		}
+		// Abrir a pasta and Já guardei: apagar daqui (doc 06 §30.9) act only
+		// on the file this setup created; the form carries no path.
+		switch r.PostFormValue("action") {
+		case "pasta":
+			if sess.result.RecoveryPath != "" && !sess.result.RecoveryDeleted && s.OpenFolder != nil {
+				if err := s.OpenFolder(filepath.Dir(sess.result.RecoveryPath)); err != nil {
+					sess.errMsg = "Não foi possível abrir a pasta: " + err.Error() + ". Abra pelo caminho acima."
+				}
+			}
+			back(w, r)
+			return
+		case "apagar":
+			if sess.result.RecoveryPath != "" && !sess.result.RecoveryDeleted && s.DeleteRecovery != nil && r.PostFormValue("confirmo") == "1" {
+				if err := s.DeleteRecovery(sess.result.RecoveryPath); err != nil {
+					sess.errMsg = "A chave não foi apagada: " + err.Error() + "."
+				} else {
+					sess.result.RecoveryDeleted = true
+					sess.notice = "Chave de recuperação apagada deste computador."
+				}
+			}
 			back(w, r)
 			return
 		}

@@ -288,3 +288,110 @@ func TestT167InitGivesTerminalBackWithBrowser(t *testing.T) {
 		t.Fatalf("mensagem: %q", s)
 	}
 }
+
+// T171 (doc 06 §30.9, §33.5): a home só apaga um arquivo comum em Downloads ou
+// na pasta pessoal, com o nome da chave, cuja chave pública, derivada da
+// chave secreta, é a da recuperação atual; um comentário que bate com a chave
+// certa mas outra chave dentro, um link ou um arquivo fora dessas pastas (o
+// pendrive) é recusado.
+func TestT171RecoveryFileChecks(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	downloads := filepath.Join(home, "Downloads")
+	_ = os.MkdirAll(downloads, 0o700)
+
+	good := filepath.Join(downloads, "recuperacao-envguard.txt")
+	want, err := writeRecoveryFile(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Another key whose comment claims to be the current one.
+	forged := filepath.Join(home, "recuperacao-envguard-2.txt")
+	other, err := writeRecoveryFile(forged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(forged)
+	_ = os.WriteFile(forged, []byte(strings.ReplaceAll(string(data), other, want)), 0o600)
+	if recoveryKeyOf(forged, want) {
+		t.Fatal("aceitou a chave pelo comentário")
+	}
+	if err := removeRecoveryFile(forged, want); err == nil {
+		t.Fatal("apagou outra chave")
+	}
+	// A link to the right key.
+	link := filepath.Join(home, "recuperacao-envguard-3.txt")
+	if err := os.Symlink(good, link); err == nil {
+		if err := removeRecoveryFile(link, want); err == nil {
+			t.Fatal("apagou por um link")
+		}
+	}
+	// The pendrive: the right key, outside the two folders.
+	pendrive := filepath.Join(t.TempDir(), "recuperacao-envguard.txt")
+	data, _ = os.ReadFile(good)
+	_ = os.WriteFile(pendrive, data, 0o600)
+	if err := removeRecoveryFile(pendrive, want); err == nil {
+		t.Fatal("apagou fora de Downloads e da pasta pessoal")
+	}
+	// Another name.
+	renamed := filepath.Join(home, "minha-chave.txt")
+	_ = os.WriteFile(renamed, data, 0o600)
+	if err := removeRecoveryFile(renamed, want); err == nil {
+		t.Fatal("apagou um arquivo com outro nome")
+	}
+	if got := currentRecoveryFile(want); got != good {
+		t.Fatalf("chave atual: %q", got)
+	}
+	if err := removeRecoveryFile(good, want); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{forged, pendrive, renamed} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s sumiu", p)
+		}
+	}
+	if _, err := os.Stat(good); !os.IsNotExist(err) {
+		t.Fatal("a chave atual não foi apagada")
+	}
+}
+
+// T171 (doc 06 §30.9): na home, Abrir a pasta e apagar usam a chave atual que
+// a home achou; o Início e a Configuração mostram os botões.
+func TestT171HomeRecoveryActions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	_ = os.MkdirAll(filepath.Join(home, "Downloads"), 0o700)
+	tmp := t.TempDir()
+	app, _, _ := newTestApp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	dev := mustDevice(t, app)
+	key := filepath.Join(home, "Downloads", "recuperacao-envguard.txt")
+	if _, err := app.writeRecovery(dev, key); err != nil {
+		t.Fatal(err)
+	}
+	if st := app.homeStatus(); st.RecoveryFile != key {
+		t.Fatalf("Início: %q", st.RecoveryFile)
+	}
+	var opened []string
+	old := openFolder
+	t.Cleanup(func() { openFolder = old })
+	openFolder = func(dir string) error { opened = append(opened, dir); return nil }
+	if err := app.recoveryFolderFromHome(); err != nil || len(opened) != 1 || opened[0] != filepath.Dir(key) {
+		t.Fatalf("abrir a pasta: %v %v", err, opened)
+	}
+	msg, err := app.recoveryDeleteFromHome()
+	if err != nil || !strings.Contains(msg, "apagada") {
+		t.Fatalf("apagar: %q %v", msg, err)
+	}
+	if _, err := os.Stat(key); !os.IsNotExist(err) {
+		t.Fatal("não apagou")
+	}
+	if st := app.homeStatus(); st.RecoveryFile != "" {
+		t.Fatalf("depois de apagar: %q", st.RecoveryFile)
+	}
+	if _, err := app.recoveryDeleteFromHome(); err == nil {
+		t.Fatal("apagar de novo deveria dizer que não há chave")
+	}
+}

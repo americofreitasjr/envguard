@@ -1562,3 +1562,55 @@ func TestShellDir(t *testing.T) {
 		}
 	}
 }
+
+// T171 (doc 06 §30.9): com a chave ainda neste computador, o Início e a
+// Configuração mostram Abrir a pasta e Já guardei: apagar daqui; apagar pede
+// o token e a confirmação, e o formulário nunca leva um caminho.
+func TestT171HomeRecoveryButtons(t *testing.T) {
+	s, dir, _ := setup(t)
+	status := s.Status
+	key := filepath.Join(dir, "Downloads", "recuperacao-envguard.txt")
+	s.Status = func() Status {
+		st := status()
+		st.RecoveryRecipient, st.RecoveryFile = "age1recuperacao", key
+		return st
+	}
+	opened, deleted := 0, 0
+	s.RecoveryFolder = func() error { opened++; return nil }
+	s.RecoveryDelete = func() (string, error) { deleted++; return "Chave de recuperação apagada.", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	for _, page := range []string{"", "/configuracao"} {
+		body, _ := do(t, http.MethodGet, u+page, http.StatusOK)
+		if !strings.Contains(body, `/config/recuperacao/pasta"`) || !strings.Contains(body, "Já guardei: apagar daqui") {
+			t.Fatalf("%s sem os botões", page)
+		}
+	}
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, `id="apagar-recuperacao"`) || !strings.Contains(body, "Você copiou a chave para fora deste computador?") || strings.Contains(body, `name="caminho"`) {
+		t.Fatal("modal de apagar")
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	post := func(path string, form url.Values) (int, string) {
+		t.Helper()
+		resp, err := http.PostForm(u+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode, string(b)
+	}
+	if code, _ := post("/config/recuperacao/apagar", url.Values{"confirmo": {"1"}}); code != http.StatusForbidden || deleted != 0 {
+		t.Fatalf("sem token: %d", code)
+	}
+	if code, _ := post("/config/recuperacao/apagar", url.Values{"csrf": {csrf}}); code != http.StatusBadRequest || deleted != 0 {
+		t.Fatalf("sem confirmação: %d", code)
+	}
+	if code, b := post("/config/recuperacao/apagar", url.Values{"csrf": {csrf}, "confirmo": {"1"}}); code != http.StatusOK || deleted != 1 || !strings.Contains(b, "Chave de recuperação apagada.") {
+		t.Fatalf("apagar: %d %d", code, deleted)
+	}
+	if code, _ := post("/config/recuperacao/pasta", url.Values{"csrf": {csrf}}); code != http.StatusOK || opened != 1 {
+		t.Fatalf("abrir a pasta: %d %d", code, opened)
+	}
+}

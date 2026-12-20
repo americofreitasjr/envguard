@@ -747,3 +747,44 @@ func TestT172SetupRemembersVerifiedCode(t *testing.T) {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
+
+// T171 (doc 06 §30.9): no passo 3, Abrir a pasta abre a pasta da chave criada;
+// apagar só com a confirmação e só o arquivo que o setup criou, nunca um
+// caminho do formulário.
+func TestT171SetupRecoveryButtons(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	created := "/home/u/recuperacao-envguard.txt" // the harness's CreateRecovery
+	var opened, deleted []string
+	srv := &Server{Now: func() time.Time { return now },
+		OpenFolder:     func(dir string) error { opened = append(opened, dir); return nil },
+		DeleteRecovery: func(p string) error { deleted = append(deleted, p); return nil },
+	}
+	res, err := run(t, srv, func(h *harness) {
+		page := enrollTOTP(t, h, now)
+		if !strings.Contains(page, ">Abrir a pasta</button>") || !strings.Contains(page, "Já guardei: apagar daqui") || !strings.Contains(page, "Você copiou a chave para fora deste computador?") {
+			t.Fatalf("passo 3 sem os botões: %s", page)
+		}
+		h.post("recovery", url.Values{"action": {"pasta"}, "caminho": {"/media/pendrive"}})
+		if len(opened) != 1 || opened[0] != filepath.Dir(created) {
+			t.Fatalf("pasta aberta: %v", opened)
+		}
+		h.post("recovery", url.Values{"action": {"apagar"}})
+		if len(deleted) != 0 {
+			t.Fatal("apagou sem confirmação")
+		}
+		_, page = h.post("recovery", url.Values{"action": {"apagar"}, "confirmo": {"1"}, "caminho": {"/media/pendrive/recuperacao-envguard.txt"}})
+		if len(deleted) != 1 || deleted[0] != created {
+			t.Fatalf("apagou: %v", deleted)
+		}
+		if !strings.Contains(page, "Chave apagada deste computador.") || strings.Contains(page, "Já guardei: apagar daqui") {
+			t.Fatalf("depois de apagar: %s", page)
+		}
+		_, page = h.post("recovery", url.Values{"action": {"finish"}})
+		if !strings.Contains(page, "criada e apagada deste computador") {
+			t.Fatalf("página final: %s", page)
+		}
+	})
+	if err != nil || !res.RecoveryDeleted || res.RecoveryPath != created {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}

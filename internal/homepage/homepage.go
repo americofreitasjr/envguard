@@ -208,6 +208,12 @@ type Server struct {
 	// "▸ nomes", §27.4). Nil hides the action.
 	Export func(w *Window, files []string) (string, error)
 	Edit   func(w *Window, file, key string) (string, error)
+	// RecoveryFolder opens the folder of the recovery key still on this
+	// computer; RecoveryDelete removes it (doc 06 §30.9). The CLI finds the
+	// file and checks it is the current recovery key; the form never names
+	// a path.
+	RecoveryFolder func() error
+	RecoveryDelete func() (string, error)
 	// ProtectPlan and Protect are "Proteger um projeto" (doc 06 §13.1): the plan
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
@@ -407,6 +413,8 @@ type checkItem struct {
 	Bad         bool // pending and serious (red)
 	Title, Text string
 	Link, Label string
+	// Recovery: Abrir a pasta and Já guardei: apagar daqui (doc 06 §30.9).
+	Recovery bool
 }
 
 type pageData struct {
@@ -419,7 +427,9 @@ type pageData struct {
 	InWindow bool // the home closes with the application window
 	// NoTerminal: out of the window, the side bar has "Encerrar a home".
 	NoTerminal bool
-	Status     Status
+	// RecoveryActions: Abrir a pasta and Já guardei: apagar daqui (§30.9).
+	RecoveryActions bool
+	Status          Status
 	// GrantKey and GrantName prefill "Dar acesso a outro computador" (doc 06
 	// §20.3).
 	GrantKey, GrantName string
@@ -771,6 +781,24 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", opKind{what: "exportar", cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
+	}))
+	mux.HandleFunc(base+"/config/recuperacao/pasta", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.RecoveryFolder == nil {
+			return "", errNotFound
+		}
+		if err := s.RecoveryFolder(); err != nil {
+			return "", err
+		}
+		return "Pasta da chave de recuperação aberta.", nil
+	}))
+	mux.HandleFunc(base+"/config/recuperacao/apagar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.RecoveryDelete == nil {
+			return "", errNotFound
+		}
+		if r.PostFormValue("confirmo") != "1" {
+			return "", fmt.Errorf("confirme que copiou a chave para fora deste computador")
+		}
+		return s.RecoveryDelete()
 	}))
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
@@ -1536,16 +1564,17 @@ func uninstallChecks(base string, st Status, v *VaultView) []checkItem {
 func (s *Server) build(r *http.Request, base, page string, expires time.Time) pageData {
 	st := s.status()
 	d := pageData{
-		Base:         base,
-		Status:       st,
-		Expires:      s.expiresAt().Format("15:04"),
-		InWindow:     s.inWindow(),
-		NoTerminal:   s.NoTerminal,
-		Install:      s.InstallName,
-		Csrf:         s.csrf,
-		CanExport:    s.Export != nil && st.Configured,
-		CanUninstall: s.UninstallRun != nil && st.Configured,
-		CanEdit:      s.Edit != nil && st.Configured,
+		Base:            base,
+		Status:          st,
+		Expires:         s.expiresAt().Format("15:04"),
+		InWindow:        s.inWindow(),
+		NoTerminal:      s.NoTerminal,
+		RecoveryActions: s.RecoveryFolder != nil && s.RecoveryDelete != nil,
+		Install:         s.InstallName,
+		Csrf:            s.csrf,
+		CanExport:       s.Export != nil && st.Configured,
+		CanUninstall:    s.UninstallRun != nil && st.Configured,
+		CanEdit:         s.Edit != nil && st.Configured,
 		Nav: []nav{
 			{"inicio", "Início", base},
 			{"projetos", "Projetos", base + "/projetos"},
@@ -1950,7 +1979,8 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 			Link: base + "/configuracao#recuperacao", Label: "Criar"})
 	case st.RecoveryFile != "":
 		add(checkItem{Title: "Tire a chave de recuperação deste computador",
-			Text: "Ela ainda está em " + st.RecoveryFile + ". Copie para um pendrive ou gerenciador de senhas e apague daqui."})
+			Text:     "Ela ainda está em " + st.RecoveryFile + ". Copie para um pendrive ou gerenciador de senhas e apague daqui.",
+			Recovery: true})
 	default:
 		add(checkItem{Done: true, Title: "Chave de recuperação fora deste computador"})
 	}

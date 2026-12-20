@@ -168,7 +168,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="check">
 <div class="head"><h2 class="grow">{{if .Pending}}Para ficar seguro{{else}}Segurança deste computador{{end}}</h2>{{if .Pending}}<span class="tag warn">{{.Pending}} {{if eq .Pending 1}}pendente{{else}}pendentes{{end}}</span>{{else}}<span class="tag ok">tudo certo</span>{{end}}</div>
 {{if not .Pending}}<div class="item"><span class="mk ok">✓</span><div class="tx"><b>Tudo certo</b><div>Nada pendente. Os itens abaixo continuam sendo conferidos a cada abertura.</div></div></div>{{end}}
-{{range .Checklist}}<div class="item{{if .Done}} done{{end}}"><span class="mk {{if .Done}}ok{{else if .Bad}}bad{{else}}todo{{end}}">{{if .Done}}✓{{else}}!{{end}}</span><div class="tx"><b>{{.Title}}</b>{{if .Text}}<div>{{.Text}}</div>{{end}}</div>{{if .Link}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.Link}}">{{.Label}}</a>{{end}}</div>
+{{range .Checklist}}<div class="item{{if .Done}} done{{end}}"><span class="mk {{if .Done}}ok{{else if .Bad}}bad{{else}}todo{{end}}">{{if .Done}}✓{{else}}!{{end}}</span><div class="tx"><b>{{.Title}}</b>{{if .Text}}<div>{{.Text}}</div>{{end}}</div>{{if and .Recovery $.RecoveryActions}}{{template "recuperacao-botoes" $}}{{else if .Link}}<a class="btn{{if not .Done}} primary{{end}}" href="{{.Link}}">{{.Label}}</a>{{end}}</div>
 {{end}}</div>
 {{if .CanPasskey}}<div class="check"><div class="item"><span class="mk todo">+</span><div class="tx"><b>Aprovar mais rápido com {{.Status.PasskeyComputer}}</b><div>Uma passkey aprova com a digital, o rosto ou o PIN, sem digitar o código. Cadastrar pede {{$.MethodAsk}}.</div></div><a class="btn primary" href="{{.Base}}/configuracao#passkey-cadastrar">Cadastrar</a><form method="post" action="{{.Base}}/passkey/agora-nao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Agora não</button></form></div></div>{{end}}
 <div class="cards">
@@ -525,9 +525,13 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </section>
 <section id="recuperacao"><h2>Recuperação</h2>
 <div class="crow"><div class="grow"><b>Chave de recuperação</b><div>{{if .Status.RecoveryFile}}Ainda está em <span class="mono">{{.Status.RecoveryFile}}</span>: copie para fora deste computador e apague daqui.{{else if .Status.RecoveryRecipient}}Abre os seus segredos se você perder os computadores.{{else}}Sem ela, perder este computador é perder os segredos.{{end}}</div></div>
-{{if .Status.RecoveryRecipient}}{{if .Status.RecoveryFile}}<span class="tag warn">ainda neste computador</span>{{else}}<span class="tag ok">fora deste computador</span>{{end}}{{else}}<span class="tag warn">não criada</span>{{end}}
+{{if .Status.RecoveryRecipient}}{{if .Status.RecoveryFile}}{{if .RecoveryActions}}{{template "recuperacao-botoes" .}}{{else}}<span class="tag warn">ainda neste computador</span>{{end}}{{else}}<span class="tag ok">fora deste computador</span>{{end}}{{else}}<span class="tag warn">não criada</span>{{end}}
 {{if .CanConfig}}<a class="btn{{if not .Status.RecoveryRecipient}} primary{{end}}" href="#nova-recuperacao">{{if .Status.RecoveryRecipient}}Criar outra{{else}}Criar{{end}}</a>{{end}}</div>
 {{if .MissingRecovery}}<div class="crow"><div class="grow alert" style="margin:0">{{if eq .MissingRecovery 1}}1 arquivo não abre{{else}}{{.MissingRecovery}} arquivos não abrem{{end}} com a chave de recuperação.</div>{{if .CanConfig}}<form method="post" action="{{.Base}}/config/incluir-recuperacao"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Incluir em todos</button></form>{{end}}</div>{{end}}
+{{if and .Status.RecoveryFile .RecoveryActions}}<div class="modal" id="apagar-recuperacao" role="dialog" aria-labelledby="apagar-recuperacao-t"><div class="box">
+<div class="top"><div><h2 id="apagar-recuperacao-t">Você copiou a chave para fora deste computador?</h2><p>Apaga <span class="mono">{{.Status.RecoveryFile}}</span> deste computador. Só a cópia que você fez abre os seus segredos se você perder os computadores. Apagar remove o arquivo, mas não limpa o disco.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/config/recuperacao/apagar" class="actions"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="confirmo" value="1"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Sim, apagar daqui</button></form>
+</div></div>{{end}}
 {{if .Status.DeviceRecipient}}<div class="crow"><div class="grow"><b>Chave deste computador</b><div>Pública, não é segredo. Cole no outro computador para dar acesso a este.</div><input class="keybox" type="text" readonly value="{{.Status.DeviceRecipient}}" aria-label="Chave deste computador" style="margin-bottom:0"></div></div>{{end}}
 </section>
 {{with .Update}}<section id="versao"><h2>Versão</h2>
@@ -639,6 +643,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </body>
 </html>
 
+{{define "recuperacao-botoes"}}<form method="post" action="{{.Base}}/config/recuperacao/pasta"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Abrir a pasta</button></form><a class="btn primary" href="{{.Base}}/configuracao#apagar-recuperacao">Já guardei: apagar daqui</a>{{end}}
 {{define "pastas"}}{{$n := 0}}{{range .Folders}}{{if .Mine}}{{if $n}} · {{end}}{{.Path}}{{$n = 1}}{{end}}{{end}}{{if not .Here}}sem pasta neste computador{{end}}{{end}}
 {{define "seletor"}}{{with .Picker}}<div class="modal open" id="seletor" role="dialog" aria-labelledby="sel-t"><div class="box">
 <div class="top"><div><h2 id="sel-t">{{if eq .For "projeto"}}Adicionar pasta deste computador{{else if eq .For "proteger"}}Escolher a pasta do projeto{{else}}Procurar a pasta dos projetos{{end}}</h2><p>{{if eq .For "projeto"}}Escolha a pasta do projeto {{.ProjectName}} neste computador. {{end}}Só os nomes das pastas aparecem; nada é lido dos arquivos.</p></div><a class="x" href="{{$.Base}}/{{if eq .For "cofre"}}cofre{{else}}projetos{{end}}#" aria-label="Fechar">✕</a></div>

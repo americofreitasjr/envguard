@@ -129,6 +129,15 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			}
 			return len(repo.Files()), nil
 		},
+		// Abrir a pasta and Já guardei: apagar daqui (doc 06 §30.9): only
+		// the file this setup created, checked against its public key.
+		OpenFolder: func(dir string) error { return openFolder(dir) },
+		DeleteRecovery: func(p string) error {
+			if dev == nil {
+				return errors.New("a configuração deste computador ainda não foi salva")
+			}
+			return removeRecoveryFile(p, dev.Config.RecoveryRecipient)
+		},
 		CreateRecovery: func() (string, error) {
 			if dev == nil {
 				return "", errors.New("a configuração deste computador ainda não foi salva")
@@ -200,7 +209,7 @@ func (a *App) setupWebHere(path string, detached bool) int {
 	case res.VaultRemote != "":
 		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, home → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
 	}
-	if res.RecoveryPath != "" {
+	if res.RecoveryPath != "" && !res.RecoveryDeleted {
 		fmt.Fprintf(stdout, "Chave de recuperação em %s: copie para fora deste computador e apague daqui.\n", res.RecoveryPath)
 	}
 	return a.openHomeAfterSetup()

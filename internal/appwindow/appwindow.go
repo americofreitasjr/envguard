@@ -393,6 +393,34 @@ func OpenDefault(url string) error {
 	return cmd.Start()
 }
 
+// OpenFolder opens dir in the file manager (doc 06 §30.9): on the WSL, the
+// Windows Explorer, with the folder translated by wslpath.
+func OpenFolder(dir string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("explorer.exe", dir)
+	case "darwin":
+		cmd = exec.Command("open", dir)
+	default:
+		if IsWSL() {
+			out, err := exec.Command("wslpath", "-w", dir).Output()
+			if err != nil {
+				return fmt.Errorf("não foi possível achar a pasta no Windows")
+			}
+			cmd = exec.Command("explorer.exe", strings.TrimSpace(string(out)))
+		} else {
+			cmd = exec.Command("xdg-open", dir)
+		}
+	}
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = io.Discard, io.Discard, nil
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("não foi possível abrir o gerenciador de arquivos")
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
 // IsWSL tells whether this Linux runs under WSL.
 func IsWSL() bool {
 	if os.Getenv("WSL_DISTRO_NAME") != "" {
