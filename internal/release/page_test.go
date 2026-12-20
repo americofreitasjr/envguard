@@ -289,3 +289,15 @@ func TestApprovePageAfterDecision(t *testing.T) {
 		t.Fatalf("grant=%v err=%v", g, err)
 	}
 }
+
+// T190 (doc 06 §33.1): the export of one file names the project and the file.
+func TestApproveSubjectExportOneFile(t *testing.T) {
+	req := &request.Request{Op: "export", File: "/home/ana/cofre/github.com/ana/loja-api/.env.prd.enc", Vault: "github.com/ana/loja-api/.env.prd.enc", Project: "loja-api", Tag: "prd"}
+	if s := subject(req); s != "Exportar os segredos de loja-api · .env.prd" {
+		t.Errorf("assunto = %q", s)
+	}
+	req = &request.Request{Op: "export", File: "/home/ana/cofre/a-organizar/dev.env.enc", Vault: "a-organizar/dev.env.enc", Project: "A organizar"}
+	if s := subject(req); s != "Exportar os segredos de A organizar · dev.env" {
+		t.Errorf("assunto = %q", s)
+	}
+}

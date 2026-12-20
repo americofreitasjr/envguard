@@ -495,7 +495,11 @@ type pageData struct {
 	CanDelete  bool
 	DeleteList []deleteItem // "Excluir…" (doc 06 §16): nothing checked
 	DeleteOne  *deleteItem  // "Excluir…" of one row
-	DeleteOpen bool         // reopen the list after an error
+	// ExportList is the Exportar modal; ExportOpen, when a row's or a
+	// card's Exportar… marked only some files (doc 06 §33.1).
+	ExportList []exportItem
+	ExportOpen bool
+	DeleteOpen bool // reopen the list after an error
 	// DeleteChecked counts the files checked when the list reopens: the
 	// "excluir N" hint starts from it (B8 do manual).
 	DeleteChecked int
@@ -1878,6 +1882,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		s.fillOrganize(&d, r, nil)
 		s.fillDelete(&d, r, nil)
+		s.fillExport(&d, r)
 		if extra != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" && r.Method == http.MethodGet {
 			d.Notice = searchResult(d.Folder, extra, d.Groups)
 		}

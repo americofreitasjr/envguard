@@ -334,14 +334,40 @@ func (s *Session) payload() ([]byte, error) {
 
 func (s *Session) baseName() string {
 	if s.Single {
-		// "api/.env.staging" -> "api.env.staging"; never a bare ".env".
-		p := strings.ReplaceAll(path.Clean(s.Items[0].ZipPath), "/", "")
-		if strings.HasPrefix(p, ".") {
-			p = "projeto" + p
-		}
-		return p
+		return SingleName(s.Items[0].ZipPath)
 	}
 	return "envguard-export-" + s.now().Format("20060102-1504") + ".zip"
+}
+
+// SingleName is the name of a one-file export without its extension (doc
+// 06 §33.2): "<projeto>.<nome do arquivo>", e.g. "loja-api/.env.prd" ->
+// "loja-api.env.prd" and "A organizar/.env.dev" -> "A-organizar.env.dev";
+// never a bare ".env". Only letters, digits, ".", "-" and "_" are kept.
+func SingleName(zipPath string) string {
+	p := path.Clean(strings.ReplaceAll(zipPath, "\\", "/"))
+	proj, file := "", path.Base(p)
+	if i := strings.Index(p, "/"); i > 0 {
+		proj = p[:i]
+	}
+	proj = strings.Trim(safeName(proj), ".-")
+	if proj == "" {
+		proj = "projeto"
+	}
+	file = safeName(file)
+	if !strings.HasPrefix(file, ".") {
+		file = "." + file
+	}
+	return proj + file
+}
+
+func safeName(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			return r
+		}
+		return '-'
+	}, s)
 }
 
 func (s *Session) plain() ([]byte, string, error) {

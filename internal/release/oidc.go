@@ -194,7 +194,11 @@ func projectName(req *request.Request) string {
 // subject is the line under "Foi você que pediu isto?".
 func subject(req *request.Request) string {
 	name := projectName(req)
-	if req.Tag != "" && (req.Op == "run" || req.Op == "edit" || req.Op == "export") {
+	switch {
+	case req.Op == "export" && req.File != "":
+		// One file: the approval names it (doc 06 §33.1), "loja-api · .env.prd".
+		name += " · " + strings.TrimSuffix(filepath.Base(req.File), ".enc")
+	case req.Tag != "" && (req.Op == "run" || req.Op == "edit"):
 		name += " · " + req.Tag
 	}
 	switch req.Op {

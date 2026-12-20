@@ -487,7 +487,13 @@ func (a *App) exportFromHome(ctx context.Context, w *homepage.Window, files []st
 	defer cancel()
 	stopCancel := context.AfterFunc(w.Context(), cancel)
 	defer stopCancel()
-	msg, err := b.exportFiles(ctx, opExportAll, files, originHome)
+	// One file goes as the export of one file, without a zip (doc 06
+	// §33.1-2): the approval names it.
+	op := opExportAll
+	if len(files) == 1 {
+		op = opExport
+	}
+	msg, err := b.exportFiles(ctx, op, files, originHome)
 	if r := l.deniedText(); r != "" {
 		fmt.Fprintln(stderr, "EnvGuard: exportação negada.")
 		return r, nil

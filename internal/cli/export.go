@@ -22,7 +22,7 @@ import (
 
 // Export operations (doc 01 §10.8).
 const (
-	opExport    = "export"     // one file, from the editor
+	opExport    = "export"     // one file, from the editor or a row of the home
 	opExportAll = "export_all" // several files, from the home index
 )
 
@@ -88,7 +88,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	var req *request.Request
 	if op == opExport {
 		if len(abs) != 1 {
-			return "", errors.New("a exportação pelo editor é de um arquivo só")
+			return "", errors.New("a exportação de um arquivo é de um arquivo só")
 		}
 		req, err = request.New(op, abs[0], nil)
 	} else {
@@ -103,7 +103,10 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	if op == opExport {
 		// A vault file is named by its project, not by the vault folder
 		// (achado 60 da bateria de QA).
-		if vf, ok := a.vaultFileOf(abs[0]); ok {
+		if name, ok := a.organizeName(abs[0]); ok {
+			req.SetProject("", "", projects.OrganizeDir+"/"+name)
+			req.Project = organizeLabel
+		} else if vf, ok := a.vaultFileOf(abs[0]); ok {
 			projectFile := ""
 			if vf.Folder != "" {
 				projectFile = filepath.Join(vf.Folder, filepath.FromSlash(vf.Rel))
@@ -221,6 +224,10 @@ func formatLabel(f string) string {
 // zipPath names a file inside the export: "<project>/<path without .enc>".
 // A vault file takes the name of its project.
 func (a *App) zipPath(file string) string {
+	if name, ok := a.organizeName(file); ok {
+		// A file waiting in "A organizar" (doc 06 §33.2): no vault path.
+		return organizeLabel + "/" + strings.TrimSuffix(name, ".enc")
+	}
 	if vf, ok := a.vaultFileOf(file); ok {
 		return vf.Name + "/" + strings.TrimSuffix(vf.Rel, ".enc")
 	}
@@ -231,6 +238,19 @@ func (a *App) zipPath(file string) string {
 	}
 	rel := projects.RelPath(root, file)
 	return filepath.Base(root) + "/" + strings.TrimSuffix(filepath.ToSlash(rel), ".enc")
+}
+
+// organizeLabel names the vault's folder of files without a project.
+const organizeLabel = "A organizar"
+
+// organizeName is the name of file when it waits in "A organizar".
+func (a *App) organizeName(file string) (string, bool) {
+	rel, ok := (&vault.Repo{Dir: a.vaultDir()}).Contains(file)
+	if !ok {
+		return "", false
+	}
+	name, ok := strings.CutPrefix(rel, projects.OrganizeDir+"/")
+	return name, ok && name != "" && !strings.Contains(name, "/")
 }
 
 // vaultFile is a file of the vault seen as a project file.

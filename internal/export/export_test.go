@@ -261,3 +261,19 @@ func TestExportPageBaixarBehavior(t *testing.T) {
 		}
 	}
 }
+
+// T191 (doc 06 §33.2): one file is named "<projeto>.<nome>", never ".env".
+func TestSingleName(t *testing.T) {
+	for in, want := range map[string]string{
+		"loja-api/.env.prd":       "loja-api.env.prd",
+		"A organizar/.env.dev":    "A-organizar.env.dev",
+		"api/config/.env.staging": "api.env.staging",
+		".env":                    "projeto.env",
+		"loja/dev.env":            "loja.dev.env",
+		`x"y/.env`:                "x-y.env",
+	} {
+		if got := SingleName(in); got != want {
+			t.Errorf("SingleName(%q) = %q, esperado %q", in, got, want)
+		}
+	}
+}
