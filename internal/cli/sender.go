@@ -110,6 +110,8 @@ type gitQueue struct {
 	localCh      chan func()
 	localStopped chan struct{}
 	localBusy    atomic.Bool // a refresh of the local lane waits or runs
+
+	sending atomic.Bool // a round is between the fetch and the push
 }
 
 // homeJobWait is how long a page waits for an action it gave to the git
@@ -567,7 +569,10 @@ func (q *gitQueue) round() {
 		var f vault.Fetched
 		var ferr error
 		if wantSync && repo.Remote != "" {
-			// The network, without the lock of the pages.
+			// The network, without the lock of the pages. From here to the
+			// push, the Cofre says "enviando" (doc 06 §32.2).
+			q.sending.Store(true)
+			defer q.sending.Store(false)
 			f, ferr = repo.Fetch(ctx)
 			synced = true
 		}
@@ -598,6 +603,7 @@ func (q *gitQueue) round() {
 			}
 		}
 		cancel()
+		q.sending.Store(false)
 		out.ran = synced
 		if synced {
 			a.regInvalidate()
@@ -708,6 +714,31 @@ func (q *gitQueue) refresh(repo *vault.Repo) *gitSnapshot {
 	s := &gitSnapshot{at: time.Now(), vault: st}
 	q.snap.Store(s)
 	return s
+}
+
+// checkingFor is how long after a round the Cofre says "conferindo" for a
+// commit still not sent (made in a terminal, outside the home): the next
+// round will tell (doc 06 §32.2).
+const checkingFor = 4 * time.Second
+
+// sendingNow reports whether the git queue is sending the vault: a round is
+// between the fetch and the push, or a commit waits in the queue (doc 06
+// §32.2).
+func (q *gitQueue) sendingNow() bool {
+	if q == nil || q.wake == nil {
+		return false
+	}
+	if q.sending.Load() {
+		return true
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, e := range q.queue {
+		if e.kind == evCommit {
+			return true
+		}
+	}
+	return false
 }
 
 // takeAlert returns the alert of the last sending, once.

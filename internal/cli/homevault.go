@@ -91,6 +91,12 @@ func (h *homeVault) view(scan []string, index []projects.Project) homepage.Vault
 	if !st.Exists {
 		return v
 	}
+	if q := a.send; q != nil && q.wake != nil && st.Remote != "" {
+		v.Sending = q.sendingNow()
+		if snap := q.snap.Load(); !v.Sending && v.Pending > 0 && snap != nil && time.Since(snap.at) < checkingFor {
+			v.Checking = true
+		}
+	}
 
 	roots := a.knownRoots(scan)
 	entries := map[string]string{} // entry -> folder on this machine

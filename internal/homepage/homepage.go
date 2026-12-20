@@ -152,6 +152,10 @@ type VaultView struct {
 	Readable             int    // vault files this device can read
 	Computers            []Computer
 	Error                string
+	// Sending: the git queue is sending the vault (from the fetch to the
+	// push, or a commit waits); Checking: commits not sent, and the last
+	// round was a moment ago, so the next one tells (doc 06 §32.2).
+	Sending, Checking bool
 }
 
 // Computer is a key that opens vault files, with the name kept in the vault.

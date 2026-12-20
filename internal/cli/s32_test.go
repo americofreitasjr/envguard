@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
 )
 
 // Doc 06 §32 (Cofre e repositório, issue #23).
@@ -171,5 +173,90 @@ func TestHomeBookAnswersProjectFolderWithRoundHeld(t *testing.T) {
 			t.Fatal("a pergunta da página sobre a pasta do projeto esperou a rodada")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// With the push in progress, the Cofre says "enviando" and has no "Tentar de
+// novo"; after the push, "em dia" (doc 06 §32.2). T184.
+func TestHomeVaultShowsSending(t *testing.T) {
+	h := openTestHome(t, 1, true, "push")
+	h.settle(t)
+	h.arm() // from now on, the push does not answer
+	mark := h.count()
+	if _, err := h.app.renameProject(h.ids[0], "Primeiro"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for !strings.Contains(strings.Join(h.calls()[min(mark, h.count()):], "\n"), " push ") {
+		if time.Now().After(deadline) {
+			t.Fatalf("o envio não começou: %v", h.calls())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	page := fetchPage(t, h.client, h.url+"/cofre")
+	for _, want := range []string{"Enviando ao repositório…", `<span class="tag neutral">enviando</span>`, `data-eg="acompanhar"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("com o envio em andamento, o Cofre não mostra %q", want)
+		}
+	}
+	for _, not := range []string{"Tentar de novo", "ainda não enviada", "envio pendente"} {
+		if strings.Contains(page, not) {
+			t.Errorf("com o envio em andamento, o Cofre mostra %q", not)
+		}
+	}
+	h.release()
+	if !h.app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	page = fetchPage(t, h.client, h.url+"/cofre")
+	if !strings.Contains(page, `<span class="tag ok">em dia</span>`) || strings.Contains(page, "Enviando ao repositório") {
+		t.Error("depois do envio, o Cofre não diz em dia")
+	}
+}
+
+// A commit made outside the home shows as "conferindo" right after a round,
+// then as pending; with a commit waiting in the queue, "enviando" (doc 06
+// §32.2). T184.
+func TestHomeVaultCheckingAndQueuedCommit(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-32ck00aa11bb22cc\n")
+	mustRun(t, app, 0, "init", "--yes")
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, t.TempDir(), "init", "-q", "--bare", bare)
+	dev := mustDevice(t, app)
+	dev.Config.VaultRemote = bare
+	if err := keystore.Update(app.devicePath(), dev); err != nil {
+		t.Fatal(err)
+	}
+	app.send = newGitQueue(app)
+	defer app.send.close(30 * time.Second)
+	hv := app.homeVault()
+	// A commit made in a terminal: pending in the vault.
+	if err := os.WriteFile(filepath.Join(app.vaultDir(), "LEIA-ME.txt"), []byte("fora da home\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, app.vaultDir(), "add", "-A")
+	gitT(t, app.vaultDir(), "commit", "-q", "-m", "fora da home")
+	app.send.add(gitEvent{kind: evRefresh})
+	if !app.send.wait(30 * time.Second) {
+		t.Fatal("a fila do git não terminou")
+	}
+	v := hv.view(nil, nil)
+	if v.Pending == 0 || !v.Checking || v.Sending {
+		t.Fatalf("logo depois da rodada: pendentes %d, conferindo %v, enviando %v", v.Pending, v.Checking, v.Sending)
+	}
+	// Some seconds later, without a new round: pending, not "conferindo".
+	s := *app.send.snap.Load()
+	s.at = time.Now().Add(-2 * checkingFor)
+	app.send.snap.Store(&s)
+	if v := hv.view(nil, nil); v.Checking || v.Sending || v.Pending == 0 {
+		t.Fatalf("depois: pendentes %d, conferindo %v, enviando %v", v.Pending, v.Checking, v.Sending)
+	}
+	// A commit waiting in the queue: "enviando".
+	app.send.hold.Lock()
+	app.send.commit("teste", "LEIA-ME.txt")
+	sending := hv.view(nil, nil).Sending
+	app.send.hold.Unlock()
+	if !sending {
+		t.Fatal("com um commit na fila, o Cofre não diz enviando")
 	}
 }

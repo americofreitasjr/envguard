@@ -375,7 +375,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{template "seletor" .}}
 <div class="pagehead"><div class="grow"><h1>Cofre</h1>
 <p class="sub">A cópia cifrada dos seus segredos, sincronizada com o seu repositório privado. Só nomes e estados, nunca valores.</p></div>
-{{if and .Vault.Exists .Vault.Remote}}<form method="post" action="{{.Base}}/cofre/sincronizar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn{{if .Vault.Pending}} primary{{end}}" type="submit">{{if .Vault.Pending}}Tentar de novo{{else}}Sincronizar{{end}}</button></form>{{end}}</div>
+{{if and .Vault.Exists .Vault.Remote}}<form method="post" action="{{.Base}}/cofre/sincronizar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn{{if and .Vault.Pending (not .Vault.Sending) (not .Vault.Checking)}} primary{{end}}" type="submit">{{if and .Vault.Pending (not .Vault.Sending) (not .Vault.Checking)}}Tentar de novo{{else}}Sincronizar{{end}}</button></form>{{end}}</div>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Vault.Error}}<div class="err-msg">{{.Vault.Error}}</div>{{end}}
@@ -416,6 +416,14 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <p>Conecte um repositório privado (GitHub, GitLab ou um servidor seu). Sem ele, perder este computador é perder os arquivos do cofre, e o outro computador não recebe os segredos.</p>
 <a class="btn primary" href="#conectar">Conectar repositório</a>
 </div>
+{{else if .Vault.Sending}}<div class="state" data-eg="acompanhar">
+<h2>Enviando ao repositório…</h2>
+<p>As alterações estão seguras neste computador e estão indo para o repositório agora.</p>
+</div>
+{{else if .Vault.Checking}}<div class="state" data-eg="acompanhar">
+<h2>Conferindo o envio…</h2>
+<p>Há {{if eq .Vault.Pending 1}}1 alteração{{else}}{{.Vault.Pending}} alterações{{end}} feita{{if ne .Vault.Pending 1}}s{{end}} fora da home. A próxima rodada confere e envia.</p>
+</div>
 {{else if .Vault.Pending}}<div class="state warn">
 <h2>{{if eq .Vault.Pending 1}}1 alteração ainda não enviada{{else}}{{.Vault.Pending}} alterações ainda não enviadas{{end}}</h2>
 <p>{{if eq .Vault.Pending 1}}A alteração está segura neste computador e vai{{else}}As alterações estão seguras neste computador e vão{{end}} no próximo envio.{{if .Vault.SyncNote}} {{.Vault.SyncNote}}{{end}}</p>
@@ -425,9 +433,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 
 {{if .Vault.Exists}}
 <div class="strip">
-<div class="kv"><div class="k">Repositório</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} {{if or .SendAlert .SyncFail}}<span class="tag bad">sem resposta</span>{{else if .Vault.Pending}}<span class="tag warn">envio pendente</span>{{else}}<span class="tag ok">conectado</span>{{end}}{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
+<div class="kv"><div class="k">Repositório</div><div class="v mono">{{if .Vault.Remote}}{{.Vault.Remote}} {{if .Vault.Sending}}<span class="tag neutral">enviando</span>{{else if .Vault.Checking}}<span class="tag neutral">conferindo</span>{{else if or .SendAlert .SyncFail}}<span class="tag bad">sem resposta</span>{{else if .Vault.Pending}}<span class="tag warn">envio pendente</span>{{else}}<span class="tag ok">conectado</span>{{end}}{{else}}nenhum <span class="tag warn">sem cópia</span>{{end}}</div></div>
 <div class="kv"><div class="k">Última alteração</div><div class="v mono">{{if .Vault.LastTime}}{{.Vault.LastTime}}{{else}}—{{end}}</div></div>
-{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Pending}}<span class="tag warn">{{.Vault.Pending}} {{if eq .Vault.Pending 1}}pendente{{else}}pendentes{{end}}</span>{{else if .SyncFail}}<span class="tag warn">não conferido</span>{{else}}<span class="tag ok">em dia</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} para trazer</span>{{end}}</div></div>{{end}}
+{{if .Vault.Remote}}<div class="kv"><div class="k">Envio</div><div class="v">{{if .Vault.Sending}}<span class="tag neutral">enviando</span>{{else if .Vault.Checking}}<span class="tag neutral">conferindo</span>{{else if .Vault.Pending}}<span class="tag warn">{{.Vault.Pending}} {{if eq .Vault.Pending 1}}pendente{{else}}pendentes{{end}}</span>{{else if .SyncFail}}<span class="tag warn">não conferido</span>{{else}}<span class="tag ok">em dia</span>{{end}}{{if .Vault.Behind}} <span class="tag warn">{{.Vault.Behind}} para trazer</span>{{end}}</div></div>{{end}}
 </div>
 
 <h2 style="margin:0 0 12px">Projetos no cofre</h2>
