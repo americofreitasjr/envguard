@@ -2,6 +2,20 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.9 — 20/12/2026
+
+### O que mudou
+
+#### Correções
+* **Home mais rápida.** As telas da home não esperam mais o git: abrir uma página e gravar respondem na hora, mesmo com muitos projetos e no Windows. O envio ao repositório do cofre roda em segundo plano, em rodadas que juntam tudo o que estava na fila (doc 06 §25).
+* Gravar pela home não fica mais preso enquanto um envio ao repositório está em andamento.
+* Sincronizar, Proteger ou Criar o cofre que demoram mais de 10 segundos voltam com o aviso "A operação continua…", e o resultado aparece na próxima tela.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.8. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.9
+
 ## v0.5.0-rc.8 — 19/12/2026
 
 ### O que mudou
