@@ -292,3 +292,93 @@ func TestListQuery(t *testing.T) {
 		t.Error(len(got))
 	}
 }
+
+// T179 (doc 06 §31.4): in Conferir, "Escolher a pasta…" of a new project
+// keeps what was typed on the lines, opens the folder picker and comes back
+// with the folder chosen; the refusals of the picker apply (the root, a
+// folder with other projects inside).
+func TestUploadNewProjectFolderByPicker(t *testing.T) {
+	s, _, f := uploadServer(t)
+	parent := t.TempDir()
+	here := filepath.Join(parent, "loja")
+	_ = os.MkdirAll(here, 0o755)
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{
+			{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/voce/loja", Folders: []RegFolder{{Machine: "este", Path: here, Mine: true}}, Here: true},
+		}}
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	hu, _ := url.Parse(u)
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=" + canary + "_1\n"}, part{"hml.env", "A=" + canary + "_2\n"})
+	_, page, _ = postUpload(t, u, "", body, ctype)
+	id := envioRe.FindStringSubmatch(page)[1]
+	if !strings.Contains(page, `name="acao" value="escolher-1" formnovalidate>Escolher a pasta…</button>`) {
+		t.Fatal("Conferir sem Escolher a pasta…")
+	}
+	if !strings.Contains(page, "<b>Tag</b>: o ambiente (dev, prd…) usado em <code>envguard run &lt;tag&gt;</code>.</p>") || !strings.Contains(page, "<summary>Mais sobre tag e padrão</summary>") {
+		t.Error("a ajuda da tag deveria ser uma linha, com o resto em Mais sobre tag e padrão")
+	}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"escolher-1"},
+		"projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"dev"}, "projeto-1": {"nova"}, "tag-1": {"homolog"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	want := hu.Path + "/projetos?escolher=envio&envio=" + id + "&linha=1#seletor"
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != want {
+		t.Fatalf("Escolher a pasta… = %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	pick := u + "/projetos?escolher=envio&envio=" + id + "&linha=1"
+	// The root and a folder with Loja inside are refused.
+	for _, dir := range []string{string(filepath.Separator), parent} {
+		pg, _ := do(t, http.MethodGet, pick+"&em="+url.QueryEscape(dir), http.StatusOK)
+		if !strings.Contains(pg, "Escolher a pasta do projeto novo") || strings.Contains(pg, `action="`+hu.Path+`/enviar/pasta?envio=`+id+`" style="display:inline"`) {
+			t.Errorf("%s: o seletor deveria recusar", dir)
+		}
+		if !strings.Contains(pg, `<div class="warnbox" style="margin:0">`) {
+			t.Errorf("%s: sem o motivo da recusa", dir)
+		}
+		if strings.Contains(pg, `id="enviar-destino"`) {
+			t.Error("o Conferir abriu junto com o seletor")
+		}
+	}
+	if code, _ := postForm(t, u+"/enviar/pasta?envio="+id, url.Values{"csrf": {csrf}, "linha": {"1"}, "pasta": {parent}}); code != http.StatusBadRequest {
+		t.Errorf("pasta com outro projeto dentro = %d", code)
+	}
+	nova := filepath.Join(t.TempDir(), "homolog")
+	_ = os.MkdirAll(nova, 0o755)
+	pg, _ := do(t, http.MethodGet, pick+"&em="+url.QueryEscape(nova), http.StatusOK)
+	if !strings.Contains(pg, `<input type="hidden" name="linha" value="1"><input type="hidden" name="pasta" value="`+nova+`"><button class="btn primary" type="submit">Escolher esta pasta</button>`) {
+		t.Fatal("o seletor não oferece a pasta")
+	}
+	resp, err = c.PostForm(u+"/enviar/pasta?envio="+id, url.Values{"csrf": {csrf}, "linha": {"1"}, "pasta": {nova}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, hu.Path+"/projetos?envio="+id) {
+		t.Fatalf("Escolher esta pasta = %d %s", resp.StatusCode, loc)
+	}
+	pg, _ = do(t, http.MethodGet, u+"/projetos?envio="+id, http.StatusOK)
+	for _, want := range []string{
+		`<option value="aaaa1111aaaa1111" selected>Loja</option>`, `name="tag-0" value="dev"`, // line 0 kept
+		`name="pasta-1" value="` + nova + `"`, `name="tag-1" value="homolog"`, `<option value="nova" selected>`,
+	} {
+		if !strings.Contains(pg, want) {
+			t.Errorf("Conferir perdeu %q", want)
+		}
+	}
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"dev"}, "projeto-1": {"nova"}, "pasta-1": {nova}, "tag-1": {"homolog"}}
+	if code, pg := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
+		t.Fatalf("guardar = %d %s", code, between(pg, "err-msg", "</div>"))
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.linked["a-organizar/hml.env.enc"] != nova || f.linked["a-organizar/dev.env.enc"] != "projeto:aaaa1111aaaa1111" {
+		t.Fatalf("ligações = %v", f.linked)
+	}
+}

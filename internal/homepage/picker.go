@@ -7,7 +7,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Seletor de pastas (doc 06 §24.7, issue #16, R35): a modal that lists the
@@ -48,6 +51,14 @@ type pickerView struct {
 	Dirs           []pickerEntry
 	More           int // folders left out by the cap
 	Error          string
+	// Envio and Line: the folder of "Projeto novo…" of line Line of the
+	// upload Envio, in Conferir (doc 06 §31.4); FileName names that line.
+	Envio    string
+	Line     int
+	FileName string
+	// Refuse: Dir cannot be the folder of a new project (the refusals of
+	// the picker: the root, the home folder, a folder with other projects).
+	Refuse string
 }
 
 // pickerDir checks a folder chosen in the picker: absolute (or starting with
@@ -278,6 +289,13 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 			return nil
 		}
 		pv.Project, pv.ProjectName = p.ID, p.Name
+	case "envio":
+		line, err := strconv.Atoi(q.Get("linha"))
+		name, ok := s.uploadLine(q.Get("envio"), line)
+		if err != nil || !ok {
+			return nil
+		}
+		pv.Envio, pv.Line, pv.FileName = q.Get("envio"), line, name
 	default:
 		return nil
 	}
@@ -302,6 +320,11 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 		pv.Wide = tooWide(d)
 		pv.OwnerID, pv.Owner = s.folderOwner(d, pv.Project)
 		pv.Contains = strings.Join(s.folderContains(d, pv.Project), ", ")
+	}
+	if pv.For == "envio" {
+		if _, err := s.newProjectDir(d); err != nil {
+			pv.Refuse = sentenceOf(err.Error())
+		}
 	}
 	pv.Crumbs = crumbsOf(d)
 	if parent := filepath.Dir(d); parent != d {
@@ -338,4 +361,18 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 	}
 	sort.Slice(pv.Dirs, func(i, j int) bool { return strings.ToLower(pv.Dirs[i].Name) < strings.ToLower(pv.Dirs[j].Name) })
 	return pv
+}
+
+// sentenceOf starts msg with a capital letter and ends it with a period.
+func sentenceOf(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return ""
+	}
+	r, n := utf8.DecodeRuneInString(msg)
+	msg = string(unicode.ToUpper(r)) + msg[n:]
+	if !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return msg
 }

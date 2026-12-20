@@ -816,7 +816,8 @@ func (s *Server) Run(ctx context.Context) error {
 		return s.Protect(r.PostFormValue("pasta"))
 	}))
 	mux.HandleFunc(base+"/enviar", s.receive(host, base))
-	mux.HandleFunc(base+"/enviar/destino", s.action(host, base, "/projetos", s.destinations))
+	mux.HandleFunc(base+"/enviar/destino", s.actionW(host, base, "/projetos", s.destinationsW))
+	mux.HandleFunc(base+"/enviar/pasta", s.action(host, base, "/projetos", s.uploadFolder))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
@@ -1773,7 +1774,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanDefault = s.SetDefault != nil && st.Configured
 		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
 		d.CanUpload = s.canUpload(st)
-		if d.CanUpload {
+		if d.CanUpload && (d.Picker == nil || d.Picker.For != "envio") {
 			d.Upload = s.uploadPage(q.Get("envio"))
 			d.UploadTo = s.regProject(q.Get("enviar_para"))
 		}
@@ -1798,7 +1799,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	case "/cofre", "/cofre/ligar":
 		d.Page, d.Title = "cofre", "Cofre"
 		q := r.URL.Query()
-		d.Picker = s.buildPicker(q)
+		if d.Picker = s.buildPicker(q); d.Picker != nil && d.Picker.For == "envio" {
+			d.Picker = nil // the picker of Conferir is on Projetos
+		}
 		d.Folder = strings.TrimSpace(q.Get("pasta"))
 		scan := append([]string(nil), s.Scan...)
 		// Procurar (achados 75 e 82): the folder must exist and be narrower

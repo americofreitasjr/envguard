@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -525,7 +526,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New, Default: f.Default})
 		if f.Err == "" {
 			v.Valid++
 		}
@@ -581,4 +582,90 @@ func (s *Server) projectFolderHere(id string) string {
 		}
 	}
 	return ""
+}
+
+// uploadLine says whether line i of upload id waits in Conferir with a valid
+// file, and its name.
+func (s *Server) uploadLine(id string, i int) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.uploads[id]
+	if p == nil || p.done != nil || i < 0 || i >= len(p.files) || p.files[i].Err != "" {
+		return "", false
+	}
+	return p.files[i].Name, true
+}
+
+// keepLines keeps what was typed on the lines of Conferir, without checking
+// it: Guardar checks it (doc 06 §31.4, "Escolher a pasta…").
+func (s *Server) keepLines(p *pendingUpload, r *http.Request) {
+	for i, f := range p.files {
+		if f.Err != "" {
+			continue
+		}
+		key := fmt.Sprintf("projeto-%d", i)
+		pick, asked := r.PostFormValue(key), len(r.PostForm[key]) > 0
+		f.Dir = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))
+		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
+		f.Default = r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
+		f.New = asked && pick == "nova"
+		f.Project = ""
+		if asked && pick != "nova" && pick != "" && s.knownProject(pick) {
+			f.Project = pick
+		}
+		f.DirErr = ""
+	}
+}
+
+// destinationsW is the Conferir form: Guardar and Deixar (destinations), or
+// "Escolher a pasta…" of a line (doc 06 §31.4), which keeps what was typed
+// on the lines and opens the folder picker.
+func (s *Server) destinationsW(w http.ResponseWriter, r *http.Request) (string, error) {
+	acao := r.PostFormValue("acao")
+	if !strings.HasPrefix(acao, "escolher-") {
+		return s.destinations(r)
+	}
+	if !s.canUpload(s.status()) {
+		return "", errNotFound
+	}
+	id := r.URL.Query().Get("envio")
+	p := s.claim(id)
+	if p == nil {
+		return "", errUploadGone
+	}
+	line, err := strconv.Atoi(strings.TrimPrefix(acao, "escolher-"))
+	if p.done != nil || err != nil || line < 0 || line >= len(p.files) || p.files[line].Err != "" {
+		s.put(p)
+		return "", errors.New("escolha a pasta numa linha da lista")
+	}
+	s.keepLines(p, r)
+	p.files[line].New, p.files[line].Project = true, ""
+	s.put(p)
+	http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "/enviar/destino")+"/projetos?escolher=envio&envio="+id+"&linha="+strconv.Itoa(line)+"#seletor", http.StatusSeeOther)
+	return "", errAnswered
+}
+
+// uploadFolder is "Escolher esta pasta" of the picker opened from Conferir
+// (doc 06 §31.4): with the refusals of the picker, the folder becomes the
+// one of the new project of the line, and Conferir comes back.
+func (s *Server) uploadFolder(r *http.Request) (string, error) {
+	if !s.canUpload(s.status()) {
+		return "", errNotFound
+	}
+	p := s.claim(r.URL.Query().Get("envio"))
+	if p == nil {
+		return "", errUploadGone
+	}
+	defer s.put(p)
+	line, err := strconv.Atoi(r.PostFormValue("linha"))
+	if p.done != nil || err != nil || line < 0 || line >= len(p.files) || p.files[line].Err != "" {
+		return "", errors.New("escolha a pasta numa linha da lista")
+	}
+	dir, err := s.newProjectDir(r.PostFormValue("pasta"))
+	if err != nil {
+		return "", err
+	}
+	f := p.files[line]
+	f.Dir, f.New, f.Project, f.DirErr = dir, true, "", ""
+	return "", nil
 }
