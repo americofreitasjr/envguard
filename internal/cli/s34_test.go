@@ -14,6 +14,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -319,6 +320,48 @@ func TestT198UninstallRevertsInGitQueue(t *testing.T) {
 	}
 	if !v.opens(t) || !fileExists(v.bin) {
 		t.Fatal("na home, o cofre não voltou")
+	}
+}
+
+// T199: Remover todos os hooks takes only EnvGuard's hooks, goes on after a
+// failure and asks no approval.
+func TestT199RemoveAllHooks(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET=EGCAN-s34-199aa\n")
+	approveAll(app)
+	mustRun(t, app, 0, "init", "--yes")
+	var dirs []string
+	for _, n := range []string{"a", "b"} {
+		d := filepath.Join(t.TempDir(), n)
+		_ = os.MkdirAll(d, 0o700)
+		gitT(t, d, "init", "-q")
+		app.installHookIfMissing(d)
+		dirs = append(dirs, d)
+	}
+	foreign := filepath.Join(t.TempDir(), "outro")
+	_ = os.MkdirAll(foreign, 0o700)
+	gitT(t, foreign, "init", "-q")
+	fh := hookPathFor(foreign)
+	_ = os.WriteFile(fh, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	calls := 0
+	app.Releaser = countingReleaser(&calls, nil)
+	u := newHomeUninstall(app)
+	view := u.view(append([]string{tmp, foreign}, dirs...))
+	if view.Hooks() != 3 {
+		t.Fatalf("hooks listados: %+v", view.Projects)
+	}
+	// One of them goes away before the click: its failure does not stop the others.
+	_ = os.Remove(hookPathFor(dirs[1]))
+	msg, err := homepage.RemoveAllHooks(view.Projects, u.removeHook)
+	if err != nil || !strings.HasPrefix(msg, "2 hooks removidos.") || !strings.Contains(msg, "Não foi possível: "+dirs[1]+": não há hook") {
+		t.Fatalf("resultado: %q %v", msg, err)
+	}
+	for _, d := range []string{tmp, dirs[0]} {
+		if fileExists(hookPathFor(d)) {
+			t.Fatalf("o hook de %s ficou", d)
+		}
+	}
+	if !fileExists(fh) || calls != 0 {
+		t.Fatal("tirou o hook de outra ferramenta ou pediu aprovação")
 	}
 }
 

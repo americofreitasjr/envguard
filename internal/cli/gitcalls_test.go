@@ -265,6 +265,8 @@ func TestHomePagesAndActionsRunNoGit(t *testing.T) {
 		{"/cofre/sincronizar", url.Values{}},
 		{"/proteger", url.Values{"pasta": {plain}}},
 		{"/desinstalar/hook", url.Values{"pasta": {filepath.Join(h.work, "local")}}},
+		// T199: Remover todos os hooks does not call git either.
+		{"/desinstalar/hooks", url.Values{}},
 		{"/cofre/mover", url.Values{"arquivo": {filepath.Join(h.work, "local", ".env.enc")}}},
 	}
 	for _, ac := range actions {

@@ -10,6 +10,52 @@ import (
 	"testing"
 )
 
+// T199: with two or more projects with the hook, Remover todos os hooks;
+// the result counts them and lists the failures; no approval is asked.
+func TestT199RemoveAllHooksPage(t *testing.T) {
+	s, _, _ := setup(t)
+	projects := []Cleanup{{Dir: "/p/a", Hook: true}, {Dir: "/p/b", Hook: true, Scripts: true}, {Dir: "/p/c", Hook: true}, {Dir: "/p/s", Scripts: true}}
+	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux", Projects: projects} }
+	s.UninstallRun = func(*Window, bool, bool) error { t.Error("Remover todos os hooks pediu a desinstalação"); return nil }
+	var mu sync.Mutex
+	var removed []string
+	s.RemoveHook = func(dir string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if dir == "/p/b" {
+			return errors.New("o hook não é do EnvGuard; nada foi mudado")
+		}
+		removed = append(removed, dir)
+		return nil
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/desinstalar", http.StatusOK)
+	for _, want := range []string{"Remover todos os hooks", "O hook impede o commit de um .env por engano; sem ele, essa proteção sai."} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("página sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	code, page := postForm(t, u+"/desinstalar/hooks", url.Values{"csrf": {csrf}})
+	if code != http.StatusOK || !strings.Contains(page, "2 hooks removidos. Não foi possível: /p/b: o hook não é do EnvGuard; nada foi mudado.") {
+		t.Fatalf("resultado: %d %s", code, page)
+	}
+	if fmt.Sprint(removed) != "[/p/a /p/c]" {
+		t.Fatalf("removidos: %v", removed)
+	}
+
+	// With one project with the hook, only its own button.
+	projects = projects[:1]
+	body, _ = do(t, http.MethodGet, u+"/desinstalar", http.StatusOK)
+	if strings.Contains(body, "Remover todos os hooks") || !strings.Contains(body, "Remover hook") {
+		t.Fatal("botão de todos com um hook só")
+	}
+	if msg, err := RemoveAllHooks([]Cleanup{{Dir: "/x", Hook: true}}, func(string) error { return errors.New("não há hook") }); err == nil || msg != "" || !strings.Contains(err.Error(), "/x: não há hook") {
+		t.Fatalf("todos falharam: %q %v", msg, err)
+	}
+}
+
 // T200: "Remover só o programa" has the box unchecked, "Remover tudo" has it
 // checked; checked, só o programa asks to take the access; without the
 // repository, the page says why there is no box. The WSL says the Windows

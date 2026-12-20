@@ -131,6 +131,18 @@ type UninstallView struct {
 	OtherSide string
 }
 
+// Hooks counts the projects with the EnvGuard hook: with two or more, the
+// page offers Remover todos os hooks (doc 06 §34.3).
+func (v UninstallView) Hooks() int {
+	n := 0
+	for _, c := range v.Projects {
+		if c.Hook {
+			n++
+		}
+	}
+	return n
+}
+
 // Cleanup is a project that still calls envguard.
 type Cleanup struct {
 	Dir     string
@@ -1100,9 +1112,17 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("pasta fora da lista")
 		}
 		if err := s.RemoveHook(dir); err != nil {
-			return "", err
+			return "", fmt.Errorf("não foi possível remover o hook de %s: %v", dir, err)
 		}
 		return "Hook removido de " + dir + ".", nil
+	}))
+	// Remover todos os hooks (doc 06 §34.3): no approval, as each line's
+	// Remover hook; a failure does not stop the others.
+	mux.HandleFunc(base+"/desinstalar/hooks", s.action(host, base, "/desinstalar", func(r *http.Request) (string, error) {
+		if s.RemoveHook == nil || s.Uninstall == nil {
+			return "", errNotFound
+		}
+		return RemoveAllHooks(s.Uninstall(s.roots(s.status())).Projects, s.RemoveHook)
 	}))
 	mux.HandleFunc(base+"/desinstalar/remover", s.actionW(host, base, "/desinstalar", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.UninstallRun == nil {
@@ -1378,6 +1398,35 @@ const notFoundText = "Este endereço não é de uma página da home aberta. Para
 // errBusy is shown when another action is still open; the notice at the top
 // of the page says which, until when, and offers to go back or cancel it.
 var errBusy = fmt.Errorf("Ainda há outra operação aberta. Volte a ela ou cancele-a no aviso acima.")
+
+// RemoveAllHooks removes the EnvGuard hook of every project listed with one:
+// "3 hooks removidos." and, for those that failed, "Não foi possível:
+// <pasta>: <motivo>" (doc 06 §34.3).
+func RemoveAllHooks(list []Cleanup, remove func(dir string) error) (string, error) {
+	n := 0
+	var failed []string
+	for _, c := range list {
+		if !c.Hook {
+			continue
+		}
+		if err := remove(c.Dir); err != nil {
+			failed = append(failed, c.Dir+": "+err.Error())
+			continue
+		}
+		n++
+	}
+	msg := "1 hook removido."
+	if n != 1 {
+		msg = fmt.Sprintf("%d hooks removidos.", n)
+	}
+	if len(failed) > 0 {
+		msg += " Não foi possível: " + strings.Join(failed, "; ") + "."
+		if n == 0 {
+			return "", fmt.Errorf("nenhum hook foi removido. Não foi possível: %s", strings.Join(failed, "; "))
+		}
+	}
+	return msg, nil
+}
 
 // errUninstallNotDone: Desinstalar ended without removing anything (the
 // approval was denied or expired, or the access could not be taken out).

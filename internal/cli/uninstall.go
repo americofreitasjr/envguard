@@ -197,14 +197,14 @@ func hookPathIn(src gitinfo.Source, dir string) string {
 func (u *homeUninstall) removeHook(dir string) error {
 	hook := hookPathIn(u.a.gitSource(), dir)
 	if hook == "" {
-		return fmt.Errorf("%s não é um repositório git", dir)
+		return errors.New("não é um repositório git")
 	}
 	b, err := os.ReadFile(hook)
 	if err != nil {
-		return fmt.Errorf("não há hook em %s", dir)
+		return errors.New("não há hook")
 	}
 	if !bytes.Contains(b, []byte(hookMarker)) {
-		return fmt.Errorf("o hook de %s não é do EnvGuard; nada foi mudado", dir)
+		return errors.New("o hook não é do EnvGuard; nada foi mudado")
 	}
 	return os.Remove(hook)
 }

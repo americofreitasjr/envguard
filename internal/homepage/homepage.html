@@ -613,7 +613,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="actions"><button class="btn danger" type="submit">Remover tudo</button></div></form>
 </section>
 {{if .Projects}}<section><h2>Projetos que ainda usam o EnvGuard</h2>
-<p class="sub" style="margin:0 0 10px">Sem o programa, tire o <span class="mono">envguard run --</span> dos scripts (a home não edita o package.json). O hook de pre-commit do EnvGuard avisa e deixa o commit seguir; se preferir, remova.</p>
+<p class="sub" style="margin:0 0 10px">Sem o programa, tire o <span class="mono">envguard run --</span> dos scripts (a home não edita o package.json). O hook impede o commit de um .env por engano; sem ele, essa proteção sai. Sem o programa, o hook avisa e deixa o commit seguir.</p>
+{{if ge .Hooks 2}}<form method="post" action="{{$.Base}}/desinstalar/hooks" class="actions" style="margin:0 0 10px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Remover todos os hooks</button></form>{{end}}
 {{range .Projects}}<div class="crow"><div class="grow"><b class="mono">{{.Dir}}</b><div>{{if .Scripts}}package.json usa envguard run{{end}}{{if and .Scripts .Hook}} · {{end}}{{if .Hook}}hook de pre-commit{{end}}</div></div>
 {{if .Hook}}<form method="post" action="{{$.Base}}/desinstalar/hook"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.Dir}}"><button class="btn" type="submit">Remover hook</button></form>{{end}}</div>{{end}}
 </section>{{end}}
