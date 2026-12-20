@@ -200,7 +200,7 @@ func (h *testHome) pages() []string {
 		"/projetos?proteger="+url.QueryEscape(plain),
 		"/projetos?excluir="+url.QueryEscape(enc),
 		"/projetos?projeto="+h.ids[0]+"&renomear=1",
-		"/cofre?entrada=local/x#ligar",
+		"/projetos?entrada=local/x#ligar",
 		"/projetos?escolher=projeto&projeto="+h.ids[0]+"&em="+url.QueryEscape(h.work),
 	)
 }

@@ -132,9 +132,9 @@ func TestFolderPicker(t *testing.T) {
 	if strings.Contains(page, `id="seletor"`) {
 		t.Error("seletor com finalidade desconhecida")
 	}
-	page, _ = do(t, http.MethodGet, u+"/cofre?escolher=cofre&em="+url.QueryEscape(root), http.StatusOK)
-	if !strings.Contains(strings.ToLower(page), strings.ToLower(pu.Path)+"/cofre?pasta="+esc(root)) {
-		t.Error("Procurar nesta pasta ausente no Cofre")
+	page, _ = do(t, http.MethodGet, u+"/projetos?escolher=cofre&em="+url.QueryEscape(root), http.StatusOK)
+	if !strings.Contains(strings.ToLower(page), strings.ToLower(pu.Path)+"/projetos?pasta="+esc(root)) {
+		t.Error("Procurar nesta pasta ausente em Projetos")
 	}
 }
 

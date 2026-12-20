@@ -70,10 +70,10 @@ func (h *homeVault) device() *keystore.Device {
 	return dev
 }
 
-// view builds the Cofre page: vault state, one row per vault folder, and the
-// project files still outside the vault. Only names and states.
-// index is the index of the home for the same scan, if the page has it.
-func (h *homeVault) view(scan []string, index []projects.Project) homepage.VaultView {
+// view builds the Cofre page: the vault's state and the computers with
+// access (doc 06 §32.1). Only names and states. scan and index are not used
+// any more: the projects of the vault are on Projetos.
+func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 	a := h.a
 	dev := h.device()
 	repo := a.vaultRepo(dev)
@@ -98,101 +98,22 @@ func (h *homeVault) view(scan []string, index []projects.Project) homepage.Vault
 		}
 	}
 
-	roots := a.knownRoots(scan)
-	entries := map[string]string{} // entry -> folder on this machine
-	for root, entry := range roots {
-		if entry != "" {
-			entries[entry] = root
-		}
-	}
-	for e, f := range a.loadLinks() {
-		entries[e] = f
-	}
-	// "Pasta neste computador" and the project name come from the registry
-	// (doc 06 §24.6).
-	names := map[string]string{}
-	reg, mine := a.myRegistry()
-	if reg != nil {
-		for _, id := range reg.IDs() {
-			if _, p := reg.Resolve(id); p != nil && names[p.Entry] == "" {
-				names[p.Entry] = p.Name
-			}
-		}
-	}
-	if mine != nil {
-		for _, f := range sortedKeys(mine.Folders) {
-			if _, p := reg.Resolve(mine.Folders[f]); p != nil {
-				entries[p.Entry] = f
-			}
-		}
-	}
-	dirty := map[string]bool{}
-	for _, d := range st.Dirty {
-		dirty[d] = true
-	}
+	// Only what the Cofre shows (doc 06 §32.1): which files this computer
+	// reads; the projects are on Projetos.
 	self := ""
 	if dev != nil {
 		self = dev.Recipient()
 	}
 	v.Device = self
-
-	groups := map[string][]string{}
-	var order []string
-	for _, f := range st.Files {
-		dir := path.Dir(f)
-		if _, ok := groups[dir]; !ok {
-			order = append(order, dir)
+	for _, rel := range st.Files {
+		if path.Dir(rel) == projects.OrganizeDir || self == "" {
+			continue
 		}
-		groups[dir] = append(groups[dir], path.Base(f))
-	}
-	for _, dir := range order {
-		if dir == projects.OrganizeDir {
-			continue // listed in Projetos, under "A organizar"
+		if hasRecipient(filepath.Join(st.Dir, filepath.FromSlash(rel)), self) {
+			v.Readable++
+		} else {
+			v.NoAccess++
 		}
-		row := homepage.VaultRow{Entry: dir, Files: groups[dir]}
-		best := ""
-		for e, folder := range entries {
-			if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(best) {
-				best = e
-				row.Folder = filepath.Join(folder, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(dir, e), "/")))
-			}
-		}
-		named := ""
-		for e, n := range names {
-			if (dir == e || strings.HasPrefix(dir, e+"/")) && len(e) > len(named) {
-				named, row.Name = e, n
-			}
-		}
-		row.State, row.Class = "ligado pelo git do projeto", "ok"
-		if strings.HasPrefix(dir, "local/") {
-			row.State = "ligação manual"
-		}
-		changed, noAccess := false, false
-		for _, name := range groups[dir] {
-			rel := dir + "/" + name
-			if dirty[rel] {
-				changed = true
-			}
-			if self != "" && !hasRecipient(filepath.Join(st.Dir, filepath.FromSlash(rel)), self) {
-				noAccess = true
-				v.NoAccess++
-			} else if self != "" {
-				v.Readable++
-			}
-		}
-		switch {
-		case changed:
-			row.State, row.Class = "alterado fora do EnvGuard", "bad"
-		case noAccess:
-			row.State, row.Class = "sem acesso deste computador", "warn"
-		case row.Folder == "":
-			row.State, row.Class = "não encontrado aqui", "warn"
-			row.Search = true
-			if strings.HasPrefix(dir, "local/") {
-				row.Link = strings.Join(strings.SplitN(dir, "/", 3)[:2], "/")
-			}
-		}
-		v.Rows = append(v.Rows, row)
 	}
 
 	recovery := ""
@@ -210,32 +131,6 @@ func (h *homeVault) view(scan []string, index []projects.Project) homepage.Vault
 	}
 	v.Computers = computers(repo, st.Files, self, recovery, vr)
 
-	// Project files outside the vault (doc 04 model): offered to move.
-	list := index
-	if list == nil {
-		// With the vault folder, the index does not ask git about the
-		// vault files, which are skipped below.
-		list, _ = projects.Build(projects.Options{AuditPath: a.auditPath(), Scan: scan, ScanDir: scanEnc, VaultDir: a.vaultDir(), Git: a.gitSource()})
-	}
-	for _, p := range list {
-		if p.Missing || p.Problem != "" {
-			continue
-		}
-		if _, in := repo.Contains(p.File); in {
-			continue
-		}
-		vt, ok := a.vaultTarget(p.File)
-		if !ok {
-			continue
-		}
-		row := homepage.VaultRow{Entry: path.Dir(vt.VaultRel), Files: []string{filepath.Base(p.File) + " (no projeto)"}, Folder: p.Root, State: "modelo antigo", Class: "warn"}
-		if _, err := os.Stat(vt.Path); err == nil {
-			row.State = "duas versões; vale a do projeto"
-		} else {
-			row.Move = p.File
-		}
-		v.Rows = append(v.Rows, row)
-	}
 	return v
 }
 
@@ -377,6 +272,20 @@ func (c *rootsCache) get(dir string, load func(string) ([]string, error)) ([]str
 	c.found[key] = cachedRoots{roots: roots, err: err, at: time.Now()}
 	c.mu.Unlock()
 	return roots, err
+}
+
+// forget drops what was kept for dir.
+func (c *rootsCache) forget(dir string) {
+	c.mu.Lock()
+	delete(c.found, filepath.Clean(dir))
+	c.mu.Unlock()
+}
+
+// forgetSearch drops a folder searched from both caches, when its ✕ is
+// clicked on Projetos (doc 06 §32.3).
+func forgetSearch(dir string) {
+	scanCache.forget(dir)
+	encCache.forget(dir)
 }
 
 // scanEnc is projects.Scan through encCache, for the Cofre page.

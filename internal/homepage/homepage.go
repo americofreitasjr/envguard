@@ -57,6 +57,10 @@ type Status struct {
 	RecoveryFile      string // the recovery key file still on this computer, if found
 	WindowSec         int
 	Windows           bool // running on Windows: the Event Log row applies
+	// VaultExists: the vault's folder is here; VaultRemote: the address of
+	// its repository, "" without one (doc 06 §32.4).
+	VaultExists bool
+	VaultRemote string
 	// Passkeys are the passkeys of this computer (doc 06 §21); PasskeyHint
 	// shows the Início suggestion, once; PasskeyComputer names how this
 	// computer confirms ("Windows Hello", "Touch ID").
@@ -347,6 +351,9 @@ type Server struct {
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
+	// ForgetSearch drops what the search of a folder found from the cache,
+	// when its ✕ is clicked (doc 06 §32.3).
+	ForgetSearch func(dir string)
 	// Avisos (doc 06 §19.4): on/off without approval, a test notice and, only
 	// in WSL without the Windows installation, the Windows registration.
 	Notices         func() NoticesView
@@ -540,11 +547,20 @@ type pageData struct {
 	Here string
 	// Reopen names the modal reopened after an error, with what was typed
 	// (RemoteURL, GrantKey and GrantName, LinkOther, UninstallForm).
-	Reopen        string
-	RemoteURL     string
-	LinkName      string // project name of LinkEntry
-	LinkOther     string
-	UninstallForm *uninstallForm
+	Reopen    string
+	RemoteURL string
+	LinkName  string // project name of LinkEntry
+	// Changed: files of the vault changed outside EnvGuard, by their
+	// project (Cofre).
+	Changed []string
+	// Searched are the folders of "Procurar projetos em…" kept in this home,
+	// each with an ✕ (doc 06 §32.3).
+	Searched []string
+	// From the Cofre (doc 06 §32.1): Mover para o cofre, Remover do cofre.
+	CanMove, CanRemoveVault bool
+	RemoveVault             *removeView
+	LinkOther               string
+	UninstallForm           *uninstallForm
 	// WindowLabel is the interval of Configuração with the modal's words;
 	// AuthWords and AuthAsk name the methods of this computer ("código ou
 	// passkey", "o código do app ou a passkey"), as the approval does.
@@ -718,16 +734,16 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", opKind{what: "tirar o acesso de um computador"}, func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
 	}))
-	mux.HandleFunc(base+"/cofre/remover", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/cofre/remover", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRemove == nil {
 			return "", errNotFound
 		}
 		entry := strings.TrimSpace(r.PostFormValue("entrada"))
-		if entry == "" || strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") {
+		if !validEntry(entry) {
 			return "", fmt.Errorf("entrada inválida")
 		}
 		name := s.entryName(entry)
-		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) {
+		return s.lend(r.Context(), w, base, "/projetos", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) {
 			msg, err := s.VaultRemove(win, entry)
 			// The name is read before: the project may leave the registry.
 			return strings.ReplaceAll(msg, entry, name), err
@@ -746,15 +762,15 @@ func (s *Server) Run(ctx context.Context) error {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			d := s.build(r, base, "/cofre/ligar", time.Time{})
+			d := s.build(r, base, "/projetos", time.Time{})
 			if d.LinkEntry == "" {
-				d.Error = "escolha o projeto na lista do cofre"
+				d.Error = "escolha o projeto na lista"
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = pageTmpl.Execute(w, d)
 			return
 		}
-		s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+		s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 			if s.VaultLink == nil {
 				return "", errNotFound
 			}
@@ -783,7 +799,19 @@ func (s *Server) Run(ctx context.Context) error {
 			return fmt.Sprintf("%s ligado à pasta %s.", name, folder), nil
 		})(w, r)
 	})
-	mux.HandleFunc(base+"/cofre/mover", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
+	mux.HandleFunc(base+"/projetos/esquecer", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+		// Esquecer uma pasta procurada (doc 06 §32.3): no approval; out of
+		// the list and of the cache of the search, nothing on disk.
+		dir := strings.TrimSpace(r.PostFormValue("pasta"))
+		if dir == "" || !s.forget(dir) {
+			return "", fmt.Errorf("essa pasta não está entre as procuradas")
+		}
+		if s.ForgetSearch != nil {
+			s.ForgetSearch(dir)
+		}
+		return dir + " saiu das pastas procuradas.", nil
+	}))
+	mux.HandleFunc(base+"/cofre/mover", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.VaultMove == nil {
 			return "", errNotFound
 		}
@@ -1528,7 +1556,14 @@ func (s *Server) status() Status {
 
 func (s *Server) index(st Status, extra string) ([]projects.Project, []string, []string) {
 	scan := append([]string(nil), s.Scan...)
-	if extra != "" {
+	s.mu.Lock()
+	for _, d := range s.searched {
+		if !containsString(scan, d) {
+			scan = append(scan, d)
+		}
+	}
+	s.mu.Unlock()
+	if extra != "" && !containsString(scan, extra) {
 		scan = append(scan, extra)
 	}
 	opt := projects.Options{
@@ -1726,8 +1761,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Query = strings.TrimSpace(q.Get("q"))
 		d.Filter = q.Get("filtro")
 		d.Folder = strings.TrimSpace(q.Get("pasta"))
-		// Procurar (achado 27): ~ is the home folder, and a folder that
-		// does not exist is said in words, not with the error of the system.
+		// Procurar projetos em… (achado 27; doc 06 §32.1): ~ is the home
+		// folder, and a folder that does not exist, or one as wide as a whole
+		// disk, is said in words. A folder searched stays in the search while
+		// the home is open (memory only, the last few), with an ✕ that
+		// forgets it (§32.3).
 		extra := ""
 		if d.Folder != "" {
 			if dir, err := searchFolder(d.Folder); err != nil {
@@ -1736,10 +1774,16 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				}
 			} else {
 				extra = dir
+				if r.Method == http.MethodGet && q.Get("entrada") == "" {
+					s.remember(dir)
+				}
 			}
 		}
 		list, notes, scanned := s.index(st, extra)
 		d.Notes, d.Scanned, d.Total = scanNotes(notes), scanned, len(list)
+		s.mu.Lock()
+		d.Searched = append([]string(nil), s.searched...)
+		s.mu.Unlock()
 		s.summarize(&d, list)
 		d.ShowMissing = q.Get("ausentes") == "1"
 		d.Reg = s.regView()
@@ -1793,6 +1837,18 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		s.fillOrganize(&d, r, nil)
 		s.fillDelete(&d, r, nil)
+		if extra != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" && r.Method == http.MethodGet {
+			d.Notice = searchResult(d.Folder, extra, d.Groups)
+		}
+		// From the Cofre (doc 06 §32.1): Mover para o cofre on a file kept in
+		// its project's folder, Remover do cofre on a project, and Escolher a
+		// pasta of a project without a git address.
+		d.CanMove = s.VaultMove != nil && st.Configured && st.VaultExists
+		d.CanRemoveVault = s.VaultRemove != nil && st.Configured && st.VaultExists
+		if e := strings.TrimSpace(q.Get("remover")); e != "" && d.CanRemoveVault && validEntry(e) {
+			d.RemoveVault = &removeView{Entry: e, Name: s.entryName(e)}
+		}
+		s.fillLink(&d, r)
 		d.CanTag = s.SetTag != nil && st.Configured
 		if f := q.Get("tag"); f != "" && d.CanTag {
 			for _, rw := range d.Rows {
@@ -1809,69 +1865,23 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				d.Plan = &plan
 			}
 		}
-	case "/cofre", "/cofre/ligar":
+	case "/cofre":
+		// Only the vault's state, Sincronizar and the computers (doc 06
+		// §32.1): the projects, the search and choosing a folder are on
+		// Projetos.
 		d.Page, d.Title = "cofre", "Cofre"
 		q := r.URL.Query()
-		if d.Picker = s.buildPicker(q); d.Picker != nil && d.Picker.For == "envio" {
-			d.Picker = nil // the picker of Conferir is on Projetos
-		}
-		d.Folder = strings.TrimSpace(q.Get("pasta"))
-		scan := append([]string(nil), s.Scan...)
-		// Procurar (achados 75 e 82): the folder must exist and be narrower
-		// than a whole disk; the answer says what was found. Folders searched
-		// stay in the search while the home is open (memory only, the last
-		// few), so linking another project does not undo them (achado A15).
-		searched, searchErr := "", ""
-		if q.Has("pasta") && r.Method == http.MethodGet {
-			if d.Folder == "" {
-				searchErr = "Informe a pasta onde procurar, por exemplo ~/projetos."
-			} else if dir, err := searchFolder(d.Folder); err != nil {
-				searchErr = "Procurei em " + d.Folder + ": " + err.Error() + "."
-			} else {
-				searched = dir
-			}
-		}
-		s.mu.Lock()
-		if searched != "" && q.Get("entrada") == "" && !containsString(s.searched, searched) {
-			s.searched = append(s.searched, searched)
-			if len(s.searched) > maxSearched {
-				s.searched = s.searched[len(s.searched)-maxSearched:]
-			}
-		}
-		scan = append(scan, s.searched...)
-		s.mu.Unlock()
-		if searched != "" {
-			scan = append(scan, searched)
-		}
 		if s.Vault != nil {
-			d.Vault = s.Vault(scan, nil)
-		}
-		// The project by its name (achados 44 e 105): the place in the vault
-		// shows below it only when it says something ("github.com/…"), never
-		// "local/…".
-		for i := range d.Vault.Rows {
-			rw := &d.Vault.Rows[i]
-			if rw.Name == "" {
-				rw.Name = s.entryName(rw.Entry)
-			}
-			if !strings.HasPrefix(rw.Entry, "local/") && rw.Entry != rw.Name {
-				rw.Place = rw.Entry
-			}
-			// Every folder of the project on this computer, not only the
-			// first (achado novo 32).
-			if mine := s.entryFolders(rw.Entry); len(mine) > 1 {
-				rw.Folders = mine
-			}
-		}
-		if searchErr != "" && d.Error == "" {
-			d.Error = searchErr
-		}
-		if searched != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" {
-			d.Notice = searchResult(d.Folder, searched, d.Vault.Rows)
+			d.Vault = s.Vault(nil, nil)
 		}
 		// A conflict stays on the page until it is resolved (achado 85): a
 		// sync without conflict clears it, and so does a vault with nothing
 		// to bring.
+		// A file of the vault changed outside EnvGuard, by its project
+		// (the table that said it left the Cofre, doc 06 §32.1).
+		for _, f := range d.Vault.Dirty {
+			d.Changed = append(d.Changed, s.vaultPlace(f))
+		}
 		s.mu.Lock()
 		if d.Vault.Exists && d.Vault.Behind == 0 && d.Vault.Error == "" {
 			s.conflicts = nil
@@ -1888,36 +1898,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		for _, c := range conflicts {
 			d.Conflicts = append(d.Conflicts, VaultConflict{File: s.vaultPlace(c.File), What: c.What})
 		}
-		d.LinkEntry = q.Get("entrada")
 		// "Usar o mesmo cofre" do outro lado deste computador (doc 06 §20.3):
 		// the modal opens with the other side's public key and name filled in.
 		// Only a well-formed public key is shown; granting still needs the
 		// click and the approval, as always.
 		if k := strings.TrimSpace(q.Get("chave")); grantKeyRE.MatchString(k) {
 			d.GrantKey, d.GrantName = k, GrantName(q.Get("nome"))
-		}
-		if r.Method == http.MethodPost {
-			// Only a failed "Escolher a pasta" reopens its modal; other forms
-			// of this page (Remover do cofre) also send "entrada".
-			d.LinkEntry = ""
-			if strings.HasSuffix(r.URL.Path, "/cofre/ligar") {
-				d.LinkEntry = r.PostFormValue("entrada")
-			}
-		}
-		// The choice of folder exists only for projects without remote.
-		if !strings.HasPrefix(d.LinkEntry, "local/") {
-			d.LinkEntry = ""
-		}
-		if d.LinkEntry != "" && s.LinkCandidates != nil {
-			d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
-		}
-		if d.LinkEntry != "" {
-			d.LinkName = s.entryName(d.LinkEntry)
-			for _, rw := range d.Vault.Rows {
-				if (rw.Entry == d.LinkEntry || rw.Link == d.LinkEntry) && rw.Name != "" {
-					d.LinkName = rw.Name
-				}
-			}
 		}
 	case "/auditoria":
 		d.Page, d.Title = "auditoria", "Auditoria"
@@ -2385,8 +2371,68 @@ func (s *Server) vaultPlace(text string) string {
 	return strings.TrimSuffix(rest, "/")
 }
 
-// maxSearched is how many Procurar folders the Cofre keeps searching.
+// maxSearched is how many Procurar folders the home keeps searching.
 const maxSearched = 5
+
+// remember keeps dir among the folders searched in this home (memory only;
+// doc 06 §32.3), the last maxSearched.
+func (s *Server) remember(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if containsString(s.searched, dir) {
+		return
+	}
+	s.searched = append(s.searched, dir)
+	if len(s.searched) > maxSearched {
+		s.searched = s.searched[len(s.searched)-maxSearched:]
+	}
+}
+
+// forget takes dir out of the folders searched; false if it was not there.
+func (s *Server) forget(dir string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, d := range s.searched {
+		if d == dir {
+			s.searched = append(s.searched[:i:i], s.searched[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// removeView is the "Remover do cofre" modal of Projetos (doc 06 §32.1).
+type removeView struct{ Entry, Name string }
+
+// validEntry accepts a place in the vault as the forms send it back.
+func validEntry(e string) bool {
+	return e != "" && !strings.Contains(e, "..") && !strings.HasPrefix(e, "/") && !strings.Contains(e, "\\") && !strings.ContainsAny(e, "\r\n")
+}
+
+// fillLink fills the "Escolher a pasta" modal of a project without a git
+// address, now on Projetos (doc 06 §32.1).
+func (s *Server) fillLink(d *pageData, r *http.Request) {
+	d.LinkEntry = r.URL.Query().Get("entrada")
+	if r.Method == http.MethodPost {
+		// Only a failed "Escolher a pasta" reopens its modal.
+		d.LinkEntry = ""
+		if strings.HasSuffix(r.URL.Path, "/cofre/ligar") {
+			d.LinkEntry = r.PostFormValue("entrada")
+		}
+	}
+	// The choice of folder exists only for projects without remote.
+	if !strings.HasPrefix(d.LinkEntry, "local/") || !validEntry(d.LinkEntry) {
+		d.LinkEntry = ""
+		return
+	}
+	if s.LinkCandidates != nil {
+		s.mu.Lock()
+		scan := append(append([]string(nil), s.Scan...), s.searched...)
+		s.mu.Unlock()
+		d.Candidates = s.LinkCandidates(d.LinkEntry, scan)
+	}
+	d.LinkName = s.entryName(d.LinkEntry)
+}
 
 // wholeDisk matches the folders too wide for Procurar: the root, a drive
 // ("C:\") and the drives of Windows seen from the WSL (/mnt, /mnt/c).
@@ -2423,21 +2469,30 @@ func searchFolder(p string) (string, error) {
 	return dir, nil
 }
 
-// searchResult says what Procurar found in dir.
-func searchResult(typed, dir string, rows []VaultRow) string {
+// searchResult says what Procurar found in dir: the projects with a folder
+// there.
+func searchResult(typed, dir string, groups []group) string {
 	n := 0
-	for _, rw := range rows {
-		if rw.Folder != "" && (rw.Folder == dir || strings.HasPrefix(rw.Folder, dir+string(filepath.Separator))) {
+	for _, g := range groups {
+		in := g.Dir != "" && (samePathLoose(g.Dir, dir) || strings.HasPrefix(filepath.Clean(g.Dir), filepath.Clean(dir)+string(filepath.Separator)))
+		if g.Project != nil {
+			for _, f := range g.Project.Folders {
+				if f.Mine && (samePathLoose(f.Path, dir) || strings.HasPrefix(filepath.Clean(f.Path), filepath.Clean(dir)+string(filepath.Separator))) {
+					in = true
+				}
+			}
+		}
+		if in {
 			n++
 		}
 	}
 	switch n {
 	case 0:
-		return "Procurei em " + typed + ": nenhum projeto do cofre tem pasta lá."
+		return "Procurei em " + typed + ": nenhum projeto tem pasta lá."
 	case 1:
-		return "Procurei em " + typed + ": 1 projeto do cofre tem pasta lá."
+		return "Procurei em " + typed + ": 1 projeto tem pasta lá."
 	}
-	return fmt.Sprintf("Procurei em %s: %d projetos do cofre têm pasta lá.", typed, n)
+	return fmt.Sprintf("Procurei em %s: %d projetos têm pasta lá.", typed, n)
 }
 
 // updateError is the error of "Verificar atualização" for people (achado

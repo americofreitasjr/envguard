@@ -372,9 +372,16 @@ func TestHomeVault(t *testing.T) {
 	defer stop()
 
 	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
-	for _, want := range []string{"ainda não tem cópia fora deste computador", "Conectar repositório", `id="conectar"`, "Escolher a pasta", "Mover para o cofre", "Remover do cofre", "github.com/voce/api"} {
+	for _, want := range []string{"ainda não tem cópia fora deste computador", "Conectar repositório", `id="conectar"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("página do cofre sem %q", want)
+		}
+	}
+	// The Cofre lists no projects and has no search or folder choice
+	// (doc 06 §32.1). T183.
+	for _, not := range []string{"Projetos no cofre", "Escolher a pasta", "Mover para o cofre", "Remover do cofre", "github.com/voce/api", "ligação manual", "local/", "Procurar"} {
+		if strings.Contains(body, not) {
+			t.Fatalf("página do cofre com %q", not)
 		}
 	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
@@ -415,7 +422,7 @@ func TestHomeVault(t *testing.T) {
 		t.Fatal("conflito resolvido ainda aparece")
 	}
 
-	lb, _ := do(t, http.MethodGet, u+"/cofre?entrada=local/scripts", http.StatusOK)
+	lb, _ := do(t, http.MethodGet, u+"/projetos?entrada=local/scripts", http.StatusOK)
 	if !strings.Contains(lb, `class="modal open" id="ligar"`) || !strings.Contains(lb, "Escolher a pasta de scripts") || strings.Contains(lb, "pasta de local/") || !strings.Contains(lb, "/src/scripts") {
 		t.Fatal("página de ligação sem a entrada ou os candidatos")
 	}
@@ -661,10 +668,16 @@ func TestHomeVaultRevokeRemove(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
-	for _, want := range []string{"Notebook antigo", "este computador", `href="#tirar-1"`, `id="remover-0"`} {
+	for _, want := range []string{"Notebook antigo", "este computador", `href="#tirar-1"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("cofre sem %q", want)
 		}
+	}
+	// Remover do cofre is on Projetos (doc 06 §32.1). T183.
+	base := s.Status
+	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
+	if page, _ := do(t, http.MethodGet, u+"/projetos?remover=github.com/voce/api", http.StatusOK); !strings.Contains(page, `id="remover-cofre"`) || !strings.Contains(page, `name="entrada" value="github.com/voce/api"`) {
+		t.Fatal("Projetos sem o modal Remover do cofre")
 	}
 	if strings.Contains(body, `href="#tirar-0"`) {
 		t.Fatal("oferece tirar o acesso deste computador")
@@ -700,7 +713,7 @@ func TestHomeVaultRevokeRemove(t *testing.T) {
 	if strings.Contains(string(after), `id="ligar"`) || !strings.Contains(string(after), "saiu do cofre") {
 		t.Fatal("depois de Remover, a página abriu Escolher a pasta")
 	}
-	if page, _ := do(t, http.MethodGet, u+"/cofre?entrada=github.com/voce/api", http.StatusOK); strings.Contains(page, `id="ligar"`) {
+	if page, _ := do(t, http.MethodGet, u+"/projetos?entrada=github.com/voce/api", http.StatusOK); strings.Contains(page, `id="ligar"`) {
 		t.Fatal("Escolher a pasta aberto para projeto com remote")
 	}
 	waitFor(t, func() bool {
@@ -1359,7 +1372,7 @@ func TestHomePostRedirects(t *testing.T) {
 	resp.Body.Close()
 	hu, _ := url.Parse(u)
 	loc := resp.Header.Get("Location")
-	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, hu.Path+"/cofre?aviso=") || moved != 1 {
+	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, hu.Path+"/projetos?aviso=") || moved != 1 {
 		t.Fatalf("POST = %d %q (moved %d)", resp.StatusCode, loc, moved)
 	}
 	page := u + loc[len(hu.Path):]
@@ -1424,17 +1437,13 @@ func TestHomeVaultAccessChecks(t *testing.T) {
 }
 
 // Achados 75 e 82: Procurar says what it found, refuses a folder that does
-// not exist and a whole disk, and keeps only folders that exist.
-func TestHomeVaultSearch(t *testing.T) {
+// not exist and a whole disk, and keeps only folders that exist. It is on
+// Projetos, "Procurar projetos em…" (doc 06 §32.1).
+func TestHomeProjectsSearch(t *testing.T) {
 	s, dir, _ := setup(t)
-	proj := filepath.Join(dir, "src", "api")
-	if err := os.MkdirAll(proj, 0o700); err != nil {
+	empty := filepath.Join(dir, "src")
+	if err := os.MkdirAll(empty, 0o700); err != nil {
 		t.Fatal(err)
-	}
-	var scans [][]string
-	s.Vault = func(scan []string, _ []projects.Project) VaultView {
-		scans = append(scans, scan)
-		return VaultView{Dir: "/cofre", Exists: true, Rows: []VaultRow{{Entry: "github.com/voce/api", Name: "API", Folder: proj, State: "ok", Class: "ok"}}}
 	}
 	u, stop := serve(t, s)
 	defer stop()
@@ -1442,16 +1451,24 @@ func TestHomeVaultSearch(t *testing.T) {
 	for _, c := range []struct{ q, want string }{
 		{missing, "a pasta não existe"},
 		{root, "é o disco inteiro"},
-		{"", "Informe a pasta onde procurar"},
-		{filepath.Join(dir, "src"), "1 projeto do cofre tem pasta lá"},
-		{filepath.Join(dir, "api-pagamentos"), "nenhum projeto do cofre tem pasta lá"},
+		{filepath.Join(dir, "varrer"), "1 projeto tem pasta lá"},
+		{empty, "nenhum projeto tem pasta lá"},
 	} {
-		b, _ := do(t, http.MethodGet, u+"/cofre?pasta="+url.QueryEscape(c.q), http.StatusOK)
+		b, _ := do(t, http.MethodGet, u+"/projetos?pasta="+url.QueryEscape(c.q), http.StatusOK)
 		if !strings.Contains(b, c.want) {
 			t.Fatalf("Procurar %q sem %q", c.q, c.want)
 		}
 	}
-	last := scans[len(scans)-1]
+	b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if !strings.Contains(b, "Procurar projetos em…") || !strings.Contains(b, "Pastas procuradas") {
+		t.Fatal("Projetos sem Procurar projetos em… e as pastas procuradas")
+	}
+	s.mu.Lock()
+	last := append([]string(nil), s.searched...)
+	s.mu.Unlock()
+	if len(last) != 2 {
+		t.Fatalf("pastas procuradas: %v", last)
+	}
 	for _, d := range last {
 		if d == root || d == missing {
 			t.Fatalf("pasta inválida ficou na busca: %v", last)

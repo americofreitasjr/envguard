@@ -273,6 +273,7 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		VaultLink:        sure.homeVault().link,
 		VaultMove:        hv.moveInGit,
 		LinkCandidates:   hv.linkCandidates,
+		ForgetSearch:     forgetSearch,
 		ProtectPlan:      a.protectPlan,
 		SetWindow:        a.setWindowFromHome,
 		PasskeyAdd:       a.addPasskeyFromHome,
@@ -450,6 +451,8 @@ func (a *App) homeStatus() homepage.Status {
 	st.PasskeyComputer = release.ComputerPasskeyName()
 	st.RecoveryRecipient = cfg.RecoveryRecipient
 	st.DeviceRecipient = dev.Recipient()
+	st.VaultRemote = cfg.VaultRemote
+	st.VaultExists = a.vaultRepo(dev).Exists()
 	if st.RecoveryRecipient != "" {
 		// Only the current key, by the public key derived from the secret
 		// key in the file (doc 06 §30.9).

@@ -1,0 +1,114 @@
+package homepage
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/projects"
+)
+
+// Doc 06 §32 (Cofre e repositório, issue #23).
+
+// What was only on the Cofre goes to the project's card in Projetos:
+// Mover para o cofre on a file kept in its project's folder, Remover do
+// cofre on a project of the vault (doc 06 §32.1). T183.
+func TestProjectsHasVaultActions(t *testing.T) {
+	s, dir, _ := setup(t)
+	base := s.Status
+	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
+	s.Vault = func([]string, []projects.Project) VaultView { return VaultView{Exists: true} }
+	var moved []string
+	s.VaultMove = func(f string) (string, error) { moved = append(moved, f); return "Levado para o cofre.", nil }
+	s.VaultRemove = func(*Window, string) (string, error) { return "", nil }
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/ana/loja", Here: true}}}
+	}
+	u, stop := serve(t, s)
+	defer stop()
+	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	for _, want := range []string{
+		`formaction="` + pathOf(u) + `/cofre/mover" name="arquivo" value="` + enc + `"`,
+		`href="` + pathOf(u) + `/projetos?remover=github.com%2fana%2floja#remover-cofre"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Projetos sem %q", want)
+		}
+	}
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	if code, _ := postValues(t, u+"/cofre/mover", url.Values{"csrf": {csrf}, "arquivo": {enc}}); code != http.StatusOK || len(moved) != 1 {
+		t.Fatalf("Mover para o cofre: %d %v", code, moved)
+	}
+	// Without the vault, neither shows.
+	s.Status = base
+	page, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	if strings.Contains(page, "Mover para o cofre") || strings.Contains(page, "Remover do cofre") {
+		t.Error("sem cofre, Projetos oferece Mover ou Remover")
+	}
+}
+
+// The ✕ of a folder searched takes it out of the list and of the cache of
+// the search, with the CSRF token and no approval; nothing is written to
+// disk (doc 06 §32.3). T185.
+func TestProjectsForgetSearchedFolder(t *testing.T) {
+	s, dir, _ := setup(t)
+	var forgot []string
+	s.ForgetSearch = func(d string) { forgot = append(forgot, d) }
+	u, stop := serve(t, s)
+	defer stop()
+	varrer := filepath.Join(dir, "varrer")
+	page, _ := do(t, http.MethodGet, u+"/projetos?pasta="+url.QueryEscape(varrer), http.StatusOK)
+	if !strings.Contains(page, "Pastas procuradas") || !strings.Contains(page, `name="pasta" value="`+varrer+`"`) || !strings.Contains(page, "worker") {
+		t.Fatal("a pasta procurada não ficou junto da busca")
+	}
+	// Other pages keep searching it while the home is open.
+	if page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); !strings.Contains(page, "worker") {
+		t.Fatal("a pasta procurada saiu da busca ao recarregar")
+	}
+	before := listFiles(t, dir)
+	csrf := csrfRe.FindStringSubmatch(page)[1]
+	if code, _ := postValues(t, u+"/projetos/esquecer", url.Values{"pasta": {varrer}}); code != http.StatusForbidden {
+		t.Fatalf("esquecer sem o token: %d", code)
+	}
+	if code, _ := postValues(t, u+"/projetos/esquecer", url.Values{"csrf": {csrf}, "pasta": {filepath.Join(dir, "outra")}}); code != http.StatusBadRequest {
+		t.Fatalf("esquecer uma pasta fora da lista: %d", code)
+	}
+	b := postFollow(t, u+"/projetos/esquecer", url.Values{"csrf": {csrf}, "pasta": {varrer}})
+	if !strings.Contains(b, "saiu das pastas procuradas") {
+		t.Fatal("sem aviso depois do ✕")
+	}
+	if strings.Contains(b, "Pastas procuradas") || strings.Contains(b, "worker") {
+		t.Fatal("a pasta continua na lista depois do ✕")
+	}
+	if len(forgot) != 1 || forgot[0] != varrer {
+		t.Fatalf("cache esquecido: %v", forgot)
+	}
+	if after := listFiles(t, dir); after != before {
+		t.Fatalf("o ✕ gravou no disco:\nantes %s\ndepois %s", before, after)
+	}
+}
+
+func pathOf(u string) string {
+	p, _ := url.Parse(u)
+	return p.Path
+}
+
+// listFiles lists every file under dir with its size, to tell a write.
+func listFiles(t *testing.T, dir string) string {
+	t.Helper()
+	var b strings.Builder
+	_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err == nil {
+			b.WriteString(p)
+			b.WriteString(" ")
+			b.WriteString(info.ModTime().String())
+			b.WriteString("\n")
+		}
+		return nil
+	})
+	return b.String()
+}

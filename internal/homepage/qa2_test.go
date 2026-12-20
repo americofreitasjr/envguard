@@ -277,15 +277,19 @@ func TestHomeProjectNames(t *testing.T) {
 	if !strings.Contains(body, "pagamentos · .env.enc") || strings.Contains(body, "local/pagamentos") {
 		t.Error("card Auditoria com a entrada do cofre")
 	}
-	body, _ = do(t, http.MethodGet, u+"/cofre", http.StatusOK)
-	for _, want := range []string{"Remover Loja API do cofre", "Remover relatorios do cofre", "<b>relatorios</b>", "github.com/ana/site"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("Cofre sem %q", want)
+	// Remover do cofre is on Projetos, by the project's name (doc 06 §32.1).
+	base := s.Status
+	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
+	for entry, want := range map[string]string{"local/loja-api": "Remover Loja API do cofre", "local/relatorios": "Remover relatorios do cofre", "github.com/ana/site": "Remover site do cofre"} {
+		page, _ := do(t, http.MethodGet, u+"/projetos?remover="+url.QueryEscape(entry), http.StatusOK)
+		if !strings.Contains(page, want) {
+			t.Errorf("Projetos sem %q", want)
+		}
+		if strings.Contains(page, "Remover local/") {
+			t.Error("Projetos mostra local/…")
 		}
 	}
-	if strings.Contains(body, `<div class="path">local/`) || strings.Contains(body, "Remover local/") {
-		t.Error("Cofre mostra local/…")
-	}
+	body, _ = do(t, http.MethodGet, u+"/cofre", http.StatusOK)
 	csrf := csrfRe.FindStringSubmatch(body)[1]
 	resp, err := http.PostForm(u+"/cofre/remover", url.Values{"csrf": {csrf}, "entrada": {"local/loja-api"}})
 	if err != nil {

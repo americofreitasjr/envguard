@@ -314,8 +314,8 @@ func TestVaultLinkConflictAndSyncFail(t *testing.T) {
 		t.Errorf("mesma pasta ligada de novo: %v", linked)
 	}
 	b := postFollow(t, u+"/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/painel"}, "outra": {extra}})
-	if !strings.Contains(b, "Painel Web ligado também à pasta "+extra+". Neste computador, o projeto tem 2 pastas.") || !strings.Contains(b, painel+"<br>"+extra) {
-		t.Error("a tabela do Cofre não mostra as duas pastas")
+	if !strings.Contains(b, "Painel Web ligado também à pasta "+extra+". Neste computador, o projeto tem 2 pastas.") {
+		t.Error("ligar não diz que o projeto tem duas pastas")
 	}
 	// Achado 93.
 	if code, _ := postValues(t, u+"/cofre/sincronizar", url.Values{"csrf": {csrf}}); code != http.StatusBadRequest {
