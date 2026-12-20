@@ -113,3 +113,9 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Setup, passo 2 → 1 | Quem volta e continua digita de novo o código do app, que já foi verificado. | Lembrar a verificação enquanto o setup estiver aberto. | P |
 | Último uso "· editor" | Aparece mesmo quando a pessoa só abriu o editor e cancelou. | Distinguir "editado" de "aberto". | P |
 | Projetos com muitos itens | Todos os cartões vêm abertos, e a página fica muito longa. | Recolher por padrão (já está entre as prioridades). | P |
+
+## Do teste da v0.5.0 (20/12/2026)
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Toda a home | A navegação fica lenta em todas as páginas, e piora com o número de projetos: cada página chamava o git várias vezes por arquivo do índice (com 3 projetos, 34 chamadas no Início, 15 em Projetos, 19 no Cofre), e cada chamada custa dezenas de milissegundos no Windows. | Feito: o git é chamado no máximo uma vez por repositório e por pergunta; o repositório e o remoto de cada pasta ficam guardados na memória até a configuração do repositório mudar; o Início monta o índice uma vez. Com 3 ou 6 projetos: 4 chamadas no Início e no Cofre (o estado do cofre), nenhuma em Projetos e Configuração. | Feito |

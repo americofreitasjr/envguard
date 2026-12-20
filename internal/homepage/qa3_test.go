@@ -290,7 +290,7 @@ func TestVaultLinkConflictAndSyncFail(t *testing.T) {
 		folders = append(folders, RegFolder{Machine: "DEV", Path: folder, Mine: true})
 		return nil
 	}
-	s.Vault = func([]string) VaultView {
+	s.Vault = func([]string, []projects.Project) VaultView {
 		return VaultView{Exists: true, Remote: "/home/ana/remoto.git", Rows: []VaultRow{{Entry: "local/painel", Files: []string{".env.enc"}, Folder: painel, State: "em dia", Class: "ok"}}}
 	}
 	fail := true
@@ -335,7 +335,7 @@ func TestVaultLinkConflictAndSyncFail(t *testing.T) {
 	s.mu.Lock()
 	s.conflicts = []VaultConflict{{File: "local/painel/.env.enc", What: "API_KEY"}}
 	s.mu.Unlock()
-	s.Vault = func([]string) VaultView {
+	s.Vault = func([]string, []projects.Project) VaultView {
 		return VaultView{Exists: true, Remote: "/home/ana/remoto.git", Behind: 1}
 	}
 	if b, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK); !strings.Contains(b, `<td class="mono">Painel Web · .env.enc</td>`) || strings.Contains(b, "local/painel/.env.enc") {

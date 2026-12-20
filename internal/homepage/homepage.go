@@ -283,7 +283,9 @@ type Server struct {
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
 	// remote (the connection asks for a full authentication, in the home's
 	// window like Edit), link a folder and move a project file into the vault.
-	Vault          func(scan []string) VaultView
+	// index is the index of the page when it was already built for scan, so
+	// it is not built twice; nil: Vault builds it.
+	Vault          func(scan []string, index []projects.Project) VaultView
 	VaultSync      func(prefer string) (string, []VaultConflict, error)
 	VaultTest      func(url string) error
 	VaultConnect   func(w *Window, url string) (string, error)
@@ -1353,6 +1355,10 @@ func (s *Server) index(st Status, extra string) ([]projects.Project, []string, [
 // roots are the project folders of the index, for the uninstall cleanup list.
 func (s *Server) roots(st Status) []string {
 	list, _, _ := s.index(st, "")
+	return rootsOf(list)
+}
+
+func rootsOf(list []projects.Project) []string {
 	var out []string
 	for _, p := range list {
 		out = append(out, p.Root)
@@ -1491,7 +1497,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		var vault *VaultView
 		if s.Vault != nil && st.Configured {
-			v := s.Vault(append([]string(nil), s.Scan...))
+			v := s.Vault(append([]string(nil), s.Scan...), list)
 			vault = &v
 		}
 		if s.canOrganize(st) {
@@ -1633,7 +1639,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			scan = append(scan, searched)
 		}
 		if s.Vault != nil {
-			d.Vault = s.Vault(scan)
+			d.Vault = s.Vault(scan, nil)
 		}
 		// The project by its name (achados 44 e 105): the place in the vault
 		// shows below it only when it says something ("github.com/…"), never
@@ -1724,11 +1730,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			break
 		}
 		d.Page, d.Title = "desinstalar", "Desinstalar"
-		u := s.Uninstall(s.roots(st))
+		list, _, _ := s.index(st, "")
+		u := s.Uninstall(rootsOf(list))
 		d.Uninstall = &u
 		var vault *VaultView
 		if s.Vault != nil && st.Configured {
-			v := s.Vault(append([]string(nil), s.Scan...))
+			v := s.Vault(append([]string(nil), s.Scan...), list)
 			vault = &v
 		}
 		d.Checklist = uninstallChecks(base, st, vault)
@@ -2057,7 +2064,7 @@ func (s *Server) computer(pub string) *Computer {
 	if s.Vault == nil {
 		return nil
 	}
-	v := s.Vault(append([]string(nil), s.Scan...))
+	v := s.Vault(append([]string(nil), s.Scan...), nil)
 	for i := range v.Computers {
 		if v.Computers[i].Key == pub {
 			return &v.Computers[i]

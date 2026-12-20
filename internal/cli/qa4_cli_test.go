@@ -188,7 +188,7 @@ func TestRecoveryKeyNotAComputer(t *testing.T) {
 	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	chdirTemp(t, tmp)
 	hv := &homeVault{a: appB}
-	for _, c := range hv.view(nil).Computers {
+	for _, c := range hv.view(nil, nil).Computers {
 		if c.Key == rec {
 			t.Fatalf("chave de recuperação listada como computador: %+v", c)
 		}
@@ -294,7 +294,7 @@ func TestVaultRecoveryCannotHideComputer(t *testing.T) {
 	}
 	hv := &homeVault{a: app}
 	found := false
-	for _, c := range hv.view(nil).Computers {
+	for _, c := range hv.view(nil, nil).Computers {
 		found = found || c.Key == pub
 	}
 	if !found {

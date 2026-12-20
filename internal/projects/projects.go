@@ -13,12 +13,14 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/gitinfo"
 )
 
 // MaxFileSize caps how much of a .env.enc is read to list its names.
@@ -233,6 +235,7 @@ func Build(opt Options) ([]Project, []string) {
 			out = append(out, pr)
 		}
 	}
+	gitState(out)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Name != out[j].Name {
 			return out[i].Name < out[j].Name
@@ -317,7 +320,7 @@ func inspectFile(path string, opt Options) Project {
 		p.Rel = filepath.Base(path)
 		return p
 	}
-	if root := git(dir, "rev-parse", "--show-toplevel"); root != "" {
+	if root := gitinfo.Toplevel(dir); root != "" {
 		p.Root = filepath.Clean(root)
 	} else {
 		p.NotGit = true
@@ -362,12 +365,74 @@ func inspectFile(path string, opt Options) Project {
 	if _, err := os.Stat(strings.TrimSuffix(path, ".enc")); err == nil {
 		p.PlainEnv = true
 	}
-	if !p.NotGit {
-		p.Remote = git(p.Root, "remote", "get-url", "origin")
-		p.Uncommitted = git(p.Root, "status", "--porcelain", "--", p.Rel) != ""
-		p.Ignored = gitOK(p.Root, "check-ignore", "-q", "--", p.Rel)
-	}
+	// Remote, Uncommitted and Ignored come from gitState, for all the files
+	// of a repository at once.
 	return p
+}
+
+// needsGit reports whether the index shows the git states of p: a file read
+// in a git repository, not one of the vault shown under its project (inVault
+// leaves those states empty).
+func needsGit(p Project) bool {
+	return !p.NotGit && !p.Missing && p.Problem == "" && p.Entry == ""
+}
+
+// gitState fills Remote, Uncommitted and Ignored: per repository, one
+// "git status" and one "git check-ignore" for all its files, and the remote
+// kept between pages (the home asks on every page; achado de lentidão no
+// Windows). If a call fails, the files of that repository are asked one by
+// one, as before.
+func gitState(list []Project) {
+	byRoot := map[string][]int{}
+	var roots []string
+	for i, p := range list {
+		if !needsGit(p) {
+			continue
+		}
+		if _, ok := byRoot[p.Root]; !ok {
+			roots = append(roots, p.Root)
+		}
+		byRoot[p.Root] = append(byRoot[p.Root], i)
+	}
+	for _, root := range roots {
+		idx := byRoot[root]
+		var rels []string
+		seen := map[string]bool{}
+		for _, i := range idx {
+			if !seen[list[i].Rel] {
+				seen[list[i].Rel] = true
+				rels = append(rels, list[i].Rel)
+			}
+		}
+		remote := gitinfo.Origin(root)
+		st, ok := gitinfo.FilesState(root, rels)
+		for _, i := range idx {
+			p := &list[i]
+			p.Remote = remote
+			key := gitinfo.Key(p.Rel)
+			if ok && (st.Uncommitted[key] || st.Ignored[key] || !askAlone(p.Rel)) {
+				p.Uncommitted, p.Ignored = st.Uncommitted[key], st.Ignored[key]
+				continue
+			}
+			p.Uncommitted = git(p.Root, "status", "--porcelain", "--", p.Rel) != ""
+			p.Ignored = gitOK(p.Root, "check-ignore", "-q", "--", p.Rel)
+		}
+	}
+}
+
+// askAlone reports whether a file that git did not mention must be asked
+// again by itself: on macOS, git may give a name with accents in another
+// Unicode form than the one of the path, and the lookup would miss it.
+func askAlone(rel string) bool {
+	if runtime.GOOS != "darwin" {
+		return false
+	}
+	for i := 0; i < len(rel); i++ {
+		if rel[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
 }
 
 // inVault shows a vault file as its project: the name of the project (and its

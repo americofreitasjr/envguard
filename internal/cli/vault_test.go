@@ -524,12 +524,12 @@ func TestVaultGrantFromHome(t *testing.T) {
 	mustRun(t, appB, 0, "recovery", "create", "--force", "--out", filepath.Join(t.TempDir(), "rec-b.txt"))
 	recB := mustDevice(t, appB).Config.RecoveryRecipient
 	hvB := &homeVault{a: appB}
-	if v := hvB.view(nil); v.NoAccess != 1 || v.Readable != 0 || v.Device == "" {
+	if v := hvB.view(nil, nil); v.NoAccess != 1 || v.Readable != 0 || v.Device == "" {
 		t.Fatalf("B: NoAccess=%d Readable=%d", v.NoAccess, v.Readable)
 	}
 
 	hvA := &homeVault{a: app}
-	if v := hvA.view(nil); v.Readable != 1 {
+	if v := hvA.view(nil, nil); v.Readable != 1 {
 		t.Fatalf("A: Readable=%d", v.Readable)
 	}
 	pubB := mustDevice(t, appB).Recipient()
@@ -553,7 +553,7 @@ func TestVaultGrantFromHome(t *testing.T) {
 	}
 
 	mustRun(t, appB, 0, "vault", "sync")
-	if v := hvB.view(nil); v.NoAccess != 0 || v.Readable != 1 {
+	if v := hvB.view(nil, nil); v.NoAccess != 0 || v.Readable != 1 {
 		t.Fatalf("B depois do acesso: NoAccess=%d Readable=%d", v.NoAccess, v.Readable)
 	}
 	var env []string
@@ -564,20 +564,20 @@ func TestVaultGrantFromHome(t *testing.T) {
 	}
 	// The name travels with the vault (computadores.json) and shows on both sides.
 	var named bool
-	for _, c := range hvB.view(nil).Computers {
+	for _, c := range hvB.view(nil, nil).Computers {
 		if c.Key == pubB && c.Name == "Notebook novo" && c.This && c.Files == 1 {
 			named = true
 		}
 	}
 	if !named {
-		t.Fatalf("B não aparece com nome: %+v", hvB.view(nil).Computers)
+		t.Fatalf("B não aparece com nome: %+v", hvB.view(nil, nil).Computers)
 	}
 	// B takes the vault's recovery key, and it is not listed as a computer
 	// (achados A2 e A3).
 	if got := mustDevice(t, appB).Config.RecoveryRecipient; got != recA {
 		t.Fatalf("recuperação de B = %s, queria a do cofre %s", got, recA)
 	}
-	for _, c := range hvB.view(nil).Computers {
+	for _, c := range hvB.view(nil, nil).Computers {
 		if c.Key == recA {
 			t.Fatalf("recuperação listada como computador: %+v", c)
 		}
@@ -598,7 +598,7 @@ func TestVaultGrantFromHome(t *testing.T) {
 	if _, err := hvA.revoke(nil, pubB); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range hvA.view(nil).Computers {
+	for _, c := range hvA.view(nil, nil).Computers {
 		if c.Key == pubB {
 			t.Fatal("B continua com acesso")
 		}
