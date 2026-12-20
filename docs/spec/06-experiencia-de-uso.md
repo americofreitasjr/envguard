@@ -1580,6 +1580,7 @@ T156 a T163 (doc 03).
 - **Página final:** espera a home por até 60 s em `…/seguir`. Se a home não abrir, a página diz como abri-la pelo atalho ou com `envguard`. A home que segue o setup não abre janela própria.
 - **Perdi meu computador:** se a janela do setup fechar antes de seguir, o endereço de uso único continua valendo. Abrir a home de novo (atalho ou `envguard`) vai para ele e começa a recuperação, para que ela nunca se perca. Depois de usado, a reabertura volta ao comportamento normal.
 - **"Tirar acesso na linha dele":** o resultado no Cofre diz o próximo passo ("em Computadores com acesso, use Tirar acesso na linha dele"), mas a linha do computador perdido não ganha destaque.
+- **Recarregar depois do download (§29.9):** com script, a página já foi para a home 3 s depois do envio, e recarregar mostra a home. Sem script, a página da exportação continua na janela e o servidor dela já terminou (como pede o mesmo item), então recarregar não chega a lugar nenhum; o caminho é o link "Voltar à home", que funciona com o servidor encerrado.
 
 ## 30. Primeiro uso e terminal
 
