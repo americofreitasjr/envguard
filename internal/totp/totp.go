@@ -92,6 +92,32 @@ func Verify(secret, code string, now time.Time, lastUsed int64) (int64, bool) {
 	return matched, found
 }
 
+// Match checks code against the steps around now, without the control of
+// use: it returns the latest step the code matches, whether or not it was
+// already used (doc 06 §29.6). The caller compares it with the last step used:
+// Verify is Match plus that control.
+func Match(secret, code string, now time.Time) (int64, bool) {
+	key, err := decode(secret)
+	if err != nil || len(code) != Digits {
+		return 0, false
+	}
+	for _, c := range code {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+	}
+	cur := Step(now)
+	var matched int64
+	found := false
+	for st := cur - Skew; st <= cur+Skew; st++ {
+		// Compare every step in constant time; keep the latest match.
+		if subtle.ConstantTimeCompare([]byte(codeAt(key, st)), []byte(code)) == 1 {
+			matched, found = st, true
+		}
+	}
+	return matched, found
+}
+
 // URI is the otpauth:// link encoded in the enrollment QR code.
 func URI(secret, account string) string {
 	label := url.PathEscape("EnvGuard:" + account)

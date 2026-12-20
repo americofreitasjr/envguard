@@ -365,3 +365,43 @@ func TestRegisterPasskeyCancel(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// T160: the code as the alternative to the passkey follows the same control
+// of use: the used one spends no attempt, the next one approves.
+func TestPasskeyCodeAlreadyUsed(t *testing.T) {
+	a := passkeytest.New()
+	p := registerTest(t, a, keystore.PasskeyComputer, "Notebook")
+	step := totp.Step(totpNow)
+	code, _ := totp.Code(testTOTPSecret, totpNow)
+	next, _ := totp.Code(testTOTPSecret, totpNow.Add(totp.Period*time.Second))
+	var wg sync.WaitGroup
+	o := &Passkey{
+		Config: keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: testTOTPSecret, Passkeys: []keystore.Passkey{p}, TimeoutSec: 5},
+		UserID: pkUser,
+		OpenBrowser: func(u string) error {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				c := noRedirectClient()
+				csrf := extractCSRF(t, bodyString(t, mustGet(t, c, u, http.StatusOK)))
+				for i := 0; i < MaxCodeAttempts+1; i++ {
+					if b := postCode(t, c, u, csrf, code); !strings.Contains(b, "Este código já foi usado") {
+						t.Errorf("código já usado com a passkey: %s", b)
+					}
+				}
+				if b := postCode(t, c, u, csrf, next); !strings.Contains(b, "Autorizado") {
+					t.Errorf("o código seguinte não aprovou: %s", b)
+				}
+			}()
+			return nil
+		},
+		Out:      &bytes.Buffer{},
+		Now:      func() time.Time { return totpNow },
+		LastStep: func() int64 { return step },
+	}
+	g, err := o.Release(context.Background(), &request.Request{ID: "pk", Op: "run", File: "/tmp/x.env.enc", FileSHA256: "00", Argv: []string{"npm"}})
+	wg.Wait()
+	if err != nil || g == nil || g.TOTPStep != step+1 {
+		t.Fatalf("grant=%+v err=%v", g, err)
+	}
+}

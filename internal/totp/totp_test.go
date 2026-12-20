@@ -61,3 +61,21 @@ func TestURIAndGroup(t *testing.T) {
 		t.Fatal("bad grouping")
 	}
 }
+
+// T160: Match finds the step of a code without the control of use; Verify
+// keeps refusing the used one.
+func TestMatchIgnoresUse(t *testing.T) {
+	now := time.Unix(1_800_000_015, 0)
+	secretM, _ := NewSecret()
+	code, _ := Code(secretM, now)
+	st, ok := Match(secretM, code, now)
+	if !ok || st != Step(now) {
+		t.Fatalf("Match: %d %v", st, ok)
+	}
+	if _, ok := Verify(secretM, code, now, st); ok {
+		t.Error("Verify aceitou o passo já usado")
+	}
+	if _, ok := Match(secretM, "12345", now); ok {
+		t.Error("Match aceitou código curto")
+	}
+}

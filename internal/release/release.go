@@ -73,14 +73,34 @@ func (e *DenyError) Error() string {
 
 // denyText is the reason for the result page, without repeating its title
 // ("Pedido negado"): the click on Negar needs no reason; the others say why
-// ("Código do app autenticador incorreto (3 tentativas).").
-func denyText(e *DenyError) string {
+// ("Código do app autenticador incorreto (3 tentativas)."). It ends with what
+// did not happen, by the request's operation (doc 06 §29.4).
+func denyText(e *DenyError, op string) string {
+	nothing := NothingText(op)
 	r := strings.TrimSpace(e.Reason)
 	if r == "" || r == ReasonUser {
-		return "Nada foi liberado."
+		return nothing
 	}
 	rs := []rune(r)
-	return strings.ToUpper(string(rs[0])) + string(rs[1:]) + ". Nada foi liberado."
+	return strings.ToUpper(string(rs[0])) + string(rs[1:]) + ". " + nothing
+}
+
+// NothingText says what did not happen when a request of the operation op is
+// denied or expires (doc 06 §29.4): "Nada foi liberado." for what releases
+// values (run, edit, export), and the operation's own words for the others.
+func NothingText(op string) string {
+	switch op {
+	case "delete":
+		return "Nada foi excluído."
+	case "uninstall":
+		return "Nada foi removido; o EnvGuard continua instalado."
+	case "update":
+		return "Nada mudou; a versão instalada continua."
+	case "config", "projects", "recipients-add", "recipients-remove", "recovery-new",
+		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove":
+		return "Nada mudou."
+	}
+	return "Nada foi liberado."
 }
 
 func (e *DenyError) Unwrap() error {

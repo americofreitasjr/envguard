@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/passkey"
 	"github.com/americofreitasjr/envguard/internal/request"
-	"github.com/americofreitasjr/envguard/internal/totp"
 	"github.com/americofreitasjr/envguard/internal/webui"
 )
 
@@ -109,34 +107,27 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			d.PasskeyCode = code
 			d.PasskeyLogin = o.Login != nil
 		},
-		verify: func(r *http.Request, now time.Time) (*Grant, bool) {
+		verify: func(r *http.Request, now time.Time) (*Grant, *retry) {
 			if answer := r.PostFormValue("passkey"); answer != "" {
 				p, err := login.Verify([]byte(answer))
 				if err != nil {
-					return nil, false
+					return nil, nil
 				}
-				return &Grant{Method: keystore.MethodPasskey, PasskeyKind: p.Kind, PasskeyName: p.Name, AuthTime: now}, true
+				return &Grant{Method: keystore.MethodPasskey, PasskeyKind: p.Kind, PasskeyName: p.Name, AuthTime: now}, nil
 			}
 			if !code {
-				return nil, false
+				return nil, nil
 			}
-			c := strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("code")), " ", "")
-			var last int64
-			if o.LastStep != nil {
-				last = o.LastStep()
-			}
-			step, ok := totp.Verify(o.Config.TOTPSecret, c, now, last)
-			if !ok {
-				return nil, false
-			}
-			return &Grant{Method: keystore.MethodTOTP, TOTPStep: step, AuthTime: now}, true
+			// The code as the alternative to the passkey follows the same
+			// control of use (doc 06 §29.6).
+			return checkCode(o.Config.TOTPSecret, r.PostFormValue("code"), now, o.LastStep)
 		},
 		maxAttempts: MaxCodeAttempts,
 		retryFor: func(r *http.Request) string {
 			if r.PostFormValue("passkey") != "" {
 				return "A passkey não foi aceita. Tente de novo."
 			}
-			return "Código incorreto ou já usado. Confira o app e tente de novo."
+			return wrongCodeMsg
 		},
 		denyReason: "passkey ou código recusados (3 tentativas)",
 	}

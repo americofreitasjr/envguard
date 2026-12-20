@@ -37,6 +37,9 @@ type decision struct {
 	Message      string `json:"mensagem,omitempty"`
 	Next         string `json:"endereco,omitempty"`
 	AttemptsLeft int    `json:"tentativas,omitempty"`
+	// Wait is how many seconds until the next code, when the code typed was
+	// already used (doc 06 §29.6): the page counts down and clears the field.
+	Wait int `json:"espera,omitempty"`
 	// Back is the home's address when the page went to the home's own window
 	// (doc 06 §27.3): the script goes there instead of closing the window.
 	Back string `json:"volta,omitempty"`

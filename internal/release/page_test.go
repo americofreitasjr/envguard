@@ -150,8 +150,9 @@ func TestApprovePageConfigChange(t *testing.T) {
 	}
 }
 
-// QA 130: in the home's window, the page says Negar goes back to the home and
-// has the link back (which denies: nothing waits behind it).
+// QA 130 e T159 (doc 06 §29.5): in the home's window, there is one button to
+// deny, "Negar e voltar", and no second link that does the same; from the
+// terminal, "Negar". Neither is the Enter's default (R11).
 func TestApprovePageBackLink(t *testing.T) {
 	req := &request.Request{Op: "edit", File: "/c/local/loja-api/dev.env.enc", Vault: "local/loja-api/dev.env.enc", Tag: "dev", Origin: []string{"envguard"}}
 	d := pageData(req, "abc", "y")
@@ -160,28 +161,61 @@ func TestApprovePageBackLink(t *testing.T) {
 	}
 	d.Back = testHome
 	page := renderPage(t, d)
-	for _, want := range []string{"Negar volta para a home.", "← Voltar para a home (sem aprovar)", `action="/a/abc/deny"`, ">PEDIDO<", "Editar dev.env.enc · loja-api", "pedido pela home, nesta janela", `data-volta="` + testHome + `"`, "Projeto</div><div class=\"v\">loja-api"} {
+	for _, want := range []string{">Negar e voltar</button>", "Se não foi você, negue.", `action="/a/abc/deny"`, ">PEDIDO<", "Editar dev.env.enc · loja-api", "pedido pela home, nesta janela", `data-volta="` + testHome + `"`, "Projeto</div><div class=\"v\">loja-api"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("página sem %q", want)
 		}
 	}
-	if strings.Contains(page, "PEDIDO POR") || strings.Contains(page, "Se não foi você") {
-		t.Error("página da home com o texto do terminal")
+	if strings.Contains(page, "PEDIDO POR") || strings.Contains(page, "Voltar para a home") || strings.Contains(page, ">Negar</button>") {
+		t.Error("página da home com o texto do terminal ou dois botões de negar")
 	}
+	if n := strings.Count(page, `/deny"`); n != 1 {
+		t.Errorf("%d formulários de negar, quer 1", n)
+	}
+	assertNoDefaultDeny(t, page)
 	d.Back = ""
 	page = renderPage(t, d)
-	if strings.Contains(page, "Voltar para a home") || strings.Contains(page, "data-volta") || !strings.Contains(page, "Se não foi você, negue.") {
+	if strings.Contains(page, "Voltar para a home") || strings.Contains(page, "data-volta") || strings.Contains(page, "Negar e voltar") || !strings.Contains(page, ">Negar</button>") || !strings.Contains(page, "Se não foi você, negue.") {
 		t.Error("página do terminal com a volta da home")
+	}
+	assertNoDefaultDeny(t, page)
+}
+
+// assertNoDefaultDeny: the deny button is never the form's only submit that
+// Enter would press from a field, nor autofocused (R11).
+func assertNoDefaultDeny(t *testing.T, page string) {
+	t.Helper()
+	i := strings.Index(page, `/deny"`)
+	j := strings.Index(page[i:], "</form>")
+	if f := page[i : i+j]; strings.Contains(f, "autofocus") || strings.Contains(f, "<input id=") {
+		t.Errorf("negar como padrão do Enter: %s", f)
 	}
 }
 
-// QA 16: the denial page says why, and the click on Negar needs no reason.
+// QA 16 e T158 (doc 06 §29.4): the denial page says why, the click on Negar
+// needs no reason, and what did not happen depends on the operation.
 func TestDenyText(t *testing.T) {
-	if s := denyText(&DenyError{Reason: ReasonUser}); s != "Nada foi liberado." {
+	if s := denyText(&DenyError{Reason: ReasonUser}, "run"); s != "Nada foi liberado." {
 		t.Errorf("negar: %q", s)
 	}
-	if s := denyText(&DenyError{Reason: "código do app autenticador incorreto (3 tentativas)"}); !strings.HasPrefix(s, "Código do app autenticador incorreto") {
+	if s := denyText(&DenyError{Reason: "código do app autenticador incorreto (3 tentativas)"}, "edit"); !strings.HasPrefix(s, "Código do app autenticador incorreto") || !strings.HasSuffix(s, "Nada foi liberado.") {
 		t.Errorf("códigos: %q", s)
+	}
+	for op, want := range map[string]string{
+		"run": "Nada foi liberado.", "edit": "Nada foi liberado.", "export": "Nada foi liberado.", "export_all": "Nada foi liberado.",
+		"delete": "Nada foi excluído.",
+		"config": "Nada mudou.", "recipients-add": "Nada mudou.", "recipients-remove": "Nada mudou.", "recipients-recover": "Nada mudou.",
+		"recovery-new": "Nada mudou.", "passkey-add": "Nada mudou.", "passkey-remove": "Nada mudou.", "projects": "Nada mudou.", "vault-remove": "Nada mudou.",
+		"uninstall": "Nada foi removido; o EnvGuard continua instalado.",
+		"update":    "Nada mudou; a versão instalada continua.",
+	} {
+		if s := denyText(&DenyError{Reason: ReasonUser}, op); s != want {
+			t.Errorf("%s: %q, quer %q", op, s, want)
+		}
+		// The page carries the same text for the script's expired message.
+		if page := renderPage(t, pageData(&request.Request{Op: op}, "x", "y")); !strings.Contains(page, `data-nada="`+want+`"`) {
+			t.Errorf("%s: página sem data-nada %q", op, want)
+		}
 	}
 	_, err, _ := releaseTOTP(t, 0, func(t *testing.T, u string) {
 		c := noRedirectClient()
@@ -192,6 +226,19 @@ func TestDenyText(t *testing.T) {
 		}
 		if d.Result != "negado" || !strings.Contains(d.Message, "Código do app autenticador incorreto") {
 			t.Errorf("negado por código sem o motivo: %+v", d)
+		}
+	})
+	assertDenied(t, err)
+}
+
+// T158: a denied delete says nothing was deleted, on the page itself.
+func TestDenyTextOnDeletePage(t *testing.T) {
+	_, err, _ := releaseTOTPReq(t, &request.Request{Op: "delete", Files: []request.FileRef{{Path: "/c/local/a/.env.enc"}}}, func(t *testing.T, u string) {
+		c := noRedirectClient()
+		csrf := extractCSRF(t, bodyString(t, mustGet(t, c, u, http.StatusOK)))
+		d := postFetch(t, c, u+"/deny", url.Values{"csrf": {csrf}})
+		if d.Result != "negado" || d.Message != "Nada foi excluído." {
+			t.Errorf("negar exclusão: %+v", d)
 		}
 	})
 	assertDenied(t, err)

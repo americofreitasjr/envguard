@@ -41,12 +41,22 @@ type localApproval struct {
 	Back func(approvalURL string) string
 	// decorate fills the mode-specific fields of the page.
 	decorate func(d *approveData)
-	// verify checks the approve form. ok=false counts as a failed attempt.
-	verify func(r *http.Request, now time.Time) (g *Grant, ok bool)
+	// verify checks the approve form. No grant is a failed attempt, with
+	// retryMsg, or with the retry's text; a retry marked free spends no
+	// attempt (the code already used, doc 06 §29.6).
+	verify func(r *http.Request, now time.Time) (*Grant, *retry)
 	// maxAttempts > 0 denies the request after that many failed attempts.
 	maxAttempts int
 	retryMsg    string
 	denyReason  string
+}
+
+// retry is a failed approve that says why: free spends no attempt; wait is
+// how many seconds until the next code (the page counts them down).
+type retry struct {
+	msg  string
+	wait int
+	free bool
 }
 
 func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, error) {
@@ -174,7 +184,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		de := &DenyError{Reason: ReasonUser}
 		finish(releaseOutcome{err: de})
-		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
+		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de, req.Op), Back: back()})
 	})
 	if o.login {
 		mux.HandleFunc(pathBase+"/login", func(w http.ResponseWriter, r *http.Request) {
@@ -209,18 +219,29 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			writeAnswered(w, r, back())
 			return
 		}
-		grant, ok := o.verify(r, nowFunc())
-		if !ok {
+		grant, again := o.verify(r, nowFunc())
+		if again != nil && again.free {
+			if wantsJSON(r) {
+				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: again.msg, AttemptsLeft: o.maxAttempts - attempts, Wait: again.wait})
+				return
+			}
+			page(w, again.msg)
+			return
+		}
+		if grant == nil {
 			attempts++
 			if o.maxAttempts > 0 && attempts >= o.maxAttempts {
 				de := &DenyError{Reason: o.denyReason}
 				finish(releaseOutcome{err: de})
-				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
+				writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de, req.Op), Back: back()})
 				return
 			}
 			msg := o.retryMsg
 			if o.retryFor != nil {
 				msg = o.retryFor(r)
+			}
+			if again != nil && again.msg != "" {
+				msg = again.msg
 			}
 			if wantsJSON(r) {
 				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: msg, AttemptsLeft: o.maxAttempts - attempts})

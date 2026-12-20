@@ -56,10 +56,27 @@ EG.comportamento("aprovar", function (card) {
       if (c) { c.value = ""; c.focus(); }
       sent = false;
       lock(false);
+      // Já usado (doc 06 §29.6): conta até o próximo e limpa o
+      // campo; a mensagem vem do servidor, só o número muda.
+      if (d.espera > 0) { esperar(e, c, d.mensagem, d.espera); }
       return;
     }
     if (d.volta) { sent = true; location.replace(d.volta); return; }
     end(d.titulo || "Pedido encerrado", d.mensagem);
+  }
+  var relogio = 0;
+  function esperar(e, c, msg, n) {
+    clearInterval(relogio);
+    relogio = setInterval(function () {
+      n--;
+      if (n <= 0) {
+        clearInterval(relogio);
+        e.hidden = true;
+        if (c) { c.value = ""; c.focus(); }
+        return;
+      }
+      e.textContent = msg.replace(/\(\d+ s\)/, "(" + n + " s)");
+    }, 1000);
   }
   function send(action, fields) {
     sent = true;
@@ -71,7 +88,9 @@ EG.comportamento("aprovar", function (card) {
   var expira = parseInt(card.getAttribute("data-expira") || "0", 10);
   if (expira > 0) {
     setTimeout(function () {
-      if (!sent) { end("Pedido expirado", "O tempo para responder acabou. Nada foi liberado."); }
+      // O que não aconteceu depende da operação (doc 06 §29.4).
+      var nada = card.getAttribute("data-nada") || "Nada foi liberado.";
+      if (!sent) { end("Pedido expirado", "O tempo para responder acabou. " + nada); }
     }, expira * 1000);
   }
   // Passkey (doc 06 §21): o botão traz as opções publicKey feitas pelo

@@ -46,11 +46,11 @@ func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, er
 			d.WindowUntil = until.Local().Format("15:04")
 			d.ConfirmWords = MethodWords(o.Config)
 		},
-		verify: func(_ *http.Request, now time.Time) (*Grant, bool) {
+		verify: func(_ *http.Request, now time.Time) (*Grant, *retry) {
 			if now.Before(o.LastAuth) || !now.Before(until) {
-				return nil, false
+				return nil, nil
 			}
-			return &Grant{Method: MethodConfirm, AuthTime: o.LastAuth}, true
+			return &Grant{Method: MethodConfirm, AuthTime: o.LastAuth}, nil
 		},
 		maxAttempts: 1,
 		denyReason:  "a janela sem reautenticação terminou; rode o comando de novo",

@@ -108,9 +108,12 @@ type approveData struct {
 	// request itself, so that the person sees what is being approved.
 	ChangeKey, ChangeValue string
 	// Back is the home's address when the page went to the home's window (doc
-	// 06 §27.3): "Voltar para a home (sem aprovar)". Set by the process that
-	// serves the page, never by the page.
+	// 06 §27.3): the deny button reads "Negar e voltar" (§29.5). Set by the
+	// process that serves the page, never by the page.
 	Back string
+	// Nothing says what did not happen if the request is denied or expires
+	// (doc 06 §29.4), for the script's expired text.
+	Nothing string
 	// RequestLine is the "PEDIDO" line when the request came from the home.
 	RequestLine string
 	// ExpiresSec is how long the request still waits; the page says it
@@ -149,6 +152,7 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		Side:            Machine(),
 		RunFolder:       runFolder(req),
 		OpName:          opName(req.Op),
+		Nothing:         NothingText(req.Op),
 	}
 	if d.Project == "" && req.Vault != "" {
 		d.Project = projectName(req)
@@ -398,7 +402,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 	deny := func(w http.ResponseWriter, reason string) {
 		de := &DenyError{Reason: reason}
 		sendOutcome(releaseOutcome{err: de})
-		writeResultPageBack(w, http.StatusOK, "Pedido negado", denyText(de), back())
+		writeResultPageBack(w, http.StatusOK, "Pedido negado", denyText(de, req.Op), back())
 	}
 
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
@@ -478,7 +482,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 		}
 		de := &DenyError{Reason: ReasonUser}
 		sendOutcome(releaseOutcome{err: de})
-		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de), Back: back()})
+		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de, req.Op), Back: back()})
 	})
 
 	mux.HandleFunc(cbPath, func(w http.ResponseWriter, r *http.Request) {

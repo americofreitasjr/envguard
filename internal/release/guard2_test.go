@@ -73,12 +73,14 @@ func TestPasskeyPageCodeNotReused(t *testing.T) {
 	_, err = release(func(t *testing.T, u string) {
 		c := noRedirectClient()
 		csrf := extractCSRF(t, bodyString(t, mustGet(t, c, u, http.StatusOK)))
-		if body := postCode(t, c, u, csrf, code); !strings.Contains(body, "Código incorreto ou já usado") {
-			t.Errorf("o mesmo código foi aceito de novo: %s", body)
+		// T160: the same code says it was used, as many times as sent, and
+		// never approves; the request still waits until Negar.
+		for i := 0; i < MaxCodeAttempts+1; i++ {
+			if body := postCode(t, c, u, csrf, code); !strings.Contains(body, "Este código já foi usado") {
+				t.Errorf("o mesmo código foi aceito de novo: %s", body)
+			}
 		}
-		for i := 1; i < MaxCodeAttempts; i++ {
-			postCode(t, c, u, csrf, code)
-		}
+		drain(mustPostForm(t, c, u+"/deny", url.Values{"csrf": {csrf}}, http.StatusOK))
 	})
 	assertDenied(t, err)
 }

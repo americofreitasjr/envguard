@@ -30,13 +30,12 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 .pk { display:flex; flex-direction:column; gap:12px; } .pk .main { height:48px; font-size:15px; width:100%; }
 .pk .others { display:flex; gap:8px; flex-wrap:wrap; } .pk .others .btn { height:34px; font-size:13px; font-weight:500; }
 .link { font:inherit; font-size:13px; font-weight:500; background:none; border:0; padding:0; color:var(--primary); cursor:pointer; text-decoration:underline; }
-.back-home { margin-top:-4px; }
 .pk details { border-top:0; padding-top:0; } .pk details .code { margin-top:10px; } .pk details .btn { margin-top:10px; }
 @media (max-width:560px) { dl { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
-<div class="card solo" data-eg="aprovar"{{if .Back}} data-volta="{{.Back}}"{{end}}{{if .ExpiresSec}} data-expira="{{.ExpiresSec}}"{{end}}>
+<div class="card solo" data-eg="aprovar"{{if .Back}} data-volta="{{.Back}}"{{end}}{{if .ExpiresSec}} data-expira="{{.ExpiresSec}}"{{end}} data-nada="{{.Nothing}}">
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div><h1>Foi você que pediu isto?</h1><div class="sub">{{.Subject}}</div></div>
@@ -86,14 +85,13 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 </div>
 <div class="err-msg" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
 {{end}}
-<div class="foot"><span class="grow">{{if .Back}}Negar volta para a home.{{else}}Se não foi você, negue.{{end}}</span>
-<form method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Negar</button></form>
+<div class="foot"><span class="grow">Se não foi você, negue.</span>
+<form method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">{{if .Back}}Negar e voltar{{else}}Negar{{end}}</button></form>
 {{if .Confirm}}<form method="post" action="/a/{{.PathID}}/approve" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar</button></form>
 {{else if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
 {{else if .Passkeys}}
 {{else}}<form method="post" action="/a/{{.PathID}}/approve"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar com Google</button></form>{{end}}
 </div>
-{{if .Back}}<form class="back-home" method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="link" type="submit">← Voltar para a home (sem aprovar)</button></form>{{end}}
 <details><summary>Detalhes do pedido</summary>
 <dl>
 <dt>Operação</dt><dd>{{.OpName}}</dd>

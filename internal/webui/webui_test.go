@@ -231,3 +231,23 @@ func TestMarcados(t *testing.T) {
 		t.Error("comportamento marcados ausente ou fora das regras")
 	}
 }
+
+// T158 (doc 06 §29.4): the approval page's expired text says what did not
+// happen by the page's operation (data-nada), not always "Nada foi liberado.".
+func TestAprovarExpiredTextByOperation(t *testing.T) {
+	src := Files()["js/30-aprovar.js"]
+	if !strings.Contains(src, `getAttribute("data-nada")`) || strings.Contains(src, `acabou. Nada foi liberado."`) {
+		t.Error("30-aprovar.js com o texto fixo de prazo esgotado")
+	}
+}
+
+// T160 (doc 06 §29.6): a code already used comes with the seconds until the
+// next one; the page counts them down and clears the field.
+func TestAprovarCountsDownUsedCode(t *testing.T) {
+	src := Files()["js/30-aprovar.js"]
+	for _, want := range []string{`d.espera > 0`, `setInterval(`, `clearInterval(`, `c.value = ""`} {
+		if !strings.Contains(src, want) {
+			t.Errorf("30-aprovar.js sem %q", want)
+		}
+	}
+}
