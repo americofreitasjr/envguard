@@ -1671,6 +1671,13 @@ T164 a T175 (doc 03).
 - **66. Repositório no setup sem aprovação extra**, por ser a primeira gravação do endereço. Recomendado: **sim**.
 - **67. Sem janela de aplicativo, a home roda em segundo plano e devolve o terminal**, com "Encerrar a home" na página. Recomendado: **sim**. Muda o §27.7 ("no navegador padrão, como hoje").
 
+### 30.16 Notas de implementação
+
+- **Linux sem área de trabalho** (§30.5): fora do WSL, sem `DISPLAY` nem `WAYLAND_DISPLAY`, a home continua presa ao terminal, como antes. Sem navegador para mostrar a página, rodar à parte deixaria uma home que ninguém vê nem encerra pelo botão.
+- **Repositório do Primeiro computador** (§30.4): "vazio" é sem nenhuma ref no `ls-remote`. Para separar as duas mensagens, um repositório com `main` tem o último commit dessa branch buscado (profundidade 1) num repositório temporário, apagado em seguida: é um cofre se a raiz só tem os arquivos do cofre (`LEIA-ME.txt`, `projetos.json`, `computadores.json`, `ligacoes.json`, `.gitattributes`) e as pastas só têm arquivos `.enc`. Sem `main` (só outras branches), é "outro conteúdo". O setup grava o endereço com o dispositivo e cria o cofre local; o primeiro envio é o da home ao abrir (o mesmo de "Tentar de novo"), já com a chave de recuperação. Um repositório que recebeu algo entre a validação e o envio faz o envio falhar, e a home mostra o envio pendente.
+- **Chave de recuperação** (§30.9): o Início e os botões só tratam o arquivo cuja chave pública é a recuperação atual deste computador (`~/Downloads` ou a pasta pessoal); apagar não grava evento na auditoria (o doc 04 não prevê um).
+- **Desinstalar e o PATH** (§30.2): a linha removida é exatamente a que o instalador escreve (`export PATH="<pasta>:$PATH" # EnvGuard` ou `# EnvGuard RC`), no `~/.bashrc` e no `~/.zshrc`; uma linha editada à mão fica.
+
 ## 31. Projetos e envio
 
 > Status: **aprovado em 20/12/2026** (decisões 68 e 69 conforme a recomendação). Issue [#22](https://github.com/americofreitasjr/envguard/issues/22). Atritos 24–28, 32 e 34. Telas na página "#22 · Projetos e envio" do Figma.
