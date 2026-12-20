@@ -42,8 +42,9 @@ func (p *revokePlan) paths() []string {
 }
 
 // planRevoke reads the vault files that open with this computer's key. Nil
-// when none does (the access was already taken): the uninstall is then a
-// request of its own.
+// when none does and computadores.json no longer names it (the access was
+// already taken): the uninstall is then a request of its own. With no file
+// but the name still there, the plan only takes the name out (doc 06 §34.1).
 func (a *App) planRevoke(dev *keystore.Device) (*revokePlan, error) {
 	repo := a.vaultRepo(dev)
 	pub := dev.Recipient()
@@ -75,7 +76,7 @@ func (a *App) planRevoke(dev *keystore.Device) (*revokePlan, error) {
 		}
 		p.plans = append(p.plans, recipientPlan{path: path, data: data, newList: keep})
 	}
-	if len(p.plans) == 0 {
+	if len(p.plans) == 0 && loadComputerNames(repo.Dir)[pub] == "" {
 		return nil, nil
 	}
 	return p, nil
@@ -157,8 +158,10 @@ func (a *App) revokeInGit(id age.Identity, rv *revokePlan, req *request.Request,
 		outputs[i] = enc.MarshalEnc()
 	}
 	paths := rv.paths()
-	if err := log.Append("reencrypted", req.ID, map[string]any{"files": paths, "action": "remove", "recipient": rv.pub}); err != nil {
-		return revokeReverted, fmt.Errorf("não foi possível gravar a auditoria (%v); nada foi feito", err)
+	if len(paths) > 0 {
+		if err := log.Append("reencrypted", req.ID, map[string]any{"files": paths, "action": "remove", "recipient": rv.pub}); err != nil {
+			return revokeReverted, fmt.Errorf("não foi possível gravar a auditoria (%v); nada foi feito", err)
+		}
 	}
 	var ours []string
 	namesPath := filepath.Join(repo.Dir, computersFile)
@@ -183,14 +186,16 @@ func (a *App) revokeInGit(id age.Identity, rv *revokePlan, req *request.Request,
 			return undo(err)
 		}
 	}
-	msg := "recipients-remove " + fmt.Sprint(len(paths)) + " arquivos"
-	if rel, ok := repo.Contains(paths[0]); ok && len(paths) == 1 {
-		msg = "recipients-remove " + rel
+	if len(paths) > 0 {
+		msg := "recipients-remove " + fmt.Sprint(len(paths)) + " arquivos"
+		if rel, ok := repo.Contains(paths[0]); ok && len(paths) == 1 {
+			msg = "recipients-remove " + rel
+		}
+		if err := repo.Commit(msg, paths); err != nil {
+			return undo(err)
+		}
+		ours = append(ours, repo.Head())
 	}
-	if err := repo.Commit(msg, paths); err != nil {
-		return undo(err)
-	}
-	ours = append(ours, repo.Head())
 	if names := loadComputerNames(repo.Dir); names[rv.pub] != "" {
 		was, err := os.ReadFile(namesPath)
 		if err != nil {
@@ -206,6 +211,9 @@ func (a *App) revokeInGit(id age.Identity, rv *revokePlan, req *request.Request,
 			return undo(err)
 		}
 		ours = append(ours, repo.Head())
+	}
+	if len(ours) == 0 {
+		return revokeSent, nil // nothing of this computer was left to take
 	}
 	unlock()
 	locked = false

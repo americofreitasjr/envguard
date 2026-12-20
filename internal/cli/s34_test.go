@@ -407,3 +407,84 @@ func TestT200ProgramOnlyRevoke(t *testing.T) {
 		t.Fatalf("de novo: %v", err)
 	}
 }
+
+// T197: no vault file opens with this computer's key any more, but
+// computadores.json still names it: the request still takes the name out
+// (the order of §34.1), with no file to show, before anything is removed.
+func TestT197UninstallRevokeNameOnly(t *testing.T) {
+	v := newS34Vault(t, "EGCAN-s34-197cc")
+	app := v.app
+	mustRun(t, app, 0, "recipients", "remove", v.self, "--cofre")
+	if v.opens(t) {
+		t.Fatal("o acesso não saiu dos arquivos")
+	}
+	repo := app.vaultRepo(mustDevice(t, app))
+	app.setComputerName(repo, v.self, "Notebook da Ana")
+	if !strings.Contains(gitT(t, v.bare, "show", vault.Branch+":"+computersFile), v.self) {
+		t.Fatal("o nome não chegou ao repositório")
+	}
+	reqs := recordRequests(app, testGrant, nil)
+	if err := v.u.run(nil, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(*reqs) != 1 || release.UninstallRevokeKey((*reqs)[0]) != v.self || len((*reqs)[0].Files) != 0 {
+		t.Fatalf("pedidos: %d", len(*reqs))
+	}
+	if strings.Contains(gitT(t, v.bare, "show", vault.Branch+":"+computersFile), v.self) {
+		t.Fatal("computadores.json do repositório ainda lista este computador")
+	}
+	if fileExists(v.bin) || v.u.finished() != msgProgramRevoked {
+		t.Fatalf("o programa ficou: %q", v.u.finished())
+	}
+	if ev := eventsOf(t, app, (*reqs)[0].ID); strings.Join(ev, ",") != "requested,approved,uninstalled" {
+		t.Fatalf("eventos do pedido: %v", ev)
+	}
+}
+
+// T198 in the home: a page's write still waiting for its commit when the
+// round starts goes before the HEAD kept, so undoing the removal never takes
+// it (§34.2: "antes de recifrar, a fila guarda o HEAD do cofre").
+func TestT198UninstallRevertKeepsPendingWrite(t *testing.T) {
+	v := newS34Vault(t, "EGCAN-s34-198ee")
+	app := v.app
+	if err := os.RemoveAll(v.bare); err != nil {
+		t.Fatal(err)
+	}
+	app.send = newGitQueue(app)
+	app.send.interval = time.Hour
+	defer app.send.close(10 * time.Second)
+	q := app.send
+	q.hold.Lock() // the worker stops before its round: the write and the job meet in it
+	other := v.other.Recipient().String()
+	app.setComputerName(app.vaultRepo(mustDevice(t, app)), other, "Desktop do escritório")
+	errc := make(chan error, 1)
+	go func() { errc <- v.u.run(nil, false, true) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		q.mu.Lock()
+		n := len(q.queue)
+		q.mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			q.hold.Unlock()
+			t.Fatal("o pedido não chegou à fila")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	q.hold.Unlock()
+	if err := <-errc; err == nil || err.Error() != msgRevokeReverted {
+		t.Fatalf("erro: %v", err)
+	}
+	names := string(mustRead(t, filepath.Join(app.vaultDir(), computersFile)))
+	if !strings.Contains(names, "Desktop do escritório") || !strings.Contains(names, v.self) {
+		t.Fatalf("desfazer levou a gravação da página: %s", names)
+	}
+	if !strings.Contains(gitT(t, app.vaultDir(), "show", "HEAD:"+computersFile), "Desktop do escritório") {
+		t.Fatal("a gravação da página não entrou num commit")
+	}
+	if !v.opens(t) || !fileExists(v.bin) {
+		t.Fatal("o cofre não voltou ou o programa saiu")
+	}
+}

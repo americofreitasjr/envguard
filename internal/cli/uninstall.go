@@ -273,6 +273,8 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 	var err error
 	if rv != nil {
 		argv = append(argv, release.UninstallRevokeMark, rv.pub)
+	}
+	if rv != nil && len(rv.plans) > 0 {
 		req, err = a.pageReq(request.NewBatch("uninstall", rv.paths(), argv))
 		if err == nil {
 			for i, ref := range req.Files {

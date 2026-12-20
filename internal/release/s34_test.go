@@ -47,3 +47,13 @@ func TestT197UninstallRevokeApprovalPage(t *testing.T) {
 		t.Fatal("a marca vale fora da desinstalação")
 	}
 }
+
+// T197 (página): only the name left to take, no file: the action says so.
+func TestT197UninstallRevokeNoFilesPage(t *testing.T) {
+	key := "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs9wxyz"
+	req := &request.Request{Op: "uninstall", Argv: []string{"uninstall", "programa", UninstallRevokeMark, key}}
+	d := pageData(req, "x", "y")
+	if len(d.Actions) != 2 || strings.Contains(d.Actions[1], "arquivos abaixo") || !strings.Contains(d.Actions[1], "lista de computadores") {
+		t.Fatalf("ações: %q", d.Actions)
+	}
+}

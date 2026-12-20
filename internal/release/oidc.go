@@ -174,7 +174,11 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		if req.Argv[1] == "tudo" {
 			remove = "Remover o EnvGuard deste computador: o programa, a chave, o cofre local e a auditoria."
 		}
-		d.Actions = []string{remove, "Tirar o acesso deste computador ao cofre: os arquivos abaixo são cifrados de novo sem a chave dele, e a mudança vai ao repositório do cofre antes de qualquer remoção."}
+		revoke := "Tirar o acesso deste computador ao cofre: os arquivos abaixo são cifrados de novo sem a chave dele, e a mudança vai ao repositório do cofre antes de qualquer remoção."
+		if len(req.Files) == 0 {
+			revoke = "Tirar o acesso deste computador ao cofre: nenhum arquivo abre mais com a chave dele, e o nome dele sai da lista de computadores do repositório do cofre antes de qualquer remoção."
+		}
+		d.Actions = []string{remove, revoke}
 	}
 	d.RequestLine = requestLine(&d)
 	return d
