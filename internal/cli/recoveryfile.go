@@ -192,10 +192,11 @@ func (a *App) registeredRecoveries() map[string]bool {
 		if ev.Type != "recovery_created" {
 			continue
 		}
-		for _, k := range []string{"recipient", "previous"} {
-			if v, ok := ev.Fields[k].(string); ok && v != "" {
-				out[v] = true
-			}
+		// Only the key created ("recipient"), never "previous": that one
+		// may be the key given in "Perdi meu computador" (a pendrive, or
+		// pasted), which this installation did not create (doc 06 §33.5).
+		if v, ok := ev.Fields["recipient"].(string); ok && v != "" {
+			out[v] = true
 		}
 	}
 	return out

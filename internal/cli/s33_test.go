@@ -287,3 +287,40 @@ func TestRecoverWithPastedKey(t *testing.T) {
 		})
 	}
 }
+
+// T194 (doc 06 §33.5): the key given in "Perdi meu computador" is never
+// "anterior", not even after "Criar outra" records it as the previous key
+// of the new one: only the keys this installation created count.
+func TestPreviousRecoveryKeyNeverTheOneGiven(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	downloads := filepath.Join(home, "Downloads")
+	_ = os.MkdirAll(downloads, 0o700)
+	app, _, _ := newTestApp(t, t.TempDir())
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	// The key of the pendrive, copied to the personal folder, opened the
+	// vault without being swapped: it is the current one, with no path.
+	given := filepath.Join(home, "recuperacao-envguard.txt")
+	pub, err := writeRecoveryFile(given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := mustDevice(t, app)
+	dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = pub, ""
+	if err := keystore.Update(app.devicePath(), dev); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.newRecoveryKey(); err != nil {
+		t.Fatal(err)
+	}
+	if st := app.homeStatus(); len(st.PreviousRecovery) != 0 {
+		t.Fatalf("a chave dada em Perdi meu computador virou anterior: %v", st.PreviousRecovery)
+	}
+	if _, err := app.recoveryPreviousDeleteFromHome(); err == nil {
+		t.Fatal("apagar a chave anterior deveria não achar nada")
+	}
+	if _, err := os.Stat(given); err != nil {
+		t.Fatal("a chave dada em Perdi meu computador foi apagada")
+	}
+}
