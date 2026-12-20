@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -82,7 +83,13 @@ func TestBuildAsksGitOncePerRepository(t *testing.T) {
 			ignore++
 		}
 	}
-	if status != 2 || ignore != 2 {
+	// On macOS a clean name with accents is asked once more by itself
+	// (gitinfo.askAlone): one "ção/.env.enc" per repository.
+	want := 2
+	if runtime.GOOS == "darwin" {
+		want = 4
+	}
+	if status != want || ignore != want {
 		t.Fatalf("para 2 repositórios com 6 arquivos cada: %d status e %d check-ignore\n%s", status, ignore, data)
 	}
 }
