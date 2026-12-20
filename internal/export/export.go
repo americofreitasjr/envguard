@@ -95,6 +95,31 @@ type pageData struct {
 	Error  string
 	Plain  bool // plain text selected when the page is shown again after an error
 	Min    int
+	// Generated is the passphrase made by the server for "Gerar senha"
+	// without script (doc 06 §33.3): only in this one response.
+	Generated string
+}
+
+// passAlphabet is Crockford's base32 in lower case: 32 symbols, 5 bits each,
+// without i, l, o and u.
+const passAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"
+
+// GeneratePassphrase makes a passphrase of 100 bits from crypto/rand, in
+// groups: "k7m2q-9xw4f-…" (doc 06 §33.3).
+func GeneratePassphrase() (string, error) {
+	var b [20]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	out := make([]byte, 0, 23)
+	for i, c := range b {
+		if i > 0 && i%5 == 0 {
+			out = append(out, '-')
+		}
+		out = append(out, passAlphabet[c&31])
+	}
+	clear(b[:])
+	return string(out), nil
 }
 
 func (s *Session) now() time.Time {
@@ -227,6 +252,19 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		// home" is a link to the home, which needs no page of this server.
 		s.finish(nil)
 	}))
+	// Gerar senha without script (doc 06 §33.3): the server makes it and
+	// answers the page with it, once; it is not kept, logged or audited.
+	mount("/gerar-senha", guard(func(w http.ResponseWriter, r *http.Request) {
+		if !s.checkPost(w, r) {
+			return
+		}
+		pw, err := GeneratePassphrase()
+		if err != nil {
+			s.render(w, base, "Não foi possível gerar a senha; escreva uma.", false, http.StatusInternalServerError)
+			return
+		}
+		s.renderWith(w, base, pageData{Generated: pw}, http.StatusOK)
+	}))
 	mount("/cancelar", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
 			return
@@ -297,11 +335,16 @@ func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Session) render(w http.ResponseWriter, base, errMsg string, plain bool, status int) {
-	d := pageData{Back: s.Back, Base: base, Csrf: s.csrf, Single: s.Single, Error: errMsg, Plain: plain, Min: MinPassphrase}
+	s.renderWith(w, base, pageData{Error: errMsg, Plain: plain}, status)
+}
+
+func (s *Session) renderWith(w http.ResponseWriter, base string, d pageData, status int) {
+	d.Back, d.Base, d.Csrf, d.Single, d.Min = s.Back, base, s.csrf, s.Single, MinPassphrase
 	for _, it := range s.Items {
 		d.Files = append(d.Files, fileRow{ZipPath: it.ZipPath, Source: it.Source, Count: len(it.Values)})
 	}
 	w.Header().Set("Content-Security-Policy", CSP)
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = pageTmpl.Execute(w, d)

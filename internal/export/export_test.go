@@ -250,7 +250,7 @@ func TestExportPageBaixarBehavior(t *testing.T) {
 		if back != "" {
 			feito = `data-eg-feito="Download iniciado. Voltando à home…" data-volta="` + back + `"`
 		}
-		if !strings.Contains(html, `data-eg="baixar"`) || !strings.Contains(page, feito) || strings.Count(html, "data-eg-aviso") != 1 {
+		if !strings.Contains(html, `data-eg="baixar gerar-senha"`) || !strings.Contains(page, feito) || strings.Count(html, "data-eg-aviso") != 1 {
 			t.Errorf("Back %q: sem o comportamento baixar", back)
 		}
 		if n := strings.Count(html, "data-eg-baixar-fim"); n != 3 {
