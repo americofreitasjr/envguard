@@ -124,7 +124,7 @@ var fieldLabels = map[string]string{
 	"pulled": "trazido", "pushed": "enviado", "reason": "motivo", "reauth_window_sec": "intervalo sem novo código (s)",
 	"recipient": "chave", "recipients": "chaves", "recovery": "recuperação", "removed": "removidas",
 	"replaced": "substituídas", "replaces_process": "substitui o processo", "request_hash": "hash do pedido",
-	"result": "resultado", "subject": "conta", "tag": "tag", "to": "para", "totp": "app autenticador",
+	"result": "resultado", "subject": "conta", "system_vars": "variáveis do sistema trocadas", "tag": "tag", "to": "para", "totp": "app autenticador",
 	"totp_step": "janela do código", "twin": "arquivo gêmeo", "var_count": "variáveis", "vars": "variáveis",
 	"vault": "no cofre", "vault_remote": "repositório do cofre", "version": "versão", "where": "onde",
 	// registro de projetos e configuração da home (achados 86 e 106)

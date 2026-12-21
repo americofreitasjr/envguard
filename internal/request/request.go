@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -63,6 +64,35 @@ type Request struct {
 	// Project is the name of the project in the registry of the vault (doc 06
 	// §24.4): the page shows project, folder and file.
 	Project string `json:"project,omitempty"`
+	// SystemVars are the variables of the file that replace one of the
+	// system's, as PATH or NODE_OPTIONS (doc 06 §37): the command gets the
+	// file's value, not the terminal's, and the page says so.
+	SystemVars []string `json:"system_vars,omitempty"`
+}
+
+// systemVars change how programs are found or loaded: a file that sets them
+// changes which program runs, not only its configuration (doc 06 §37).
+var systemVars = map[string]bool{
+	"PATH": true, "PATHEXT": true, "COMSPEC": true, "HOME": true, "SHELL": true, "BASH_ENV": true, "ENV": true,
+	"NODE_OPTIONS": true, "NODE_PATH": true, "PYTHONPATH": true, "PYTHONHOME": true, "PYTHONSTARTUP": true,
+	"RUBYOPT": true, "RUBYLIB": true, "PERL5OPT": true, "PERL5LIB": true, "JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true,
+}
+
+// SystemVarNames returns, in order, the names among names that replace a
+// variable of the system (PATH, NODE_OPTIONS, LD_*, DYLD_*…). On Windows the
+// names are compared without case, as the system does.
+func SystemVarNames(names []string) []string {
+	var out []string
+	for _, n := range names {
+		k := n
+		if runtime.GOOS == "windows" {
+			k = strings.ToUpper(n)
+		}
+		if systemVars[k] || strings.HasPrefix(k, "LD_") || strings.HasPrefix(k, "DYLD_") {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // SetProject fills the project details (root, remote, head, dirty files) for a
@@ -477,6 +507,9 @@ func (r *Request) AuditFields() map[string]any {
 	}
 	if r.Project != "" {
 		f["project_name"] = r.Project
+	}
+	if len(r.SystemVars) > 0 {
+		f["system_vars"] = r.SystemVars
 	}
 	return f
 }

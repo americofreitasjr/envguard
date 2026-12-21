@@ -28,6 +28,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/release"
+	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/runner"
 	"github.com/americofreitasjr/envguard/internal/vault"
 	"github.com/americofreitasjr/envguard/internal/winmode"
@@ -950,6 +951,13 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	a.markDefault(req, target, byDefault)
+	var names []string
+	for _, l := range encFile.Vars() {
+		names = append(names, l.Key)
+	}
+	if req.SystemVars = request.SystemVarNames(names); len(req.SystemVars) > 0 {
+		fmt.Fprintf(stderr, "EnvGuard: %s troca %s do terminal; o comando vai usar o valor do arquivo.\n", filepath.Base(target.Path), strings.Join(req.SystemVars, ", "))
+	}
 
 	auditLog := audit.Open(a.auditPath())
 	// Fail closed: nothing is released or executed without being recorded first (G4).

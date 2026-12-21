@@ -39,21 +39,23 @@ var approveTmpl = template.Must(template.New("approve").Funcs(webui.Funcs()).Fun
 }).Parse(approveHTML))
 
 type approveData struct {
-	PathID          string
-	Csrf            string
-	Op              string
-	ProjectRoot     string
-	GitRemote       string
-	File            string
-	Argv            []string
-	Cwd             string
-	HostUser        string
-	Origin          []string
-	GitHead         string
-	GitDirty        bool
-	DirtyFiles      []string
-	EncUncommitted  bool
-	ChangedVars     []string
+	PathID         string
+	Csrf           string
+	Op             string
+	ProjectRoot    string
+	GitRemote      string
+	File           string
+	Argv           []string
+	Cwd            string
+	HostUser       string
+	Origin         []string
+	GitHead        string
+	GitDirty       bool
+	DirtyFiles     []string
+	EncUncommitted bool
+	ChangedVars    []string
+	// SystemVars: the file replaces these variables of the system (doc 06 §37).
+	SystemVars      []string
 	PlainEnvPresent bool
 	// Vault is the file's path in the vault (doc 05); Twin, the vault copy when
 	// the project also has the file.
@@ -142,6 +144,7 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		DirtyFiles:      append([]string(nil), req.DirtyFiles...),
 		EncUncommitted:  req.EncUncommitted,
 		ChangedVars:     append([]string(nil), req.ChangedVars...),
+		SystemVars:      append([]string(nil), req.SystemVars...),
 		PlainEnvPresent: req.PlainEnvPresent,
 		Vault:           req.Vault,
 		Twin:            req.Twin,

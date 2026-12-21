@@ -2002,3 +2002,26 @@ T210 a T212 (doc 03).
 
 - **80. Renomear sem aprovação**, como Trocar tag. Adotado.
 - **81. Guardar como `.env` por padrão** para nome de modelo no envio, com o campo editável. Adotado.
+
+## 37. Arquivo que troca variáveis do sistema (issue #29)
+
+> Status: **implementado em 21/12/2026**, a pedido do autor, no teste da rc.13. A tela é o aviso na aprovação, no mesmo formato do aviso de padrão trocado (§22.4); não foi desenhada à parte no Figma.
+
+**Origem.** Um `envguard run prd -- tsx watch …` falhou com erro de sintaxe do Node 12. O `run` acrescenta as variáveis do arquivo ao ambiente do terminal, e as do arquivo vencem. Um `PATH` dentro do arquivo troca qual programa roda, sem aviso.
+
+### 37.1 O que muda
+
+- **Variáveis do sistema:** `PATH`, `PATHEXT`, `COMSPEC`, `HOME`, `SHELL`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `NODE_PATH`, `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `RUBYOPT`, `RUBYLIB`, `PERL5OPT`, `PERL5LIB`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` e as que começam com `LD_` ou `DYLD_`. No Windows a comparação ignora maiúsculas, como o sistema.
+- **No terminal**, antes da aprovação: "EnvGuard: prd.env.enc troca PATH do terminal; o comando vai usar o valor do arquivo."
+- **Na aprovação**: "**Este arquivo troca `PATH` do terminal.** O comando vai usar o valor do arquivo, e isso pode mudar qual programa roda (por exemplo, outra versão do Node). Se não esperava, clique em Negar e tire a variável do arquivo."
+- **No pedido**: os nomes entram em `system_vars`, que faz parte do hash aprovado e da auditoria.
+- Só os nomes, nunca os valores. O aviso não bloqueia: trocar `NODE_OPTIONS` de propósito continua possível.
+- Vale para o `run`. O `edit` não executa nada e não avisa.
+
+### 37.2 Testes
+
+T213 (doc 03).
+
+### 37.3 Decisões
+
+- **82. Avisar sem bloquear.** Adotado. Bloquear quebraria quem usa `NODE_OPTIONS` de propósito; o aviso na aprovação deixa negar.

@@ -298,6 +298,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T210 | Renomear um arquivo do cofre pela home (doc 06 §36.1) | O arquivo muda de nome no cofre com o mesmo conteúdo cifrado e a mesma tag, com commit e auditoria `rename`; o padrão que apontava para ele passa ao nome novo; nenhum valor na página nem na auditoria; sem CSRF ou com outro `Host`, recusado |
 | T211 | Renomear para nome que o projeto já tem, nome inválido ou nome de modelo (doc 06 §36.1) | Recusado com o motivo, nada muda no cofre nem na auditoria |
 | T212 | Enviar arquivo com nome de modelo (doc 06 §36.2) | Conferir mostra o aviso e Guardar como `.env`; ao ir para um projeto, o arquivo fica com o nome escolhido; vazio mantém o nome enviado; outro nome de modelo é recusado na linha |
+| T213 | `run` com arquivo que traz `PATH`, `NODE_OPTIONS`, `LD_*` ou outra variável do sistema (doc 06 §37) | O terminal e a página de aprovação avisam com os nomes; os nomes entram no pedido (hash) e na auditoria (`system_vars`); nenhum valor aparece; arquivo sem essas variáveis não avisa |
 
 ## 4. Spikes antes do código
 

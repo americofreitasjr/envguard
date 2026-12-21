@@ -297,6 +297,8 @@ O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas a
 { "scripts": { "dev": "envguard run dev -- node server.js" } }
 ```
 
+Se o arquivo traz uma variável do sistema, como `PATH`, `NODE_OPTIONS` ou `LD_PRELOAD`, o terminal avisa ("EnvGuard: prd.env.enc troca PATH do terminal; o comando vai usar o valor do arquivo.") e a aprovação mostra o aviso com os nomes. O valor do arquivo vence o do terminal, o que pode mudar qual programa roda, como outra versão do Node. Se não esperava, negue e tire a variável do arquivo. *(Tela do aviso ainda não refeita no manual.)*
+
 `run` acha o projeto pela pasta: a pasta mais específica deste computador no registro que contém a pasta atual (num monorepo, `loja/api` vence `loja`). Numa subpasta sem arquivos próprios, `run`, `edit` e o `-f` usam os arquivos da pasta do projeto. Se a parte deste computador no registro foi alterada fora do EnvGuard, `run` e `edit` param e a home pede para conferir as pastas e gravar de novo, com aprovação.
 
 A página de aprovação diz o que será liberado ("Usar os segredos de loja-api"), o comando (cada argumento entre aspas simples quando precisa; um argumento com quebra de linha aparece como `$'x\ny'`, igual ao `envguard log`), o projeto, o arquivo com a tag e o selo **padrão** quando ele é o padrão (".env.enc · sem tag · padrão") e a **Pasta**, com o nome deste computador ("Notebook da Ana · /home/ana/projetos/loja-api"). Num `run` fora da raiz do projeto, **Pasta** mostra onde o comando roda e **Pasta do projeto**, a raiz. Se o arquivo usado sem tag mudou desde o último uso, ela destaca a troca (UC-32). Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
