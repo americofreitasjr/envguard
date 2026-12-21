@@ -8,4 +8,4 @@ Experimentos curtos que respondem a uma pergunta antes de uma decisão. A lista 
 | S10 | Passkey (WebAuthn) como método de aprovação | Concluído em 17/12/2026 | [S10-passkey.md](S10-passkey.md) |
 | S11 | Bandeja do Windows com avisos de aprovação | Concluído em 17/12/2026 | [S11-bandeja.md](S11-bandeja.md) |
 | S12 | O setup do WSL usa o EnvGuard do Windows pelo interop | Concluído em 17/12/2026: funciona; a opção fica visível | [S12-wsl-windows.md](S12-wsl-windows.md) |
-| S13 | App desktop com Wails no lugar da janela do navegador (issue #27) | Aberto em 20/12/2026; a decisão sai dele | [S13-wails.md](S13-wails.md) |
+| S13 | Onde aprovar: app desktop com Wails (issue #27) e aprovação pelo celular (issue #19) | Em andamento desde 21/12/2026: pesquisa feita, protótipos pendentes | [S13-wails.md](S13-wails.md) |

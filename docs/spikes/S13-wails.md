@@ -1,25 +1,72 @@
-# S13 — App desktop com Wails no lugar da janela do navegador
+# S13 — Onde aprovar: app desktop (Wails) e aprovação pelo celular
 
-**Data:** 20/12/2026 · **Situação:** aberto · **Issue:** [#27](https://github.com/americofreitasjr/envguard/issues/27) · **Decisão:** nenhuma ainda; sai deste spike.
+**Data:** 20/12/2026, ampliado em 21/12/2026 · **Situação:** em andamento (pesquisa feita; protótipos pendentes) · **Issues:** [#27](https://github.com/americofreitasjr/envguard/issues/27) e [#19](https://github.com/americofreitasjr/envguard/issues/19) · **Decisão:** nenhuma ainda; sai deste spike.
 
-## Pergunta
+Um relatório só para as duas issues, por decisão do autor em 21/12/2026. As duas tratam de **onde a aprovação chega à pessoa** e de **como ela fica sabendo**. A resposta de uma muda o valor da outra: se o celular avisa e aprova, o app desktop perde boa parte do motivo de existir. Os protótipos são dois, cada um com o seu aparelho; a recomendação é uma só.
 
-Vale trocar a janela do Edge/Chrome em modo app (doc 06 §18) por um app desktop feito com o **Wails** (Go, com o navegador embutido do sistema: WebView2 no Windows, WebKit no macOS e no Linux)?
+## Perguntas
 
-Hoje a decisão é "um único binário de CLI, sem app desktop" (doc 02). O Electron foi descartado pelo autor em 20/12/2026: pesa cerca de 100 MB, traz o Node e um Chromium próprio para manter, e não melhora a segurança, porque um agente no mesmo computador continua vendo a tela e clicando.
+**A. App desktop com Wails (#27).** Vale trocar a janela do Edge/Chrome em modo app (doc 06 §18) por um app feito com o Wails (Go, com o navegador do sistema: WebView2 no Windows, WebKit no macOS e no Linux)? Hoje a decisão é "um binário de CLI, sem app desktop" (doc 02). O Electron foi descartado em 20/12/2026 (≈100 MB, Node e Chromium próprios, nenhum ganho de segurança).
 
-## O que responder
+**B. Aprovar pelo celular (#19).** Dá para receber o pedido no celular, com o que vai ser liberado, e aprovar ali com Face ID ou digital, sem loja de aplicativos e sem servidor nosso?
 
-1. **Mesmo código:** o Wails mostra as páginas locais de hoje (home, aprovação, setup, editor) sem reescrevê-las, ou exige mudar o modelo de páginas em `127.0.0.1` (token na URL, CSRF, CSP pelo hash, `internal/webui`)?
-2. **Segurança (doc 01 §0, A2+A3):** a ponte Go↔JS do Wails abre um caminho novo para um agente local aprovar ou ler valores? A aprovação continua sendo um clique na página do processo que pede, com o nonce amarrado ao pedido (G1, G2)?
-3. **WSL:** o app roda do lado do Windows e o `envguard` do WSL. Como os dois se falam sem porta nova e sem segredo cruzando os lados (como no S12)? Ou o WSL continua com a janela de hoje?
-4. **Tamanho e dependências:** o tamanho do binário, as dependências novas (com justificativa, pelo CLAUDE.md), o WebView2 já presente no Windows 10/11 e o CGO no macOS e no Linux.
-5. **Ganho real:** ícone na bandeja, avisos nativos, controle da janela (fechar = encerrar), não depender de Edge/Chrome. O que disso o modo app de hoje não resolve?
-6. **Distribuição:** instalador e atualização assinada (R26), Homebrew e Scoop (§28), assinatura no Windows e notarização no macOS.
-7. **Custo:** estimativa de esforço e de manutenção.
+## O que a pesquisa já responde (21/12/2026, a confirmar nos protótipos)
 
-## Como fazer
+### A. Wails
 
-- Um protótipo descartável, fora do `main`, que abre a home de hoje numa janela do Wails e aprova um pedido fictício (só credenciais canário).
-- Windows 11 e WSL2, e o macOS se der.
-- Os resultados entram neste arquivo, no formato dos S10–S12, com a recomendação.
+| # | Pergunta | O que se sabe | Confiança |
+|---|---|---|---|
+| A1 | Mesmo código | O Wails carrega uma URL ou serve arquivos do binário. Apontar a janela para a home de hoje (`127.0.0.1` com token) parece possível sem reescrever as páginas. O CSP pelo hash e o CSRF não mudam, porque a página continua vindo do nosso servidor | média: confirmar no protótipo |
+| A2 | Segurança | A ponte Go↔JS do Wails é um caminho novo: uma função Go exposta ao JS da página. Se a home não usar a ponte (só a URL de hoje), não há caminho novo. Um agente local continua podendo clicar na tela (doc 01 §0, A2+A3); o Wails não muda isso, assim como o Electron não mudava | alta para "não melhora"; o risco novo depende de usar ou não a ponte |
+| A3 | WSL | O app seria do lado do Windows; o `envguard` do WSL já abre páginas no Windows pelo interop (S12). O app do Windows abriria a URL vinda do WSL. Nenhum segredo cruza os lados, como hoje | média |
+| A4 | Tamanho e dependências | No Windows, o Wails v2 não exige CGO (usa o WebView2, presente no Windows 10/11). No macOS e no Linux exige CGO e o WebKit (no Linux, `webkit2gtk`), o que acaba com a compilação das três plataformas numa máquina só. O Wails v3 ainda aparece como beta na documentação oficial | média |
+| A5 | Ganho real | Bandeja e avisos nativos já foram resolvidos sem app (S11, doc 06 §19). O que sobra: não depender do Edge/Chrome e controlar a janela (fechar = encerrar), que o modo app de hoje já faz no Windows (§27.6) | alta: o ganho é pequeno |
+| A6 | Distribuição | Instalador e atualização assinada (R26) precisam aceitar um segundo binário; o Homebrew e o Scoop também. O macOS exigiria notarização do app | alta |
+| A7 | Custo | Alto: build por plataforma com CGO, workflow de Release novo, testes da ponte, manutenção de uma dependência grande. Ver "Complexidade" abaixo | alta |
+
+### B. Celular
+
+| # | Ponto | O que se sabe | Confiança |
+|---|---|---|---|
+| B1 | Página instalada recebe aviso | Sim no iPhone desde o iOS 16.4, **só** com a página adicionada à Tela de Início (modo standalone) e com a permissão pedida depois de um toque. No iOS 26, todo site na Tela de Início abre como app web | alta (documentação da Apple/WebKit) |
+| B2 | Passkey assina na página instalada | **Incerto.** Não há confirmação oficial de passkey em app web da Tela de Início; há relatos de falha no iOS 18 num fórum da Apple, sem solução. É o ponto que mais pode derrubar a proposta | baixa: só o protótipo responde |
+| B3 | Cifra do Web Push | Existem bibliotecas Go que implementam a cifra do Web Push (RFC 8291) e o VAPID (RFC 8292), como a `SherClockHolmes/webpush-go` e forks. Usar uma delas evita "criptografia própria", mas é dependência nova e precisa de justificativa | média |
+| B4 | Resposta por canal não confiável | A assinatura da passkey sobre o hash do pedido volta por um canal simples (ntfy.sh ou equivalente); o EnvGuard confere com o `go-webauthn`, que já usamos. Quem controla o canal só atrasa ou descarta | alta (é o modelo de hoje, com outro transporte) |
+| B5 | Segunda origem da passkey | A página do celular é outra origem (por exemplo, GitHub Pages), fora de `127.0.0.1`. Precisa de uma passkey própria, cadastrada pelo computador com o método já configurado (como o §21) | alta |
+| B6 | Página adulterada | Se a hospedagem da página for comprometida, ela pode mostrar outro texto. A assinatura continua valendo só para o pedido pendente, mas a pessoa aprovaria às cegas | alta: risco residual a registrar |
+
+## Protótipos
+
+Os dois são descartáveis, fora do ramo da release, só com valores canário.
+
+**P1, Wails (Windows 11 e WSL2).** Um programa à parte que abre a home de hoje numa janela do Wails e aprova um pedido fictício com o app autenticador. Mede: tamanho do `.exe`, tempo de abertura, se a página carrega sem mudar nada, se a ponte Go↔JS pode ficar desligada, e o caminho WSL → Windows. Compila daqui (`GOOS=windows`, sem CGO); você roda no Windows.
+
+**P2, celular (iPhone do autor).** Uma página estática instalada na Tela de Início que:
+1. recebe um aviso de teste por Web Push enviado do computador;
+2. mostra o pedido fictício e assina o hash com uma passkey do iPhone;
+3. devolve a assinatura por um canal (ntfy.sh, num tópico aleatório);
+4. o EnvGuard confere a assinatura com o `go-webauthn`.
+
+Se o passo 2 falhar no iPhone, a proposta do celular cai como está, e o relatório diz o que sobra (só aviso, aprovação no computador).
+
+## O que o protótipo precisa do autor
+
+- **P1:** baixar o módulo Go do Wails (proxy do Go) para o protótipo; rodar o `.exe` no Windows.
+- **P2:** publicar a página de teste num endereço público (GitHub Pages num repositório de teste); usar o ntfy.sh com um tópico aleatório; instalar a página no iPhone e cadastrar uma passkey de teste.
+
+## Complexidade, se adotado
+
+- **Wails no produto:** alta, várias RCs (v0.6 ou depois). Reabre a decisão do doc 02, muda build e distribuição em todas as plataformas e pede revisão de segurança da ponte.
+- **Celular no produto:** alta. Muda as decisões "sem servidor" e "aprovação na página local" (doc 01 §10, doc 02), cria uma origem nova e um risco novo (página adulterada), e pede especificação, Figma e testes (doc 03).
+
+## Hipótese a confirmar
+
+O Wails resolve pouco que o modo app de hoje não resolva, a um custo alto. O celular tem o ganho que nada mais tem (um agente no computador não alcança o celular), mas depende do B2. Se o B2 passar, a recomendação provável é investir no celular e deixar o Wails; se não passar, nenhum dos dois agora.
+
+## Fontes
+
+- WebKit, [Web Push for Web Apps on iOS and iPadOS](https://webkit.org/?p=13878).
+- Apple Developer Forums, [Passkey authentication issues on iPhone when launching login pages via Home Screen shortcuts](https://developer.apple.com/forums/thread/815784).
+- [iOS PWA Compatibility](https://firt.dev/notes/pwa-ios/) (Maximiliano Firtman).
+- Wails, [status do v3](https://docs-preview.wails.io/status/) e [Wails v2 released](https://wails.io/blog/wails-v2-released).
+- Bibliotecas de Web Push em Go: [SherClockHolmes/webpush-go](https://pkg.go.dev/github.com/SherClockHolmes/webpush-go@v1.0.0), [marknefedov/go-webpush](https://pkg.go.dev/github.com/marknefedov/go-webpush).
