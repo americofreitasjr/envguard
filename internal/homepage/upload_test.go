@@ -125,6 +125,17 @@ func postUpload(t *testing.T, u, host string, body io.Reader, ctype string) (int
 
 var envioRe = regexp.MustCompile(`envio=([0-9a-f]{32})`)
 
+// privateTemp points the temporary folder of this test at a folder of its
+// own: the system one is shared with the other packages' tests, which run at
+// the same time (it failed on Windows in the release of the rc.11).
+func privateTemp(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(k, dir)
+	}
+}
+
 func tempEntries(t *testing.T) int {
 	t.Helper()
 	entries, err := os.ReadDir(os.TempDir())
@@ -161,6 +172,7 @@ func TestUploadToOrganize(t *testing.T) {
 		t.Fatal("modal Enviar arquivos ausente")
 	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
+	privateTemp(t)
 	before := tempEntries(t)
 
 	big := strings.Repeat("# comentário para passar de 32 KB, como um multipart grande\n", 700) + "BIG=" + canary + "big\n"

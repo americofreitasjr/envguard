@@ -60,6 +60,9 @@ func (s *Server) serveSingle(ctx context.Context, l net.Listener, home string) {
 	c, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	_ = srv.Shutdown(c)
+	// Shutdown may come before Serve took l (a quick LetGoFixed): close it
+	// here, so the port is free when this returns.
+	_ = l.Close()
 }
 
 // singleHandler answers "open the page again" on the fixed port at host.

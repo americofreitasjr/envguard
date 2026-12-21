@@ -173,6 +173,7 @@ func TestUploadTakesExportedFile(t *testing.T) {
 		t.Fatal("o envio não tem o campo da senha antes dos arquivos")
 	}
 	const pass = "k7m2q-9xw4f-abcde-fghjk"
+	privateTemp(t)
 	temps := tempEntries(t)
 	send := func(fields ...field) (int, string) {
 		t.Helper()
