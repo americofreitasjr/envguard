@@ -26,6 +26,12 @@ var t205Csrf = regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`)
 // the old one. It returns the home's address and the channel of its end.
 func updateHome(t *testing.T, tmp string, swapErr error) (*App, string, chan int, *[]string, *sync.Mutex) {
 	t.Helper()
+	return updateHomeOn(t, tmp, swapErr, freeHomePort(t))
+}
+
+// updateHomeOn is updateHome on the fixed port port (-1: none).
+func updateHomeOn(t *testing.T, tmp string, swapErr error, port int) (*App, string, chan int, *[]string, *sync.Mutex) {
+	t.Helper()
 	oldLatest, oldSwap, oldKey := latestRelease, swapUpdate, update.PublicKey
 	oldStart, oldIO, oldGrace := startFollower, followIO, followGrace
 	t.Cleanup(func() {
@@ -44,7 +50,7 @@ func updateHome(t *testing.T, tmp string, swapErr error) (*App, string, chan int
 		return "9.9.9", "/home/ana/.local/bin/envguard", "", nil
 	}
 	app, _, _ := newTestApp(t, tmp)
-	app.HomePort = freeHomePort(t)
+	app.HomePort = port
 	var mu sync.Mutex
 	var opened []string
 	first := make(chan string, 1)
@@ -129,8 +135,11 @@ func TestT205UpdateOpensInSameWindow(t *testing.T) {
 	childDone := make(chan int, 1)
 	var child *App
 	app, u, done, opened, mu := updateHome(t, tmp, nil)
-	startFollower = func(exe string, args []string, token string, wait time.Duration) error {
+	startFollower = func(exe string, args []string, token string, port int, wait time.Duration) error {
 		gotArgs, gotToken = args, token
+		if port != app.HomePort {
+			t.Errorf("porta passada à versão nova = %d, a da home é %d", port, app.HomePort)
+		}
 		if exe != "/home/ana/.local/bin/envguard" {
 			t.Errorf("executável da versão nova = %q", exe)
 		}
@@ -234,7 +243,7 @@ func TestT205UpdateOpensInSameWindow(t *testing.T) {
 func TestT205NoReadyOldHomeGoesOn(t *testing.T) {
 	tmp := t.TempDir()
 	app, u, done, opened, mu := updateHome(t, tmp, nil)
-	startFollower = func(string, []string, string, time.Duration) error {
+	startFollower = func(string, []string, string, int, time.Duration) error {
 		return errors.New("a versão nova não respondeu a tempo")
 	}
 	body, loc := checkAndInstall(t, u)
@@ -296,5 +305,68 @@ func TestT205FollowFlagInternal(t *testing.T) {
 		if code := app.Main(c.args); code != 2 || !strings.Contains(out.String(), "uso interno") {
 			t.Errorf("%v %q: %d %q", c.args, c.in, code, out.String())
 		}
+	}
+}
+
+// T209 (teste da rc.12): the new version learns the fixed port from the old
+// process on the same line as the token, so that it takes the port the
+// window goes to (the reserve one included); the line of a version before
+// rc.13 (only the token) still works.
+func TestT209FollowLineCarriesPort(t *testing.T) {
+	tok := strings.Repeat("ab", 32)
+	for _, c := range []struct {
+		in   string
+		port int
+		ok   bool
+	}{
+		{tok + "\n", 0, true},
+		{tok + " 23615\n", 23615, true},
+		{tok + " 0\n", 0, false},
+		{tok + " 70000\n", 0, false},
+		{tok + " porta\n", 0, false},
+		{tok + " 1 2\n", 0, false},
+	} {
+		got, port, err := readFollowToken(strings.NewReader(c.in))
+		if (err == nil) != c.ok || (c.ok && (got != tok || port != c.port)) {
+			t.Errorf("%q: %q %d %v", c.in, got, port, err)
+		}
+	}
+}
+
+// T209: without a fixed port (the system did not let the home have one), the
+// update cannot take the window to the new version: the old home stays open
+// and says to close the window and open the EnvGuard again, instead of
+// closing under a page that no longer loads.
+func TestT209UpdateWithoutFixedPortKeepsHome(t *testing.T) {
+	tmp := t.TempDir()
+	// No fixed port, as on a computer that reserves it and the reserve too.
+	_, u, done, _, _ := updateHomeOn(t, tmp, nil, -1)
+	started := false
+	startFollower = func(string, []string, string, int, time.Duration) error {
+		started = true
+		return nil
+	}
+	body, loc := checkAndInstall(t, u)
+	if loc != "" {
+		r, _ := http.Get(u[:strings.Index(u, "/h/")] + loc)
+		b, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		body = string(b)
+	}
+	if started {
+		t.Error("iniciou a versão nova sem porta fixa para a janela ir")
+	}
+	if !strings.Contains(body, "Feche esta janela e abra o EnvGuard de novo") {
+		t.Fatalf("sem o aviso na home: %s", body)
+	}
+	select {
+	case <-done:
+		t.Fatal("a home encerrou e a janela ficou sem página")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if r, err := http.Get(u + "/configuracao"); err != nil {
+		t.Fatalf("a home parou de responder: %v", err)
+	} else {
+		r.Body.Close()
 	}
 }

@@ -49,6 +49,16 @@ func (i Info) HomePort() int {
 	return win
 }
 
+// AltHomePort is the reserve port of this installation's home, for a
+// computer that does not let the home use HomePort (instance.PickPort).
+func (i Info) AltHomePort() int {
+	win, wsl := instance.AltPorts()
+	if i.WSL {
+		return wsl
+	}
+	return win
+}
+
 // Current describes this installation.
 func Current() Info {
 	host, _ := os.Hostname()

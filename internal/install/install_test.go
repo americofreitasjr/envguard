@@ -3,6 +3,8 @@ package install
 import (
 	"errors"
 	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/instance"
 )
 
 func TestDetect(t *testing.T) {
@@ -33,5 +35,17 @@ func TestDetect(t *testing.T) {
 	}
 	if (Info{ID: "windows"}).OtherSide() {
 		t.Error("o Windows não procura o WSL")
+	}
+}
+
+// T209: each side has its reserve port, apart from the fixed ones and from
+// the other side's.
+func TestAltHomePort(t *testing.T) {
+	win, wsl := Info{ID: "windows"}, Info{ID: "wsl:Ubuntu", WSL: true}
+	if win.AltHomePort() == wsl.AltHomePort() || win.AltHomePort() == win.HomePort() || wsl.AltHomePort() == wsl.HomePort() {
+		t.Fatalf("portas reserva: %d %d", win.AltHomePort(), wsl.AltHomePort())
+	}
+	if w, l := instance.AltPorts(); win.AltHomePort() != w || wsl.AltHomePort() != l {
+		t.Fatal("a porta reserva não é a do lado")
 	}
 }

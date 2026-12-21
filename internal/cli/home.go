@@ -99,10 +99,14 @@ func (a *App) runHome(args []string, startPath string) int {
 		// The new version after an update (doc 06 §29.2): the token comes
 		// from the old process by the standard input, never by an argument.
 		in, out, after := followIO()
-		tok, err := readFollowToken(in)
+		tok, port, err := readFollowToken(in)
 		if !*detached || err != nil {
 			fmt.Fprintln(stderr, "erro: --seguir-atualizacao é de uso interno da atualização; abra o EnvGuard normalmente")
 			return 2
+		}
+		if port > 0 && a.HomePort == 0 {
+			// The port the old home held and the window goes to.
+			a.HomePort = port
 		}
 		a.follow = &followChild{token: tok, out: out, after: after}
 	}
@@ -461,9 +465,17 @@ func (a *App) homePort() int {
 	if p, err := strconv.Atoi(os.Getenv("ENVGUARD_HOME_PORT")); err == nil && p > 0 && p < 65536 {
 		return p
 	}
-	// One port per installation (doc 06 §20.5): Windows 47613, WSL 47614.
-	return install.Current().HomePort()
+	// One port per installation (doc 06 §20.5): Windows 47613, WSL 47614;
+	// the reserve one when the system does not let the home use it.
+	return pickedHomePort()
 }
+
+// pickedHomePort is the fixed port of this installation, looked at once per
+// process (instance.PickPort).
+var pickedHomePort = sync.OnceValue(func() int {
+	i := install.Current()
+	return instance.PickPort(i.HomePort(), i.AltHomePort())
+})
 
 // homeStatus reads the device on every page load; it exposes no secret.
 func (a *App) homeStatus() homepage.Status {

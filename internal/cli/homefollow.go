@@ -27,7 +27,9 @@ import (
 //  1. lets go of the fixed port and of the control port of --fechar;
 //  2. starts the new version apart from itself (home --janela
 //     --seguir-atualizacao) and gives it a one-time token by its standard
-//     input: never in an argument, a variable or a file;
+//     input: never in an argument, a variable or a file. The fixed port goes
+//     on the same line, so that the new one takes exactly the port the
+//     window will go to (it may be the reserve one, instance.PickPort);
 //  3. waits for its "pronto" (the new home serves and holds the fixed port);
 //  4. sends its window to http://127.0.0.1:<porta fixa>/seguir/<token>
 //     (homepage.Server.Follow) and closes once the window went there, or
@@ -85,22 +87,35 @@ func quietStdout() {
 	}
 }
 
-// readFollowToken reads the one-time token the old process writes on the
-// standard input: 64 hexadecimal characters and a line end, within 10 s.
-func readFollowToken(r io.Reader) (string, error) {
+// readFollowToken reads the line the old process writes on the standard
+// input, within 10 s: the one-time token (64 hexadecimal characters) and,
+// from v0.5.0-rc.13 on, a space and the fixed port; port is 0 without it.
+func readFollowToken(r io.Reader) (token string, port int, err error) {
+	bad := errors.New("uso interno da atualização; abra o EnvGuard normalmente")
 	got := make(chan string, 1)
 	go func() {
-		line, _ := bufio.NewReader(io.LimitReader(r, 80)).ReadString('\n')
+		line, _ := bufio.NewReader(io.LimitReader(r, 90)).ReadString('\n')
 		got <- strings.TrimSpace(line)
 	}()
 	select {
-	case tok := <-got:
-		if b, err := hex.DecodeString(tok); err != nil || len(b) != 32 {
-			return "", errors.New("uso interno da atualização; abra o EnvGuard normalmente")
+	case line := <-got:
+		f := strings.Fields(line)
+		if len(f) < 1 || len(f) > 2 {
+			return "", 0, bad
 		}
-		return tok, nil
+		if b, err := hex.DecodeString(f[0]); err != nil || len(b) != 32 {
+			return "", 0, bad
+		}
+		if len(f) == 2 {
+			p, err := strconv.Atoi(f[1])
+			if err != nil || p <= 0 || p > 65535 {
+				return "", 0, bad
+			}
+			port = p
+		}
+		return f[0], port, nil
 	case <-time.After(10 * time.Second):
-		return "", errors.New("uso interno da atualização; abra o EnvGuard normalmente")
+		return "", 0, bad
 	}
 }
 
@@ -125,9 +140,9 @@ func followExe(exe string) string {
 }
 
 // startFollower starts the new version apart from this process, gives it the
-// token and waits up to wait for its "pronto". The new process is never
-// waited for afterwards. Replaced in tests.
-var startFollower = func(exe string, args []string, token string, wait time.Duration) error {
+// token and the fixed port and waits up to wait for its "pronto". The new
+// process is never waited for afterwards. Replaced in tests.
+var startFollower = func(exe string, args []string, token string, port int, wait time.Duration) error {
 	cmd := exec.Command(exe, args...)
 	appwindow.Detach(cmd)
 	in, err := cmd.StdinPipe()
@@ -145,7 +160,7 @@ var startFollower = func(exe string, args []string, token string, wait time.Dura
 		_ = cmd.Process.Kill()
 		go func() { _ = cmd.Wait() }()
 	}
-	_, werr := io.WriteString(in, token+"\n")
+	_, werr := io.WriteString(in, token+" "+strconv.Itoa(port)+"\n")
 	_ = in.Close()
 	if werr != nil {
 		stop()
@@ -204,10 +219,11 @@ func (u *homeUpdate) handOver(version, exe string) (string, error) {
 	u.mu.Unlock()
 	h := u.hand
 	if h == nil || h.srv == nil || h.srv.FixedPort() <= 0 {
-		// No fixed port to hand over: this home closes and the next
-		// `envguard` opens the new version.
-		u.finish()
-		return "Atualizado para " + v + ". Abra o EnvGuard de novo para usar a versão nova.", nil
+		// No fixed port to hand over: the window has nowhere to go. This
+		// home stays open, so that the window shows the message and not a
+		// page that does not load (teste da rc.12); it closes with the
+		// window, and the next `envguard` opens the new version.
+		return "Atualizado para " + v + ". Feche esta janela e abra o EnvGuard de novo para usar a versão nova.", nil
 	}
 	port := h.srv.FixedPort()
 	token, err := followToken()
@@ -222,7 +238,7 @@ func (u *homeUpdate) handOver(version, exe string) (string, error) {
 	if h.stopControl != nil {
 		h.stopControl()
 	}
-	if err := startFollower(followExe(exe), args, token, followReadyWait); err != nil {
+	if err := startFollower(followExe(exe), args, token, port, followReadyWait); err != nil {
 		if e := h.srv.TakeFixedAgain(); e != nil {
 			fmt.Fprintf(stderr, "EnvGuard: aviso: esta home não voltou a atender o próximo envguard: %v\n", e)
 		}
