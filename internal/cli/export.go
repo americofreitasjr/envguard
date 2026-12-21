@@ -86,19 +86,14 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	}
 
 	var req *request.Request
-	if op == opExport {
-		if len(abs) != 1 {
-			return "", errors.New("a exportação de um arquivo é de um arquivo só")
+	// In the home, the request's git questions go in one job of the git
+	// queue (see newRequest).
+	if a.oneGitJob(func(b *App) { req, err = b.exportRequest(op, abs) }) {
+		if err != nil {
+			return "", err
 		}
-		req, err = request.New(op, abs[0], nil)
-	} else {
-		req, err = request.NewBatch(op, abs, nil)
-		if err == nil {
-			a.labelFiles(req)
-		}
-	}
-	if err != nil {
-		return "", fmt.Errorf("preparar pedido: %w", err)
+	} else if req, err = a.exportRequest(op, abs); err != nil {
+		return "", err
 	}
 	if op == opExport {
 		// A vault file is named by its project, not by the vault folder
@@ -314,6 +309,27 @@ func (a *App) vaultFileOf(file string) (vaultFile, bool) {
 // manual) and marks a request started on the home (the App of the home sends
 // the vault, a.send): "Quem pediu" starts with the home, and the folder the
 // home was opened in, which says nothing about the request, leaves the
+
+// exportRequest makes the request of an export: one file, or a batch.
+func (a *App) exportRequest(op string, abs []string) (*request.Request, error) {
+	if op == opExport {
+		if len(abs) != 1 {
+			return nil, errors.New("a exportação de um arquivo é de um arquivo só")
+		}
+		req, err := request.New(op, abs[0], nil)
+		if err != nil {
+			return nil, fmt.Errorf("preparar pedido: %w", err)
+		}
+		return req, nil
+	}
+	req, err := request.NewBatch(op, abs, nil)
+	if err != nil {
+		return nil, fmt.Errorf("preparar pedido: %w", err)
+	}
+	a.labelFiles(req)
+	return req, nil
+}
+
 // details (reteste da terceira rodada de QA, item 5).
 func (a *App) pageReq(req *request.Request, err error) (*request.Request, error) {
 	if err != nil || req == nil {

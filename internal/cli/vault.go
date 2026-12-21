@@ -213,8 +213,15 @@ func twinWarning(t encTarget) string {
 }
 
 // newRequest describes an operation on t, with the vault details (doc 05).
-func (a *App) newRequest(op string, t encTarget, argv []string) (*request.Request, error) {
-	req, err := request.New(op, t.Path, argv)
+func (a *App) newRequest(op string, t encTarget, argv []string) (req *request.Request, err error) {
+	// In the home, every git question of the request (the vault's and the
+	// project folder's) goes in one job of the git queue, not one round per
+	// question: opening the editor waited for eight rounds (achado do autor
+	// no teste da rc.10).
+	if a.oneGitJob(func(b *App) { req, err = b.newRequest(op, t, argv) }) {
+		return req, err
+	}
+	req, err = request.New(op, t.Path, argv)
 	if err != nil {
 		return nil, err
 	}
@@ -307,6 +314,12 @@ func (a *App) commitRels(repo *vault.Repo, msg string, rels []string) {
 func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
 	repo := a.vaultRepo(dev)
 	if repo.Remote == "" {
+		return true
+	}
+	// In the home, a sync of the last minute is enough: the home syncs when
+	// it opens and on Sincronizar, and waiting for the network again made
+	// opening the editor slow (achado do autor no teste da rc.10).
+	if a.send != nil && a.send.syncedWithin(recentSync) {
 		return true
 	}
 	var err error

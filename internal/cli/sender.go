@@ -373,6 +373,29 @@ func (a *App) inGit(fn func(b *App)) {
 	<-a.send.job(func() { fn(b) })
 }
 
+// oneGitJob runs fn in a single job of the git queue, when a is in the home
+// and not already in the worker; it reports whether it did. fn gets a copy
+// that asks git itself, so all its git questions go in that one round.
+func (a *App) oneGitJob(fn func(b *App)) bool {
+	if a.send == nil || a.send.wake == nil || a.gitLive || a.send.inJob.Load() {
+		return false
+	}
+	a.inGit(fn)
+	return true
+}
+
+// recentSync is how old a sync of the home may be for an edit to skip
+// syncing again.
+const recentSync = time.Minute
+
+// syncedWithin reports whether a round synced with the repository less than
+// d ago.
+func (q *gitQueue) syncedWithin(d time.Duration) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return !q.lastSync.IsZero() && time.Since(q.lastSync) < d
+}
+
 // live is a copy of a that asks git itself, for the worker.
 func (a *App) live() *App {
 	a.regc() // the copy shares the registry's cache
