@@ -49,6 +49,12 @@ Os dois são descartáveis, fora do ramo da release, só com valores canário.
 
 Se o passo 2 falhar no iPhone, a proposta do celular cai como está, e o relatório diz o que sobra (só aviso, aprovação no computador).
 
+## Protótipos prontos (21/12/2026)
+
+- **Código:** ramo local `spike/s13`, em `cmd/s13wails` e `cmd/s13phone` (fora do ramo da release).
+- **P1:** `s13-wails.exe` compilado daqui com `GOOS=windows CGO_ENABLED=0` (Wails v2.17.4): **15 MB**, contra 16 MB do `envguard.exe` sozinho, porque o protótipo leva só parte do EnvGuard. A compilação para Linux falhou sem `pkg-config` e `webkit2gtk`, o que confirma o A4: no Linux e no macOS o Wails exige CGO e o WebKit instalado na máquina que compila. A janela abre a página de aprovação real (`internal/release`), servida em `127.0.0.1`, e mostra no rodapé o código de teste e os objetos que o Wails põe na página.
+- **P2:** página em `https://americofreitasjr.github.io/envguard-s13/` (repositório público de teste `envguard-s13`, a apagar no fim) e o programa `s13phone` (`parear` e `pedir`). O Web Push usa a `SherClockHolmes/webpush-go` v1.4.0; a passkey é conferida com o `go-webauthn` que já usamos. No pareamento, o desafio da passkey é o hash do código de 6 caracteres e o tópico do ntfy vem do código: aceitável só no protótipo (num produto, o desafio viria do computador por QR).
+
 ## O que o protótipo precisa do autor
 
 - **P1:** baixar o módulo Go do Wails (proxy do Go) para o protótipo; rodar o `.exe` no Windows.
