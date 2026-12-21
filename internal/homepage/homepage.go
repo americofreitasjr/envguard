@@ -271,6 +271,8 @@ type Server struct {
 	Notice      func() string
 	OrganizeTag func(rel, tag string) (string, error)
 	SetTag      func(file, tag string) (string, error)
+	// RenameFile renames a protected file of the vault (doc 06 §36.1).
+	RenameFile func(file, name string) (string, error)
 	// FolderDefault and SetDefault: the default file of a folder (doc 06 §22).
 	FolderDefault func(dir string) FolderDefault
 	SetDefault    func(dir, file string) (string, error)
@@ -545,6 +547,8 @@ type pageData struct {
 	Link       *linkView      // "Ligar a um projeto" modal
 	TagEdit    *tagView       // "Trocar tag" modal
 	CanTag     bool
+	RenameEdit *renameView // "Renomear" modal of a file (doc 06 §36.1)
+	CanRename  bool
 	CanDelete  bool
 	DeleteList []deleteItem // "Excluir…" (doc 06 §16): nothing checked
 	DeleteOne  *deleteItem  // "Excluir…" of one row
@@ -998,6 +1002,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/enviar/apagar", s.action(host, base, "/projetos", s.removeOriginal))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
+	mux.HandleFunc(base+"/renomear", s.renameFile(host, base))
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
 	mux.HandleFunc(base+"/projeto/renomear", s.renameProject(host, base))
 	mux.HandleFunc(base+"/projeto/juntar", s.joinProject(host, base))
@@ -1710,6 +1715,15 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 			s.fillLigar(&d, r, "", true)
 			d.LigarError, d.Error = d.Error, ""
 		}
+		if err != nil && r.URL.Path == base+"/renomear" {
+			f := r.PostFormValue("arquivo")
+			d.RenameEdit = &renameView{File: f, Name: filepath.Base(f), Typed: r.PostFormValue("nome")}
+			for _, rw := range d.Rows {
+				if rw.File == f {
+					d.RenameEdit.Name = rw.Rel
+				}
+			}
+		}
 		if err != nil && strings.HasSuffix(r.URL.Path, "/tag") {
 			f := r.PostFormValue("arquivo")
 			d.TagEdit = &tagView{File: f, Name: filepath.Base(f), Tag: r.PostFormValue("tag"), Suggest: envfile.SuggestTag(filepath.Base(f))}
@@ -2081,6 +2095,14 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			for _, rw := range d.Rows {
 				if rw.File == f {
 					d.TagEdit = &tagView{File: rw.File, Name: rw.Rel, Tag: rw.Tag, Suggest: envfile.SuggestTag(filepath.Base(rw.File))}
+				}
+			}
+		}
+		d.CanRename = s.RenameFile != nil && st.Configured
+		if f := q.Get("renomear-arquivo"); f != "" && d.CanRename {
+			for _, rw := range d.Rows {
+				if rw.File == f && rw.Entry != "" {
+					d.RenameEdit = &renameView{File: rw.File, Name: rw.Rel, Typed: strings.TrimSuffix(filepath.Base(rw.File), ".enc")}
 				}
 			}
 		}

@@ -99,6 +99,7 @@ var typeLabels = map[string]string{
 	"exported":         "exportado",
 	"organize":         "organizado",
 	"tag":              "tag trocada",
+	"rename":           "renomeado",
 	"vault":            "cofre",
 	"projects":         "projetos",
 	"updated":          "atualizado",

@@ -56,6 +56,10 @@ type upFile struct {
 	// From is the first folder of the exported zip it came in (doc 06
 	// §33.4), shown on Conferir as a suggestion of project.
 	From string
+	// Template marks a model file name (.env.example…); SaveAs is the name
+	// it is kept as in the project, "" for the name sent (doc 06 §36.2).
+	Template bool
+	SaveAs   string
 }
 
 type pendingUpload struct {
@@ -131,6 +135,9 @@ func cleanName(name string) string {
 
 func newUpFile(name string, data []byte) *upFile {
 	f := &upFile{Name: cleanName(name), data: data}
+	if f.Template = envfile.IsTemplate(f.Name); f.Template {
+		f.SaveAs = ".env"
+	}
 	plain, err := envfile.ParsePlain(data)
 	if err != nil {
 		f.Err = "não é um .env válido (" + err.Error() + ")"
@@ -471,6 +478,13 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		}
 		f.Tag = tag
 		f.Default = s.SetDefault != nil && r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
+		if f.Template {
+			f.SaveAs = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("nome-%d", i)))
+			if err := checkSaveAs(f.SaveAs); err != nil {
+				f.DirErr, bad = err.Error(), true
+				continue
+			}
+		}
 	}
 	marked := map[string]string{}
 	for _, f := range p.files {
@@ -517,6 +531,10 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			name, final := "", path.Base(f.Rel)
 			if orig := f.Name + ".enc"; orig != final {
 				name, final = orig, orig
+			}
+			if f.SaveAs != "" {
+				name = strings.TrimSuffix(f.SaveAs, ".enc") + ".enc"
+				final = name
 			}
 			_, err := s.OrganizeLink(f.Rel, f.Project, f.Dir, name, f.Tag, false)
 			if err == nil {
@@ -624,7 +642,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New, Default: f.Default, From: f.From})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
 		if f.Err == "" {
 			v.Valid++
 		}
@@ -706,6 +724,9 @@ func (s *Server) keepLines(p *pendingUpload, r *http.Request) {
 		f.Dir = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))
 		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		f.Default = r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
+		if f.Template {
+			f.SaveAs = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("nome-%d", i)))
+		}
 		f.New = asked && pick == "nova"
 		f.Project = ""
 		if asked && pick != "nova" && pick != "" && s.knownProject(pick) {
@@ -766,4 +787,20 @@ func (s *Server) uploadFolder(r *http.Request) (string, error) {
 	f := p.files[line]
 	f.Dir, f.New, f.Project, f.DirErr = dir, true, "", ""
 	return "", nil
+}
+
+// checkSaveAs refuses a "Guardar como" name that is not a plain file name
+// (doc 06 §36.2). Empty keeps the name sent.
+func checkSaveAs(name string) error {
+	n := strings.TrimSuffix(name, ".enc")
+	if name == "" {
+		return nil
+	}
+	if n == "" || n == "." || n == ".." || strings.ContainsAny(n, `/\`) || len(n) > 116 {
+		return fmt.Errorf("nome inválido: %q", name)
+	}
+	if envfile.IsTemplate(n) {
+		return fmt.Errorf("%s é nome de arquivo modelo; escolha outro, como .env, ou deixe vazio para manter", n)
+	}
+	return nil
 }

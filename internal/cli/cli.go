@@ -1581,7 +1581,7 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 		return argvLine(ev.Fields["argv"])
 	case "executed":
 		return argvLine(ev.Fields["argv"])
-	case "edited", "exported", "deleted", "init", "tag", "organize", "vault", "encrypt":
+	case "edited", "exported", "deleted", "init", "tag", "rename", "organize", "vault", "encrypt":
 		if n, ok := ev.Fields["files"].([]any); ok {
 			return count(len(n), "arquivo", "arquivos")
 		}

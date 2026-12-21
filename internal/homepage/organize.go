@@ -110,6 +110,28 @@ func (s *Server) withProjectName(msg string) string {
 	return msg
 }
 
+// renameView is the "Renomear" modal of a file (doc 06 §36.1): Typed is
+// the new name, without .enc.
+type renameView struct {
+	File, Name, Typed string
+}
+
+func (s *Server) renameFile(host, base string) http.HandlerFunc {
+	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
+		if s.RenameFile == nil || !s.status().Configured {
+			return "", errNotFound
+		}
+		msg, err := s.RenameFile(r.PostFormValue("arquivo"), r.PostFormValue("nome"))
+		if err != nil {
+			return "", err
+		}
+		if msg == "" {
+			msg = "O nome continua o mesmo."
+		}
+		return msg, nil
+	})
+}
+
 func (s *Server) setTag(host, base string) http.HandlerFunc {
 	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.SetTag == nil || !s.status().Configured {

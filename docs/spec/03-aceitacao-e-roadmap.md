@@ -295,6 +295,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T207 | Pedido da home sem resposta guardada (doc 06 §25.8) | Sem nada guardado sobre a pasta, o pedido vai sem os detalhes do git (a pasta do projeto continua), sem esperar, e pede à fila que pergunte; o pedido seguinte traz os detalhes. Nada disso vai para o disco |
 | T208 | Editar pela home sem sincronizar antes (doc 05 §5, doc 06 §25.8) | Pela home, editar não sincroniza nem espera o repositório; no terminal, o `edit` tenta sincronizar antes |
 | T209 | Porta fixa reservada pelo sistema e Atualizar sem porta fixa (doc 06 §20.11 e §29.13, teste da rc.12) | Porta que não aceita escuta e onde ninguém responde dá lugar à porta reserva (23613/23614, teste 23615/23616), fora das faixas efêmeras; porta livre ou com outra home respondendo continua; a versão antiga passa a porta fixa à nova na linha do código (`<código> <porta>`), e a linha só com o código continua valendo; porta inválida recusa; sem porta fixa, o Atualizar não inicia a versão nova, a home antiga continua aberta e diz para fechar a janela e abrir de novo |
+| T210 | Renomear um arquivo do cofre pela home (doc 06 §36.1) | O arquivo muda de nome no cofre com o mesmo conteúdo cifrado e a mesma tag, com commit e auditoria `rename`; o padrão que apontava para ele passa ao nome novo; nenhum valor na página nem na auditoria; sem CSRF ou com outro `Host`, recusado |
+| T211 | Renomear para nome que o projeto já tem, nome inválido ou nome de modelo (doc 06 §36.1) | Recusado com o motivo, nada muda no cofre nem na auditoria |
+| T212 | Enviar arquivo com nome de modelo (doc 06 §36.2) | Conferir mostra o aviso e Guardar como `.env`; ao ir para um projeto, o arquivo fica com o nome escolhido; vazio mantém o nome enviado; outro nome de modelo é recusado na linha |
 
 ## 4. Spikes antes do código
 

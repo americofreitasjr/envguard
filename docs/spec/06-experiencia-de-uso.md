@@ -1964,3 +1964,41 @@ T201 a T204 (doc 03).
 
 - **78. Esperar o acesso na home do WSL**, sincronizando sozinho. Recomendado: **sim**. Era o "fora desta entrega" do §20.11.
 - **79. Propostas que não vêm do remote lido aqui vêm sempre desmarcadas.** Recomendado: **sim**.
+
+## 36. Renomear arquivo e nome de modelo no envio (issue #28)
+
+> Status: **implementado em 21/12/2026**, a pedido do autor, no teste da rc.13. Telas na página "#28 · Renomear arquivo e nome de modelo no envio" do Figma.
+
+**Origem.** O autor enviou pela home um `.env.example` com segredos de verdade. O arquivo virou `.env.example.enc`, e o `run` sem tag não o achou. Na home não havia como renomear o arquivo: a saída era excluir e enviar de novo.
+
+### 36.1 Renomear…
+
+- **Onde:** na linha do arquivo em Projetos, ao lado de **Trocar tag…**. Aparece só para arquivos no cofre. Um arquivo do modelo antigo, na pasta do projeto, usa antes **Mover para o cofre**.
+- **Modal:** "Renomear `<nome>`", com o campo **Nome novo**, já preenchido com o nome atual sem `.enc`. A home acrescenta o `.enc`.
+- **Recusa** (o modal reabre com o motivo e o que foi digitado):
+  - nome inválido (vazio, com `/` ou `\`, ou com mais de 120 caracteres);
+  - nome de modelo (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`): "esse nome é de arquivo modelo, que o EnvGuard trata como exemplo sem segredos; escolha outro, como .env";
+  - nome que o projeto já tem: "o projeto já tem `<nome>`; escolha outro nome". Nunca sobrescreve.
+- **Efeito:**
+  - o arquivo muda de nome no cofre, com o conteúdo cifrado e a tag iguais;
+  - há um commit no cofre ("renomear") e envio ao repositório pela fila;
+  - a auditoria registra `rename` com o caminho, o nome antigo e o novo;
+  - se o arquivo era o padrão do projeto (ou da pasta, sem registro), o padrão passa para o nome novo.
+- **Aprovação:** não pede, como Trocar tag (decisão 15) e Usar como padrão (§22.4), porque não revela valores. A aprovação do `run` continua mostrando o arquivo usado. Se o padrão mudou de nome, ela mostra o aviso de padrão trocado desde o último uso.
+- **Mensagem:** "`<antigo>` agora se chama `<novo>`." Quando o nome novo é `.env.enc`, acrescenta: "envguard run -- <comando>, sem tag, usa este arquivo."
+
+### 36.2 Nome de modelo no envio
+
+- Na tela **Conferir: tag e projeto**, um arquivo com nome de modelo ganha o aviso "**.env.example é nome de arquivo modelo.** Se tem segredos, guarde com outro nome." e o campo **Guardar como**.
+- O campo vem preenchido com `.env`. Vazio, o arquivo fica com o nome enviado, como a pessoa decidiu.
+- O nome vale quando o arquivo vai para um projeto. Sem projeto, o arquivo fica em A organizar com o nome enviado e, depois de ligado, usa **Renomear…**.
+- Um nome inválido ou outro nome de modelo é recusado na própria linha, antes de guardar.
+
+### 36.3 Testes
+
+T210 a T212 (doc 03).
+
+### 36.4 Decisões
+
+- **80. Renomear sem aprovação**, como Trocar tag. Adotado.
+- **81. Guardar como `.env` por padrão** para nome de modelo no envio, com o campo editável. Adotado.

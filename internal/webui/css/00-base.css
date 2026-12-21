@@ -139,6 +139,7 @@ body:has(> .app) > .app > main, body:has(> .app) > .app > aside { overflow-y:aut
 /* Projeto no envio de arquivos: escolhido pelo nome; a pasta só para um projeto novo */
 .upproj { display:flex; flex-direction:column; gap:6px; }
 .upproj select { height:40px; width:100%; }
+.upmodelo { margin-top:8px; padding:8px 10px; border:1px solid var(--warn-line); border-radius:8px; background:var(--warn-bg); color:var(--warn-ink); font-size:13px; display:flex; flex-direction:column; gap:6px; }
 @supports selector(:has(*)) {
   .upproj .upnova { display:none; }
   .upproj:has(option[value=nova]:checked) .upnova { display:block; }

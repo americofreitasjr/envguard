@@ -70,6 +70,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-06 | Enviar um ou vários `.env` (ou um arquivo exportado) pelo navegador | Projetos → Enviar arquivos ou Adicionar arquivo… | não |
 | UC-07 | Ligar um arquivo de "A organizar" a um projeto | Projetos | não |
 | UC-08 | Trocar a tag de um arquivo | Projetos | não |
+| UC-38 | Renomear um arquivo | Projetos | não |
 | UC-09 | Ver os nomes das variáveis | Projetos | não |
 | UC-10 | Rodar um comando com os segredos | `envguard run` | sim |
 | UC-11 | Escolher o arquivo pela tag | `envguard run <tag>` | sim |
@@ -216,7 +217,9 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Enviar arquivos](img/16-enviar-modal.png)
 
-Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e escolher o projeto pelo nome, na lista. A ajuda é uma linha ("Tag: o ambiente (dev, prd…) usado em `envguard run <tag>`."); o resto fica em **Mais sobre tag e padrão**. Para um projeto que ainda não existe, escolha **Projeto novo, numa pasta…** e use **Escolher a pasta…**: o seletor de pastas (UC-36) abre e volta ao Conferir com a pasta escolhida, sem perder o que você já tinha marcado. **Colar um caminho** continua valendo (aceita `~`). A pasta não pode ser a raiz, a pasta pessoal, a pasta de um projeto que já existe nem uma pasta dentro dela: nesse caso, escolha o projeto na lista. Com **Escolher depois**, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar (UC-32): um por projeto, e só com um projeto escolhido.
+Na tela **Conferir: tag e projeto**, cada arquivo mostra quantas variáveis tem e a tag sugerida pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir a tag (a–z, 0–9, `-` e `_`) e escolher o projeto pelo nome, na lista. A ajuda é uma linha ("Tag: o ambiente (dev, prd…) usado em `envguard run <tag>`."); o resto fica em **Mais sobre tag e padrão**. Para um projeto que ainda não existe, escolha **Projeto novo, numa pasta…** e use **Escolher a pasta…**: o seletor de pastas (UC-36) abre e volta ao Conferir com a pasta escolhida, sem perder o que você já tinha marcado. **Colar um caminho** continua valendo (aceita `~`). A pasta não pode ser a raiz, a pasta pessoal, a pasta de um projeto que já existe nem uma pasta dentro dela: nesse caso, escolha o projeto na lista. Com **Escolher depois**, o arquivo fica em **A organizar**. Se o projeto já tiver um arquivo com o mesmo nome ou a mesma tag, ele também fica em "A organizar", para você decidir lá. **Deixar tudo em A organizar** pula a escolha. A coluna **Padrão** marca o arquivo que `envguard run -- <comando>`, sem tag, vai usar (UC-32): um por projeto, e só com um projeto escolhido. Um arquivo com nome de modelo (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`) mostra o aviso "**.env.example é nome de arquivo modelo.** Se tem segredos, guarde com outro nome." e o campo **Guardar como**, já com `.env`. O nome vale quando o arquivo vai para um projeto; vazio, fica o nome enviado.
+
+![Conferir com nome de modelo](img/175-enviar-nome-modelo.png)
 
 ![Conferir tag e projeto](img/17-enviar-conferir.png)
 
@@ -233,7 +236,7 @@ Em "A organizar", um arquivo com o mesmo nome de outro que já está lá ganha u
 A lista de **Projetos** mostra um bloco por **projeto**, com o nome que você escolheu, as tags dos arquivos, quantas pastas ele tem e quantos arquivos. O registro dos projetos fica no cofre, então é o mesmo em todos os computadores (Windows, WSL, outro computador). Dentro de cada bloco:
 
 - **Pastas:** onde o projeto está em cada computador. As deste computador vêm primeiro, com o selo **este computador** e **Remover**; as de outros computadores aparecem apagadas, só para informação. **+ Adicionar pasta deste computador…** abre o seletor de pastas (UC-36).
-- **Arquivos:** ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-32), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Usar como padrão**, **Exportar…**, **Excluir…**). Um projeto sem arquivos mostra "Nenhum arquivo neste projeto…".
+- **Arquivos:** ordenados pela tag (`dev`, `hml`, `stg`, `prd`, as outras em ordem alfabética e, por último, os sem tag), cada um com a tag, o selo **padrão** (UC-32), quantas variáveis tem, o estado, o último uso e as ações (**Editar**, **Trocar tag…**, **Renomear…**, **Usar como padrão**, **Exportar…**, **Excluir…**). Um projeto sem arquivos mostra "Nenhum arquivo neste projeto…".
 - **Último uso** conta só o que aconteceu: "aberto" quando a edição foi aprovada e fechada sem salvar, "editado" quando salvou, e o `run` só quando foi aprovado. Pedido negado, cancelado ou expirado não conta. Registros antigos continuam como "editor".
 
 No cabeçalho do bloco ficam **Renomear** (o nome aparece em todos os computadores e na aprovação; dois projetos não podem ter o mesmo nome) e **Juntar com outro…**, para quando dois projetos são o mesmo. O cartão também tem **Adicionar arquivo…** ([seção 4](#4-enviar-arquivos-env-pelo-navegador)), **Exportar…** (os arquivos do projeto, [seção 8](#8-exportar)) e **Remover do cofre…** (UC-24). Um arquivo antigo que ainda está na pasta do projeto tem **Mover para o cofre**.
@@ -267,6 +270,10 @@ O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas a
 ![Ligar a um projeto](img/20-ligar-modal.png)
 
 **UC-08 · Trocar a tag.** **Trocar tag…** muda a tag sem pedir aprovação (não revela valores), e a troca fica na auditoria. Num mesmo projeto, duas tags não se repetem; vazio significa sem tag.
+
+**UC-38 · Renomear um arquivo.** **Renomear…**, na linha de um arquivo do cofre, abre o modal com o nome atual. Escreva o nome novo sem o `.enc`, que a home acrescenta. O conteúdo cifrado e a tag não mudam, nada pede aprovação, e a troca fica na auditoria ("renomeado"). Se o arquivo era o padrão do projeto, o padrão vai junto: ".env.example.enc agora se chama .env.enc. Ele continua o padrão: envguard run -- <comando>, sem tag, usa este arquivo." O modal recusa um nome que o projeto já tem, um nome com `/` ou `\` e os nomes de modelo (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`). Um arquivo guardado na pasta do projeto (modelo antigo) precisa antes de **Mover para o cofre**.
+
+![Renomear um arquivo, com o nome recusado](img/176-renomear-arquivo.png)
 
 ![Trocar a tag](img/21-trocar-tag.png)
 
