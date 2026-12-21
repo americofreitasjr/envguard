@@ -327,6 +327,9 @@ func TestHomeFitsWindow(t *testing.T) {
 		"body:has(> .app) { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }",
 		"body:has(> .app) > .app { flex:1; min-height:0; }",
 		"body:has(> .app) > .app > main, body:has(> .app) > .app > aside { overflow-y:auto; }",
+		// The scroll left inside the home has its look (teste da rc.12).
+		"::-webkit-scrollbar-thumb { background:var(--border);",
+		"::-webkit-scrollbar-track { background:transparent;",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("00-base.css sem %q", want)
