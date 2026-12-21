@@ -160,7 +160,14 @@ func TestHomeRequestWithoutCacheAsksForNextTime(t *testing.T) {
 	if req.GitRemote != "" || req.GitHead != "" || req.EncUncommitted {
 		t.Errorf("sem resposta guardada, o pedido trouxe detalhes do git: %+v", req)
 	}
-	if req.ProjectRoot != tmp {
+	// The same folder, whatever its spelling (/private/var on macOS, short
+	// names on Windows: release da rc.12).
+	same := func(a, b string) bool {
+		ra, err1 := filepath.EvalSymlinks(a)
+		rb, err2 := filepath.EvalSymlinks(b)
+		return a == b || (err1 == nil && err2 == nil && strings.EqualFold(ra, rb))
+	}
+	if !same(req.ProjectRoot, tmp) {
 		t.Errorf("pasta do projeto: %q, quero %q", req.ProjectRoot, tmp)
 	}
 	q.reqs.mu.Lock()
