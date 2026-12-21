@@ -2,6 +2,25 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.12 — 21/12/2026
+
+### O que mudou
+
+#### Correções
+* **Editor abre sem esperar o git.** Pela home, o pedido de aprovação usa o que o EnvGuard já guardou do repositório, e abrir o editor não sincroniza o cofre antes; o envio continua em segundo plano.
+* **Sem barra de rolagem na home.** A página cabe na janela; só o conteúdo rola quando não cabe.
+* **"Fechar o EnvGuard"** no lugar de "Encerrar a home", no menu e nos avisos.
+* **Gerar senha, Ligar todas e o limpar do setup voltam a funcionar.**
+* **Segundo computador:** Projetos mostra os arquivos do cofre logo depois do setup, sem o aviso de "novo formato".
+* **Recuperação:** depois de "Perdi meu computador", o Cofre mostra o próximo passo (tirar o acesso do computador perdido).
+* **Conectar o repositório** envia tudo sozinho, sem precisar de "Tentar de novo".
+* Textos e visual: nome do projeto sem maiúscula, "1 evento", Procurar na mesma linha, links no visual do EnvGuard, modais sem contorno preto e o aviso do repositório criado uma vez só.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.11. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.12
+
 ## v0.5.0-rc.11 — 20/12/2026
 
 ### O que mudou
