@@ -85,28 +85,25 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 		parsed[p] = enc
 	}
 
-	var req *request.Request
-	// In the home, the request's git questions go in one job of the git
-	// queue (see newRequest).
-	if a.oneGitJob(func(b *App) { req, err = b.exportRequest(op, abs) }) {
-		if err != nil {
-			return "", err
-		}
-	} else if req, err = a.exportRequest(op, abs); err != nil {
+	// In the home, the request's git details never wait for git (see
+	// newRequest).
+	g := a.reqGit()
+	req, err := a.exportRequest(op, abs, g)
+	if err != nil {
 		return "", err
 	}
 	if op == opExport {
 		// A vault file is named by its project, not by the vault folder
 		// (achado 60 da bateria de QA).
 		if name, ok := a.organizeName(abs[0]); ok {
-			req.SetProject("", "", projects.OrganizeDir+"/"+name)
+			req.SetProjectWith("", "", projects.OrganizeDir+"/"+name, g)
 			req.Project = organizeLabel
 		} else if vf, ok := a.vaultFileOf(abs[0]); ok {
 			projectFile := ""
 			if vf.Folder != "" {
 				projectFile = filepath.Join(vf.Folder, filepath.FromSlash(vf.Rel))
 			}
-			req.SetProject(vf.Folder, projectFile, vf.Entry+"/"+vf.Rel)
+			req.SetProjectWith(vf.Folder, projectFile, vf.Entry+"/"+vf.Rel, g)
 			req.Project = vf.Name
 		}
 	}
@@ -311,18 +308,18 @@ func (a *App) vaultFileOf(file string) (vaultFile, bool) {
 // home was opened in, which says nothing about the request, leaves the
 
 // exportRequest makes the request of an export: one file, or a batch.
-func (a *App) exportRequest(op string, abs []string) (*request.Request, error) {
+func (a *App) exportRequest(op string, abs []string, g request.Git) (*request.Request, error) {
 	if op == opExport {
 		if len(abs) != 1 {
 			return nil, errors.New("a exportação de um arquivo é de um arquivo só")
 		}
-		req, err := request.New(op, abs[0], nil)
+		req, err := request.NewWith(op, abs[0], nil, g)
 		if err != nil {
 			return nil, fmt.Errorf("preparar pedido: %w", err)
 		}
 		return req, nil
 	}
-	req, err := request.NewBatch(op, abs, nil)
+	req, err := request.NewBatchWith(op, abs, nil, g)
 	if err != nil {
 		return nil, fmt.Errorf("preparar pedido: %w", err)
 	}

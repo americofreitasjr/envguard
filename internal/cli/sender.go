@@ -82,26 +82,25 @@ type gitQueue struct {
 	// network is used.
 	local sync.Mutex
 
-	mu       sync.Mutex
-	queue    []gitEvent
-	inRound  bool
-	idle     *sync.Cond
-	alert    string
-	closing  bool
-	started  bool
-	exited   bool
-	inJob    atomic.Bool // a job runs: a request it makes asks git in place
-	wake     chan struct{}
-	jobWake  chan struct{} // a job came: it does not wait for the interval
-	closeCh  chan struct{}
-	stopped  chan struct{}
-	snap     atomic.Pointer[gitSnapshot]
-	book     *gitinfo.Book
-	hold     sync.Mutex // tests hold it to pause the worker between rounds
-	onRound  func(start time.Time, commits, syncs int)
-	commits  int // rounds' commits and syncs, for the tests
-	syncs    int
-	lastSync time.Time
+	mu      sync.Mutex
+	queue   []gitEvent
+	inRound bool
+	idle    *sync.Cond
+	alert   string
+	closing bool
+	started bool
+	exited  bool
+	inJob   atomic.Bool // a job runs: a request it makes asks git in place
+	wake    chan struct{}
+	jobWake chan struct{} // a job came: it does not wait for the interval
+	closeCh chan struct{}
+	stopped chan struct{}
+	snap    atomic.Pointer[gitSnapshot]
+	book    *gitinfo.Book
+	hold    sync.Mutex // tests hold it to pause the worker between rounds
+	onRound func(start time.Time, commits, syncs int)
+	commits int // rounds' commits and syncs, for the tests
+	syncs   int
 	// later shows on a next page the result of an action that went past
 	// homeJobWait (homepage.Server.Later).
 	later func(msg string, err error)
@@ -118,6 +117,10 @@ type gitQueue struct {
 	sending atomic.Bool // a round is between the fetch and the push
 
 	gh ghState // gh installed and logged in, asked once (doc 06 §32.5)
+
+	// reqs is what the home's requests say about git, filled here and in
+	// the local lane; a request never waits for git (teste da rc.11).
+	reqs *reqGit
 }
 
 // homeJobWait is how long a page waits for an action it gave to the git
@@ -133,6 +136,7 @@ func newGitQueue(a *App) *gitQueue {
 		closeCh:  make(chan struct{}),
 		stopped:  make(chan struct{}),
 		book:     &gitinfo.Book{},
+		reqs:     newReqGit(),
 
 		localCh:      make(chan func()),
 		localStopped: make(chan struct{}),
@@ -373,29 +377,6 @@ func (a *App) inGit(fn func(b *App)) {
 	<-a.send.job(func() { fn(b) })
 }
 
-// oneGitJob runs fn in a single job of the git queue, when a is in the home
-// and not already in the worker; it reports whether it did. fn gets a copy
-// that asks git itself, so all its git questions go in that one round.
-func (a *App) oneGitJob(fn func(b *App)) bool {
-	if a.send == nil || a.send.wake == nil || a.gitLive || a.send.inJob.Load() {
-		return false
-	}
-	a.inGit(fn)
-	return true
-}
-
-// recentSync is how old a sync of the home may be for an edit to skip
-// syncing again.
-const recentSync = time.Minute
-
-// syncedWithin reports whether a round synced with the repository less than
-// d ago.
-func (q *gitQueue) syncedWithin(d time.Duration) bool {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return !q.lastSync.IsZero() && time.Since(q.lastSync) < d
-}
-
 // live is a copy of a that asks git itself, for the worker.
 func (a *App) live() *App {
 	a.regc() // the copy shares the registry's cache
@@ -600,6 +581,11 @@ func (q *gitQueue) round() {
 
 	dev := a.loadDeviceQuiet()
 	repo := a.vaultRepo(dev)
+	if q.reqs != nil && repo.Exists() && !q.reqs.has(gitinfo.Repo(repo.Dir)) {
+		// The first round: what the home's requests read about the vault,
+		// before the network (teste da rc.11).
+		q.reqs.fill(gitinfo.Repo(repo.Dir))
+	}
 	out := syncOutcome{}
 	synced := false
 	if repo.Exists() {
@@ -673,6 +659,12 @@ func (q *gitQueue) round() {
 
 	snap := q.refresh(repo, synced)
 	out.pending = snap.vault.Pending
+	if repo.Exists() {
+		// What the home's requests read: the vault's, after what this round
+		// committed or brought; the project folders', in the local lane.
+		q.refreshReqVault(synced || jobs || commits > 0)
+		q.refreshReqs()
+	}
 
 	q.mu.Lock()
 	if alert != "" {
@@ -680,7 +672,6 @@ func (q *gitQueue) round() {
 	}
 	if synced {
 		q.syncs++
-		q.lastSync = time.Now()
 	}
 	hook := q.onRound
 	q.mu.Unlock()

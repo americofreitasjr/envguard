@@ -214,14 +214,12 @@ func twinWarning(t encTarget) string {
 
 // newRequest describes an operation on t, with the vault details (doc 05).
 func (a *App) newRequest(op string, t encTarget, argv []string) (req *request.Request, err error) {
-	// In the home, every git question of the request (the vault's and the
-	// project folder's) goes in one job of the git queue, not one round per
-	// question: opening the editor waited for eight rounds (achado do autor
-	// no teste da rc.10).
-	if a.oneGitJob(func(b *App) { req, err = b.newRequest(op, t, argv) }) {
-		return req, err
-	}
-	req, err = request.New(op, t.Path, argv)
+	// In the home, the git details come from what the git queue asked
+	// before, and the request never waits for git: one round per request
+	// was still slow with the project in a folder of the WSL (teste da
+	// rc.11, 20/12/2026).
+	g := a.reqGit()
+	req, err = request.NewWith(op, t.Path, argv, g)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +232,7 @@ func (a *App) newRequest(op string, t encTarget, argv []string) (req *request.Re
 			// computer, for the approval's Pasta (achado 130 da bateria de QA).
 			dir, pf = vf.Folder, filepath.Join(vf.Folder, filepath.FromSlash(vf.Rel))
 		}
-		req.SetProject(dir, pf, t.VaultRel)
+		req.SetProjectWith(dir, pf, t.VaultRel, g)
 		if ok {
 			req.Project = vf.Name
 		}
@@ -316,25 +314,15 @@ func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
 	if repo.Remote == "" {
 		return true
 	}
-	// In the home, a sync of the last minute is enough: the home syncs when
-	// it opens and on Sincronizar, and waiting for the network again made
-	// opening the editor slow (achado do autor no teste da rc.10).
-	if a.send != nil && a.send.syncedWithin(recentSync) {
+	// In the home, editing never waits for the repository: the git queue
+	// syncs when the home opens, on Sincronizar and after each change, and a
+	// conflict shows on the Cofre (teste da rc.11, 20/12/2026; doc 05 §5).
+	if a.send != nil {
 		return true
 	}
-	var err error
-	if a.send != nil {
-		// In the home, the git queue syncs (doc 06 §25.8).
-		o, ok := a.send.syncNow("", 3*vault.GitTimeout)
-		err = o.err
-		if !ok {
-			err = errGitLate
-		}
-	} else {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		_, err = repo.Sync(ctx)
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err := repo.Sync(ctx)
 	var ce *vault.ConflictError
 	switch {
 	case errors.As(err, &ce):

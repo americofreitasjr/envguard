@@ -219,7 +219,7 @@ func (h *homeVault) removeFrom(a *App, entry string) int {
 	for _, f := range files {
 		full = append(full, filepath.Join(repo.Dir, filepath.FromSlash(f)))
 	}
-	req, err := a.pageReq(request.NewBatch("vault-remove", full, []string{"vault", "remove", entry}))
+	req, err := a.pageReq(request.NewBatchWith("vault-remove", full, []string{"vault", "remove", entry}, a.reqGit()))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1

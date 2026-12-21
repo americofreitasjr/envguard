@@ -78,7 +78,7 @@ O cofre é um repositório git criado no `setup` (`git init`). O EnvGuard chama 
 
 **Pull.** Não acontece a cada `run` (lento, e quebraria sem rede). Acontece:
 - ao abrir a home e no botão **Sincronizar**;
-- antes de um `edit` (para não editar uma versão velha).
+- antes de um `edit` (para não editar uma versão velha). **Exceção da home** (teste da rc.11, 20/12/2026): editar pela home não sincroniza antes nem espera o repositório; a fila do git da home já sincroniza ao abrir, no **Sincronizar** e depois de cada gravação, e um conflito aparece no Cofre (doc 06 §25.8). O `edit` no terminal continua sincronizando antes.
 
 Estratégia: `fetch`; se der para avançar direto, avança; se as duas máquinas commitaram, rebase. Como o formato tem um valor por linha, mudanças em variáveis diferentes se juntam sozinhas. **Se a mesma variável mudou nas duas máquinas, o EnvGuard aborta o rebase, não resolve sozinho** e mostra quais arquivos e variáveis estão em conflito; você escolhe pelo editor qual valor fica.
 

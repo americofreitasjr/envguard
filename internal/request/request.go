@@ -68,8 +68,13 @@ type Request struct {
 // SetProject fills the project details (root, remote, head, dirty files) for a
 // file that lives in the vault, keeping the comparison with the vault's last
 // commit (EncUncommitted, ChangedVars). projectFile is where the file would be
-// in the project, to look for a plain .env next to it.
+// in the project, to look for a plain .env next to it. Git is asked now.
 func (r *Request) SetProject(dir, projectFile, vaultRel string) {
+	r.SetProjectWith(dir, projectFile, vaultRel, LiveGit)
+}
+
+// SetProjectWith is SetProject with the git details answered by g.
+func (r *Request) SetProjectWith(dir, projectFile, vaultRel string, g Git) {
 	r.Vault = vaultRel
 	r.ProjectRoot, r.GitRemote, r.GitHead, r.GitDirty, r.DirtyFiles = dir, "", "", false, nil
 	r.PlainEnvPresent = false
@@ -81,19 +86,94 @@ func (r *Request) SetProject(dir, projectFile, vaultRel string) {
 	if dir == "" {
 		return
 	}
-	root := gitString(dir, "rev-parse", "--show-toplevel")
-	if root == "" {
+	repo, ok := g.Repo(dir)
+	if !ok {
 		return
 	}
-	r.ProjectRoot = root
-	r.GitRemote = gitString(root, "remote", "get-url", "origin")
-	r.GitHead = gitString(root, "rev-parse", "HEAD")
-	dirty := gitDirtyFiles(root)
+	r.setRepo(repo)
+}
+
+func (r *Request) setRepo(repo GitRepo) {
+	r.ProjectRoot = repo.Root
+	r.GitRemote = repo.Remote
+	r.GitHead = repo.Head
+	dirty := repo.Dirty
 	r.GitDirty = len(dirty) > 0
 	if len(dirty) > 20 {
 		dirty = dirty[:20]
 	}
 	r.DirtyFiles = dirty
+}
+
+// GitRepo is what a request says about a git repository.
+type GitRepo struct {
+	Root   string   // the root of the work tree
+	Remote string   // the URL of the remote "origin"
+	Head   string   // the last commit
+	Dirty  []string // the files not committed, as git status names them
+}
+
+// Git answers the git questions of a request. LiveGit asks git now (the
+// terminal); the home answers from what its git queue asked before, so that
+// making a request there never waits for git (doc 06 §25.8, teste da rc.11).
+type Git interface {
+	// Repo is the repository of dir; ok false outside git, or when the
+	// answer is not known: the request goes without the git details.
+	Repo(dir string) (repo GitRepo, ok bool)
+	// HeadFile is the content of rel (slash-separated, relative to root) in
+	// root's last commit. known false: not known, and the request makes no
+	// comparison; data nil with known true: rel is not in the last commit.
+	HeadFile(root, rel string) (data []byte, known bool)
+}
+
+// LiveGit asks git at each question (through Around, when it is set).
+var LiveGit Git = liveGit{}
+
+// DirectGit asks git at each question, never through Around: for the worker
+// of the home, which fills what the home's requests read.
+var DirectGit Git = liveGit{direct: true}
+
+type liveGit struct {
+	direct bool // never through Around
+}
+
+func (l liveGit) run(dir string, args ...string) ([]byte, error) {
+	if l.direct {
+		return runGitBytes(dir, args...)
+	}
+	return gitBytes(dir, args...)
+}
+
+func (l liveGit) str(dir string, args ...string) string {
+	b, err := l.run(dir, args...)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (l liveGit) Repo(dir string) (GitRepo, bool) {
+	root := l.str(dir, "rev-parse", "--show-toplevel")
+	if root == "" {
+		return GitRepo{}, false
+	}
+	return GitRepo{
+		Root:   root,
+		Remote: l.str(root, "remote", "get-url", "origin"),
+		Head:   l.str(root, "rev-parse", "HEAD"),
+		Dirty:  parseDirty(l.run(root, "status", "--porcelain")),
+	}, true
+}
+
+func (l liveGit) HeadFile(root, rel string) ([]byte, bool) {
+	b, err := l.run(root, "show", "HEAD:"+rel)
+	if err != nil {
+		return nil, true
+	}
+	if b == nil {
+		b = []byte{}
+	}
+	return b, true
 }
 
 type FileRef struct {
@@ -108,10 +188,15 @@ type FileRef struct {
 
 // NewBatch describes one operation over several files; git details come from the first.
 func NewBatch(op string, files []string, argv []string) (*Request, error) {
+	return NewBatchWith(op, files, argv, LiveGit)
+}
+
+// NewBatchWith is NewBatch with the git details answered by g.
+func NewBatchWith(op string, files []string, argv []string, g Git) (*Request, error) {
 	if len(files) == 0 {
 		return nil, os.ErrNotExist
 	}
-	r, err := New(op, files[0], argv)
+	r, err := NewWith(op, files[0], argv, g)
 	if err != nil {
 		return nil, err
 	}
@@ -194,16 +279,10 @@ func runGitBytes(dir string, args ...string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func gitString(dir string, args ...string) string {
-	b, err := gitBytes(dir, args...)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(b))
-}
+func gitString(dir string, args ...string) string { return LiveGit.(liveGit).str(dir, args...) }
 
-func gitDirtyFiles(dir string) []string {
-	b, err := gitBytes(dir, "status", "--porcelain")
+// parseDirty is the files of the output of git status --porcelain.
+func parseDirty(b []byte, err error) []string {
 	if err != nil {
 		return nil
 	}
@@ -283,6 +362,11 @@ func NewNoFile(op string, argv []string) (*Request, error) {
 }
 
 func New(op, file string, argv []string) (*Request, error) {
+	return NewWith(op, file, argv, LiveGit)
+}
+
+// NewWith is New with the git details answered by g.
+func NewWith(op, file string, argv []string, g Git) (*Request, error) {
 	absFile, err := filepath.Abs(file)
 	if err != nil {
 		return nil, err
@@ -319,19 +403,12 @@ func New(op, file string, argv []string) (*Request, error) {
 		r.PlainEnvPresent = true
 	}
 
-	root := gitString(filepath.Dir(absFile), "rev-parse", "--show-toplevel")
-	if root == "" {
+	repo, ok := g.Repo(filepath.Dir(absFile))
+	if !ok {
 		return r, nil
 	}
-	r.ProjectRoot = root
-	r.GitRemote = gitString(root, "remote", "get-url", "origin")
-	r.GitHead = gitString(root, "rev-parse", "HEAD")
-	dirty := gitDirtyFiles(root)
-	r.GitDirty = len(dirty) > 0
-	if len(dirty) > 20 {
-		dirty = dirty[:20]
-	}
-	r.DirtyFiles = dirty
+	r.setRepo(repo)
+	root := repo.Root
 
 	// git returns the real path (/private/var on macOS, long names on
 	// Windows); resolve links on both sides before comparing.
@@ -346,8 +423,11 @@ func New(op, file string, argv []string) (*Request, error) {
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return r, nil
 	}
-	headBytes, err := gitBytes(root, "show", "HEAD:"+filepath.ToSlash(rel))
-	if err != nil {
+	headBytes, known := g.HeadFile(root, filepath.ToSlash(rel))
+	if !known {
+		return r, nil
+	}
+	if headBytes == nil {
 		r.EncUncommitted = true
 		return r, nil
 	}

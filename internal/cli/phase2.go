@@ -690,7 +690,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 	for i, pl := range plans {
 		paths[i] = pl.path
 	}
-	req, err := a.pageReq(request.NewBatch(op, paths, argv))
+	req, err := a.pageReq(request.NewBatchWith(op, paths, argv, a.reqGit()))
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1

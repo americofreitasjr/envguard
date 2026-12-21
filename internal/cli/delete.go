@@ -91,7 +91,7 @@ func (a *App) deleteNow(files []string) (string, error) {
 	if dev == nil {
 		return "", errors.New("este computador ainda não foi configurado")
 	}
-	req, err := a.pageReq(request.NewBatch("delete", files, []string{"excluir", fmt.Sprint(len(files))}))
+	req, err := a.pageReq(request.NewBatchWith("delete", files, []string{"excluir", fmt.Sprint(len(files))}, a.reqGit()))
 	if err != nil {
 		return "", fmt.Errorf("erro ao preparar pedido: %v", err)
 	}

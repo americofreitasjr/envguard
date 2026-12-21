@@ -275,7 +275,7 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 		argv = append(argv, release.UninstallRevokeMark, rv.pub)
 	}
 	if rv != nil && len(rv.plans) > 0 {
-		req, err = a.pageReq(request.NewBatch("uninstall", rv.paths(), argv))
+		req, err = a.pageReq(request.NewBatchWith("uninstall", rv.paths(), argv, a.reqGit()))
 		if err == nil {
 			for i, ref := range req.Files {
 				if ref.SHA256 != sha256Hex(rv.plans[i].data) {
