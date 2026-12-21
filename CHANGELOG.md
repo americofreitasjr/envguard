@@ -2,6 +2,21 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.13 — 21/12/2026
+
+### O que mudou
+
+#### Correções
+* **Home do Windows com o WSL em rede espelhada.** O Windows reserva para o WSL um bloco de portas que incluía as do EnvGuard, e a home ficava sem a porta dela: abrir de novo, fechar pelo terminal e atualizar na mesma janela não funcionavam. Agora a home usa uma porta reserva quando a dela está bloqueada.
+* **Atualizar não deixa mais a janela sem página.** A versão nova recebe a porta exata da antiga; se não houver para onde levar a janela, a home antiga continua aberta e pede para fechar a janela e abrir o EnvGuard de novo.
+* **Barra de rolagem no visual do EnvGuard.** Quando o conteúdo não cabe na janela, a barra é fina, arredondada e fica dentro do app, não na borda da janela.
+
+#### Atenção ao atualizar
+* A atualização da rc.12 para a rc.13 ainda fecha a home no fim: abra o EnvGuard de novo. Da rc.13 em diante, a versão nova abre na mesma janela.
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.12. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.13
+
 ## v0.5.0-rc.12 — 21/12/2026
 
 ### O que mudou
