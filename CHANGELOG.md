@@ -2,6 +2,21 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.14 — 21/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Renomear arquivo.** Em Projetos, **Renomear…** muda o nome de um arquivo do cofre sem pedir aprovação. O conteúdo e a tag ficam iguais, e o padrão do projeto acompanha o arquivo. Um `.env.example.enc` pode virar `.env.enc` sem excluir e enviar de novo (doc 06 §36).
+* **Aviso de nome de modelo no envio.** Ao enviar `.env.example`, `.env.sample`, `.env.template` ou `.env.dist`, a tela Conferir avisa que esse é nome de arquivo modelo e oferece **Guardar como** `.env` (doc 06 §36).
+* **Aviso quando o arquivo troca variáveis do sistema.** Se o arquivo traz `PATH`, `NODE_OPTIONS`, `LD_PRELOAD` ou outra variável parecida, o `envguard run` avisa no terminal e na aprovação. O valor do arquivo vence o do terminal e pode mudar qual programa roda, por exemplo outra versão do Node (doc 06 §37).
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.13. Para testar, prefira a instalação de teste.
+* No WSL, atualize também a instalação do WSL: cada lado tem a sua.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.14
+
 ## v0.5.0-rc.13 — 21/12/2026
 
 ### O que mudou
