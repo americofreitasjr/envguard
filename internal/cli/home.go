@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -82,6 +81,7 @@ func (a *App) runHome(args []string, startPath string) int {
 	detached := fs.Bool("janela", false, "home já separada do terminal (uso interno)")
 	start := fs.String("inicio", "", "tela em que a home separada abre (uso interno)")
 	closeIt := fs.Bool("fechar", false, "fecha a home aberta")
+	followUp := fs.Bool("seguir-atualizacao", false, "home da versão nova depois de atualizar (uso interno)")
 	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
@@ -94,6 +94,17 @@ func (a *App) runHome(args []string, startPath string) int {
 	}
 	if *closeIt {
 		return a.closeOpenHome()
+	}
+	if *followUp {
+		// The new version after an update (doc 06 §29.2): the token comes
+		// from the old process by the standard input, never by an argument.
+		in, out, after := followIO()
+		tok, err := readFollowToken(in)
+		if !*detached || err != nil {
+			fmt.Fprintln(stderr, "erro: --seguir-atualizacao é de uso interno da atualização; abra o EnvGuard normalmente")
+			return 2
+		}
+		a.follow = &followChild{token: tok, out: out, after: after}
 	}
 	for _, d := range scan {
 		if info, err := os.Stat(d); err != nil || !info.IsDir() {
@@ -116,11 +127,11 @@ func (a *App) runHome(args []string, startPath string) int {
 		// Apart from the terminal, what would go there goes to home.log.
 		out := winmode.Open(a.auditPath())
 		a.Stdout, a.Stderr = out, out
-		code := a.serveHome(args, scan, startPath, true)
+		code := a.serveHome(scan, startPath, true)
 		out.Finish(code)
 		return code
 	}
-	return a.serveHome(args, scan, startPath, false)
+	return a.serveHome(scan, startPath, false)
 }
 
 // reopenedOpenHome asks the home already open on this computer to show
@@ -153,7 +164,7 @@ func (a *App) reopenedOpenHome(startPath string) bool {
 // window closing (doc 06 §27.7), `envguard home --fechar`, an update or
 // Desinstalar. detached is the home apart from the terminal (home --janela),
 // started because the window is there: its page says so from the start.
-func (a *App) serveHome(args []string, scan stringList, startPath string, detached bool) int {
+func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 	stderr := a.stderr()
 	path := a.auditPath()
 	if path == "" {
@@ -222,8 +233,14 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		}()
 	}
 	closeAsked := make(chan struct{})
+	var askOnce sync.Once
+	var ctlMu sync.Mutex
 	cctx, cancelControl := context.WithCancel(ctx)
-	defer cancelControl()
+	defer func() {
+		ctlMu.Lock()
+		cancelControl()
+		ctlMu.Unlock()
+	}()
 	// The control port of --fechar opens only in the home that serves (not
 	// in a second `envguard` that only reopened it); a failure is logged.
 	startControl := func() {
@@ -231,10 +248,26 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		if port <= 0 {
 			return
 		}
-		var once sync.Once
-		if err := instance.ServeClose(cctx, port, inst.ID, a.controlFile(port), func() { once.Do(func() { close(closeAsked) }) }); err != nil {
+		ctlMu.Lock()
+		c := cctx
+		ctlMu.Unlock()
+		if err := instance.ServeClose(c, port, inst.ID, a.controlFile(port), func() { askOnce.Do(func() { close(closeAsked) }) }); err != nil {
 			fmt.Fprintf(stderr, "EnvGuard: aviso: fechar pelo terminal (home --fechar) não vai funcionar nesta home: %v\n", err)
 		}
+	}
+	// After an update, the new version takes the control port (handOver);
+	// if it does not start, this home serves it again.
+	stopControl := func() {
+		ctlMu.Lock()
+		cancelControl()
+		ctlMu.Unlock()
+		waitPortFree(instance.ControlPort(a.homePort()), 2*time.Second)
+	}
+	restartControl := func() {
+		ctlMu.Lock()
+		cctx, cancelControl = context.WithCancel(ctx)
+		ctlMu.Unlock()
+		startControl()
 	}
 	closeHome := make(chan struct{})
 	go func() {
@@ -361,8 +394,16 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 		// After the setup, in the same process and window (doc 06 §29.7).
 		srv.Fixed, srv.Ready, srv.First, srv.NoOpen = h.fixed, h.homeReady, h.first, true
 	}
+	if f := a.follow; f != nil {
+		// The new version after an update: the old home's window comes to
+		// it (doc 06 §29.2); it says "pronto" once it serves.
+		srv.NoOpen = true
+		srv.FollowToken = f.token
+		srv.FollowNotice = "Atualizado para v" + strings.TrimPrefix(Version, "v") + "."
+		srv.Ready = func(string, string) { f.ready() }
+	}
 	hv.srv = srv
-	hu.own = srv.OwnWindow
+	hu.hand = &homeHand{srv: srv, scan: scan, stopControl: stopControl, startControl: restartControl}
 	a.send.mu.Lock()
 	a.send.later = srv.Later
 	a.send.mu.Unlock()
@@ -387,10 +428,16 @@ func (a *App) serveHome(args []string, scan stringList, startPath string, detach
 	un.finishProfile(15 * time.Second)
 	select {
 	case <-hu.done:
+		// The new version took the window (doc 06 §29.2): this process ends
+		// here, never waiting for it.
 		hu.mu.Lock()
-		exe := hu.installed
+		v, handed := hu.installed, hu.handed
 		hu.mu.Unlock()
-		return a.reopenHome(exe, args)
+		if handed {
+			fmt.Fprintf(stderr, "EnvGuard: esta home encerrou; a versão %s continua na mesma janela, separada deste terminal. Para fechar por aqui: %s home --fechar\n", v, instance.Command())
+		} else {
+			fmt.Fprintf(stderr, "EnvGuard: atualizado para %s. Abra a home de novo: %s\n", v, instance.Command())
+		}
 	default:
 	}
 	return 0
@@ -416,25 +463,6 @@ func (a *App) homePort() int {
 	}
 	// One port per installation (doc 06 §20.5): Windows 47613, WSL 47614.
 	return install.Current().HomePort()
-}
-
-// reopenHome starts the home of the executable just installed at exe, in this
-// terminal. Never os.Executable here: after the swap it may name the old file.
-func (a *App) reopenHome(exe string, args []string) int {
-	if exe == "" {
-		fmt.Fprintln(a.stderr(), "EnvGuard: atualizado. Abra a home de novo: envguard")
-		return 0
-	}
-	cmd := exec.Command(exe, append([]string{"home"}, args...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return ee.ExitCode()
-		}
-		fmt.Fprintf(a.stderr(), "EnvGuard: atualizado, mas a home nova não abriu (%v). Rode: envguard\n", err)
-		return 1
-	}
-	return 0
 }
 
 // homeStatus reads the device on every page load; it exposes no secret.

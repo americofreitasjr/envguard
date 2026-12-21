@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"net/http"
 	"os"
@@ -11,9 +10,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/notify"
 	"github.com/americofreitasjr/envguard/internal/update"
@@ -30,16 +31,17 @@ type homeUpdate struct {
 	busy    bool
 	rel     *update.Release
 	err     string
-	done    chan struct{} // closed after a successful install: the home reopens
-	once    sync.Once
-	// installed is the path the new version was written to. The home reopens
-	// from it: after the swap, os.Executable on Linux names the old file
-	// (envguard.old), which would reopen the previous version.
+	// done is closed once the new version took the home's window (or nobody
+	// followed it in time): this home closes (doc 06 §29.2, handOver).
+	done chan struct{}
+	once sync.Once
+	// installed is the version installed, said when this home closes.
 	installed string
-	// own is the home's OwnWindow: the approval of the update opens in a
-	// window of its own (the home is replaced by the new version), and the
-	// home offers the way back to it (doc 06 §29.2).
-	own func(url string)
+	// handed: the window was handed to the new version (handOver).
+	handed bool
+	// hand is how this home hands itself over to the new version; set by
+	// serveHome (nil in tests of install alone).
+	hand *homeHand
 }
 
 func newHomeUpdate(a *App) *homeUpdate {
@@ -67,7 +69,7 @@ func (u *homeUpdate) check() {
 	u.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	rel, err := update.Latest(ctx, u.client, Version)
+	rel, err := latestRelease(ctx, u.client, Version)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.busy, u.checked, u.rel, u.err = false, true, rel, ""
@@ -102,25 +104,42 @@ func (u *homeUpdate) setCheckOnOpen(on bool) error {
 	return keystore.Update(u.a.devicePath(), dev)
 }
 
-// install downloads and verifies the new binary, asks for the code or the
-// login, swaps the executable and asks the home to reopen.
-func (u *homeUpdate) install() {
+// latestRelease is update.Latest; replaced in tests.
+var latestRelease = update.Latest
+
+// swapUpdate is (*homeUpdate).swap; replaced in tests.
+var swapUpdate = (*homeUpdate).swap
+
+// install swaps the executables (swap) and hands the home's window over to
+// the new version (handOver, doc 06 §29.2). Its result is the home's.
+func (u *homeUpdate) install(w *homepage.Window) (string, error) {
+	version, exe, msg, err := swapUpdate(u, w)
+	if version == "" {
+		return msg, err
+	}
+	return u.handOver(version, exe)
+}
+
+// swap downloads and verifies the new binary, asks for the code or the login
+// in the home's window w (doc 06 §29.2) and swaps the executable. version is
+// the version installed, "" when nothing was (msg and err say why).
+func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err error) {
 	stderr := u.a.stderr()
 	u.mu.Lock()
 	rel := u.rel
 	u.mu.Unlock()
 	if rel == nil {
-		return
+		return "", "", "", fmt.Errorf("nenhuma versão nova conhecida; clique em Verificar atualização")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	exe, err := os.Executable()
+	exe, err = os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "EnvGuard: não foi possível achar o executável: %v\n", err)
-		return
+		return "", "", "", fmt.Errorf("não foi possível achar o executável: %v", err)
 	}
 	names, paths := updateTargets(runtime.GOOS, exe, winmode.On(), rel)
 	fmt.Fprintf(stderr, "EnvGuard: baixando a versão %s…\n", rel.Version)
@@ -128,33 +147,33 @@ func (u *homeUpdate) install() {
 	if err != nil {
 		fmt.Fprintf(stderr, "EnvGuard: atualização cancelada: %v\n", err)
 		u.fail(err)
-		return
+		return "", "", "", fmt.Errorf("atualização cancelada: %v", err)
 	}
-	b := *u.a
-	b.ownWindow = u.own
-	code := b.authorizeNoFile("update", "updated", []string{"update", rel.Tag}, func() (map[string]any, error) {
-		targets := make([]update.Target, len(names))
-		for i, n := range names {
-			targets[i] = update.Target{Path: paths[i], Data: files[n]}
-		}
-		olds, err := update.InstallAll(targets)
-		if err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(stderr, "EnvGuard: atualizado para %s (%s: %s). A versão anterior ficou em %s.\n", rel.Version, whichExecutable(), strings.Join(paths, ", "), strings.Join(olds, ", "))
-		return map[string]any{"from": Version, "to": rel.Version, "executable": exe}, nil
+	var installed atomic.Bool
+	msg, err = u.a.withHomeWindow(w, "", "a atualização não foi concluída", func(b *App) int {
+		return b.authorizeNoFile("update", "updated", []string{"update", rel.Tag}, func() (map[string]any, error) {
+			targets := make([]update.Target, len(names))
+			for i, n := range names {
+				targets[i] = update.Target{Path: paths[i], Data: files[n]}
+			}
+			olds, err := update.InstallAll(targets)
+			if err != nil {
+				return nil, err
+			}
+			installed.Store(true)
+			fmt.Fprintf(stderr, "EnvGuard: atualizado para %s (%s: %s). A versão anterior ficou em %s.\n", rel.Version, whichExecutable(), strings.Join(paths, ", "), strings.Join(olds, ", "))
+			return map[string]any{"from": Version, "to": rel.Version, "executable": exe}, nil
+		})
 	})
-	if code == 0 {
-		if runtime.GOOS == "windows" {
-			refreshWindowsRegistration(paths[0], stderr)
-		} else if notify.IsWSL() {
-			refreshWSLRegistration(paths[0], stderr)
-		}
-		u.mu.Lock()
-		u.installed = exe
-		u.mu.Unlock()
-		u.once.Do(func() { close(u.done) })
+	if !installed.Load() {
+		return "", "", msg, err
 	}
+	if runtime.GOOS == "windows" {
+		refreshWindowsRegistration(paths[0], stderr)
+	} else if notify.IsWSL() {
+		refreshWSLRegistration(paths[0], stderr)
+	}
+	return rel.Version, exe, "", nil
 }
 
 // updateTargets are the release files to download and where each goes. On

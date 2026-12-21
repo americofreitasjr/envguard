@@ -291,8 +291,11 @@ type Server struct {
 	PasskeyHintOff   func() error
 	Update           func() UpdateView
 	UpdateCheck      func()
-	UpdateInstall    func()
-	UpdateAuto       func(on bool) error
+	// UpdateInstall asks for the code or the login in the home's window, like
+	// the other items of Configuração (doc 06 §29.2). Once the new version
+	// is serving, it calls Follow before returning: the window goes there.
+	UpdateInstall func(w *Window) (string, error)
+	UpdateAuto    func(on bool) error
 	// AppWindow* are the Janela section (doc 06 §18.4): no approval, because
 	// they do not change who can release the secrets.
 	AppWindow      func() AppWindowView
@@ -330,6 +333,14 @@ type Server struct {
 	// NoOpen: the window is already there (the setup's, which Ready leads
 	// to the home); the home does not open another one.
 	NoOpen bool
+	// FollowToken, when set, makes this home the new version after an update
+	// (doc 06 §29.2, follow.go): the old home's window comes once to
+	// GET /seguir/<FollowToken> on the fixed port and goes on to Configuração
+	// with FollowNotice. Nobody following within followWait, the home opens
+	// its window by itself. The token comes from the old process, never from
+	// a page.
+	FollowToken  string
+	FollowNotice string
 	// First, when set, is an action that a one-time address of the home
 	// starts as a click (doc 06 §29.7, "Perdi meu computador"): the window
 	// goes to its approval and back to First.Page with the result.
@@ -407,15 +418,19 @@ type Server struct {
 	// was used (doc 06 §29.7).
 	firstPath string
 	firstUsed atomic.Bool
-	started   time.Time // when Run began: "Ela fica aberta por até …"
-	expires   time.Time
-	extend    chan struct{} // SetExpires moved expires
-	window    bool          // shown in the application window it follows
-	quit      chan struct{} // closed by "Encerrar a home"
-	quitOnce  sync.Once
-	mu        sync.Mutex
-	busy      bool
-	actions   sync.WaitGroup // the action started by start, while it runs
+	// follow is the handing over to the new version after an update
+	// (follow.go): the fixed port given away, the address the old home's
+	// window goes to, and the token of the new home, used once.
+	follow   followState
+	started  time.Time // when Run began: "Ela fica aberta por até …"
+	expires  time.Time
+	extend   chan struct{} // SetExpires moved expires
+	window   bool          // shown in the application window it follows
+	quit     chan struct{} // closed by "Encerrar a home"
+	quitOnce sync.Once
+	mu       sync.Mutex
+	busy     bool
+	actions  sync.WaitGroup // the action started by start, while it runs
 	// cur is the operation that holds the home (window.go); opSeq numbers them.
 	cur   *openOp
 	opSeq uint64
@@ -673,6 +688,11 @@ func (s *Server) Run(ctx context.Context) error {
 		var err error
 		if single, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SinglePort)); err != nil {
 			single = nil
+			if s.FollowToken != "" {
+				// The new version after an update needs the fixed port: the
+				// old home goes on (follow.go).
+				return fmt.Errorf("a porta da home está ocupada: %w", err)
+			}
 			switch ok, err := openExisting(s.SinglePort, s.StartPath, s.Install); {
 			case err != nil:
 				fmt.Fprintln(out, "EnvGuard: "+err.Error()+".")
@@ -1068,14 +1088,17 @@ func (s *Server) Run(ctx context.Context) error {
 		go s.UpdateCheck()
 		return "Verificando. Recarregue a página em alguns segundos.", nil
 	}))
-	mux.HandleFunc(base+"/atualizacao/instalar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+	// Atualizar asks for the code or the login in the home's window, like the
+	// other items of Configuração; the new version then opens in this same
+	// window and this home closes (doc 06 §29.2, follow.go).
+	mux.HandleFunc(base+"/atualizacao/instalar", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.UpdateInstall == nil || s.Update == nil {
 			return "", errNotFound
 		}
 		if u := s.Update(); !u.CanInstall || u.Latest == "" {
 			return "", errNotFound
 		}
-		return "Baixando e conferindo a assinatura. Depois, a aprovação abre numa nova janela; a home reabre sozinha na versão nova.", s.startOp("atualizar o EnvGuard", nil, s.UpdateInstall)
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela. Depois de aprovar, recarregue esta página: a versão nova abre nela.", opKind{what: "atualizar o EnvGuard", wait: updateWait, back: updateBackWait}, s.UpdateInstall)
 	}))
 	mux.HandleFunc(base+"/atualizacao/ao-abrir", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateAuto == nil {
@@ -1235,7 +1258,7 @@ func (s *Server) Run(ctx context.Context) error {
 		s.action(host, base, page, func(r *http.Request) (string, error) { return s.cancelOp(r.Context()) })(w, r)
 	})
 
-	server := &http.Server{Handler: instance.Mark(mux), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: instance.Mark(s.followOr(host, base, mux)), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(l) }()
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -1246,14 +1269,28 @@ func (s *Server) Run(ctx context.Context) error {
 	}()
 
 	fmt.Fprintln(out, startLines(url, s.inWindow(), time.Until(s.expiresAt()), isTerminal(out)))
+	rctx, rcancel := context.WithCancel(ctx)
+	defer rcancel()
+	s.follow.mu.Lock()
+	s.follow.ctx, s.follow.home = rctx, url
+	s.follow.mu.Unlock()
 	if single != nil {
-		sctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		go s.serveSingle(sctx, single, url)
+		s.follow.mu.Lock()
+		s.follow.port = s.SinglePort
+		s.follow.mu.Unlock()
+		s.holdSingle(rctx, single, url)
 	}
 	if s.Fixed != nil {
 		// The same listener the setup held: the port was never free.
 		s.Fixed.Handle(s.singleHandler(s.Fixed.Addr(), url))
+		_, p, _ := net.SplitHostPort(s.Fixed.Addr())
+		port, _ := strconv.Atoi(p)
+		s.follow.mu.Lock()
+		s.follow.port, s.follow.stop = port, s.Fixed.Close
+		s.follow.mu.Unlock()
+	}
+	if s.FollowToken != "" {
+		go s.followTimeout(rctx, url, followWait)
 	}
 	if s.Started != nil {
 		s.Started()

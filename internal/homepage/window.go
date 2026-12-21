@@ -42,6 +42,14 @@ var approvalWait = 30 * time.Second
 // backWait is how long /volta waits for the action to end after the decision.
 var backWait = 10 * time.Second
 
+// updateWait and updateBackWait are approvalWait and backWait for Atualizar
+// (doc 06 §29.2): the download and its signature come before the approval,
+// and the new version starts after it, before the window goes there.
+var (
+	updateWait     = 90 * time.Second
+	updateBackWait = 60 * time.Second
+)
+
 // Window is the home's window lent to one action that asks for approval.
 type Window struct {
 	back   string // the home's /volta, fixed by the home
@@ -204,7 +212,8 @@ type handedAction struct {
 	cancelled bool
 	// approvedAt is when the home first saw the approval decided.
 	approvedAt time.Time
-	kind       string // opKind.kind
+	kind       string        // opKind.kind
+	backWait   time.Duration // opKind.back
 }
 
 // actionResult is the result of an action that ended away from the click:
@@ -224,7 +233,11 @@ type actionResult struct {
 // the loan ends and a page handed meanwhile opens in a window of its own,
 // so that the approval is never lost.
 func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, op opKind, fn func(win *Window) (string, error)) (string, error) {
-	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind}
+	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind, backWait: op.back}
+	wait := approvalWait
+	if op.wait > 0 {
+		wait = op.wait
+	}
 	err := s.startOp(op.what, h, func() {
 		msg, err := fn(h.win)
 		h.win.stop()
@@ -251,7 +264,7 @@ func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, la
 	case <-ctx.Done():
 		s.abandon(h.win)
 		return "", errAnswered
-	case <-time.After(approvalWait):
+	case <-time.After(wait):
 		if u, ok := h.win.stop(); ok {
 			s.writeGo(ctx, w, h.win, u)
 			return "", errAnswered
@@ -319,6 +332,10 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 		page := ""
 		if h != nil {
 			page = h.page
+			wait := backWait
+			if h.backWait > wait {
+				wait = h.backWait
+			}
 			select {
 			case u := <-h.win.urls:
 				s.writeGo(r.Context(), w, h.win, u)
@@ -327,7 +344,7 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 			case <-r.Context().Done():
 				s.abandon(h.win)
 				return
-			case <-time.After(backWait):
+			case <-time.After(wait):
 				if u, ok := h.win.stop(); ok {
 					s.writeGo(r.Context(), w, h.win, u)
 					return
@@ -338,6 +355,12 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 				}
 				s.mu.Unlock()
 			}
+		}
+		if next, _ := s.nextURL(); next != "" {
+			// The update ended: the window goes to the new version (follow.go).
+			s.markFollowed()
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
 		}
 		http.Redirect(w, r, base+page, http.StatusSeeOther)
 	}
@@ -385,6 +408,8 @@ type opKind struct {
 	// kind is "editar" or "exportar": what "Cancelar essa operação" says
 	// once the approval was given (achados novos 5 e 22).
 	kind string
+	// wait and back replace approvalWait and backWait when longer (Atualizar).
+	wait, back time.Duration
 }
 
 // openOp is the operation that holds the home.
@@ -393,9 +418,6 @@ type openOp struct {
 	what  string
 	since time.Time
 	h     *handedAction // nil: its approval opens in a window of its own
-	// page is the approval page of an operation with a window of its own,
-	// when the action told it (OwnWindow): "Voltar à operação aberta".
-	page string
 }
 
 // opView is the notice of the operation still open, on every page.
@@ -445,22 +467,6 @@ func (s *Server) busyErrLocked() error {
 	return errBusy
 }
 
-// OwnWindow tells the home the approval page of the open operation that
-// opened in a window of its own (Atualizar, the only one left, doc 06 §29.2;
-// achado novo 31): the notice of the open operation then has "Voltar à
-// operação aberta". Only a local page of
-// EnvGuard is kept; with no such operation open, nothing changes.
-func (s *Server) OwnWindow(url string) {
-	if !release.LocalPage(url) {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cur != nil && s.cur.h == nil {
-		s.cur.page = url
-	}
-}
-
 // openView is the notice of the open operation, or nil. It asks the approval
 // page whether it still waits (a local request, as the click on a notice).
 func (s *Server) openView(ctx context.Context) *opView {
@@ -468,13 +474,11 @@ func (s *Server) openView(ctx context.Context) *opView {
 	op := s.cur
 	var h *handedAction
 	var approvedAt time.Time
-	own := ""
 	if op != nil {
 		h = op.h
 		if h != nil {
 			approvedAt = h.approvedAt
 		}
-		own = op.page
 	}
 	s.mu.Unlock()
 	if op == nil {
@@ -484,13 +488,6 @@ func (s *Server) openView(ctx context.Context) *opView {
 	until := op.since.Add(approvalLimit)
 	if h == nil {
 		v.Until = until.Format("15:04")
-		if own != "" {
-			if notify.Waiting(ctx, own) {
-				v.URL = own
-			} else {
-				v.State, v.Until = "já aprovada", ""
-			}
-		}
 		return v
 	}
 	v.CanCancel = true

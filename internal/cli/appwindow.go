@@ -23,9 +23,6 @@ func (a *App) openPage(url string) error {
 	if a.lend != nil && a.lend.win.Open(url) {
 		return nil
 	}
-	if a.ownWindow != nil {
-		a.ownWindow(url)
-	}
 	if a.OpenBrowser != nil {
 		return a.OpenBrowser(url)
 	}

@@ -297,7 +297,7 @@ func (a *App) openHomeAt(start, msg string) int {
 		// The home of this process, on the fixed port the setup held and in
 		// the setup's window: neither asked of another home nor opened anew.
 		h.start = start
-		return a.serveHome(nil, nil, start, h.assumeWindow)
+		return a.serveHome(nil, start, h.assumeWindow)
 	}
 	return a.runHome(nil, start)
 }

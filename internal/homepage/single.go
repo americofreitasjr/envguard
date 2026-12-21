@@ -92,6 +92,10 @@ func (s *Server) singleHandler(host, home string) http.Handler {
 		}
 		fmt.Fprint(w, singleReply+"\n"+install)
 	})
+	if s.FollowToken != "" {
+		// The new version after an update (follow.go).
+		mux.HandleFunc("/seguir/", s.seguir(host, home))
+	}
 	return mux
 }
 

@@ -103,21 +103,3 @@ func TestDeleteFromHomeSameWindow(t *testing.T) {
 		t.Fatal("o arquivo não foi excluído")
 	}
 }
-
-// T156 (doc 06 §29.2): Atualizar still opens its approval in a window of its
-// own, and the home learns that page (OwnWindow) for "Voltar à operação
-// aberta"; the page still opens.
-func TestOwnWindowLearnsApprovalPage(t *testing.T) {
-	var own, opened []string
-	a := &App{
-		ownWindow:   func(u string) { own = append(own, u) },
-		OpenBrowser: func(u string) error { opened = append(opened, u); return nil },
-	}
-	const page = "http://127.0.0.1:41234/a/0abc"
-	if err := a.openPage(page); err != nil {
-		t.Fatal(err)
-	}
-	if len(own) != 1 || own[0] != page || len(opened) != 1 || opened[0] != page {
-		t.Fatalf("own=%v opened=%v", own, opened)
-	}
-}

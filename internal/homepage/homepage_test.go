@@ -796,7 +796,7 @@ func TestHomeUpdate(t *testing.T) {
 	auto := true
 	s.Update = func() UpdateView { mu.Lock(); defer mu.Unlock(); v := view; v.CheckOnOpen = auto; return v }
 	s.UpdateCheck = func() { mu.Lock(); checks++; mu.Unlock() }
-	s.UpdateInstall = func() { mu.Lock(); installs++; mu.Unlock() }
+	s.UpdateInstall = func(*Window) (string, error) { mu.Lock(); installs++; mu.Unlock(); return "", nil }
 	s.UpdateAuto = func(on bool) error { mu.Lock(); auto = on; mu.Unlock(); return nil }
 	u, stop := serve(t, s)
 	defer stop()

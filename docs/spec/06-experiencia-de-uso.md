@@ -269,7 +269,7 @@ Caminho comum resultante: instalar → `envguard` (configurar em 2 passos) → *
 7. **Exportar**: botão **Exportar…** em Projetos abre um modal para escolher arquivos e formato (cifrado com senha, padrão; ou texto puro).
 8. **Nome deste computador**: vem preenchido com o nome do host no último passo do setup; muda só quem quiser. Chaves antigas sem nome aparecem como "Sem nome · age1…", com **Dar nome**.
 9. **Trocar o método de aprovação**: modal que confirma com o método atual e cadastra o novo.
-10. **Atualização**: a home reabre sozinha na versão nova e diz qual executável atualizou (Windows ou WSL). O executável anterior fica guardado; voltar atrás é manual e está na documentação, sem botão.
+10. **Atualização**: a home reabre sozinha na versão nova e diz qual executável atualizou (Windows ou WSL). Desde 20/12/2026, a versão nova abre na mesma janela e a home anterior encerra (§29.2, decisão 62). O executável anterior fica guardado; voltar atrás é manual e está na documentação, sem botão.
 11. **Desinstalar**: caixa "Tirar o acesso deste computador do cofre" (marcada em "Tudo deste computador") e uma tela final antes de a página sair do ar.
 
 **Estados que faltavam**
@@ -1496,14 +1496,20 @@ Item §27.3 (o resto do §27 tem notas próprias no §27.11 e no §27.12).
 - A volta é fixa no processo, como no §27.3: a Configuração volta para `/configuracao`, Excluir e Regravar para `/projetos`, Desinstalar para `/desinstalar`.
 - **Cadastrar passkey:** o código (ou a passkey atual) aprova na mesma janela; depois, a mesma janela vai para a página de cadastro (em `localhost`, §21) e, no fim, volta à Configuração. O processo guarda a volta (`/configuracao`); a página de cadastro não recebe nem repassa endereço nenhum.
 - **Desinstalar:** a página de resultado aparece na mesma janela; a home encerra depois de mostrá-la (§34).
-- **Atualizar continua em janela própria (decisão 62):** a home é substituída pela versão nova, e a volta apontaria para um processo que já saiu. Ela passa a registrar o endereço da aprovação (`OwnWindow`), e a barra da home ganha "Voltar à operação aberta".
-- Com isso, o comportamento `acompanhar` (recarregar ao voltar à janela da home) fica só para Atualizar.
+- **Atualizar também aprova na mesma janela (decisão 62, mudada em 20/12/2026):** a aprovação vem na janela da home, como nos outros itens da Configuração. Depois da instalação, **a versão nova abre na mesma janela e o processo antigo encerra**:
+  - o processo antigo solta a porta fixa (§20.5) e a porta de controle do `home --fechar` (§27.8) e inicia a versão nova separada dele (`home --janela --seguir-atualizacao`; no Windows, o `envguardw.exe`). Ele passa à versão nova um código de uso único (32 bytes aleatórios) pela entrada padrão, nunca em argumento, variável de ambiente ou arquivo;
+  - a versão nova não abre janela. Ela pega a porta fixa e atende nela, uma vez só e por até 2 minutos, `GET /seguir/<código>`, que vai (303) para a Configuração do seu endereço secreto com o aviso "Atualizado para vX.Y.Z". Depois avisa "pronto" ao processo antigo e acompanha a janela como a home separada do terminal (§27.7);
+  - com o "pronto" (prazo de 30 s), a volta da aprovação passa a levar a janela a `http://127.0.0.1:<porta fixa>/seguir/<código>`, e qualquer página do endereço antigo mostra "Atualizado para vX.Y.Z. Abrindo a versão nova nesta janela…" e vai para lá sozinha (`meta refresh`, sem script). O processo antigo encerra quando a janela vai para lá, ou em 2 minutos, depois de esperar a fila do git (§25.8). Ele nunca espera o processo novo, e assim não prende o executável anterior (`*.old.exe` no Windows);
+  - se ninguém seguir em 2 minutos, a versão nova abre a própria janela, para nunca ficar sem home;
+  - sem o "pronto", o processo antigo pega de volta as duas portas e continua sendo a home, com o erro na Configuração ("a versão X foi instalada, mas não abriu…").
+- A home presa ao terminal (o `envguard.exe home` num terminal do Windows sem o `envguardw.exe`, ou Linux sem área de trabalho) segue o mesmo caminho: a versão nova fica separada do terminal (registro em `home.log`), e o terminal volta com uma mensagem que diz como fechá-la (`envguard home --fechar`).
+- Com isso, nenhuma operação da home aprova mais numa janela própria; o `OwnWindow` sai.
 
 ### 29.3 Operação aberta: o que faltava
 
 - Toda operação da home pega a trava, inclusive Regravar.
 - A barra diz o nome de toda operação ("excluir 2 arquivos", "trocar o intervalo sem novo código").
-- "Cancelar essa operação" vale para todas as que usam a janela emprestada (todas, menos Atualizar). Atualizar tem "Voltar à operação aberta" e se encerra sozinha em 2 minutos, como hoje.
+- "Cancelar essa operação" vale para todas as que usam a janela emprestada, inclusive Atualizar desde 20/12/2026 (decisão 62).
 
 ### 29.4 Texto ao negar e ao expirar, por operação
 
@@ -1562,15 +1568,16 @@ O texto vem da operação do pedido, no servidor (`denyText`) e num atributo da 
 - **Mais tempo no editor:** valores decifrados ficam mais tempo na memória e na tela, até cerca de 34 minutos. O pedido é da pessoa, na própria página aprovada.
 - **Código já usado:** sem ganho para quem tenta adivinhar; os 3 erros continuam negando.
 - **Setup e home na mesma porta:** a porta fixa passa do setup para a home pelo mesmo *listener*, sem ficar livre nem por um instante; outro programa não consegue ocupá-la para receber o endereço da home (o golpe do R30).
+- **Atualizar na mesma janela (decisão 62, mudada em 20/12/2026):** ao contrário do setup, a porta fixa fica livre por um instante, entre o processo antigo soltá-la e o novo pegá-la (são dois processos). Um programa que a ocupasse nesse instante receberia a janela com o `/seguir/<código>`, que não serve para mais nada, e poderia mostrar uma página própria nela, como no R30; o endereço secreto da home nova nunca sai do processo novo, e a aprovação continua na página do processo que pede (G1, G2). Sem a porta, a versão nova não sobe e a antiga continua sendo a home. O código de seguir vale uma vez, por até 2 minutos, só por GET e com o Host `127.0.0.1:<porta fixa>`.
 
 ### 29.11 Testes
 
-T156 a T163 (doc 03).
+T156 a T163 (doc 03); T205 para a atualização na mesma janela (decisão 62, mudada em 20/12/2026).
 
 ### 29.12 Decisões (para aprovar)
 
 - **61. Setup e "Perdi meu computador" na mesma janela.** Recomendado: **sim**, o setup segue para a home na mesma janela, e a aprovação da recuperação acontece nela. A proposta do atrito era aprovar na janela do setup; isto vai um passo além, porque a janela também vira a home.
-- **62. Atualizar continua em janela própria**, com "Voltar à operação aberta". Recomendado: **sim**.
+- **62. Atualizar continua em janela própria**, com "Voltar à operação aberta". Recomendado: **sim**. **Mudada pelo autor em 20/12/2026 depois do teste da rc.10** ("sempre abre nova versão e a antiga permanece aberta"): Atualizar aprova na janela da home, a versão nova abre na mesma janela e o processo antigo encerra (§29.2).
 - **63. Editor com `connect-src 'self'` e no máximo 3 extensões.** Recomendado: **sim**. Alternativa: recarregar a página com o formulário, o que perde o estado do editor.
 - **64. Código já usado não gasta tentativa.** Recomendado: **sim**.
 
@@ -1581,6 +1588,7 @@ T156 a T163 (doc 03).
 - **Página final:** espera a home por até 60 s em `…/seguir`. Se a home não abrir, a página diz como abri-la pelo atalho ou com `envguard`. A home que segue o setup não abre janela própria.
 - **Perdi meu computador:** se a janela do setup fechar antes de seguir, o endereço de uso único continua valendo. Abrir a home de novo (atalho ou `envguard`) vai para ele e começa a recuperação, para que ela nunca se perca. Depois de usado, a reabertura volta ao comportamento normal.
 - **"Tirar acesso na linha dele":** o resultado no Cofre diz o próximo passo ("em Computadores com acesso, use Tirar acesso na linha dele"), mas a linha do computador perdido não ganha destaque.
+- **Atualizar na mesma janela (§29.2, decisão 62 mudada em 20/12/2026):** `homepage/follow.go` (lado da página: `LetGoFixed`, `TakeFixedAgain`, `Follow`, `Followed`, `/seguir/<código>` na porta fixa, só GET, confere o Host, 404 para código errado ou já usado) e `cli/homefollow.go` (lado do processo: `handOver`, `startFollower`, `readFollowToken`). A espera pela aprovação do Atualizar vai a 90 s (o download e a assinatura vêm antes) e a volta espera até 60 s (a versão nova sobe antes de a janela ir para ela). Se a aprovação abrir numa janela própria por ter passado do prazo, a home pede para recarregar a página depois de aprovar; a página recarregada vai para a versão nova. A home antiga só conta como seguida uma navegação (GET sem o cabeçalho `X-EnvGuard`); um `fetch` de script não a encerra. Sem porta fixa (só nos testes), a home antiga encerra e pede para abrir o EnvGuard de novo. O endereço secreto da home nova não sai do processo novo; o código de seguir não aparece em log nem na auditoria. Testes: T205. Falta conferir no Windows (troca do `envguardw.exe` com a home aberta, duas atualizações seguidas) e no WSL com a janela de aplicativo.
 - **Recarregar depois do download (§29.9):** com script, a página já foi para a home 3 s depois do envio, e recarregar mostra a home. Sem script, a página da exportação continua na janela e o servidor dela já terminou (como pede o mesmo item), então recarregar não chega a lugar nenhum; o caminho é o link "Voltar à home", que funciona com o servidor encerrado.
 
 ## 30. Primeiro uso e terminal
