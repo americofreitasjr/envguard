@@ -1617,7 +1617,7 @@ T156 a T163 (doc 03); T205 para a atualização na mesma janela (decisão 62, mu
 - Com "s", acrescenta uma linha com a pasta de instalação e uma marca por instalação (`# EnvGuard` ou `# EnvGuard RC`, §23), só se ainda não houver, e diz "Abra um novo terminal".
 - Com `ENVGUARD_NO_MODIFY_PATH=1` (como no `install.ps1`), não pergunta e mantém o aviso.
 - O "Próximo passo" mostra o caminho completo (`~/.local/bin/envguard`) quando a pasta não está no PATH.
-- O Desinstalar remove só a linha com a marca da própria instalação, e só se não sobrar outro executável do EnvGuard naquela pasta (decisão 65).
+- O Desinstalar remove só a linha com a marca da própria instalação, e só se não sobrar outro executável do EnvGuard naquela pasta (decisão 65). Antes, guarda uma cópia do arquivo como estava (`~/.bashrc.envguard-antes`, nunca sobrescrita) e grava o novo conteúdo num arquivo temporário da mesma pasta, trocado de uma vez; uma falha deixa o arquivo como estava (issue #30, T217). A suíte de testes falha se mexer nos arquivos de início do shell da pasta pessoal real.
 
 ### 30.3 Nome da conta no app autenticador
 

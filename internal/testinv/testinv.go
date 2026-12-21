@@ -6,11 +6,14 @@ package testinv
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -116,7 +119,17 @@ func Install(allow func(*http.Request, *http.Response, []byte) bool) *Transport 
 // response carried a canary value. Use it in TestMain.
 func Main(m *testing.M, allow func(*http.Request, *http.Response, []byte) bool) int {
 	tr := Install(allow)
+	home := SnapshotHome()
 	code := m.Run()
+	if v := home.Changed(); len(v) > 0 {
+		fmt.Fprintln(os.Stderr, "FALHA do invariante: a suíte mexeu na pasta pessoal real (issue #30):")
+		for _, s := range v {
+			fmt.Fprintln(os.Stderr, "  "+s)
+		}
+		if code == 0 {
+			code = 1
+		}
+	}
 	if v := tr.Take(); len(v) > 0 {
 		fmt.Fprintln(os.Stderr, "FALHA do invariante: valores canário em respostas HTTP:")
 		for _, s := range v {
@@ -127,4 +140,52 @@ func Main(m *testing.M, allow func(*http.Request, *http.Response, []byte) bool) 
 		}
 	}
 	return code
+}
+
+// HomeFiles are the files of the real personal folder that no test may
+// change (issue #30): the shell's start files.
+var HomeFiles = []string{".bashrc", ".zshrc", ".profile", ".bash_profile", ".bash_aliases"}
+
+// HomeSnapshot is the hash of each of HomeFiles, taken before the tests.
+type HomeSnapshot struct {
+	dir  string
+	sums map[string]string
+}
+
+// SnapshotHome reads HomeFiles in the real personal folder: the one of the
+// system account (os/user), never $HOME, which tests change.
+func SnapshotHome() HomeSnapshot {
+	s := HomeSnapshot{sums: map[string]string{}}
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		return s
+	}
+	s.dir = u.HomeDir
+	for _, n := range HomeFiles {
+		s.sums[n] = fileSum(filepath.Join(s.dir, n))
+	}
+	return s
+}
+
+// Changed lists the files of the snapshot that changed, appeared or went.
+func (s HomeSnapshot) Changed() []string {
+	var out []string
+	for _, n := range HomeFiles {
+		if s.dir == "" {
+			break
+		}
+		if got := fileSum(filepath.Join(s.dir, n)); got != s.sums[n] {
+			out = append(out, filepath.Join(s.dir, n)+" mudou durante os testes")
+		}
+	}
+	return out
+}
+
+func fileSum(p string) string {
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return "ausente"
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }

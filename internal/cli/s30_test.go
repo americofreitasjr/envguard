@@ -543,6 +543,48 @@ func TestT164UninstallRemovesOwnPathLine(t *testing.T) {
 	if info, _ := os.Stat(zshrc); info.Mode().Perm() != 0o600 {
 		t.Fatalf("permissão do .zshrc mudou: %v", info.Mode())
 	}
+	// T217 (issue #30): a copy of each file as it was stays next to it,
+	// with the same permission, and no temporary file is left.
+	if got := read(bashrc + ".envguard-antes"); got != mine+"\n"+own+"\n"+"\n"+other+"\n" {
+		t.Fatalf("cópia do .bashrc: %q", got)
+	}
+	if info, err := os.Stat(zshrc + ".envguard-antes"); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("cópia do .zshrc: %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, "..*.envguard-*")); len(left) != 0 {
+		t.Fatalf("arquivo temporário ficou: %v", left)
+	}
+}
+
+// T217 (issue #30): the shell file is never left cut. When the new content
+// cannot be written (a read-only folder), the file stays as it was; the
+// first copy is never overwritten by a later change.
+func TestT217ReplaceShellFileSafely(t *testing.T) {
+	dir := t.TempDir()
+	rc := filepath.Join(dir, ".bashrc")
+	orig := []byte("export NVM_DIR=\"$HOME/.nvm\"\nalias ll='ls -l'\n")
+	_ = os.WriteFile(rc, orig, 0o644)
+	if err := replaceFileSafely(rc, orig, []byte("alias ll='ls -l'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceFileSafely(rc, []byte("alias ll='ls -l'\n"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(rc + rcBackupSuffix); string(got) != string(orig) {
+		t.Fatalf("a primeira cópia foi trocada: %q", got)
+	}
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		return // read-only folders do not stop root, nor Windows
+	}
+	_ = os.WriteFile(rc, orig, 0o644)
+	_ = os.Chmod(dir, 0o555)
+	defer os.Chmod(dir, 0o755)
+	if err := replaceFileSafely(rc, orig, []byte("x"), 0o644); err == nil {
+		t.Fatal("gravou numa pasta só de leitura")
+	}
+	if got, _ := os.ReadFile(rc); string(got) != string(orig) {
+		t.Fatalf("o arquivo ficou cortado: %q", got)
+	}
 }
 
 // T167 (doc 06 §30.5): sem janela de aplicativo, com a home já aberta, o

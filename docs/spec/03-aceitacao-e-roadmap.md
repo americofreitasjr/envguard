@@ -302,6 +302,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T214 | Aprovação só com clique (dentro do tempo sem novo código) (doc 06 §38) | A página diz o nome do computador dado no setup, não o da instalação |
 | T215 | Renomear o `.env.enc` de um projeto sem padrão marcado (doc 06 §36.1, §38) | O nome novo vira o padrão marcado; `run` sem tag usa o arquivo renomeado; o commit do cofre diz "renomear a → b" |
 | T216 | Proteger uma pasta com `.env` cujas variáveis o arquivo protegido já tem (doc 06 §38) | O plano diz "N novas, M substituídas" e os nomes antes de mudar algo; sem marcar a troca, nada muda; nenhum valor aparece |
+| T217 | Desinstalar tira a linha do PATH do `~/.bashrc`/`~/.zshrc` (doc 06 §30.2, issue #30) | Uma cópia do arquivo como estava fica em `<arquivo>.envguard-antes`, com a mesma permissão, e não é trocada depois; o novo conteúdo entra por troca atômica; sem poder gravar, o arquivo fica intacto; nenhum temporário sobra; a suíte falha se mexer nos arquivos de início do shell reais |
 
 ## 4. Spikes antes do código
 

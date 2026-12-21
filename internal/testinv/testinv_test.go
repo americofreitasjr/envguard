@@ -69,3 +69,22 @@ func TestScanFiles(t *testing.T) {
 		t.Fatalf("ScanFiles = %v, esperado só tmp/rascunho", errs)
 	}
 }
+
+// Issue #30: the snapshot of the real personal folder sees a change in a
+// shell file. The test changes a copy, never the real file.
+func TestHomeSnapshotSeesChange(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, ".bashrc"), []byte("alias ll='ls -l'\n"), 0o644)
+	s := HomeSnapshot{dir: dir, sums: map[string]string{}}
+	for _, n := range HomeFiles {
+		s.sums[n] = fileSum(filepath.Join(dir, n))
+	}
+	if v := s.Changed(); len(v) != 0 {
+		t.Fatalf("sem mudança: %v", v)
+	}
+	_ = os.WriteFile(filepath.Join(dir, ".bashrc"), []byte("# padrão\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, ".zshrc"), []byte("x\n"), 0o644)
+	if v := s.Changed(); len(v) != 2 {
+		t.Fatalf("esperava .bashrc e .zshrc: %v", v)
+	}
+}

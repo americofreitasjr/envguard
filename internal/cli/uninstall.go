@@ -415,7 +415,7 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 		// The PATH line of install.sh (doc 06 §30.2), only this
 		// installation's and only if no EnvGuard is left in that folder.
 		for _, rc := range removePathLines(filepath.Dir(exe), instance.Display()) {
-			removed = append(removed, rc+" (linha do PATH)")
+			removed = append(removed, rc+" (linha do PATH; cópia do arquivo antes em "+rc+rcBackupSuffix+")")
 		}
 	}
 	for _, p := range removed {
@@ -700,9 +700,47 @@ func removePathLines(dir, mark string) []string {
 		if !found {
 			continue
 		}
-		if os.WriteFile(p, []byte(strings.Join(out, "")), info.Mode().Perm()) == nil {
+		if replaceFileSafely(p, data, []byte(strings.Join(out, "")), info.Mode().Perm()) == nil {
 			changed = append(changed, p)
 		}
 	}
 	return changed
+}
+
+// rcBackupSuffix names the copy of a shell file kept before the Desinstalar
+// changes it (issue #30): ~/.bashrc.envguard-antes.
+const rcBackupSuffix = ".envguard-antes"
+
+// replaceFileSafely writes data in place of path without ever leaving it cut
+// (issue #30): first a copy of the old content next to it (kept, never
+// overwritten), then the new content in a temporary file of the same folder,
+// synced, renamed over path. A failure at any step leaves path as it was.
+func replaceFileSafely(path string, old, data []byte, perm os.FileMode) error {
+	backup := path + rcBackupSuffix
+	if _, err := os.Lstat(backup); os.IsNotExist(err) {
+		if err := os.WriteFile(backup, old, perm); err != nil {
+			return err
+		}
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".envguard-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name) // gone after the rename; left only on failure
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, perm); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
