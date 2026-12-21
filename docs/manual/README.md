@@ -46,7 +46,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 
 | Termo | O que é |
 |---|---|
-| **Home** | A página do EnvGuard, aberta numa janela própria (veja **Janela**), em `127.0.0.1`. Abre com `envguard`. Na janela própria, fecha quando você fecha a janela; no navegador comum, fecha pelo botão **Encerrar a home** ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
+| **Home** | A página do EnvGuard, aberta numa janela própria (veja **Janela**), em `127.0.0.1`. Abre com `envguard`. Na janela própria, fecha quando você fecha a janela; no navegador comum, fecha pelo botão **Fechar o EnvGuard** (no menu, também na janela) ou depois de 30 minutos. É onde fica tudo o que não é rodar um comando. |
 | **Projeto** | Um nome com as pastas onde ele está em cada computador e os arquivos protegidos, por tag. O registro dos projetos fica no cofre, igual em todos os computadores. Dois clones do mesmo repositório podem ser pastas do mesmo projeto. É a pasta onde o comando roda que decide qual projeto o `envguard run` usa. |
 | **Arquivo protegido** | O `.env` cifrado (`.env.enc`, `dev.env.enc`…). Os nomes das variáveis ficam legíveis; os valores, não. |
 | **Tag** | O ambiente do arquivo (`dev`, `hml`, `prd`…). Escolhe o arquivo em `envguard run <tag>`. |
@@ -148,7 +148,7 @@ No fim, a página resume o método, o nome, onde está a chave de recuperação 
 
 Logo depois do setup, o Início sugere **Aprovar mais rápido com a passkey deste computador**, com **Cadastrar** e **Agora não** (UC-34). O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**, e mostra abaixo da marca o nome deste computador.
 
-**Abrir e fechar a home.** Na janela própria do EnvGuard, a home fecha quando você fecha a janela (antes, ela espera terminar o que estiver gravando), e o rodapé do menu diz "Fechar esta janela encerra a home". No WSL, no Linux e no macOS, `envguard` abre a janela e devolve o terminal na hora, dizendo onde a home escreve o registro e como fechar:
+**Abrir e fechar a home.** Na janela própria do EnvGuard, a home fecha quando você fecha a janela (antes, ela espera terminar o que estiver gravando), e o rodapé do menu diz "Fechar esta janela fecha o EnvGuard", e o botão **Fechar o EnvGuard** fecha de qualquer lugar. No WSL, no Linux e no macOS, `envguard` abre a janela e devolve o terminal na hora, dizendo onde a home escreve o registro e como fechar:
 
 ```
 EnvGuard: a home de Notebook da Ana abriu na janela do EnvGuard (registro em /home/ana/.local/state/envguard/home.log).
@@ -160,10 +160,10 @@ Com a home já aberta, `envguard` só a traz de volta ("a home já estava aberta
 **Sem a janela própria.** Se a janela própria não abrir e a home for para o navegador comum, ela também roda à parte e devolve o terminal (no Windows, pelo `envguardw.exe`):
 
 ```
-EnvGuard: a home abriu no navegador. Ela se encerra às 15:30, pelo botão Encerrar a home ou com envguard home --fechar.
+EnvGuard: abriu no navegador. Ele fecha sozinho às 15:30, pelo botão Fechar o EnvGuard ou com envguard home --fechar.
 ```
 
-Ela fica 30 minutos: o rodapé diz "127.0.0.1 · encerra às HH:MM" e tem o botão **Encerrar a home**, que não pede aprovação. Encerrar espera o que estiver gravando ou enviando, como fechar a janela, e mostra "A home foi encerrada. Para abrir de novo: envguard." A home avisa dois minutos antes do fim, e rodar `envguard` de novo traz a página de volta. A página de encerramento diz o prazo real. Num Linux sem área de trabalho (servidor, SSH), a home continua presa ao terminal: fechar o terminal a encerra.
+Ela fica 30 minutos: o rodapé diz "127.0.0.1 · encerra às HH:MM" e tem o botão **Fechar o EnvGuard**, que não pede aprovação. Encerrar espera o que estiver gravando ou enviando, como fechar a janela, e mostra "A home foi encerrada. Para abrir de novo: envguard." A home avisa dois minutos antes do fim, e rodar `envguard` de novo traz a página de volta. A página de encerramento diz o prazo real. Num Linux sem área de trabalho (servidor, SSH), a home continua presa ao terminal: fechar o terminal a encerra.
 
 **Uma operação por vez.** A home faz uma operação que pede aprovação de cada vez. Enquanto uma está aberta (aprovação sem resposta, editor ou exportação), toda página da home mostra **Operação aberta**, com o que é (por exemplo, "editar loja-api · .env.enc", "excluir 2 arquivos", "trocar o intervalo sem novo código"), se está esperando a aprovação ou já aprovada, até quando ela se encerra sozinha (no editor, o prazo real, contando o **Mais 10 minutos**), o link **Voltar à operação aberta** e o botão **Cancelar essa operação**. Cancelar encerra a aprovação, o editor ou a exportação sem liberar nem gravar nada. Vale para todas as operações da home, inclusive as da Configuração, Atualizar, Excluir, Desinstalar e Regravar.
 
@@ -772,7 +772,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 - **Exportação em texto puro:** a tela foi conferida, mas o download não foi feito.
 - **Migração para o registro (UC-35):** a tela é da versão anterior.
 - **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.
-- **Mudanças de 20/12/2026 (doc 06 §29–§35):** as telas foram refeitas em 20/12/2026, no mesmo ambiente isolado. **Criar repositório privado no GitHub** foi fotografado com um `gh` simulado, que só cria um repositório local; o `gh` real não foi testado. Ainda sem tela: o código já usado, **Mais 10 minutos** no editor, o envio de um `.age` exportado, a página de **Encerrar a home**, a espera do acesso no WSL (depende do Windows), a desinstalação num pedido só e o resultado de **Ligar N projetos**. **Gerar senha** aparece na tela da exportação, mas o clique não foi conferido.
+- **Mudanças de 20/12/2026 (doc 06 §29–§35):** as telas foram refeitas em 20/12/2026, no mesmo ambiente isolado. **Criar repositório privado no GitHub** foi fotografado com um `gh` simulado, que só cria um repositório local; o `gh` real não foi testado. Ainda sem tela: o código já usado, **Mais 10 minutos** no editor, o envio de um `.age` exportado, a página de **Fechar o EnvGuard**, a espera do acesso no WSL (depende do Windows), a desinstalação num pedido só e o resultado de **Ligar N projetos**. **Gerar senha** aparece na tela da exportação, mas o clique não foi conferido.
 - **Instalador e PATH:** a pergunta do `install.sh` não foi testada num terminal real neste ambiente.
 
 ## 19. Achados do teste
