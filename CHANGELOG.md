@@ -2,6 +2,22 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.15 — 21/12/2026
+
+### O que mudou
+
+#### Correções
+* **Proteger não troca mais valores do cofre sem avisar.** No segundo computador, uma pasta com um `.env` antigo mostrava Proteger, e o clique trocava valores novos do cofre pelos antigos. Agora o plano diz antes quais variáveis seriam substituídas e só segue com a troca marcada.
+* **Renomear o `.env.enc` mantém o padrão.** Num projeto sem padrão marcado, renomear o `.env.enc` fazia `envguard run` sem tag parar de achar o arquivo. Agora o nome novo vira o padrão.
+* **Nome do computador na aprovação.** Dentro do tempo sem novo código, a aprovação mostrava o nome do sistema em vez do nome dado no setup.
+* **Textos.** Desinstalar negado diz "Negado."; a exportação cifrada explica como reimportar pela home; a Auditoria não mostra mais termos internos; o comando sugerido põe aspas em nomes com espaço; o erro do "Guardar como" aparece embaixo do campo; palavras não quebram mais no meio na aprovação; o `envguard run` numa pasta vazia ou na raiz explica o que fazer.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.14. Para testar, prefira a instalação de teste.
+* No WSL, atualize também a instalação do WSL: cada lado tem a sua.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.15
+
 ## v0.5.0-rc.14 — 21/12/2026
 
 ### O que mudou
