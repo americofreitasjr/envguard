@@ -135,3 +135,40 @@ func TestRegistrationRejected(t *testing.T) {
 		t.Error("origem 127.0.0.1 aceita")
 	}
 }
+
+// Achado do autor no teste da rc.10: depois do PIN do Windows Hello, o
+// navegador mostrava o QR do celular. Cada botão leva a dica do tipo e só os
+// transportes dele, seja o que for que o navegador informou no cadastro; a
+// assinatura continua conferida.
+func TestOptionsHintsAndTransports(t *testing.T) {
+	pc, phone, key := passkeytest.New(), passkeytest.New(), passkeytest.New()
+	p1 := register(t, pc, keystore.PasskeyComputer, nil)
+	p1.Transports = []string{"hybrid", "internal"}
+	p2 := register(t, phone, keystore.PasskeyPhone, []keystore.Passkey{p1})
+	p2.Transports = nil
+	p3 := register(t, key, keystore.PasskeyKey, []keystore.Passkey{p1, p2})
+	p3.Transports = []string{"usb", "internal"}
+	l, err := NewLogin(origin, uid, []keystore.Passkey{p1, p2, p3}, challenge("dicas"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string][]string{
+		keystore.PasskeyComputer: {`"hints":["client-device"]`, `"transports":["internal"]`},
+		keystore.PasskeyPhone:    {`"hints":["hybrid"]`, `"transports":["hybrid"]`},
+		keystore.PasskeyKey:      {`"hints":["security-key"]`, `"transports":["usb"]`},
+	} {
+		o, err := l.Options(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(o, w) {
+				t.Errorf("%s sem %s: %s", kind, w, o)
+			}
+		}
+	}
+	oc, _ := l.Options(keystore.PasskeyComputer)
+	if _, err := l.Verify(pc.Get(oc, origin)); err != nil {
+		t.Errorf("computador: %v", err)
+	}
+}

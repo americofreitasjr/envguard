@@ -148,7 +148,9 @@ func (l *Login) Options(kind string) (string, error) {
 	for _, p := range l.list {
 		if p.Kind == kind {
 			c := credential(p)
-			allow = append(allow, c.Descriptor())
+			d := c.Descriptor()
+			d.Transport = transportsFor(kind, d.Transport)
+			allow = append(allow, d)
 		}
 	}
 	if len(allow) == 0 {
@@ -156,12 +158,50 @@ func (l *Login) Options(kind string) (string, error) {
 	}
 	assertion, _, err := l.rp.BeginLogin(l.user, webauthn.WithChallenge(l.challenge),
 		webauthn.WithAllowedCredentials(allow),
+		webauthn.WithAssertionPublicKeyCredentialHints([]protocol.PublicKeyCredentialHints{hintFor(kind)}),
 		webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		return "", err
 	}
 	b, err := json.Marshal(assertion.Response)
 	return string(b), err
+}
+
+// hintFor is the hint of a button: the browser offers the authenticator of
+// that kind first. Without it, Windows Hello answering late after the PIN made
+// the browser offer the phone's QR code for a passkey of the computer
+// (achado do autor no teste da rc.10). The same hints as the registration.
+func hintFor(kind string) protocol.PublicKeyCredentialHints {
+	switch kind {
+	case keystore.PasskeyPhone:
+		return protocol.PublicKeyCredentialHintHybrid
+	case keystore.PasskeyKey:
+		return protocol.PublicKeyCredentialHintSecurityKey
+	}
+	return protocol.PublicKeyCredentialHintClientDevice
+}
+
+// transportsFor are the transports asked for a passkey of kind, whatever the
+// browser told at the registration: the computer only by its own
+// authenticator, the phone only by hybrid, a security key never by those two.
+// They only guide the browser; Verify checks the signature as before.
+func transportsFor(kind string, saved []protocol.AuthenticatorTransport) []protocol.AuthenticatorTransport {
+	switch kind {
+	case keystore.PasskeyComputer:
+		return []protocol.AuthenticatorTransport{protocol.Internal}
+	case keystore.PasskeyPhone:
+		return []protocol.AuthenticatorTransport{protocol.Hybrid}
+	}
+	var out []protocol.AuthenticatorTransport
+	for _, t := range saved {
+		if t != protocol.Internal && t != protocol.Hybrid {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		out = []protocol.AuthenticatorTransport{protocol.USB, protocol.NFC, protocol.BLE}
+	}
+	return out
 }
 
 // Verify checks the answer (the JSON the page sends) and returns the passkey

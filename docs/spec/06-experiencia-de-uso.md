@@ -862,6 +862,7 @@ Depois de implementar: caso de uso "Aprovar com passkey" (cadastrar, aprovar, re
   - Sem comando de terminal para passkeys: tudo pela home.
 - **Auditoria.** `approved` com `method=passkey`, `passkey_kind`, `passkey_name`, `auth_time` e `nonce`; `config` com `passkey_added`, `passkey_removed` ou `passkey_preferred` e o nome. Sem ID nem assinatura. A aprovação com passkey abre o tempo "sem novo código" como o código e o login (`lastFullAuth`).
 - **Testes.** Sem navegador: `internal/passkey/passkeytest` é um autenticador de software só para testes (chave P-256 de teste, CBOR da própria go-webauthn), que responde às opções da página como o navegador responderia. T91–T95 no doc 03. Ficam para o teste manual com o autor: Windows Hello (digital e PIN), celular (iPhone e Android pareado), chave física, Touch ID e `localhost` resolvendo para `::1`.
+- **Dicas na aprovação (20/12/2026, teste da rc.10):** depois do PIN do Windows Hello, o navegador mostrava o QR do celular para uma passkey do computador. Cada botão de aprovação passa a levar a mesma dica do cadastro (`client-device`, `hybrid` ou `security-key`) e só os transportes do tipo (computador: `internal`; celular: `hybrid`; chave física: os gravados, sem esses dois). As dicas só orientam o navegador; a verificação da assinatura não muda.
 
 ## 22. Projetos agrupados e ambiente padrão (aprovado em 17/12/2026)
 
