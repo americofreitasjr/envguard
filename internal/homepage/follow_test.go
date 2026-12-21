@@ -69,6 +69,20 @@ func TestT205UpdateInHomeWindowThenFollow(t *testing.T) {
 	if s.FixedPort() != port {
 		t.Fatalf("porta fixa = %d", s.FixedPort())
 	}
+	// Run takes the fixed port in its own goroutine: wait for it before
+	// letting it go (on macOS and Windows the test got there first).
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		s.follow.mu.Lock()
+		held := s.follow.stop != nil
+		s.follow.mu.Unlock()
+		if held {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a home não pegou a porta fixa")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	s.LetGoFixed()
 	if !portFree(port) {
 		t.Fatal("a porta fixa não ficou livre")
