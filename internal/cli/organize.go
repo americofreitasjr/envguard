@@ -279,7 +279,7 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 		fields["tag"] = tag
 	}
 	_ = audit.Open(a.auditPath()).Append("organize", "", fields)
-	a.captured(func(sub *App) int { sub.commitVault(dev, "organizar", vt.Path, src); return 0 })
+	a.captured(func(sub *App) int { sub.commitMove(dev, "organizar", vt.Path, src); return 0 })
 	// The file's final name and the project's name, never the vault entry
 	// (achados 44 e 105 da bateria de QA).
 	pname := ""

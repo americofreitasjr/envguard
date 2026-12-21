@@ -52,6 +52,13 @@ func TestProtectFromHome(t *testing.T) {
 	if _, err := app.protectPlan(proj); err == nil || !strings.Contains(err.Error(), "já está protegido") {
 		t.Fatalf("segunda vez deveria dizer que já está protegido: %v", err)
 	}
+	// T216: a .env with a name the protected file has: the plan says which
+	// value of the vault it replaces, before anything changes.
+	_ = os.WriteFile(filepath.Join(proj, ".env"), []byte("API_KEY=velho\nNEW_KEY="+canary+"3\n"), 0o600)
+	if plan, err = app.protectPlan(proj); err != nil || strings.Join(plan.Replaced, ",") != "API_KEY" ||
+		!strings.Contains(strings.Join(plan.Steps, "\n"), "1 nova, 1 substituída") {
+		t.Fatalf("plano com substituição: %+v %v", plan, err)
+	}
 	// New variables pasted in a .env join the protected file (the old encrypt).
 	_ = os.WriteFile(filepath.Join(proj, ".env"), []byte("NEW_KEY="+canary+"3\n"), 0o600)
 	if msg, err = app.protect(proj); err != nil || strings.Contains(msg, canary) {

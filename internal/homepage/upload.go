@@ -45,6 +45,8 @@ type upFile struct {
 	Tag    string
 	Dir    string
 	DirErr string
+	// NameErr is the refusal of "Guardar como", shown under that field.
+	NameErr string
 	// Project is the registry project chosen by name (doc 06 §24); empty
 	// with Dir, a folder of this machine, or with neither: A organizar.
 	Project string
@@ -438,7 +440,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		if f.Err != "" {
 			continue
 		}
-		f.DirErr = ""
+		f.DirErr, f.NameErr = "", ""
 		f.Dir, f.Project = expandHome(strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))), ""
 		// With projects in the registry, the project is chosen by name; a
 		// folder is typed only for a new project ("nova").
@@ -481,7 +483,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		if f.Template {
 			f.SaveAs = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("nome-%d", i)))
 			if err := checkSaveAs(f.SaveAs); err != nil {
-				f.DirErr, bad = err.Error(), true
+				f.NameErr, bad = err.Error(), true
 				continue
 			}
 		}
@@ -544,7 +546,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 				if f.Project != "" {
 					dir = s.projectFolderHere(f.Project)
 				}
-				run := "envguard run -f " + final + " -- <comando>"
+				run := "envguard run -f " + ShellArg(final) + " -- <comando>"
 				if f.Tag != "" {
 					run = "envguard run " + f.Tag + " -- <comando>"
 				}
@@ -642,7 +644,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, Project: f.Project, New: f.New, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, NameErr: f.NameErr, Project: f.Project, New: f.New, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
 		if f.Err == "" {
 			v.Valid++
 		}
@@ -797,7 +799,7 @@ func checkSaveAs(name string) error {
 		return nil
 	}
 	if n == "" || n == "." || n == ".." || strings.ContainsAny(n, `/\`) || len(n) > 116 {
-		return fmt.Errorf("nome inválido: %q", name)
+		return fmt.Errorf("nome inválido: %s; use só o nome do arquivo, sem / nem \\", name)
 	}
 	if envfile.IsTemplate(n) {
 		return fmt.Errorf("%s é nome de arquivo modelo; escolha outro, como .env, ou deixe vazio para manter", n)

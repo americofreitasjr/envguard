@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,5 +97,39 @@ func TestT210RenameVaultFile(t *testing.T) {
 	}
 	if strings.Contains(msg+out.String()+string(auditData), canary) {
 		t.Fatal("valor na mensagem, na saída ou na auditoria")
+	}
+}
+
+// T215 (doc 06 §36.1): a project with only .env.enc and no default marked
+// has .env.enc as its default by itself; renaming it marks the new name, so
+// run without a tag keeps working.
+func TestT215RenameImplicitDefault(t *testing.T) {
+	tmp := t.TempDir()
+	app, _, _ := newTestApp(t, tmp)
+	chdirTemp(t, tmp)
+	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	proj := filepath.Join(t.TempDir(), "loja")
+	_ = os.MkdirAll(proj, 0o755)
+	rel, _, err := app.uploadStore(".env", []byte("API_KEY=ENVGUARD_CANARY_impl_41\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.organizeLink(rel, "", proj, "", "", false); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(app.VaultPath, "local", "loja", ".env.enc")
+	msg, err := app.renameFile(src, "loja.env")
+	if err != nil || !strings.Contains(msg, "continua o padrão") {
+		t.Fatalf("renomear: %q %v", msg, err)
+	}
+	// One file, one name in the vault's commit: never "renomear 2 arquivos".
+	if out, err := exec.Command("git", "-C", app.VaultPath, "log", "-2", "--format=%s").Output(); err != nil ||
+		!strings.Contains(string(out), "renomear local/loja/.env.enc → local/loja/loja.env.enc\n") {
+		t.Fatalf("commit do cofre: %q %v", out, err)
+	}
+	chdirTemp(t, proj)
+	got, byDefault, err := app.pickEnc(".env.enc", "", false, "run")
+	if err != nil || filepath.Base(got.Path) != "loja.env.enc" || !byDefault {
+		t.Fatalf("run sem tag: %s %v %v", got.Path, byDefault, err)
 	}
 }

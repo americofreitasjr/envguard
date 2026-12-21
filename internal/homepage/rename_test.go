@@ -104,6 +104,12 @@ func TestT212UploadTemplateName(t *testing.T) {
 		"nome-0": {".env.template"}, "nome-1": {""}}
 	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, ".env.template é nome de arquivo modelo") {
 		t.Fatalf("nome de modelo no Guardar como = %d", code)
+	} else if i, j := strings.Index(page, `name="nome-0"`), strings.Index(page, ".env.template é nome de arquivo modelo"); j < i || strings.Contains(page[i:j], `name="tag-0"`) {
+		t.Fatal("o erro do Guardar como não está embaixo do campo, antes da tag") // teste da rc.14
+	}
+	form.Set("nome-0", `a\b`)
+	if _, page := postForm(t, u+"/enviar/destino?envio="+id, form); !strings.Contains(page, `nome inválido: a\b;`) {
+		t.Fatal("a barra invertida veio dobrada no erro")
 	}
 	form.Set("nome-0", "local.env")
 	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
@@ -113,5 +119,16 @@ func TestT212UploadTemplateName(t *testing.T) {
 	defer mu.Unlock()
 	if names["a-organizar/.env.example.enc"] != "local.env.enc" || names["a-organizar/.env.sample.enc"] != "" || names["a-organizar/dev.env.enc"] != "" {
 		t.Fatalf("nomes passados ao Ligar: %v", names)
+	}
+}
+
+// Achado do teste da rc.14: a file name with a space in the command to copy
+// comes in quotes, so the pasted line works.
+func TestShellArgQuotesNames(t *testing.T) {
+	if got := shellArg("hml corrigido.env.enc", "linux"); got != "'hml corrigido.env.enc'" {
+		t.Fatalf("linux: %q", got)
+	}
+	if got := shellArg("dev.env.enc", "windows"); got != "dev.env.enc" {
+		t.Fatalf("sem espaço: %q", got)
 	}
 }

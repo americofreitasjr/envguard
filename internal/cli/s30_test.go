@@ -102,10 +102,10 @@ func TestT170RunOutsideProject(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	if s := run(home); !strings.Contains(s, "erro: esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>") {
+	if s := run(home); !strings.Contains(s, "erro: esta é a sua pasta pessoal, não a pasta de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>") {
 		t.Fatalf("pasta pessoal: %q", s)
 	}
-	if s := run(string(filepath.Separator)); !strings.Contains(s, "pasta pessoal, não a de um projeto") {
+	if s := run(string(filepath.Separator)); !strings.Contains(s, "raiz do sistema, não a pasta de um projeto") {
 		t.Fatalf("raiz: %q", s)
 	}
 
@@ -127,8 +127,13 @@ func TestT170RunOutsideProject(t *testing.T) {
 		t.Fatalf("modelo: %q", s)
 	}
 
-	if s := run(t.TempDir()); !strings.Contains(s, ".env.enc não existe; crie com: envguard init") {
+	// An empty folder: the advice says to create the .env first, because
+	// init there finds nothing to protect (achado do teste da rc.14).
+	if s := run(t.TempDir()); !strings.Contains(s, ".env.enc não existe nesta pasta. Para proteger o projeto, crie o .env com as variáveis e rode envguard init") {
 		t.Fatalf("resto: %q", s)
+	}
+	if s := run("/"); !strings.Contains(s, "erro: esta é a raiz do sistema, não a pasta de um projeto.") {
+		t.Fatalf("raiz: %q", s)
 	}
 }
 

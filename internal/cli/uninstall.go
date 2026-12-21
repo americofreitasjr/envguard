@@ -218,29 +218,23 @@ func (u *homeUninstall) removeHook(dir string) error {
 //
 // From the home, the approval comes in its window (doc 06 §29.2) and the
 // result page shows there; the home closes after showing it. The error says
-// why nothing was removed (nil also when the approval was denied: the
-// approval's page said it).
+// why nothing was removed; a denied or expired approval is
+// errUninstallDenied, which the home shows as "Negado.".
 func (u *homeUninstall) run(w *homepage.Window, all, revoke bool) error {
 	if w == nil {
-		err := u.runWith(u.a, all, revoke)
-		if errors.Is(err, errUninstallDenied) {
-			return nil
-		}
-		return err
+		return u.runWith(u.a, all, revoke)
 	}
 	var err error
 	_, _ = u.a.withHomeWindow(w, "", "", func(b *App) int {
 		err = u.runWith(b, all, revoke)
 		return 0
 	})
-	if errors.Is(err, errUninstallDenied) {
-		return nil
-	}
 	return err
 }
 
-// errUninstallDenied: the approval was denied or expired; its page said so.
-var errUninstallDenied = errors.New("a desinstalação não foi aprovada; nada foi removido")
+// errUninstallDenied: the approval was denied or expired; the home says
+// "Negado." (doc 06 §29.4).
+var errUninstallDenied = homepage.ErrUninstallDenied
 
 // errUninstallFull: an approval by the click alone (the window without a new
 // code) never uninstalls (doc 06 §34.1).

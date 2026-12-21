@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,7 +121,8 @@ func TestT197UninstallRevokeOneRequest(t *testing.T) {
 
 	// Denied: nothing changes.
 	reqs := recordRequests(app, nil, &release.DenyError{Reason: release.ReasonUser})
-	if err := v.u.run(nil, false, true); err != nil {
+	// Denied: errUninstallDenied, which the home shows as "Negado.".
+	if err := v.u.run(nil, false, true); !errors.Is(err, errUninstallDenied) {
 		t.Fatalf("negada: %v", err)
 	}
 	if len(*reqs) != 1 || !v.opens(t) || !v.remoteHasSelf(t) || !fileExists(v.bin) || v.u.finished() != "" {

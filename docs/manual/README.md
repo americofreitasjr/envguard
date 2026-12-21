@@ -183,6 +183,8 @@ Em **Projetos**, o botão **Proteger um projeto** abre um modal com duas abas: *
 - fazer o git ignorar o `.env` (`.gitignore`);
 - instalar a verificação antes de cada commit (hook de pre-commit), quando a pasta é um repositório git.
 
+Se o projeto já está protegido e a pasta ainda tem um `.env` (por exemplo, no segundo computador, com um `.env` antigo), o plano diz "Juntar as 2 variáveis do .env ao arquivo protegido: 1 nova, 1 substituída" e mostra uma caixa a marcar: "O .env desta pasta troca o valor de NEXT_PUBLIC_API no cofre". Sem marcar, nada muda. Se o `.env` da pasta é mais antigo que o cofre, não marque: apague o `.env` da pasta e use o do cofre. A tela com a caixa ainda não foi refeita.
+
 ![Modal Proteger um projeto](img/12-proteger-modal.png)
 
 ![Plano antes de proteger](img/13-proteger-plano.png)
@@ -337,7 +339,7 @@ erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
 
 Num projeto sem nenhuma tag, a segunda mensagem termina com "dê a tag na home: Projetos → Trocar tag". `envguard run -f .env.test.enc -- npm test` escolhe pelo nome do arquivo; um nome que não existe cita o projeto e os arquivos dele. Um comando que não existe não chega a pedir aprovação: "erro: comando não encontrado: X; nada foi pedido".
 
-**Fora de um projeto.** Na pasta pessoal ou na raiz: "erro: esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>". Numa pasta com `.env` (ou só `.env.example`) ainda não protegido: "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e rode de novo." O EnvGuard só confere se o arquivo existe; não lê o `.env`.
+**Fora de um projeto.** Na pasta pessoal: "erro: esta é a sua pasta pessoal, não a pasta de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>" (na raiz, "esta é a raiz do sistema"). Numa pasta sem nada: "erro: .env.enc não existe nesta pasta. Para proteger o projeto, crie o .env com as variáveis e rode envguard init". Numa pasta com `.env` (ou só `.env.example`) ainda não protegido: "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e rode de novo." O EnvGuard só confere se o arquivo existe; não lê o `.env`.
 
 **UC-12 · Negar ou errar o código.** Cada pedido aceita três tentativas de código errado ("Código incorreto ou já usado. Confira o app e tente de novo."), e três erros negam o pedido. Cada código vale uma vez. Um código que acabou de ser usado em outra aprovação não aprova, mas também não gasta tentativa: a página diz "Este código já foi usado. Aguarde o próximo código (N s).", conta os segundos e limpa o campo. Um código mais antigo que esse pede "Digite o código que aparece agora no app." Isso vale também quando o código é a alternativa à passkey.
 
@@ -392,7 +394,7 @@ Depois de aprovar, a página mostra o que vai sair e você escolhe o formato. O 
 
 Os formatos:
 
-- **Cifrado com senha (recomendado):** cifrado com a senha (mínimo de 10 caracteres). Abre com `age -d arquivo.age > arquivo`, ou mande de volta ao EnvGuard pelo envio ([seção 4](#4-enviar-arquivos-env-pelo-navegador)), com a mesma senha. A senha não é guardada.
+- **Cifrado com senha (recomendado):** cifrado com a senha (mínimo de 10 caracteres). Para usar, mande de volta ao EnvGuard pelo envio ([seção 4](#4-enviar-arquivos-env-pelo-navegador)), com a mesma senha; quem não usa o EnvGuard abre com `age -d arquivo.age > arquivo`. A senha não é guardada.
 - **Texto puro:** exige marcar o alerta de segurança. O arquivo fica legível em Downloads; apague assim que terminar.
 
 **Gerar senha** preenche os dois campos com uma senha forte (por exemplo, `k7m2q-9xw4f-…`) e a mostra uma vez, com **Copiar**. Guarde a senha onde quem vai abrir o arquivo possa achá-la. Copiar põe a senha na área de transferência e a limpa depois de 30 segundos, quando o navegador deixa; a página avisa: "Outros programas deste computador podem ler a área de transferência; cole a senha e copie outra coisa em seguida." Sem o script da página, o botão gera a senha no EnvGuard e devolve a página com ela. A senha nunca vai para a auditoria.

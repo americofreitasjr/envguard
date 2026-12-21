@@ -76,6 +76,7 @@ func (a *App) confirmReleaser(cfg keystore.Config, cont release.Continuation) re
 	if last.After(now) || now.Sub(last) >= window {
 		return nil
 	}
+	release.SetMachine(a.machineName()) // the page names this computer as the setup did
 	return &release.Confirm{Config: cfg, LastAuth: last, Window: window, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now}
 }
 

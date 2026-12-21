@@ -1255,8 +1255,8 @@ func TestHomeEditError(t *testing.T) {
 	close(late)
 	for i := 0; i < 50; i++ {
 		page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-		if strings.Contains(page, "aprovação negada") {
-			if again, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); strings.Contains(again, "aprovação negada") {
+		if strings.Contains(page, "provação negada") {
+			if again, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); strings.Contains(again, "provação negada") {
 				t.Fatal("o erro da edição aparece mais de uma vez")
 			}
 			return
@@ -1648,5 +1648,41 @@ func TestT171HomeRecoveryButtons(t *testing.T) {
 	}
 	if code, _ := post("/config/recuperacao/pasta", url.Values{"csrf": {csrf}}); code != http.StatusOK || opened != 1 {
 		t.Fatalf("abrir a pasta: %d %d", code, opened)
+	}
+}
+
+// T216 (achado do teste da rc.14): when the .env of the folder replaces
+// values of the protected file, the modal names them and Proteger only goes
+// on with the replacement checked.
+func TestHomeProtectAsksBeforeReplacing(t *testing.T) {
+	s, dir, _ := setup(t)
+	var done string
+	s.ProtectPlan = func(d string) (ProtectPlan, error) {
+		return ProtectPlan{Dir: d, Steps: []string{"Juntar"}, Replaced: []string{"NEXT_PUBLIC_API"}}, nil
+	}
+	s.Protect = func(d string) (string, error) { done = d; return "Protegido.", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, "GET", u+"/projetos?proteger="+url.QueryEscape(dir), 200)
+	if !strings.Contains(body, `name="substituir" value="1" required`) || !strings.Contains(body, "<b>NEXT_PUBLIC_API</b>") {
+		t.Fatal("o modal não pede para confirmar a troca")
+	}
+	csrf := regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`).FindStringSubmatch(body)[1]
+	resp, err := http.PostForm(u+"/proteger", url.Values{"pasta": {dir}, "csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if done != "" || !strings.Contains(string(b), "troca o valor de NEXT_PUBLIC_API") {
+		t.Fatalf("protegeu sem confirmar a troca: %q", done)
+	}
+	resp, err = http.PostForm(u+"/proteger", url.Values{"pasta": {dir}, "csrf": {csrf}, "substituir": {"1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if done != dir {
+		t.Fatal("com a troca marcada, deveria proteger")
 	}
 }

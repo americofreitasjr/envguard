@@ -1651,7 +1651,7 @@ T156 a T163 (doc 03); T205 para a atualização na mesma janela (decisão 62, mu
 
 ### 30.8 `envguard run` fora de um projeto
 
-- **Pasta pessoal ou raiz:** "erro: esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>"
+- **Pasta pessoal ou raiz:** "erro: esta é a sua pasta pessoal, não a pasta de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>" (na raiz, "esta é a raiz do sistema"; teste da rc.14)
 - **Pasta com `.env` ainda não protegido:** "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e rode de novo."
 - **Só `.env.example`:** o mesmo, citando o modelo.
 - **O resto:** a mensagem de hoje. O EnvGuard só confere se o arquivo existe; não lê o `.env` (G3).
@@ -2025,3 +2025,12 @@ T213 (doc 03).
 ### 37.3 Decisões
 
 - **82. Avisar sem bloquear.** Adotado. Bloquear quebraria quem usa `NODE_OPTIONS` de propósito; o aviso na aprovação deixa negar.
+
+## 38. Correções do teste da rc.14 (21/12/2026)
+
+O teste da rc.14 em ambiente isolado (três áreas, dados fictícios) achou três erros e vários textos. Os atritos foram para o `docs/atritos.md`.
+
+- **Proteger com `.env` antigo no segundo computador.** O plano agora diz quantas variáveis do `.env` da pasta são novas e quantas substituem valores do cofre, pelos nomes (que não são cifrados), antes de qualquer mudança. Com substituição, o modal mostra os nomes e uma caixa a marcar; sem ela, a home recusa ("o .env desta pasta troca o valor de NEXT_PUBLIC_API no cofre; marque a troca para continuar, ou apague o .env antigo desta pasta"). Continua sem aprovação: cifrar não revela nada (T216).
+- **Renomear o `.env.enc` sem padrão marcado.** Sem padrão marcado, o `.env.enc` é o padrão por si; ao renomeá-lo, o nome novo passa a ser o padrão marcado e `envguard run` sem tag continua funcionando (§36.1, T215).
+- **Nome do computador na aprovação só com clique.** A página da aprovação sem novo código diz o nome dado no setup, como as outras (T214).
+- **Textos.** Desinstalar negado diz "Negado. Nada foi removido; o EnvGuard continua instalado." (§29.4); a troca da chave de recuperação diz o mesmo nos três lugares (§33.5); a exportação cifrada manda reimportar pela home (decisão 73), com `age -d` como alternativa; a Auditoria diz "clique, sem novo código" e não mostra os argumentos internos nem o git do projeto nas operações da home; o comando "Para usar" põe aspas no nome com espaço; o erro do "Guardar como" fica embaixo do campo; o commit do cofre de um arquivo renomeado diz "renomear a → b"; mensagens de erro começam com maiúscula; `run` na raiz diz "a raiz do sistema" e, numa pasta vazia, manda criar o `.env` antes do `init`; a ajuda do `init` não promete escolher a tag no modal.

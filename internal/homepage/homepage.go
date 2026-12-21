@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"html/template"
@@ -213,6 +214,10 @@ type ProtectPlan struct {
 	Dir   string
 	Steps []string
 	Hint  string
+	// Replaced are the variables of the .env of the folder that the
+	// protected file already has: Proteger puts the folder's value in
+	// their place, so the page asks before (achado do teste da rc.14).
+	Replaced []string
 }
 
 // VaultConflict is a file whose variables changed here and on the remote.
@@ -796,7 +801,7 @@ func (s *Server) Run(ctx context.Context) error {
 				return "", fmt.Errorf("informe o endereço do repositório")
 			}
 			if err := s.VaultTest(u); err != nil {
-				return "", err
+				return "", errors.New(sentenceOf(err.Error())) // a sentence: "Esse é o repositório…" (doc 06 §32.4)
 			}
 			return s.lend(r.Context(), w, base, page, connectNotice(s.status()), opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
 		})
@@ -993,6 +998,11 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/proteger", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if s.Protect == nil {
 			return "", errNotFound
+		}
+		if s.ProtectPlan != nil && r.PostFormValue("substituir") != "1" {
+			if plan, err := s.ProtectPlan(r.PostFormValue("pasta")); err == nil && len(plan.Replaced) > 0 {
+				return "", fmt.Errorf("o .env desta pasta troca o valor de %s no cofre; marque a troca para continuar, ou apague o .env antigo desta pasta", strings.Join(plan.Replaced, ", "))
+			}
 		}
 		return s.Protect(r.PostFormValue("pasta"))
 	}))
@@ -1204,7 +1214,9 @@ func (s *Server) Run(ctx context.Context) error {
 		// "Tirar também o acesso" in both options (doc 06 §34.4).
 		revoke := r.PostFormValue("tirar") == "1"
 		return s.lend(r.Context(), w, base, "/desinstalar", "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", opKind{what: "desinstalar o EnvGuard"}, func(win *Window) (string, error) {
-			if err := s.UninstallRun(win, all, revoke); err != nil {
+			if err := s.UninstallRun(win, all, revoke); errors.Is(err, ErrUninstallDenied) {
+				return "Negado. Nada foi removido; o EnvGuard continua instalado.", nil // doc 06 §29.4
+			} else if err != nil {
 				return "", err
 			}
 			if s.Uninstalled != nil && s.Uninstalled() != "" {
@@ -1531,6 +1543,10 @@ func RemoveAllHooks(list []Cleanup, remove func(dir string) error) (string, erro
 
 // errUninstallNotDone: Desinstalar ended without removing anything (the
 // approval was denied or expired, or the access could not be taken out).
+// ErrUninstallDenied is UninstallRun's answer when the approval was denied
+// or expired: the home says "Negado." (doc 06 §29.4).
+var ErrUninstallDenied = errors.New("a desinstalação não foi aprovada; nada foi removido")
+
 var errUninstallNotDone = fmt.Errorf("nada foi removido e o EnvGuard continua instalado. Se a aprovação foi negada ou expirou, peça de novo")
 
 // authWords names the ways this computer authenticates, as the approval page
@@ -1904,9 +1920,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	if res := s.result; res != nil {
 		s.result = nil
 		if res.err != nil {
-			d.Error = "A última operação não foi concluída: " + sentence(res.err.Error())
+			d.Error = "A última operação não foi concluída: " + sentenceOf(res.err.Error())
 			if res.what != "" {
-				d.Error = "A última operação (" + res.what + ") não foi concluída: " + sentence(res.err.Error())
+				d.Error = "A última operação (" + res.what + ") não foi concluída. " + sentenceOf(res.err.Error())
 			}
 		} else if res.msg != "" {
 			d.Notice = res.msg

@@ -105,7 +105,25 @@ func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 			if vf, ok := a.vaultFileOf(existing.Path); ok {
 				where = vf.Name + " · " + vf.Rel // never the vault's folder
 			}
-			plan.Steps = append(plan.Steps, fmt.Sprintf("Juntar %s do .env ao arquivo protegido (%s)", theVars(n), where))
+			names := namesFromVars(f.Vars())
+			if enc, _, err := readEnc(existing.Path); err == nil {
+				// The names are not encrypted: the plan says which values
+				// of the vault the .env of the folder replaces.
+				have := map[string]bool{}
+				for _, k := range namesFromVars(enc.Vars()) {
+					have[k] = true
+				}
+				for _, k := range names {
+					if have[k] {
+						plan.Replaced = append(plan.Replaced, k)
+					}
+				}
+			}
+			step := fmt.Sprintf("Juntar %s do .env ao arquivo protegido (%s)", theVars(n), where)
+			if r := len(plan.Replaced); r > 0 {
+				step += fmt.Sprintf(": %d %s, %d %s", n-r, plural(n-r, "nova", "novas"), r, plural(r, "substituída", "substituídas"))
+			}
+			plan.Steps = append(plan.Steps, step)
 		} else {
 			plan.Steps = append(plan.Steps, fmt.Sprintf("Cifrar %s do .env e guardar no cofre", theVars(n)))
 		}
@@ -210,7 +228,7 @@ func (a *App) runExample(dir, name, tag string) string {
 	if tag != "" {
 		return "envguard run " + tag + " -- <comando>"
 	}
-	return "envguard run -f " + name + " -- <comando>"
+	return "envguard run -f " + homepage.ShellArg(name) + " -- <comando>"
 }
 
 // projectLabel is the name of the project in dir: the registry's, else the

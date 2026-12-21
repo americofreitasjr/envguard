@@ -144,7 +144,8 @@ func TestHomeBackgroundResults(t *testing.T) {
 	}
 	ran := make(chan struct{}, 1)
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux"} }
-	s.UninstallRun = func(_ *Window, all, revoke bool) error { ran <- struct{}{}; return nil } // denied: nothing removed
+	var runErr error
+	s.UninstallRun = func(_ *Window, all, revoke bool) error { ran <- struct{}{}; return runErr } // nothing removed
 	s.Uninstalled = func() string { return "" }
 	u, stop := serve(t, s)
 	defer stop()
@@ -191,6 +192,11 @@ func TestHomeBackgroundResults(t *testing.T) {
 	post("/desinstalar/remover", url.Values{"modo": {"programa"}})
 	<-ran
 	next("/desinstalar", "nada foi removido e o EnvGuard continua instalado")
+	// Denied: "Negado." as the other operations (doc 06 §29.4; teste da rc.14).
+	runErr = ErrUninstallDenied
+	post("/desinstalar/remover", url.Values{"modo": {"programa"}})
+	<-ran
+	next("/desinstalar", "Negado. Nada foi removido; o EnvGuard continua instalado.")
 
 	// A change that did not happen (denied) says so.
 	s.SetWindow = func(*Window, int) (string, error) { return "", nil }

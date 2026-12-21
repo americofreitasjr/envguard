@@ -139,6 +139,10 @@ var fieldLabels = map[string]string{
 	"passkey_kind": "tipo da passkey",
 }
 
+// projectOnlyFields are the fields of a request that describe the command
+// and the project's folder: shown only for run and edit.
+var projectOnlyFields = map[string]bool{"argv": true, "enc_uncommitted": true, "git_dirty": true, "git_head": true, "git_remote": true, "plain_env_present": true}
+
 // typeFieldLabels names a field whose meaning depends on the event: "merged"
 // of a sync of the vault is not the one of a file linked from A organizar
 // (reteste: never "juntado", which is Juntar projetos).
@@ -390,7 +394,15 @@ func (s *Server) row(ev audit.Event) row {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	// The command line and the state of the project's git say something
+	// only for run and edit: for the operations of the home they are the
+	// internal arguments (achado do teste da rc.14).
+	op, _ := ev.Fields["op"].(string)
+	homeOp := op != "" && op != "run" && op != "edit"
 	for _, k := range keys {
+		if homeOp && projectOnlyFields[k] {
+			continue
+		}
 		label := typeFieldLabels[ev.Type][k]
 		if label == "" {
 			label = fieldLabels[k]

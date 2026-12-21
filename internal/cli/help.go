@@ -57,8 +57,9 @@ funcionam, com aviso, e saem numa próxima versão: configure pela página.
 	"init": `Uso:
   envguard init
 
-Abre "Proteger um projeto" na home, para a pasta atual: lá você escolhe os
-arquivos .env, a tag (dev, prd...) e confirma. Os valores vão cifrados para o
+Abre "Proteger um projeto" na home, para a pasta atual: lá você confere o que
+vai mudar e confirma. A tag (dev, prd...) se dá depois, em Projetos → Trocar
+tag, ou ao enviar arquivos pela home. Os valores vão cifrados para o
 cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
 do EnvGuard vai para o repositório do projeto. Com a home já aberta, ela abre
 de novo nessa tela.

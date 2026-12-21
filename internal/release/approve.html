@@ -11,10 +11,10 @@
 .head { display:flex; gap:14px; align-items:center; }
 .dark { padding:14px 16px; border-radius:var(--radius); background:var(--dark); color:#F2F4F7; }
 .dark .k { font-size:11px; font-weight:600; letter-spacing:.06em; color:var(--soft); margin-bottom:4px; }
-.dark .v { font:15px/1.5 var(--mono); word-break:break-all; }
+.dark .v { font:15px/1.5 var(--mono); overflow-wrap:anywhere; }
 .dark .o { font-size:12px; color:var(--soft); margin-top:4px; }
 .end { display:flex; align-items:baseline; gap:10px; margin-top:8px; color:var(--border); font-size:13px; } .end b { font:24px var(--mono); color:#fff; letter-spacing:.08em; }
-.facts { display:flex; gap:24px; flex-wrap:wrap; } .facts div { min-width:0; } .facts .k { font-size:12px; font-weight:500; color:var(--muted); } .facts .v { font-size:13px; word-break:break-all; } .facts .m { font-family:var(--mono); }
+.facts { display:flex; gap:24px; flex-wrap:wrap; } .facts div { min-width:0; } .facts .k { font-size:12px; font-weight:500; color:var(--muted); } .facts .v { font-size:13px; overflow-wrap:anywhere; } .facts .m { font-family:var(--mono); }
 .danger { padding:10px 14px; border-radius:var(--radius); background:var(--bad-bg); border:1px solid var(--bad-line); color:var(--bad-ink); font-size:13px; font-weight:600; }
 .danger code { font:500 12px var(--mono); }
 .note { padding:10px 14px; border-radius:var(--radius-sm); background:var(--surface2); border:1px solid var(--line); font-size:13px; color:var(--ink2); }
@@ -25,7 +25,7 @@
 .foot { display:flex; gap:12px; align-items:center; flex-wrap:wrap; } .foot .grow { font-size:12px; color:var(--muted); }
 details { border-top:1px solid var(--line); padding-top:12px; } summary { cursor:pointer; font-size:13px; font-weight:500; color:var(--ink2); }
 dl { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; margin:12px 0 0; }
-dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono); word-break:break-all; } dd em { font-family:var(--font); color:var(--muted); }
+dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono); overflow-wrap:anywhere; } dd em { font-family:var(--font); color:var(--muted); }
 .list { margin:0; padding:0; list-style:none; }
 .pk { display:flex; flex-direction:column; gap:12px; } .pk .main { height:48px; font-size:15px; width:100%; }
 .pk .others { display:flex; gap:8px; flex-wrap:wrap; } .pk .others .btn { height:34px; font-size:13px; font-weight:500; }
@@ -41,7 +41,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 <div><h1>Foi você que pediu isto?</h1><div class="sub">{{.Subject}}</div></div>
 </div>
 {{if .WindowNotice}}<div class="note">{{.WindowNotice}}</div>{{end}}
-{{if eq .Op "recovery-new"}}<div class="warnbox"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo. A antiga deixa de abrir.</b> Nenhum outro computador ganha acesso.</div>
+{{if eq .Op "recovery-new"}}<div class="warnbox"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo. A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.</b> Nenhum outro computador ganha acesso.</div>
 {{else if .KeyEnd}}<div class="dark"><div class="k">{{if eq .Op "recipients-add"}}CHAVE QUE VAI RECEBER ACESSO{{else}}CHAVE QUE VAI PERDER O ACESSO{{end}}</div><div class="v">{{visible .KeyHead}}{{visible .KeyEnd}}</div>
 <div class="end">Confira o final: <b>{{visible .KeyEnd}}</b></div></div>
 {{if .Actions}}<div class="warnbox"><b>Um pedido só, com duas ações:</b><ul class="list">{{range .Actions}}<li>{{.}}</li>{{end}}</ul></div>{{end}}

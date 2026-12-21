@@ -129,7 +129,7 @@ func (a *App) resolveTag(tag string) (encTarget, error) {
 	if len(files) > 0 {
 		return encTarget{}, fmt.Errorf("nenhum arquivo deste projeto tem a tag %s; dê a tag na home: Projetos → Trocar tag", tag)
 	}
-	return encTarget{}, fmt.Errorf("este projeto não tem arquivos protegidos; proteja na home: Projetos → Proteger")
+	return encTarget{}, fmt.Errorf("esta pasta não tem arquivos protegidos; proteja na home: Projetos → Proteger")
 }
 
 // tagOwner returns the name of another file of dir's project that already has
@@ -336,7 +336,11 @@ func outsideProjectHint(dir, cmd string) string {
 		usage = "envguard " + cmd
 	}
 	if isHomeOrRoot(dir) {
-		return "esta é a sua pasta pessoal, não a de um projeto. Entre na pasta do projeto: cd <pasta> && " + usage
+		where := "a sua pasta pessoal"
+		if d := filepath.Clean(dir); filepath.Dir(d) == d {
+			where = "a raiz do sistema"
+		}
+		return "esta é " + where + ", não a pasta de um projeto. Entre na pasta do projeto: cd <pasta> && " + usage
 	}
 	again := "rode de novo"
 	if cmd != "run" {

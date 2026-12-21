@@ -159,3 +159,19 @@ func TestConfigReauthNeedsAuthentication(t *testing.T) {
 	}
 	mustRun(t, app, 2, "config", "reauth", "24h")
 }
+
+// T214: the click-only page names this computer as the other approval pages
+// do (the name given in the setup), never the installation's.
+func TestWindowConfirmNamesThisComputer(t *testing.T) {
+	app := windowApp(t)
+	appendApproved(t, app, keystore.MethodTOTP)
+	release.SetMachine("outro nome")
+	t.Cleanup(func() { release.SetMachine("") })
+	cfg := keystore.Config{Method: keystore.MethodTOTP, ReauthWindowSec: 15 * 60}
+	if r := app.confirmReleaser(cfg, nil); !isConfirm(r) {
+		t.Fatalf("esperava confirmação só com clique, veio %T", r)
+	}
+	if got, want := release.Machine(), app.machineName(); got != want {
+		t.Fatalf("a página diz %q; o computador se chama %q", got, want)
+	}
+}

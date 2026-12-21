@@ -53,7 +53,7 @@ func (o *Confirm) Release(ctx context.Context, req *request.Request) (*Grant, er
 			return &Grant{Method: MethodConfirm, AuthTime: o.LastAuth}, nil
 		},
 		maxAttempts: 1,
-		denyReason:  "a janela sem reautenticação terminou; rode o comando de novo",
+		denyReason:  "o tempo sem novo código terminou; rode o comando de novo",
 	}
 	return la.run(ctx, req)
 }

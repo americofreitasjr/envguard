@@ -185,3 +185,21 @@ func TestLogPageOneEvent(t *testing.T) {
 		t.Fatal("contagem da auditoria no singular")
 	}
 }
+
+// Achado do teste da rc.14: the details of a request made in the home do not
+// show its internal arguments nor the git of a project; run keeps them.
+func TestHomeOpHidesInternalFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log := audit.Open(path)
+	_ = log.Append("requested", "r1", map[string]any{"op": "config", "argv": []any{"config", "reauth-x"}, "git_dirty": true, "reauth_window_sec": 300})
+	_ = log.Append("requested", "r2", map[string]any{"op": "run", "argv": []any{"run", "--", "npm-x"}})
+	u, stop := serve(t, path)
+	defer stop()
+	body := get(t, u, http.StatusOK)
+	if strings.Contains(body, "reauth-x") || strings.Contains(body, "git com alterações") {
+		t.Fatal("detalhes de uma operação da home com argumentos internos")
+	}
+	if !strings.Contains(body, "npm-x") || !strings.Contains(body, "intervalo sem novo código") {
+		t.Fatal("o run perdeu o comando, ou o intervalo sumiu")
+	}
+}

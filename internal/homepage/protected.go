@@ -60,6 +60,14 @@ func shellDir(dir, goos string) string {
 			}
 		}
 	}
+	return shellArg(dir, goos)
+}
+
+// ShellArg is a word to paste in the terminal, such as a file name with a
+// space: as it is when it needs no quotes, else in single quotes.
+func ShellArg(s string) string { return shellArg(s, runtime.GOOS) }
+
+func shellArg(dir, goos string) string {
 	if safeShell(dir, goos) {
 		return dir
 	}

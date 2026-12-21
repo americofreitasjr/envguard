@@ -81,7 +81,7 @@ func (a *App) renameFile(file, typed string) (string, error) {
 	nrel := path.Join(path.Dir(vrel), name)
 	fields := map[string]any{"file": absPath(dst), "from": old, "to": name, "vault": nrel}
 	_ = audit.Open(a.auditPath()).Append("rename", "", fields)
-	a.captured(func(sub *App) int { sub.commitVault(dev, "renomear", dst, file); return 0 })
+	a.captured(func(sub *App) int { sub.commitMove(dev, "renomear", dst, file); return 0 })
 	msg := fmt.Sprintf("%s agora se chama %s.", old, name)
 	if a.followDefault(dev, file, old, name) {
 		msg += " Ele continua o padrão: envguard run -- <comando>, sem tag, usa este arquivo."
@@ -100,11 +100,15 @@ func (a *App) followDefault(dev *keystore.Device, file, old, name string) bool {
 		return false
 	}
 	moved := false
+	defs, defsErr := vault.LoadDefaults(a.defaultsPath())
+	// Without a default marked, .env.enc is the default by itself: the
+	// renamed file takes its place as the marked one (doc 06 §36.1).
+	implicit := old == ".env.enc" && !a.folderDefaultFor(defs, vf.Entry)
 	if reg, exists, err := a.loadRegistry(); err == nil && exists {
-		if id := reg.ByEntry(vf.Entry); id != "" && reg.Projects[id].Default == old {
+		if id := reg.ByEntry(vf.Entry); id != "" && (reg.Projects[id].Default == old || implicit && reg.Projects[id].Default == "") {
 			err := a.regUpdate(dev, "projetos: padrão "+name, func(reg *registry.Registry, _ *registry.Machine) ([]string, error) {
 				p := reg.Projects[id]
-				if p == nil || p.Default != old {
+				if p == nil || p.Default != old && !(implicit && p.Default == "") {
 					return nil, nil
 				}
 				p.Default = name
@@ -116,7 +120,7 @@ func (a *App) followDefault(dev *keystore.Device, file, old, name string) bool {
 			}
 		}
 	}
-	if defs, err := vault.LoadDefaults(a.defaultsPath()); err == nil {
+	if err := defsErr; err == nil {
 		changed := false
 		for dir, n := range defs {
 			if n != old {
@@ -132,4 +136,18 @@ func (a *App) followDefault(dev *keystore.Device, file, old, name string) bool {
 		}
 	}
 	return moved
+}
+
+// folderDefaultFor says whether a folder of this computer has a default of
+// its own for the project of entry (doc 06 §22.4).
+func (a *App) folderDefaultFor(defs vault.Defaults, entry string) bool {
+	for dir, n := range defs {
+		if n == "" {
+			continue
+		}
+		if e, _ := a.projectEntry(dir); e == entry {
+			return true
+		}
+	}
+	return false
 }

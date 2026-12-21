@@ -1618,7 +1618,7 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			}
 			return "passkey"
 		case release.MethodConfirm:
-			return "clique, dentro da janela sem reautenticação"
+			return "clique, sem novo código"
 		}
 		return fmt.Sprint(ev.Fields["email"])
 	case "config":

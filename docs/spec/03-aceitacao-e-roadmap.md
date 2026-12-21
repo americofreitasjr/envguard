@@ -299,6 +299,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T211 | Renomear para nome que o projeto já tem, nome inválido ou nome de modelo (doc 06 §36.1) | Recusado com o motivo, nada muda no cofre nem na auditoria |
 | T212 | Enviar arquivo com nome de modelo (doc 06 §36.2) | Conferir mostra o aviso e Guardar como `.env`; ao ir para um projeto, o arquivo fica com o nome escolhido; vazio mantém o nome enviado; outro nome de modelo é recusado na linha |
 | T213 | `run` com arquivo que traz `PATH`, `NODE_OPTIONS`, `LD_*` ou outra variável do sistema (doc 06 §37) | O terminal e a página de aprovação avisam com os nomes; os nomes entram no pedido (hash) e na auditoria (`system_vars`); nenhum valor aparece; arquivo sem essas variáveis não avisa |
+| T214 | Aprovação só com clique (dentro do tempo sem novo código) (doc 06 §38) | A página diz o nome do computador dado no setup, não o da instalação |
+| T215 | Renomear o `.env.enc` de um projeto sem padrão marcado (doc 06 §36.1, §38) | O nome novo vira o padrão marcado; `run` sem tag usa o arquivo renomeado; o commit do cofre diz "renomear a → b" |
+| T216 | Proteger uma pasta com `.env` cujas variáveis o arquivo protegido já tem (doc 06 §38) | O plano diz "N novas, M substituídas" e os nomes antes de mudar algo; sem marcar a troca, nada muda; nenhum valor aparece |
 
 ## 4. Spikes antes do código
 

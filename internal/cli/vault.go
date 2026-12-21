@@ -136,7 +136,7 @@ func (a *App) resolveEnc(name string) (encTarget, error) {
 		}
 		return encTarget{}, a.missingInProject(name, vt)
 	}
-	return encTarget{}, fmt.Errorf("%s não existe; crie com: envguard init", name)
+	return encTarget{}, fmt.Errorf("%s não existe nesta pasta. Para proteger o projeto, crie o .env com as variáveis e rode envguard init", name)
 }
 
 // missingInProject explains that name is not one of the files of the project
@@ -288,6 +288,20 @@ func (a *App) commitVault(dev *keystore.Device, op string, files ...string) {
 		msg = fmt.Sprintf("%s %d arquivos", op, len(rels))
 	}
 	a.commitRels(repo, msg, rels)
+}
+
+// commitMove commits a file of the vault that went from src to dst (a
+// rename, or a file linked from A organizar): one file, "renomear a → b",
+// never "2 arquivos" (achado do teste da rc.14).
+func (a *App) commitMove(dev *keystore.Device, op, dst, src string) {
+	repo := a.vaultRepo(dev)
+	d, okD := repo.Contains(dst)
+	s, okS := repo.Contains(src)
+	if !okD || !okS {
+		a.commitVault(dev, op, dst, src)
+		return
+	}
+	a.commitRels(repo, op+" "+s+" → "+d, []string{d, s})
 }
 
 // commitRels commits rels (relative to the vault) and pushes; in the home,
@@ -592,7 +606,7 @@ func (a *App) projectRemote(url string, scan []string) error {
 		return nil
 	}
 	refuse := func(name string) error {
-		return fmt.Errorf("esse é o repositório do projeto %s. Use um repositório só para o cofre", name)
+		return fmt.Errorf("esse é o repositório do projeto %s. Use um repositório só para o cofre.", name)
 	}
 	if reg, _, err := a.loadRegistry(); err == nil && reg != nil {
 		for _, id := range reg.IDs() {
