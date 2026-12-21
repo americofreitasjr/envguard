@@ -2,6 +2,23 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.11 — 20/12/2026
+
+### O que mudou
+
+#### Correções
+* **Atualizar sem janela a mais.** A aprovação da atualização acontece na janela da home, a versão nova abre nessa mesma janela e a versão antiga encerra. Antes, a versão nova abria numa janela nova e a antiga ficava aberta (doc 06 §29.2).
+* **Editor abre rápido.** Abrir o editor ou exportar pela home não espera mais o git uma vez para cada informação do pedido; e uma sincronização feita no último minuto dispensa sincronizar de novo antes de editar.
+* **Windows Hello sem QR do celular.** A aprovação com a passkey do computador não oferece mais o QR do celular depois do PIN.
+* "Mais 10 minutos" aparece dentro do aviso de prazo do editor, e só quando o prazo está acabando; o "Copiar" da senha da exportação também só aparece com script.
+* "Encerrar a home" sempre no menu, também na janela de aplicativo.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.10. Para testar, prefira a instalação de teste.
+* Atualizar da rc.10 para esta ainda usa o jeito antigo (abre outra janela); a partir desta versão, a atualização seguinte já abre na mesma janela.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.11
+
 ## v0.5.0-rc.10 — 20/12/2026
 
 ### O que mudou
