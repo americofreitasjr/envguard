@@ -345,6 +345,12 @@ func (q *gitQueue) requestSync(prefer string) <-chan syncOutcome {
 	return done
 }
 
+// syncSoon asks for a sync in the next round, without waiting for it: its
+// result shows on the Cofre like any sending in the background.
+func (q *gitQueue) syncSoon() {
+	q.add(gitEvent{kind: evSync})
+}
+
 // syncNow asks for a sync and waits for it, up to limit.
 func (q *gitQueue) syncNow(prefer string, limit time.Duration) (syncOutcome, bool) {
 	select {

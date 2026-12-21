@@ -74,7 +74,16 @@ func TestLostComputerPastedKey(t *testing.T) {
 		// The browser joined the lines: still read.
 		_, p = h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {strings.ReplaceAll(file, "\n", "")}, "trocar": {"1"}})
 		show("chave aceita", p)
-		h.post("recovery", url.Values{"action": {"finish"}})
+		// The next steps are the ones of the recovery, as with a file
+		// (achado 3 das telas da v0.5.0-rc.11).
+		if !strings.Contains(p, "aprove no navegador a abertura do cofre com a chave de recuperação") {
+			t.Error("último passo sem a abertura do cofre com a chave colada")
+		}
+		_, done := h.post("recovery", url.Values{"action": {"finish"}})
+		show("concluído", done)
+		if !strings.Contains(done, "a que você colou") || strings.Contains(done, "não criada") || strings.Contains(done, "Falta dar acesso") || strings.Contains(done, "Proteger um projeto") {
+			t.Errorf("concluído com a chave colada fala do primeiro uso: %s", done)
+		}
 	})
 	if err != nil || res == nil {
 		t.Fatalf("res=%+v err=%v", res, err)

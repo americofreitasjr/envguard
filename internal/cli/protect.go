@@ -184,7 +184,9 @@ func (a *App) protect(dir string) (string, error) {
 		switch {
 		case line == "", strings.HasPrefix(line, "Próximo passo:"):
 		case strings.HasPrefix(line, "Feito: "):
-			box.Notes = append(box.Notes, sentence(strings.TrimPrefix(line, "Feito: ")))
+			// It starts with the project's name, as written: never
+			// "Loja-api" for loja-api (achado 5 das telas da rc.11).
+			box.Notes = append(box.Notes, withPeriod(strings.TrimPrefix(line, "Feito: ")))
 		default:
 			box.Notes = append(box.Notes, sentence(strings.TrimPrefix(line, "Atenção: ")))
 		}

@@ -20,7 +20,7 @@ type forgotten struct {
 	ID, Name string
 	Names    []string // .env, .env.local…: sorted, without repeats
 	// EnvDir is the folder with a ".env", which Proteger takes; "" when the
-	// files have other names, which go by Adicionar arquivo….
+	// files have other names, which go by Adicionar arquivo…
 	EnvDir string
 }
 
@@ -70,7 +70,7 @@ func (s *Server) forgottenEnvs() []forgotten {
 }
 
 // Other is the first name that is not ".env": the one to choose in
-// Adicionar arquivo….
+// Adicionar arquivo…
 func (f forgotten) Other() string {
 	for _, n := range f.Names {
 		if n != ".env" {
@@ -90,9 +90,9 @@ func (f forgotten) item(base string) checkItem {
 	}
 	if f.EnvDir != "" {
 		// Proteger takes only the .env: the other names go by Adicionar
-		// arquivo….
+		// arquivo…
 		if o := f.Other(); o != "" {
-			it.Text += " Para " + o + ", use Adicionar arquivo…."
+			it.Text += " Para " + o + ", use Adicionar arquivo… no projeto."
 		}
 		it.Link, it.Label = base+"/projetos?proteger="+url.QueryEscape(f.EnvDir)+"#proteger", "Proteger"
 		return it

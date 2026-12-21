@@ -42,7 +42,9 @@ a.danger-link { color:var(--bad); }
 .dellist .grow { flex:1; } .dellist .bad { color:var(--bad); } .dellist .where { width:220px; font-size:12px; color:var(--muted); }
 pre { margin:0; background:var(--dark); color:var(--dark-text); border-radius:8px; padding:10px 12px; font:12px/1.7 var(--mono); white-space:pre-wrap; word-break:break-all; }
 form.bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:16px; }
-.bar input[name=q] { width:320px; } .bar input[name=pasta] { width:220px; font-family:var(--mono); }
+/* Flexíveis: em 1280 px, Procurar cabe na mesma linha (achado 6 das telas
+   da v0.5.0-rc.11). */
+.bar input[name=q] { flex:1 1 260px; min-width:160px; max-width:320px; } .bar input[name=pasta] { flex:0 1 150px; min-width:120px; font-family:var(--mono); }
 .seg { display:inline-flex; gap:4px; padding:4px; background:#fff; border:1px solid var(--border); border-radius:8px; }
 .seg a { padding:5px 10px; border-radius:6px; color:#475467; font-weight:500; font-size:13px; text-decoration:none; } .seg a.on { background:var(--primary-bg); color:var(--primary); font-weight:600; }
 .name { font-weight:600; overflow-wrap:anywhere; } .path { font:12px var(--mono); color:var(--muted); word-break:break-all; }
@@ -201,7 +203,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Organize}}<details class="org"{{if or (le (len .Organize) 3) .Query}} open{{end}}><summary class="orghead"><h2 id="org-t">A organizar · {{len .Organize}}</h2><span class="note">Arquivos enviados que ainda não têm projeto. Já estão cifrados no cofre.</span></summary>
 <table aria-labelledby="org-t"><thead><tr><th>ARQUIVO</th><th>VARIÁVEIS</th><th>TAG</th><th></th></tr></thead><tbody>
 {{range .Organize}}<tr><td class="mono">{{.Name}}</td><td>{{.Count}}</td><td>{{if .Tag}}<span class="tag env">{{.Tag}}</span>{{else}}<span class="tag neutral">sem tag</span>{{end}}</td>
-<td><span class="orgacts"><a class="btn" href="{{$.Base}}/projetos?ligar={{.Rel}}#ligar-projeto">Ligar a um projeto…</a>{{if $.CanExport}}<a href="{{$.Base}}/projetos?exportar={{.File}}#exportar">Exportar…</a>{{end}}{{if $.CanDelete}}<a class="danger-link" href="{{$.Base}}/projetos?excluir={{.File}}#excluir-um">Excluir…</a>{{end}}</span></td></tr>{{end}}
+<td><span class="orgacts"><a class="btn" href="{{$.Base}}/projetos?ligar={{.Rel}}#ligar-projeto">Ligar a um projeto…</a>{{if $.CanExport}}<a class="linkbtn" href="{{$.Base}}/projetos?exportar={{.File}}#exportar">Exportar…</a>{{end}}{{if $.CanDelete}}<a class="linkbtn danger-link" href="{{$.Base}}/projetos?excluir={{.File}}#excluir-um">Excluir…</a>{{end}}</span></td></tr>{{end}}
 </tbody></table></details>{{end}}
 <form method="post" action="{{.Base}}/editar">
 <input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="pasta_busca" value="{{.Folder}}"><input type="hidden" name="q" value="{{.Query}}"><input type="hidden" name="filtro" value="{{.Filter}}">
@@ -209,7 +211,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <summary><span class="grow"><span class="name">{{.Name}}</span>{{with .Project}}<span class="path">{{len .Folders}} {{if eq (len .Folders) 1}}pasta{{else}}pastas{{end}}{{if gt .Machines 1}} em {{.Machines}} computadores{{end}}{{if not .Here}} · sem pasta neste computador{{end}}</span>{{else}}{{if .Dir}}<span class="path">{{.Dir}}</span>{{else}}<span class="path">Arquivos do cofre cuja pasta não foi encontrada neste computador</span>{{end}}{{end}}</span>
 <span class="tags">{{range .Tags}}<span class="tag {{if eq . "sem tag"}}neutral{{else}}env{{end}}">{{.}}</span>{{end}}</span>
 <span class="count">{{len .Rows}} {{if eq (len .Rows) 1}}arquivo{{else}}arquivos{{end}}</span></summary>
-{{with .Plain}}<div class="warnbox grpwarn"><b>.env sem proteção nesta pasta</b> ({{join .Names ", "}}): um agente de IA consegue ler {{if eq (len .Names) 1}}esse arquivo{{else}}esses arquivos{{end}}. {{if .EnvDir}}{{with .Other}}Para {{.}}, use Adicionar arquivo…. {{end}}{{if $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.EnvDir}}#proteger">Proteger</a>{{end}}{{else}}Use Adicionar arquivo… e escolha {{.Other}}.{{end}}</div>{{end}}
+{{with .Plain}}<div class="warnbox grpwarn"><b>.env sem proteção nesta pasta</b> ({{join .Names ", "}}): um agente de IA consegue ler {{if eq (len .Names) 1}}esse arquivo{{else}}esses arquivos{{end}}. {{if .EnvDir}}{{with .Other}}Para {{.}}, use Adicionar arquivo… no projeto. {{end}}{{if $.CanProtect}}<a class="btn primary" href="{{$.Base}}/projetos?proteger={{.EnvDir}}#proteger">Proteger</a>{{end}}{{else}}Use Adicionar arquivo… e escolha {{.Other}}.{{end}}</div>{{end}}
 {{if .Stale}}<div class="warnbox grpwarn">O padrão marcado {{if .Project}}neste projeto{{else}}nesta pasta{{end}}, <code>{{.Stale}}</code>, não existe mais e é ignorado. Marque outro com <b>Usar como padrão</b>.</div>{{end}}
 {{with .Project}}<div class="regp">
 <div class="regacts">{{if $.CanUpload}}<a href="{{$.Base}}/projetos?enviar_para={{.ID}}#enviar">Adicionar arquivo…</a>{{end}}{{if and $.CanExport $g.AnyExportable}}<a href="{{$.Base}}/projetos?exportar_projeto={{.ID}}#exportar">Exportar…</a>{{end}}<a href="{{$.Base}}/projetos?renomear={{.ID}}#renomear">Renomear</a>{{if and $.CanRemoveVault .Entry}}<a href="{{$.Base}}/projetos?remover={{.Entry}}#remover-cofre">Remover do cofre…</a>{{end}}{{if gt (len $.Reg.Projects) 1}}<a href="{{$.Base}}/projetos?juntar={{.ID}}#juntar">Juntar com outro…</a>{{end}}{{if .Unsigned}}<span class="tag warn" title="A assinatura deste projeto no registro não confere: confira o nome e o padrão.">conferir</span>{{end}}</div>
@@ -277,7 +279,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{template "seletor" .}}
 {{with .RemoveVault}}<div class="modal open" id="remover-cofre" role="dialog" aria-labelledby="remover-cofre-t"><div class="box">
 <div class="top"><div><h2 id="remover-cofre-t">Remover {{if .Name}}{{.Name}}{{else}}este projeto{{end}} do cofre</h2><p>Para projetos encerrados. Os arquivos saem do cofre em todos os computadores; o histórico do repositório continua com as versões cifradas. Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
-<p class="note" style="margin:0">Vai precisar dos valores? Exporte antes, em Exportar….</p>
+<p class="note" style="margin:0">Vai precisar dos valores? Antes, use Exportar… no projeto.</p>
 <form method="post" action="{{$.Base}}/cofre/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="entrada" value="{{.Entry}}"><a class="btn ghost" href="{{$.Base}}/projetos#">Cancelar</a><button class="btn danger" type="submit">Remover do cofre</button></form>
 </div></div>{{end}}
 {{if .LinkEntry}}<div class="modal open" id="ligar" role="dialog" aria-labelledby="ligar-t"><div class="box">
@@ -386,7 +388,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </form>
 </div></div>{{end}}
 {{with .DeleteOne}}<div class="modal open" id="excluir-um" role="dialog" aria-labelledby="excluir-um-t"><div class="box">
-<div class="top"><div><h2 id="excluir-um-t">Excluir {{.Name}} de {{.Project}}</h2><p>Os outros arquivos do projeto ficam.</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="excluir-um-t">Excluir {{.Name}} de {{.Project}}</h2><p>{{if .Organize}}Os outros arquivos de A organizar ficam.{{else}}Os outros arquivos do projeto ficam.{{end}}</p></div><a class="x" href="{{$.Base}}/projetos#" aria-label="Fechar">✕</a></div>
 {{if $.Error}}<div class="err-msg" style="margin:0">{{$.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/excluir" style="display:flex;flex-direction:column;gap:14px">
 <input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="f" value="{{.File}}"><input type="hidden" name="um" value="1">
@@ -406,8 +408,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="pagehead"><div class="grow"><h1>Cofre</h1>
 <p class="sub">A cópia cifrada dos seus segredos, sincronizada com o seu repositório privado. Só nomes e estados, nunca valores.</p></div>
 {{if and .Vault.Exists .Vault.Remote}}<form method="post" action="{{.Base}}/cofre/sincronizar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn{{if and .Vault.Pending (not .Vault.Sending) (not .Vault.Checking)}} primary{{end}}" type="submit">{{if and .Vault.Pending (not .Vault.Sending) (not .Vault.Checking)}}Tentar de novo{{else}}Sincronizar{{end}}</button></form>{{end}}</div>
-{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
-{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{/* O aviso ou o erro de um modal reaberto aparece só nele (achado 6 das telas da v0.5.0-rc.11). */}}{{if not (or (eq .Reopen "conectar") (eq .Reopen "dar-acesso"))}}{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}{{end}}
 {{if .Vault.Error}}<div class="err-msg">{{.Vault.Error}}</div>{{end}}
 {{if and .SyncFail (not .Error)}}<div class="err-msg">O repositório não respondeu na última sincronização: {{.SyncFail}} Confira o endereço e a conexão e clique em Sincronizar de novo.</div>{{end}}
 
@@ -522,8 +524,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else if eq .Page "configuracao"}}
 <h1>Configuração</h1>
 <p class="sub">O que muda quem pode liberar os segredos pede {{$.AuthAsk}}. O resto muda na hora.</p>
-{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
-{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{if ne .Reopen "conectar"}}{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}{{end}}
 {{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
 <div class="cfg">
 <section><h2>Aprovação</h2>

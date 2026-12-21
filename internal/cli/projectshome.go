@@ -161,8 +161,8 @@ func (a *App) vaultEntries(reg *registry.Registry, known map[string][]string) ma
 }
 
 // migratePlan is the conference screen of the migration (doc 06 §24.8): due
-// when this machine has no section yet or still has ligacoes.json or
-// padroes.json, and the vault has files.
+// when this machine still has ligacoes.json or padroes.json, or has no
+// section yet and the vault has files of a project not in the registry.
 func (a *App) migratePlan(reg *registry.Registry, mine *registry.Machine) *homepage.MigratePlan {
 	legacy := a.legacyFiles()
 	if mine != nil && len(legacy) == 0 {
@@ -172,6 +172,19 @@ func (a *App) migratePlan(reg *registry.Registry, mine *registry.Machine) *homep
 	entries := a.vaultEntries(reg, known)
 	if len(entries) == 0 && len(legacy) == 0 {
 		return nil
+	}
+	// A computer configured with the vault of another one, on a version
+	// that already has the registry, has nothing to migrate: every project
+	// of the vault is in the registry, and its folders here come from Ligar
+	// (achado 2 das telas da v0.5.0-rc.11).
+	if len(legacy) == 0 {
+		all := true
+		for e := range entries {
+			all = all && reg.ByEntry(e) != ""
+		}
+		if all {
+			return nil
+		}
 	}
 	defs := a.loadDefaults()
 	plan := &homepage.MigratePlan{}

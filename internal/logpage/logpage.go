@@ -316,7 +316,7 @@ func (s *Server) build(r *http.Request, base string) pageData {
 		d.VerifyMsg = "Auditoria inválida: " + err.Error()
 	} else {
 		d.VerifyOK = true
-		d.VerifyMsg = fmt.Sprintf("Auditoria íntegra: %d eventos, cadeia de hashes conferida.", count)
+		d.VerifyMsg = "Auditoria íntegra: " + Plural(count, "evento", "eventos") + ", cadeia de hashes conferida."
 	}
 	events, err := audit.ReadAll(s.Path)
 	if err != nil {

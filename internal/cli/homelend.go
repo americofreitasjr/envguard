@@ -144,6 +144,15 @@ func lastLine(out string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
+// withPeriod ends msg with a period, without touching its first letter.
+func withPeriod(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg != "" && !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return msg
+}
+
 // sentence starts msg with a capital letter and ends it with a period.
 func sentence(msg string) string {
 	msg = strings.TrimSpace(msg)

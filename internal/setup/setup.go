@@ -69,6 +69,9 @@ type Result struct {
 	// §33.6, R38): only in memory, in this process; never shown, logged or
 	// written. The caller wipes it.
 	RecoverKey []byte
+	// Recovering: "Perdi meu computador", with the key from a file or pasted
+	// (the pages say the next step the same way for both).
+	Recovering bool
 	// SharedRecovery: "Já uso o EnvGuard em outro computador"; the recovery
 	// key is the vault's, created on the first computer.
 	SharedRecovery bool
@@ -596,6 +599,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		if sess.mode == "perdi" {
 			sess.result.RecoverWith, sess.result.Rotate = sess.recover, sess.rotate
+			sess.result.Recovering = true
 			// Handed over to the CLI, which wipes it (doc 06 §33.6).
 			sess.result.RecoverKey, sess.recoverKey = sess.recoverKey, nil
 		} else if (sess.mode == "existente" || sess.mode == "mesmo") && sess.result.VaultError == "" {
@@ -768,7 +772,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		if r.PostFormValue("action") == "create" && sess.result.RecoveryPath == "" && sess.result.RecoverWith == "" && !sess.result.SharedRecovery {
+		if r.PostFormValue("action") == "create" && sess.result.RecoveryPath == "" && !sess.result.Recovering && !sess.result.SharedRecovery {
 			if p, err := s.CreateRecovery(); err != nil {
 				sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
 			} else {

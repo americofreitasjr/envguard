@@ -435,3 +435,37 @@ func TestVaultPlainEnvInProjectFolder(t *testing.T) {
 		t.Error("um link acendeu o aviso")
 	}
 }
+
+// Achado 1 das telas da v0.5.0-rc.11: on a second computer the audit names no
+// vault file; the index still lists them, under their project, without the
+// vault being among the folders searched (and never A organizar).
+func TestVaultFilesListedWithoutAuditOrScan(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("sem git")
+	}
+	id, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	vault := filepath.Join(dir, "cofre")
+	_ = exec.Command("git", "init", "-q", vault).Run()
+	f := filepath.Join(vault, "github.com", "acme", "loja", ".env.enc")
+	writeEnc(t, f, id, "K=ENVGUARD_CANARY_segundo\n")
+	org := filepath.Join(vault, OrganizeDir, "dev.env.enc")
+	writeEnc(t, org, id, "K=ENVGUARD_CANARY_organizar\n")
+	folder := filepath.Join(dir, "src", "loja")
+
+	list, notes := Build(Options{AuditPath: filepath.Join(dir, "sem-auditoria.jsonl"), VaultDir: vault,
+		VaultEntries: map[string][]string{"github.com/acme/loja": {folder}}})
+	if len(notes) != 0 {
+		t.Errorf("notas = %v", notes)
+	}
+	m := byFile(list)
+	if p, ok := m[f]; !ok || p.Name != "loja" || p.Root != folder || p.Entry != "github.com/acme/loja" {
+		t.Errorf("arquivo do cofre sem auditoria = %+v (lista %d)", p, len(list))
+	}
+	if _, ok := m[org]; ok {
+		t.Error("arquivo de A organizar listado como projeto")
+	}
+	if len(list) != 1 {
+		t.Errorf("lista = %d itens", len(list))
+	}
+}

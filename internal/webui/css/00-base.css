@@ -83,6 +83,10 @@ th { background:var(--surface2); color:var(--muted); font-size:11px; font-weight
 .modal .box { background:var(--surface); border-radius:var(--radius-xl); width:min(600px, 100%); max-width:calc(100vw - 32px); padding:24px 28px; display:flex; flex-direction:column; gap:16px; box-shadow:var(--shadow-modal); }
 .modal .box.wide { width:min(980px, 100%); }
 .modal .box { overflow-wrap:anywhere; }
+/* A caixa recebe o foco quando o modal não tem campo (doc 06 §27.5): ela não
+   é um controle, então fica sem o contorno de foco do navegador (achado 6 das
+   telas da v0.5.0-rc.11). */
+.modal .box:focus { outline:none; }
 .modal .top { display:flex; gap:12px; align-items:flex-start; } .modal .top div { flex:1; min-width:0; } .modal .top p { margin:4px 0 0; color:var(--muted); font-size:13px; }
 .modal .x { color:var(--muted); text-decoration:none; font-size:18px; line-height:1; }
 .modal .actions { display:flex; gap:12px; justify-content:flex-end; align-items:center; flex-wrap:wrap; } .modal .actions .grow { color:var(--muted); font-size:12px; }

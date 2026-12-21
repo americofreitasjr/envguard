@@ -41,7 +41,7 @@
 <button class="btn primary" type="submit">Filtrar</button>
 <a class="btn" href="{{.Base}}">Limpar</a>
 </form>
-<p class="count">{{.Shown}} de {{.Total}} eventos, do mais recente para o mais antigo{{if .Request}} · só o pedido <code>{{.Request}}</code>{{end}}.</p>
+<p class="count">{{.Shown}} de {{.Total}} {{if eq .Total 1}}evento{{else}}eventos{{end}}, do mais recente para o mais antigo{{if .Request}} · só o pedido <code>{{.Request}}</code>{{end}}.</p>
 
 <table>
 <thead><tr><th>Data e hora</th><th>Evento</th><th>Pedido</th><th>Resumo</th></tr></thead>

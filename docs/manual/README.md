@@ -248,7 +248,7 @@ A lista vem do registro, da auditoria e das pastas que você procurar. A busca f
 
 ![Lista de projetos e A organizar](img/19-projetos-lista.png)
 
-**UC-35 · Passar os projetos para o novo formato.** Na primeira vez que a v0.5.0 abre num computador que usava uma versão anterior, Projetos mostra **Seus projetos no novo formato** com **Conferir**. A tela lista um projeto por entrada do cofre, com as pastas deste computador e o padrão. Se duas pastas do mesmo projeto tinham padrões diferentes, ela pede para escolher um. **Gravar no cofre** grava o registro e envia; nada é decifrado e os arquivos do cofre não mudam de lugar. Depois disso, o `ligacoes.json` e o `padroes.json` deste computador saem. Se dois computadores gravarem ao mesmo tempo, um deles mostra "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." *(A imagem é da versão anterior: a tela só aparece ao atualizar.)*
+**UC-35 · Passar os projetos para o novo formato.** Na primeira vez que a v0.5.0 abre num computador que usava uma versão anterior, Projetos mostra **Seus projetos no novo formato** com **Conferir**. A tela lista um projeto por entrada do cofre, com as pastas deste computador e o padrão. Se duas pastas do mesmo projeto tinham padrões diferentes, ela pede para escolher um. **Gravar no cofre** grava o registro e envia; nada é decifrado e os arquivos do cofre não mudam de lugar. Depois disso, o `ligacoes.json` e o `padroes.json` deste computador saem. Num computador configurado já na v0.5.0 com o cofre de outro, o aviso não aparece: lá as pastas vêm de **Ligar todas** (UC-20). Se dois computadores gravarem ao mesmo tempo, um deles mostra "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." *(A imagem é da versão anterior: a tela só aparece ao atualizar.)*
 
 ![Seus projetos no novo formato](img/171-migrar.png)
 
@@ -420,7 +420,7 @@ A página **Cofre** é só sobre sincronização e computadores: o estado princi
 
 **UC-17 · Conectar o repositório privado.** Crie um repositório vazio e privado (GitHub, GitLab ou servidor próprio), só para o cofre, e cole o endereço em **Conectar repositório**. O repositório também pode ser informado no próprio setup ([seção 1](#1-primeiro-uso)). O EnvGuard usa as credenciais do seu git (chave SSH ou gerenciador de credenciais); nenhum token é pedido nem guardado. Primeiro ele testa o endereço, depois pede aprovação para gravar. A aprovação mostra o **ENDEREÇO DO REPOSITÓRIO** (com a senha escondida, se houver uma no endereço). Como em Editar e Exportar, as aprovações do Cofre (conectar, dar e tirar acesso) abrem na própria janela da home e voltam a ela com o resultado ("Repositório conectado ao cofre.").
 
-**Criar com o `gh`.** Se o `gh` (o programa do GitHub para o terminal) está instalado e logado neste computador, o modal mostra **Criar repositório privado no GitHub**, com o nome `envguard-cofre` (dá para trocar: letras, números, `.`, `_` e `-`). Ele cria o repositório privado na sua conta e preenche o endereço; depois, **Testar e conectar** pede a aprovação, como sempre. Confira o endereço na aprovação. Um nome que já existe responde "já existe um repositório com esse nome na sua conta; escolha outro nome". Sem o `gh`, essa opção não aparece.
+**Criar com o `gh`.** Se o `gh` (o programa do GitHub para o terminal) está instalado e logado neste computador, o modal mostra **Criar repositório privado no GitHub**, com o nome `envguard-cofre` (dá para trocar: letras, números, `.`, `_` e `-`). Ele cria o repositório privado na sua conta e preenche o endereço; depois, **Testar e conectar** pede a aprovação, como sempre. O aviso "Repositório privado criado no GitHub" aparece só no modal. Confira o endereço na aprovação. Depois de conectar, o que o EnvGuard gravou no cofre ao conectar (o nome deste computador, a chave de recuperação) vai ao repositório sozinho, na rodada seguinte: o **Envio** fica "em dia" sem **Tentar de novo**. Um nome que já existe responde "já existe um repositório com esse nome na sua conta; escolha outro nome". Sem o `gh`, essa opção não aparece.
 
 **Recusas.** Antes de pedir aprovação, o EnvGuard recusa o repositório de um projeto seu ("esse é o repositório do projeto loja-api. Use um repositório só para o cofre") e um repositório com outro conteúdo ("esse repositório já tem conteúdo e não é este cofre…"). Nada é enviado ao endereço antes da aprovação.
 
@@ -467,7 +467,7 @@ O resultado é "Acesso dado. No outro computador, clique em Sincronizar."
 
 ![Dois computadores com acesso](img/85-cofre-dois-computadores.png)
 
-No computador novo, **Sincronizar**. Ele passa a abrir os arquivos. (No WSL configurado com o mesmo cofre do Windows, a home percebe o acesso sozinha; veja [Windows com WSL](#windows-com-wsl).) Depois, ligue as pastas dos projetos com **Ligar todas**, em Projetos (UC-20).
+No computador novo, **Sincronizar**. Ele passa a abrir os arquivos. (No WSL configurado com o mesmo cofre do Windows, a home percebe o acesso sozinha; veja [Windows com WSL](#windows-com-wsl).) Os arquivos do cofre já aparecem em **Projetos**, cada projeto com "sem pasta neste computador". Depois, ligue as pastas dos projetos com **Ligar todas**, em Projetos (UC-20).
 
 ![Computador novo sincronizado](img/87-b-cofre-sincronizado.png)
 
@@ -563,7 +563,7 @@ Depois da escolha, o Cofre confirma: "Alterações daqui e do repositório priva
 
 ![Último passo da recuperação](img/121-perdi-depois.png)
 
-Ao concluir, tudo segue **na mesma janela**: a página final vai à aprovação "Abrir o cofre neste computador com a chave de recuperação", que lista os arquivos, e, depois de aprovada, à home, no **Cofre**. O Cofre mostra o resultado e o próximo passo: "Seus segredos voltaram: este computador abre o cofre. Agora tire o acesso do computador perdido: em Computadores com acesso, use Tirar acesso na linha dele. Depois, troque as senhas e chaves dos projetos na origem." Recarregar mostra o Cofre sem começar de novo. Se a janela fechar antes da aprovação, abrir a home de novo (pelo atalho ou com `envguard`) retoma a recuperação.
+Ao concluir, tudo segue **na mesma janela**: a página final vai à aprovação "Abrir o cofre neste computador com a chave de recuperação", que lista os arquivos, e, depois de aprovada, à home, no **Cofre**. O Cofre mostra o resultado e o próximo passo: "Seus segredos voltaram: este computador abre o cofre. Agora tire o acesso do computador perdido: em Computadores com acesso, use Tirar acesso na linha dele. Depois, troque as senhas e chaves dos projetos na origem." O resultado continua na tela enquanto o Cofre mostra "Enviando ao repositório…" e a página recarrega sozinha. Recarregar mostra o Cofre sem começar de novo. Com a chave colada, a página final diz "Recuperação: a que você colou" e o mesmo próximo passo da chave em arquivo. Se a janela fechar antes da aprovação, abrir a home de novo (pelo atalho ou com `envguard`) retoma a recuperação.
 
 ![Recuperação: computador configurado](img/122-perdi-concluir.png)
 
@@ -773,6 +773,7 @@ aviso: envguard log sai do terminal numa próxima versão; use a home (envguard)
 - **Migração para o registro (UC-35):** a tela é da versão anterior.
 - **Mover** um `.env.enc` antigo da pasta do projeto para o cofre e o `init --no-cofre`.
 - **Mudanças de 20/12/2026 (doc 06 §29–§35):** as telas foram refeitas em 20/12/2026, no mesmo ambiente isolado. **Criar repositório privado no GitHub** foi fotografado com um `gh` simulado, que só cria um repositório local; o `gh` real não foi testado. Ainda sem tela: o código já usado, **Mais 10 minutos** no editor, o envio de um `.age` exportado, a página de **Fechar o EnvGuard**, a espera do acesso no WSL (depende do Windows), a desinstalação num pedido só e o resultado de **Ligar N projetos**. **Gerar senha** aparece na tela da exportação, mas o clique não foi conferido.
+- **Correções de 21/12/2026 (telas da v0.5.0-rc.11):** Projetos no segundo computador antes de **Ligar todas** (os arquivos do cofre aparecem, sem o aviso do novo formato), o Cofre logo depois de conectar (envio em dia), o resultado da recuperação no Cofre, a página final da recuperação com a chave colada, a busca de Projetos em 1280 px e os links de A organizar mudaram; as imagens dessas telas ainda não foram refeitas com essas correções.
 - **Instalador e PATH:** a pergunta do `install.sh` não foi testada num terminal real neste ambiente.
 
 ## 19. Achados do teste

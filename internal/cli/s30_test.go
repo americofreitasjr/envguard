@@ -214,6 +214,11 @@ func TestT169AfterProtectRealCommand(t *testing.T) {
 	if len(box.Notes) < 2 || !strings.Contains(strings.Join(box.Notes, "\n"), "O cofre ainda não tem cópia fora deste computador.") || strings.Contains(msg, "local/") || strings.Contains(msg, "Próximo passo") {
 		t.Fatalf("avisos: %q", box.Notes)
 	}
+	// The note starts with the project's name as written (achado 5 das telas
+	// da v0.5.0-rc.11: "Loja-api · .env.enc no cofre").
+	if !strings.HasPrefix(box.Notes[0], "loja-api · .env.enc no cofre") {
+		t.Fatalf("primeiro aviso: %q", box.Notes[0])
+	}
 
 	// init of a file with a tag: the terminal's example uses it.
 	other := filepath.Join(t.TempDir(), "pagamentos")

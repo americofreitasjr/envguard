@@ -1121,6 +1121,7 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - Projetos com o mesmo repositório em Windows e WSL caem no mesmo projeto (mesma entrada do cofre). O que não casar pode ser unido depois com **Juntar com outro projeto…**.
 - Os arquivos `.enc` **não mudam de lugar** no cofre (§24.11, decisão 48).
 - O `ligacoes.json` e o `padroes.json` são apagados só depois que o registro foi gravado e enviado.
+- Não aparece num computador configurado já na versão nova com o cofre de outro (sem `ligacoes.json` nem `padroes.json`, e com todos os projetos do cofre no registro): ali não há nada a migrar, e as pastas vêm de **Ligar** (achado 2 das telas da v0.5.0-rc.11).
 
 ### 24.9 Segurança
 
@@ -1818,6 +1819,8 @@ T183 a T189 (doc 03).
 - **§32.4, conferir o `main`:** um `fetch --depth 1` para uma ref temporária dentro do cofre deixaria o repositório do cofre raso (o git grava o commit buscado como limite do histórico), o que corta o histórico do cofre. Por isso a conferência usa o commit que o `ls-remote` informa: se ele já existe no cofre local, o repositório é deste cofre, sem buscar nada; senão, o `main` vem com profundidade 1 para um repositório temporário fora do cofre (o mesmo da regra do setup, §30.4), só a árvore é olhada, e o repositório temporário é apagado. O histórico do projeto nunca é baixado e nada é enviado ao endereço.
 - **§32.1:** sem a tabela, um arquivo do cofre alterado fora do EnvGuard aparece como aviso no Cofre, com o nome do projeto.
 - **§32.6:** além das perguntas das ações, a faixa local também atualiza as respostas que as páginas pedem sobre pastas de projeto; a pasta do cofre fica sempre com a rodada.
+- **Conectar pela home (achado 4 das telas da v0.5.0-rc.11):** o que a conexão grava no cofre (o nome deste computador, a chave de recuperação) entra numa rodada da fila que ainda não conhece o endereço, porque o computador só grava o endereço depois da aprovação. Gravado o endereço, a conexão pede uma sincronização na rodada seguinte, que envia esse commit: o Cofre fica em dia sem **Tentar de novo**.
+- **Resultado numa página que recarrega sozinha (achado 3 das telas da v0.5.0-rc.11):** o resultado de uma ação aparece uma vez, mas uma página com "Enviando…", "Conferindo o envio…" ou a espera do acesso recarrega sozinha e o perderia (o resultado da recuperação sumia com o envio que ela começa). Nessas páginas, ele fica para a próxima, até uma que não recarrega.
 
 ## 33. Exportar e recuperar
 

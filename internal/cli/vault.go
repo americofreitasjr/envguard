@@ -542,6 +542,13 @@ func (a *App) vaultRemote(url string) int {
 		}
 		return code
 	}
+	// In the home, what the git queue committed while connecting (the
+	// recovery key, this computer's name) went in a round that did not
+	// know the address yet: the next round sends it (achado 4 das telas da
+	// v0.5.0-rc.11).
+	if a.send != nil {
+		a.send.syncSoon()
+	}
 	fmt.Fprintf(out, "Repositório do cofre: %s\n", url)
 	if before != "" {
 		fmt.Fprintln(out, "O repositório antigo continua com as versões cifradas que já recebeu.")

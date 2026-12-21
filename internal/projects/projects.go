@@ -267,6 +267,18 @@ func Build(opt Options) ([]Project, []string) {
 			add(f, "", time.Time{}, true)
 		}
 	}
+	// The vault is always looked at: on a second computer, or after a sync
+	// brought files made on another one, the audit of this computer does not
+	// name them, and the Projetos page showed "0 arquivos" while the vault
+	// had them (achado 1 das telas da v0.5.0-rc.11).
+	if opt.VaultDir != "" && !containsPath(opt.Scan, opt.VaultDir) {
+		if info, err := os.Stat(opt.VaultDir); err == nil && info.IsDir() {
+			found, _ := scanDir(opt.VaultDir)
+			for _, f := range found {
+				add(f, "", time.Time{}, false)
+			}
+		}
+	}
 
 	out := make([]Project, 0, len(paths))
 	for p, s := range paths {
@@ -286,6 +298,15 @@ func Build(opt Options) ([]Project, []string) {
 		return out[i].Rel < out[j].Rel
 	})
 	return out, notes
+}
+
+func containsPath(list []string, p string) bool {
+	for _, d := range list {
+		if samePath(d, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // eventFiles are the paths an audit event names, in "file" or "files".

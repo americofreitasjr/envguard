@@ -136,11 +136,11 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 	}
 	// Proteger takes only the .env: .env.local still goes by Adicionar
 	// arquivo….
-	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Adicionar arquivo….") {
+	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Adicionar arquivo… no projeto.") {
 		t.Errorf("com .env e .env.local, falta a dica do .env.local: %s", between(home, ".env sem", "</a>"))
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(between(page, "<b>.env sem proteção nesta pasta</b>", "</div>"), "Para .env.local, use Adicionar arquivo….") {
+	if !strings.Contains(between(page, "<b>.env sem proteção nesta pasta</b>", "</div>"), "Para .env.local, use Adicionar arquivo… no projeto.") {
 		t.Error("o cartão com .env e .env.local não diz como proteger o .env.local")
 	}
 }

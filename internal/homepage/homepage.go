@@ -1428,6 +1428,26 @@ func (s *Server) waitActions(ctx context.Context, out io.Writer) {
 
 var errNotFound = fmt.Errorf("ação indisponível")
 
+// reloads says whether the page d reloads by itself (data-eg="acompanhar"
+// in the template).
+func reloads(d *pageData) bool {
+	if d.Open != nil && !d.Open.CanCancel {
+		return true
+	}
+	if d.Page != "cofre" {
+		return false
+	}
+	return (d.Wait != nil && d.Wait.Waiting) || d.Vault.Sending || d.Vault.Checking
+}
+
+// inHome says where to go in the words of the home: the messages of the
+// terminal say "na home: Cofre", but on a page of the home it is only "em
+// Cofre" (achado 5 das telas da v0.5.0-rc.11).
+func inHome(msg string) string {
+	msg = strings.ReplaceAll(msg, " na home: ", " em ")
+	return strings.ReplaceAll(msg, " home → ", " ")
+}
+
 // ErrLater is returned by an action of the home that went to the git queue
 // and did not end in time (doc 06 §25.8): the page says that the operation
 // continues, and its result shows once on a next page (Later, SyncDone).
@@ -1866,6 +1886,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Open = s.openView(r.Context())
 	}
 	s.mu.Lock()
+	taken := s.result
 	if res := s.result; res != nil {
 		s.result = nil
 		if res.err != nil {
@@ -1878,6 +1899,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	}
 	s.mu.Unlock()
+	d.Notice, d.Error = inHome(d.Notice), inHome(d.Error)
 	if box, ok := parseProtected(d.Notice); ok {
 		d.Notice = box.Text()
 		if page == "/projetos" {
@@ -1917,7 +1939,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 		} else {
 			d.VerifyOK = true
-			d.VerifyMsg = fmt.Sprintf("Cadeia íntegra: %d eventos", count)
+			d.VerifyMsg = "Cadeia íntegra: " + logpage.Plural(count, "evento", "eventos")
 		}
 		if events, err := audit.ReadAll(s.AuditPath); err == nil && len(events) > 0 {
 			ev := events[len(events)-1]
@@ -2177,6 +2199,18 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				}
 			}
 		}
+	}
+	// A page that reloads by itself (Enviando…, Conferindo o envio…, the
+	// wait for the access) would lose the result shown once: it stays for
+	// the next page, until one that does not reload shows it (achado 3 das
+	// telas da v0.5.0-rc.11: "Seus segredos voltaram…" sumia com o envio
+	// que a recuperação começa).
+	if taken != nil && reloads(&d) {
+		s.mu.Lock()
+		if s.result == nil {
+			s.result = taken
+		}
+		s.mu.Unlock()
 	}
 	if s.Vault == nil {
 		nav := d.Nav[:0]

@@ -174,3 +174,14 @@ func TestDetailsInPortuguese(t *testing.T) {
 		t.Errorf("cancelada: %q %v", rw.Summary, rw.Fields)
 	}
 }
+
+// Achado 5 das telas da v0.5.0-rc.11: one event is "1 evento".
+func TestLogPageOneEvent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	_ = audit.Open(path).Append("requested", "req-cccc3333", map[string]any{"argv": []string{"npm", "test"}})
+	u, stop := serve(t, path)
+	defer stop()
+	if page := get(t, u, http.StatusOK); !strings.Contains(page, "Auditoria íntegra: 1 evento,") || strings.Contains(page, "1 eventos") {
+		t.Fatal("contagem da auditoria no singular")
+	}
+}

@@ -16,6 +16,9 @@ type deleteItem struct {
 	File, Project, Name, Tag string
 	Where, Warn              string
 	Checked                  bool
+	// Organize: a file of A organizar, which has no project (achado 5 das
+	// telas da v0.5.0-rc.11).
+	Organize bool
 	// Head and HeadPath open a folder of the list (doc 06 §22.1): set on the
 	// first file of each folder.
 	Head, HeadPath string
@@ -129,6 +132,7 @@ func (s *Server) fillDelete(d *pageData, r *http.Request, err error) {
 	head := true
 	for _, f := range d.Organize {
 		it := s.deleteItemFor(f.File, "A organizar", f.Name, f.Tag)
+		it.Organize = true
 		it.Checked = checked[filepath.Clean(f.File)]
 		if head {
 			it.Head, head = "A organizar", false

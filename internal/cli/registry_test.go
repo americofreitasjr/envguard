@@ -373,3 +373,40 @@ func TestHomeSendConflictAlert(t *testing.T) {
 		t.Fatalf("ficou %q, quer a versão do remote", reg.Projects[id].Name)
 	}
 }
+
+// Achado 2 das telas da v0.5.0-rc.11: a second computer configured with the
+// vault of the first, on a version with the registry, is not offered the
+// migration ("Seus projetos no novo formato"): nothing there is old.
+func TestRegistryNoMigrationOnSecondComputer(t *testing.T) {
+	app, tmp := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-24sc00aa11bb22cc\n")
+	approveAll(app)
+	bare := filepath.Join(t.TempDir(), "cofre.git")
+	gitT(t, tmp, "init", "-q", "--bare", bare)
+	mustRun(t, app, 0, "vault", "remote", bare)
+	mustRun(t, app, 0, "init", "--yes")
+
+	tmpB := t.TempDir()
+	appB, _, _ := newTestApp(t, tmpB)
+	approveAll(appB)
+	chdirTemp(t, tmpB)
+	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	mustRun(t, appB, 0, "vault", "clone", bare)
+	appB.regInvalidate()
+	v := appB.homeRegistry()
+	if len(v.Projects) != 1 {
+		t.Fatalf("projetos no segundo computador: %+v", v.Projects)
+	}
+	if v.Migrate != nil {
+		t.Fatalf("migração oferecida no segundo computador: %+v", v.Migrate)
+	}
+
+	// A vault project that is not in the registry (made before it) still
+	// asks for the conference.
+	_ = os.MkdirAll(filepath.Join(appB.VaultPath, "local", "antigo"), 0o700)
+	data, _ := os.ReadFile(filepath.Join(appB.VaultPath, "github.com", "voce", "loja", ".env.enc"))
+	_ = os.WriteFile(filepath.Join(appB.VaultPath, "local", "antigo", ".env.enc"), data, 0o644)
+	appB.regInvalidate()
+	if v := appB.homeRegistry(); v.Migrate == nil {
+		t.Fatal("projeto fora do registro deveria pedir a conferência")
+	}
+}
