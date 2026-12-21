@@ -122,6 +122,24 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Toda a home, depois de gravar | Com o envio do cofre em andamento (rede lenta ou sem resposta), uma gravação pela home (Renomear, Usar como padrão) esperava o envio terminar: até 20 s, porque a gravação e o envio usavam a mesma trava. E as páginas ainda perguntavam ao git o estado do cofre (6 chamadas no Início e no Cofre, 32 em Desinstalar, com repositório). | Feito (decisão do autor, 20/12/2026: "nada na tela deveria consultar o git diretamente"): duas filas na home (doc 06 §25.8). A página grava, registra o evento e responde; só a fila do git roda git, em rodadas a cada 2 s, sem segurar a gravação durante a rede. Nenhuma chamada ao git nas páginas e nas ações; gravar com o envio parado leva milissegundos. Uma mudança feita fora da home aparece na página depois de uma rodada (a página seguinte). | Feito |
 | Home, Usar como padrão ou Adicionar pasta numa pasta nova | Uma ação que grava a partir do que o git diz sobre uma pasta que a home ainda não conhecia pergunta pela fila do git e, com a rede parada, espera a rodada em andamento (até 40 s). Pastas já vistas pela home respondem na hora. | Avaliar com o autor: aceitar, ou deixar só essa pergunta local (sem rede) rodar fora da fila. | Pequeno |
 
+## Do teste da rc.14 em ambiente isolado (21/12/2026)
+
+| Onde | Atrito | Proposta | Esforço |
+|---|---|---|---|
+| Enviar arquivos | Cada envio já cifra e guarda em "A organizar" ao clicar em Continuar; quem fecha o Conferir e tenta de novo acumula `-2`, `-3`… | Guardar só ao confirmar, ou reaproveitar o arquivo da tentativa anterior | M |
+| Enviar com nome que o projeto já tem | O conflito só aparece depois de guardar; o arquivo fica em "A organizar" e a pessoa precisa Ligar e depois Renomear | Apontar o conflito na linha do Conferir, antes de guardar | P |
+| Projetos, depois de renomear | O nome antigo vira "N arquivos que não existem mais estão escondidos" | Não contar como sumido o que foi renomeado | P |
+| Aprovação pelo terminal | "Pedido por sh sh bash 2.1.353-c6b40d2 server Relay(1860)": a cadeia de processos é ruído | Mostrar só o comando pedido e o programa que o chamou | P |
+| Editor ou aprovação fechados sem concluir | A operação fica aberta e segura a próxima ação até cancelar ou expirar (~10 min) | Cancelar sozinha quando a janela fecha | M |
+| Início | "Tudo certo" mesmo com o envio ao repositório pendente ou falhando; só o Cofre mostra, sem o motivo | Item no Início com o motivo e "Tentar de novo" | P |
+| Segundo computador sem acesso | Botões Editar em arquivos que este computador ainda não lê | Esconder ou explicar até ter acesso | P |
+| Conferir a 420 px | A tabela perde os cabeçalhos e o número de variáveis fica solto | Rótulo na própria célula em telas estreitas | P |
+| Configuração | Não há como renomear o computador; nome longo é cortado em 60 caracteres sem aviso | "Mudar" o nome na Configuração; avisar o corte no setup | P |
+| Exportar | Alerta vermelho do texto puro aparece com "Cifrado" marcado; Baixar fica no fim de uma página longa | Alerta só no texto puro; botões fixos no rodapé | P |
+| "Já guardei: apagar daqui" no Início | Leva para a Configuração em vez de confirmar ali | Confirmar no próprio Início | P |
+| Setup cancelado | "Pode fechar esta janela" não diz como recomeçar | Dizer "rode envguard de novo" | P |
+| Importar zip | Arquivos importados chegam como `.env.enc`, `.env-2.enc`, `.env-3.enc` | Usar o nome do arquivo de dentro do zip | P |
+
 ## Decisões do autor (20/12/2026)
 
 O autor revisou os itens abertos um a um e aceitou as recomendações: **S** entra na próxima leva, para testar tudo de uma vez; **N** não será feito.
