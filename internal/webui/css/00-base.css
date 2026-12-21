@@ -25,6 +25,9 @@ form { margin:0; }
 .grow { flex:1; }
 
 /* Botões */
+/* O atributo hidden vale sempre: sem isto, display:inline-flex do .btn
+   deixava à mostra botões que o script só mostra na hora certa. */
+[hidden] { display:none !important; }
 .btn { font:inherit; font-size:14px; font-weight:600; height:38px; padding:0 16px; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--surface); color:var(--text);
   text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; white-space:nowrap; }
 .btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }

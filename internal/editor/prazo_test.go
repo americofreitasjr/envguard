@@ -134,6 +134,11 @@ func TestEditorMoreTimePage(t *testing.T) {
 	if !strings.Contains(page, `id="mais-tempo" hidden data-eg="mais-tempo" data-acao="/e/x/prazo" data-csrf="`+s.csrf+`" data-restantes="3">Mais 10 minutos</button>`) {
 		t.Error("a página não tem o botão Mais 10 minutos")
 	}
+	// The button lives inside the deadline warning, not loose under the
+	// title (achado do autor no teste da rc.10).
+	if !regexp.MustCompile(`<div class="warnbox prazo" id="expira"[^>]*hidden[^>]*><span id="expira-texto"></span><button type="button" class="btn" id="mais-tempo" hidden`).MatchString(page) {
+		t.Error("o botão Mais 10 minutos não está dentro do aviso de prazo")
+	}
 	for _, want := range []string{`addEventListener("eg-prazo"`, "Este é o prazo final; salve antes.", "schedule(d.segundos)"} {
 		if !strings.Contains(pageJS, want) {
 			t.Errorf("editor.js sem %q", want)

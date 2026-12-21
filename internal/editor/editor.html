@@ -37,6 +37,8 @@ input.invalid { border-color:var(--bad); box-shadow:0 0 0 3px var(--bad-bg); }
 .foot { display:flex; gap:12px; align-items:center; padding:18px 28px; border-top:1px solid var(--line); background:#FCFCFD; border-radius:0 0 var(--radius-lg) var(--radius-lg); }
 .status { flex:1; font-size:13px; font-weight:500; color:var(--soft); } .status.dirty { color:var(--text); } .status.bad { color:var(--bad); }
 .card > .err-msg, .card > .ok-msg, .card > .warnbox { margin:16px 28px 0; }
+.warnbox.prazo { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.warnbox.prazo .btn { height:32px; padding:0 12px; font-size:13px; flex-shrink:0; }
 .card > .err-msg a, .card > .warnbox a { color:inherit; font-weight:600; margin-left:6px; }
 .padrao { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip:rect(0 0 0 0); }
 dialog { padding:24px 24px 20px; width:420px; }
@@ -67,8 +69,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 </div>
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Info}}<div class="ok-msg">{{.Info}}</div>{{end}}
-<div class="warnbox" id="expira" role="status" hidden data-segundos="{{.Left}}"{{if .Back}} data-volta="{{.Back}}"{{end}}></div>
-<div class="prazo"><button type="button" class="btn" id="mais-tempo" hidden data-eg="mais-tempo" data-acao="{{.Base}}/prazo" data-csrf="{{.Csrf}}" data-restantes="{{.More}}">Mais 10 minutos</button></div>
+<div class="warnbox prazo" id="expira" role="status" hidden data-segundos="{{.Left}}"{{if .Back}} data-volta="{{.Back}}"{{end}}><span id="expira-texto"></span><button type="button" class="btn" id="mais-tempo" hidden data-eg="mais-tempo" data-acao="{{.Base}}/prazo" data-csrf="{{.Csrf}}" data-restantes="{{.More}}">Mais 10 minutos</button></div>
 <noscript><div>Esta página precisa de JavaScript para editar.</div></noscript>
 <div class="cols"><span>VARIÁVEL</span><span>VALOR</span></div>
 <div class="rows" id="rows">

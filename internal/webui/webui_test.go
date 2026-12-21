@@ -307,3 +307,13 @@ func TestLigarTodasBehavior(t *testing.T) {
 		t.Error("comportamento ligar-todas ausente ou incompleto")
 	}
 }
+
+// The hidden attribute wins over .btn's display (achado do autor no teste da
+// rc.10: "Mais 10 minutos" aparecia fora da hora).
+func TestHiddenWinsOverButtonDisplay(t *testing.T) {
+	css := Styles()["css/00-base.css"]
+	i := strings.Index(css, "[hidden] { display:none !important; }")
+	if i < 0 || i > strings.Index(css, ".btn {") {
+		t.Error("00-base.css sem a regra [hidden] antes do .btn")
+	}
+}

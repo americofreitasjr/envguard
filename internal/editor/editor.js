@@ -267,6 +267,7 @@
   // here the warning and the end are scheduled again. After the last one,
   // the warning says it is the final deadline.
   var more = document.getElementById("mais-tempo");
+  var expiraTexto = document.getElementById("expira-texto");
   var moreLeft = more ? parseInt(more.getAttribute("data-restantes"), 10) || 0 : 0;
   var warnTimer = null, endTimer = null;
   var WARN = 120;
@@ -277,8 +278,8 @@
     var end = new Date(Date.now() + left * 1000);
     warnTimer = setTimeout(function () {
       if (expired) return;
-      expira.className = "warnbox";
-      expira.textContent = "A edição fecha às " + clock(end) + ". " +
+      expira.className = "warnbox prazo";
+      expiraTexto.textContent = "A edição fecha às " + clock(end) + ". " +
         (moreLeft > 0 ? "Salve antes disso, ou as alterações se perdem." : "Este é o prazo final; salve antes.");
       expira.hidden = false;
       if (more) more.hidden = moreLeft <= 0;
@@ -300,7 +301,7 @@
       }
       moreLeft = 0;
       more.hidden = true;
-      expira.textContent = d.mensagem;
+      expiraTexto.textContent = d.mensagem;
       expira.hidden = false;
     });
   }
