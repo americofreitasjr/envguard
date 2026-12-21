@@ -1320,10 +1320,8 @@ func (s *Server) quitHome(host, base string) http.HandlerFunc {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		if !s.NoTerminal {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
+		// Encerrar a home is on the side bar always (achado do autor no teste
+		// da rc.10), in the window and with a terminal too.
 		d := s.build(r, base, "/configuracao", time.Time{})
 		d.Page, d.Title, d.Nav = "encerrada", "Home encerrada", nil
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

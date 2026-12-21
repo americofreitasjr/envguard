@@ -337,6 +337,9 @@ func TestFooterInWindow(t *testing.T) {
 	if !strings.Contains(body, "Fechar esta janela encerra a home") || strings.Contains(body, "Fechar o terminal") {
 		t.Fatal("na janela, o rodapé deveria falar da janela")
 	}
+	if !strings.Contains(body, ">Encerrar a home</button>") {
+		t.Fatal("na janela, o menu não tem Encerrar a home")
+	}
 }
 
 // fakeApproval serves the status of an approval page (/a/<id>/estado), as
@@ -555,13 +558,14 @@ func TestT168QuitHome(t *testing.T) {
 	<-ended
 	restoreInstance()
 
-	// With a terminal: the footer of today and no route.
+	// With a terminal: the footer of today, and Encerrar a home too (achado
+	// do autor no teste da rc.10).
 	s2, _, _ := setup(t)
 	u2, stop := serve(t, s2)
 	defer stop()
 	body, _ = do(t, http.MethodGet, u2+"/projetos", http.StatusOK)
-	if strings.Contains(body, "Encerrar a home") || !strings.Contains(body, "Fechar o terminal encerra a home") {
-		t.Fatal("com terminal, o rodapé mudou")
+	if !strings.Contains(body, ">Encerrar a home</button>") || !strings.Contains(body, "Fechar o terminal encerra a home") {
+		t.Fatal("com terminal, o menu não tem Encerrar a home")
 	}
 	csrf = csrfRe.FindStringSubmatch(body)[1]
 	resp, err = http.PostForm(u2+"/encerrar", url.Values{"csrf": {csrf}})
@@ -569,7 +573,7 @@ func TestT168QuitHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("Encerrar com terminal = %d", resp.StatusCode)
 	}
 }
