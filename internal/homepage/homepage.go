@@ -358,7 +358,7 @@ type Server struct {
 	// Stop closes the home (after an update, so that the new version reopens it).
 	Stop <-chan struct{}
 	// NoTerminal: the home has no terminal (apart from it, or envguardw.exe):
-	// out of the application window, the side bar offers "Encerrar a home"
+	// out of the application window, the side bar offers "Fechar o EnvGuard"
 	// (doc 06 §30.6).
 	NoTerminal bool
 	// Started is called once the page is served by this process (not when
@@ -426,7 +426,7 @@ type Server struct {
 	expires  time.Time
 	extend   chan struct{} // SetExpires moved expires
 	window   bool          // shown in the application window it follows
-	quit     chan struct{} // closed by "Encerrar a home"
+	quit     chan struct{} // closed by "Fechar o EnvGuard"
 	quitOnce sync.Once
 	mu       sync.Mutex
 	busy     bool
@@ -501,7 +501,7 @@ type pageData struct {
 	Nav      []nav
 	Expires  string
 	InWindow bool // the home closes with the application window
-	// NoTerminal: out of the window, the side bar has "Encerrar a home".
+	// NoTerminal: out of the window, the side bar has "Fechar o EnvGuard".
 	NoTerminal bool
 	// RecoveryActions: Abrir a pasta and Já guardei: apagar daqui (§30.9).
 	RecoveryActions bool
@@ -1320,7 +1320,7 @@ wait:
 			break wait
 		case <-s.quit:
 			t.Stop()
-			fmt.Fprintln(out, "EnvGuard: a home encerrou pelo botão Encerrar a home.")
+			fmt.Fprintln(out, "EnvGuard: o EnvGuard foi fechado pelo botão Fechar o EnvGuard.")
 			break wait
 		case <-extend:
 			t.Stop()
@@ -1333,7 +1333,7 @@ wait:
 	return nil
 }
 
-// quitHome is "Encerrar a home" (doc 06 §30.6): a POST with the token, without
+// quitHome is "Fechar o EnvGuard" (doc 06 §30.6): a POST with the token, without
 // approval, only in a home with no terminal. The page says the home ended;
 // the home then waits for the approved action in progress and for the vault
 // sending, as when its window closes.
@@ -1357,10 +1357,10 @@ func (s *Server) quitHome(host, base string) http.HandlerFunc {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		// Encerrar a home is on the side bar always (achado do autor no teste
+		// Fechar o EnvGuard is on the side bar always (achado do autor no teste
 		// da rc.10), in the window and with a terminal too.
 		d := s.build(r, base, "/configuracao", time.Time{})
-		d.Page, d.Title, d.Nav = "encerrada", "Home encerrada", nil
+		d.Page, d.Title, d.Nav = "encerrada", "EnvGuard fechado", nil
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = pageTmpl.Execute(w, d)
 		if f, ok := w.(http.Flusher); ok {

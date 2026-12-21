@@ -317,3 +317,19 @@ func TestHiddenWinsOverButtonDisplay(t *testing.T) {
 		t.Error("00-base.css sem a regra [hidden] antes do .btn")
 	}
 }
+
+// Teste da rc.11: a home tinha barra de rolagem mesmo cabendo na janela (a
+// faixa da versão de teste somava à altura de 100vh). A página cabe na janela
+// e quem rola é o conteúdo.
+func TestHomeFitsWindow(t *testing.T) {
+	css := Styles()["css/00-base.css"]
+	for _, want := range []string{
+		"body:has(> .app) { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }",
+		"body:has(> .app) > .app { flex:1; min-height:0; }",
+		"body:has(> .app) > .app > main, body:has(> .app) > .app > aside { overflow-y:auto; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("00-base.css sem %q", want)
+		}
+	}
+}

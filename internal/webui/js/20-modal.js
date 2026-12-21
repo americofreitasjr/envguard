@@ -54,10 +54,13 @@ EG.comportamento("modal", function (raiz) {
       m.classList.remove("open");
     } else {
       // Aberto por :target: tira o hash sem recarregar e sem rolar a página.
+      // Na home, quem rola é o conteúdo, não a página.
       var sx = window.scrollX, sy = window.scrollY;
+      var mn = document.querySelector(".app > main"), mt = mn ? mn.scrollTop : 0;
       location.hash = "";
       history.replaceState(null, "", location.pathname + location.search);
       window.scrollTo(sx, sy);
+      if (mn) { mn.scrollTop = mt; }
       m.classList.remove("open");
     }
     sincronizar();

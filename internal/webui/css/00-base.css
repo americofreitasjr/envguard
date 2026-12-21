@@ -101,6 +101,12 @@ dialog::backdrop { background:rgba(16,24,40,.45); }
 .app > aside a:hover:not(.on) { background:var(--surface2); }
 .app > aside .foot { margin-top:auto; padding:0 12px; font-size:12px; color:var(--soft); }
 .app > main { flex:1; padding:40px 48px; min-width:0; }
+/* A home cabe na janela, com ou sem a faixa da versão de teste: a página
+   nunca tem barra de rolagem; só o conteúdo (e o menu, numa janela muito
+   baixa) rola quando não cabe (teste da rc.11). */
+body:has(> .app) { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
+body:has(> .app) > .app { flex:1; min-height:0; }
+body:has(> .app) > .app > main, body:has(> .app) > .app > aside { overflow-y:auto; }
 
 /* Por largura */
 @media (max-width: 900px) {
@@ -109,7 +115,8 @@ dialog::backdrop { background:rgba(16,24,40,.45); }
   .app > aside .brand { padding:0 12px 0 0; }
   .app > aside a { padding:6px 10px; } .app > aside a::before { display:none; }
   .app > aside .foot { margin:4px 0 0; padding:0; width:100%; }
-  .app > main { padding:24px 20px; }
+  .app > main { padding:24px 20px; flex:1; min-height:0; }
+  body:has(> .app) > .app > aside { overflow-y:visible; flex:none; }
   table { display:block; overflow-x:auto; }
   .solo { margin:16px; padding:20px; }
   .modal:target, .modal.open { padding:12px; } .modal .box { padding:18px; }

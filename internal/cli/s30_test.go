@@ -289,7 +289,7 @@ func TestT167InitGivesTerminalBackWithBrowser(t *testing.T) {
 	if want := "home --janela --inicio " + homepage.ProtectStart(tmp); strings.Join(gotArgs, " ") != want {
 		t.Fatalf("argumentos: %q, want %q", gotArgs, want)
 	}
-	if s := out.String(); !strings.Contains(s, "EnvGuard: a home abriu no navegador. Ela se encerra às 14:35, pelo botão Encerrar a home ou com envguard home --fechar.") {
+	if s := out.String(); !strings.Contains(s, "EnvGuard: abriu no navegador. Ele fecha sozinho às 14:35, pelo botão Fechar o EnvGuard ou com envguard home --fechar.") {
 		t.Fatalf("mensagem: %q", s)
 	}
 }

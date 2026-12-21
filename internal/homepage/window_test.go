@@ -329,16 +329,16 @@ func TestFooterInWindow(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(body, "Fechar o terminal encerra a home") || strings.Contains(body, "Fechar esta janela") {
+	if !strings.Contains(body, "Fechar o terminal fecha o EnvGuard") || strings.Contains(body, "Fechar esta janela") {
 		t.Fatal("fora da janela, o rodapé deveria falar do terminal")
 	}
 	s.SetInWindow(true)
 	body, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(body, "Fechar esta janela encerra a home") || strings.Contains(body, "Fechar o terminal") {
+	if !strings.Contains(body, "Fechar esta janela fecha o EnvGuard") || strings.Contains(body, "Fechar o terminal") {
 		t.Fatal("na janela, o rodapé deveria falar da janela")
 	}
-	if !strings.Contains(body, ">Encerrar a home</button>") {
-		t.Fatal("na janela, o menu não tem Encerrar a home")
+	if !strings.Contains(body, ">Fechar o EnvGuard</button>") {
+		t.Fatal("na janela, o menu não tem Fechar o EnvGuard")
 	}
 }
 
@@ -518,7 +518,7 @@ func TestT168QuitHome(t *testing.T) {
 		t.Fatal("servidor não abriu")
 	}
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(body, "127.0.0.1 · encerra às") || !strings.Contains(body, `/encerrar" style`) || !strings.Contains(body, ">Encerrar a home</button>") || strings.Contains(body, "Fechar o terminal") {
+	if !strings.Contains(body, "127.0.0.1 · encerra às") || !strings.Contains(body, `/encerrar" style`) || !strings.Contains(body, ">Fechar o EnvGuard</button>") || strings.Contains(body, "Fechar o terminal") {
 		t.Fatalf("rodapé sem terminal: %s", body)
 	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
@@ -541,7 +541,7 @@ func TestT168QuitHome(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(page), "A home foi encerrada") || !strings.Contains(string(page), "Para abrir de novo: <code>envguard-rc</code>") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(page), "O EnvGuard foi fechado") || !strings.Contains(string(page), "Para abrir de novo: <code>envguard-rc</code>") {
 		t.Fatalf("resposta do Encerrar (%d): %s", resp.StatusCode, page)
 	}
 	select {
@@ -558,14 +558,14 @@ func TestT168QuitHome(t *testing.T) {
 	<-ended
 	restoreInstance()
 
-	// With a terminal: the footer of today, and Encerrar a home too (achado
+	// With a terminal: the footer of today, and Fechar o EnvGuard too (achado
 	// do autor no teste da rc.10).
 	s2, _, _ := setup(t)
 	u2, stop := serve(t, s2)
 	defer stop()
 	body, _ = do(t, http.MethodGet, u2+"/projetos", http.StatusOK)
-	if !strings.Contains(body, ">Encerrar a home</button>") || !strings.Contains(body, "Fechar o terminal encerra a home") {
-		t.Fatal("com terminal, o menu não tem Encerrar a home")
+	if !strings.Contains(body, ">Fechar o EnvGuard</button>") || !strings.Contains(body, "Fechar o terminal fecha o EnvGuard") {
+		t.Fatal("com terminal, o menu não tem Fechar o EnvGuard")
 	}
 	csrf = csrfRe.FindStringSubmatch(body)[1]
 	resp, err = http.PostForm(u2+"/encerrar", url.Values{"csrf": {csrf}})

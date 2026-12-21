@@ -29,7 +29,7 @@ func TestStartLines(t *testing.T) {
 		t.Errorf("home.log: %q", got)
 	}
 	got = startLines("http://x", true, 12*time.Hour, false)
-	if !strings.Contains(got, "Fechar a janela encerra a home") || !strings.Contains(got, "12 horas") || strings.Contains(got, "Ctrl+C") || strings.Contains(got, "navegador") {
+	if !strings.Contains(got, "Fechar a janela fecha o EnvGuard") || !strings.Contains(got, "12 horas") || strings.Contains(got, "Ctrl+C") || strings.Contains(got, "navegador") {
 		t.Errorf("janela: %q", got)
 	}
 	if isTerminal(&bytes.Buffer{}) {
@@ -63,7 +63,7 @@ func TestHomeStartLog(t *testing.T) {
 	var log2 syncBuffer
 	_, stop = serveOut(t, s2, &log2)
 	stop()
-	if out := log2.String(); !strings.Contains(out, "Fechar a janela encerra a home") || !strings.Contains(out, "12 horas") {
+	if out := log2.String(); !strings.Contains(out, "Fechar a janela fecha o EnvGuard") || !strings.Contains(out, "12 horas") {
 		t.Fatalf("saída na janela: %q", out)
 	}
 }
@@ -112,7 +112,7 @@ func TestHomeEndTexts(t *testing.T) {
 	u, stop := serve(t, s)
 	body, _ := do(t, http.MethodGet, u, http.StatusOK)
 	stop()
-	if !strings.Contains(body, "Ela fica aberta por até 30 minutos") {
+	if !strings.Contains(body, "Ele fica aberto por até 30 minutos") {
 		t.Error("tela de encerramento sem o tempo da home")
 	}
 	s2, _, _ := setup(t)
@@ -122,7 +122,7 @@ func TestHomeEndTexts(t *testing.T) {
 	u, stop = serve(t, s2)
 	body, _ = do(t, http.MethodGet, u, http.StatusOK)
 	stop()
-	if !strings.Contains(body, "Ela fica aberta por até 12 horas") || strings.Contains(body, "30 minutos, para") {
+	if !strings.Contains(body, "Ele fica aberto por até 12 horas") || strings.Contains(body, "30 minutos, para") {
 		t.Error("tela de encerramento na janela sem as 12 horas")
 	}
 	if !strings.Contains(body, "Pode fechar esta janela.") || strings.Contains(body, "terminal.") {

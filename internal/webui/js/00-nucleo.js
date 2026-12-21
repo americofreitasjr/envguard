@@ -6,7 +6,9 @@
   function ligar(raiz) {
     (raiz || document).querySelectorAll("[data-eg]").forEach(function (el) {
       el.getAttribute("data-eg").split(/\s+/).forEach(function (nome) {
-        var fn = comportamentos[nome], marca = "egLigado" + nome;
+        // Sem hífen: "gerar-senha" numa chave do dataset lança SyntaxError e
+        // parava os outros scripts da página (telas do manual da rc.11).
+        var fn = comportamentos[nome], marca = "egLigado" + nome.replace(/-/g, "_");
         if (!fn || el.dataset[marca]) { return; }
         el.dataset[marca] = "1";
         fn(el);

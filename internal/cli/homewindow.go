@@ -276,8 +276,8 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 	}
 	if !a.tracksWindow() {
 		// Without the application window: the default browser (doc 06
-		// §30.5); the page has the button "Encerrar a home" (§30.6).
-		fmt.Fprintf(a.stderr(), "EnvGuard: a home abriu no navegador. Ela se encerra às %s, pelo botão Encerrar a home ou com %s home --fechar.\n", a.now().Add(homeTimeout()).Format("15:04"), instance.Command())
+		// §30.5); the page has the button "Fechar o EnvGuard" (§30.6).
+		fmt.Fprintf(a.stderr(), "EnvGuard: abriu no navegador. Ele fecha sozinho às %s, pelo botão Fechar o EnvGuard ou com %s home --fechar.\n", a.now().Add(homeTimeout()).Format("15:04"), instance.Command())
 		return 0
 	}
 	fmt.Fprintf(a.stderr(), "EnvGuard: a home de %s abriu na janela do EnvGuard (registro em %s).\n", a.machineName(), log)

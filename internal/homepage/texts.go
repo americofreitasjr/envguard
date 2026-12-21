@@ -17,7 +17,7 @@ import (
 func startLines(url string, inWindow bool, left time.Duration, terminal bool) string {
 	if inWindow {
 		return "EnvGuard: home na janela do EnvGuard: " + url + "\n" +
-			"Fechar a janela encerra a home; se ela ficar aberta, a home encerra sozinha em " + logpage.DurationLabel(left) + "."
+			"Fechar a janela fecha o EnvGuard; se ela ficar aberta, ele fecha sozinho em " + logpage.DurationLabel(left) + "."
 	}
 	line := "EnvGuard: home no navegador: " + url + "\n" +
 		"A página fica disponível por " + logpage.DurationLabel(left)

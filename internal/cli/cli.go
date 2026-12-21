@@ -115,7 +115,7 @@ type App struct {
 	// setup hands to the home of the same process (doc 06 §35.2).
 	accessWait *accessWait
 	// apart: this process serves the setup or the home apart from the
-	// terminal (--janela): the page offers "Encerrar a home" (doc 06 §30.6).
+	// terminal (--janela): the page offers "Fechar o EnvGuard" (doc 06 §30.6).
 	apart bool
 	// page is an App running a command for a page of the home (inFolder):
 	// the notices meant for the terminal stay out of the page's answer.

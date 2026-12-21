@@ -585,7 +585,7 @@ func TestHomeChecklist(t *testing.T) {
 	if pend < 0 || done < 0 || pend > done {
 		t.Fatalf("pendência deveria vir antes do que está feito (%d, %d)", pend, done)
 	}
-	for _, want := range []string{"1 pendente<", "A home encerra em 2 minutos", "A home foi encerrada"} {
+	for _, want := range []string{"1 pendente<", "O EnvGuard fecha em 2 minutos", "O EnvGuard foi fechado"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Início sem %q", want)
 		}
