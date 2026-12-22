@@ -3,6 +3,7 @@ package setup
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -91,6 +92,25 @@ func TestSetupPhoneStateWithoutPairing(t *testing.T) {
 		}
 		if _, p := h.post("choose", url.Values{"method": {"celular"}}); !strings.Contains(p, "Escolha uma das opções") {
 			t.Error("celular sem PhoneSetup não pode ser escolhido")
+		}
+		h.post("cancel", nil)
+	})
+	if !IsCanceled(err) {
+		t.Fatal(err)
+	}
+}
+
+// A worker that answers 404 is not the relay of the guide (the author used
+// the worker of the spike in the test of the rc.17): the setup says so
+// instead of "não respondeu".
+func TestSetupPhoneWrongWorker(t *testing.T) {
+	srv404 := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv404.Close()
+	srv := &Server{Hostname: "NOTE-ANA", Phone: &PhoneSetup{HTTP: srv404.Client(), Page: "-", Poll: 10 * time.Millisecond}}
+	_, err := run(t, srv, func(h *harness) {
+		h.post("choose", url.Values{"method": {"celular"}})
+		if _, p := h.post("celular", url.Values{"retransmissor": {srv404.URL}}); !strings.Contains(p, "não é o retransmissor do EnvGuard") {
+			t.Errorf("worker errado: %s", p)
 		}
 		h.post("cancel", nil)
 	})

@@ -133,8 +133,13 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 		once.Do(func() { close(first) })
 	}()
 	<-first
-	if p.snapshot().Gen == 0 {
+	if st := p.snapshot(); st.Gen == 0 {
 		cancel()
+		if strings.Contains(st.Error, "respondeu 404") {
+			// A worker that answers, but not with the code of the guide (the
+			// worker of the spike, in the test of the rc.17).
+			return nil, fmt.Errorf("Esse worker respondeu, mas não é o retransmissor do EnvGuard. Abra o worker na Cloudflare, troque o código pelo do passo a passo e implante.")
+		}
 		return nil, fmt.Errorf("O retransmissor não respondeu. Confira o endereço e se o worker está publicado.")
 	}
 	return p, nil
