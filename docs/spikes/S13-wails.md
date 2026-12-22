@@ -83,6 +83,8 @@ Falha encontrada no caminho, que pesa a favor do Wails: com a ligação do WSL c
 | Permissão de aviso e inscrição do Web Push no PWA? | **Sim:** permissão concedida, inscrição feita, service worker ativo. |
 | Resposta do celular pelo ntfy.sh? | **Não.** O ntfy.sh recusa qualquer publicação vinda de página web (`403 blocked`, com qualquer `Origin`, testado daqui). A resposta do pareamento (983 bytes) não chegou ao computador. |
 
+Tentativa seguinte (21/12/2026): publicar por GET `no-cors` (`/publish?message=`). O iPhone envia, mas o ntfy.sh recusa também esse pedido: ele bloqueia qualquer pedido de navegador, pelos cabeçalhos `Sec-Fetch-*`, não só pela origem. O patchbay.pub, outro serviço público testado, estava fora do ar. Uma iPhone com a inscrição de aviso de chaves antigas precisa apagá-la antes de se inscrever (`getSubscription().unsubscribe()`), senão dá `InvalidStateError`.
+
 O caminho de volta, do celular para o computador, precisa de outro retransmissor que aceite páginas web, ou de um retransmissor próprio (um worker gratuito, por exemplo). Sem isso, não dá para testar o aviso nem a aprovação de ponta a ponta.
 
 ## O que o protótipo precisa do autor
