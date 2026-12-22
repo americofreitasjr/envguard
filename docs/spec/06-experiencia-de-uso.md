@@ -2107,4 +2107,4 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 
 ### 39.9 Telas
 
-Página `#27 · App EnvGuard: janela própria, aprovação simples e celular` no Figma (a desenhar): app com a janela própria; página de aprovação com um botão; "Usar outro método"; Configuração → Como aprovar (padrão e celular, com QR); tela do pedido no celular.
+Página `#27 · App EnvGuard: janela própria, aprovação simples e celular` no Figma (desenhada em 21/12/2026): app com a janela própria; página de aprovação com um botão; "Usar outro método"; Configuração → Como aprovar (padrão e celular, com QR); tela do pedido no celular.
