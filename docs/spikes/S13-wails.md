@@ -69,6 +69,12 @@ Se o passo 2 falhar no iPhone, a proposta do celular cai como está, e o relató
 
 Falha encontrada no caminho, que pesa a favor do Wails: com a ligação do WSL com o Windows caída (21/12/2026), o `envguard` do WSL não abre nada no Windows e diz que abriu. Um app do Windows que se liga à home do WSL pela rede local (`127.0.0.1`, com a rede espelhada) não depende dessa ligação. Esse é o próximo teste do P1.
 
+**P1b (21/12/2026): app do Windows abre a home do WSL. Funciona.** Uma home fictícia no WSL (`cmd/s13wslhome`, ramo `spike/s13`) escuta em `127.0.0.1:23699` e grava o endereço com o token num arquivo `0600`. O `s13-wails.exe --wsl <arquivo>` lê esse arquivo pelo `\\wsl.localhost\…` e abre o endereço na janela. A página carregou, servida pelo WSL. Nenhum passo pede ao WSL que abra algo no Windows: o caminho é o inverso do de hoje.
+
+- Com a rede espelhada, o Windows alcança servidores do WSL em `127.0.0.1`, tanto dentro quanto fora da faixa que o Windows reserva para o WSL (testado em 23699 e 45999).
+- Falta confirmar com a ligação WSL→Windows caída de verdade. O compartilhamento `\\wsl.localhost` é outro serviço, mas não deu para reproduzir a queda. Se ele também cair, o endereço pode vir pela rede: uma porta fixa de controle, com o mesmo esquema de chave e assinatura do `home --fechar`.
+- **Desenho que sai daqui:** um único app no Windows (Wails), que abre a home do Windows e a do WSL, cada uma na sua janela. O `envguard` do WSL deixa de abrir janela: ele avisa o app do Windows, ou mostra o endereço se o app não estiver aberto.
+
 ## O que o protótipo precisa do autor
 
 - **P1:** baixar o módulo Go do Wails (proxy do Go) para o protótipo; rodar o `.exe` no Windows.
