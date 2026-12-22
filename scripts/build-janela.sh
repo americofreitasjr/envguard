@@ -18,9 +18,12 @@ case "$os" in
   darwin)
     # O runner do macOS é ARM: para o Intel (amd64), o clang precisa da
     # arquitetura certa, senão o link mistura as duas.
+    # O Wails usa UTType, do framework UniformTypeIdentifiers, que o Xcode
+    # novo não liga sozinho.
+    fw="-framework UniformTypeIdentifiers"
     case "$arch" in
-      amd64) export CC="clang -arch x86_64" CGO_CFLAGS="-arch x86_64" CGO_LDFLAGS="-arch x86_64" ;;
-      arm64) export CC="clang -arch arm64" ;;
+      amd64) export CC="clang -arch x86_64" CGO_CFLAGS="-arch x86_64" CGO_LDFLAGS="-arch x86_64 $fw" ;;
+      arm64) export CC="clang -arch arm64" CGO_LDFLAGS="$fw" ;;
     esac ;;
   *) echo "sistema não suportado: $os" >&2; exit 2 ;;
 esac

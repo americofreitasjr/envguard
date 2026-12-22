@@ -58,3 +58,8 @@ jobs:
         run: |
           sh scripts/build-janela.sh windows amd64 "$RUNNER_TEMP/envguard-janela.exe"
           (cd janela && test -z "$(gofmt -l .)" && GOOS=windows go vet -tags desktop,production .)
+      - name: janela do EnvGuard (macOS, as duas arquiteturas)
+        if: runner.os == 'macOS'
+        run: |
+          sh scripts/build-janela.sh darwin arm64 "$RUNNER_TEMP/envguard-janela-arm64"
+          sh scripts/build-janela.sh darwin amd64 "$RUNNER_TEMP/envguard-janela-amd64"
