@@ -313,7 +313,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T225 | Abrir de novo traz a janela para a frente (uma janela por servidor de página) | manual (Windows, Linux, macOS) |
 | T226 | A janela fecha com o servidor da página: a da aprovação, depois de aprovar ou negar; a do app, quando o app fecha pelo terminal | `TestT226ServerWatch`; manual |
 | T227 | Sem a WebKitGTK no Linux, o terminal diz como instalar e a página abre como antes; o app acompanha a janela pelos arquivos dela; instalador, atualização e desinstalação cuidam do programa da janela | `TestOpenWindowProgramFirst`, `TestWindowsOpen`, `TestUpdateBringsWindowProgram`, `TestUninstallRemovesWindowProgram` |
-| T228–T230 | WSL: a janela é do Windows (doc 06 §39.3) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
+| T228 | Pedido assinado do WSL abre a página do WSL numa janela do app do Windows (doc 06 §39.3) | `TestT228WSLWindowSigned`, `TestT230WSLAsksWindowsApp` |
+| T229 | Pedido com outra chave, de quem não é do WSL ou de página de fora é recusado; a resposta só diz "abri" se abriu (doc 06 §39.3) | `TestT228WSLWindowSigned` |
+| T230 | App do Windows aberto sem resposta: o terminal mostra o endereço e não diz que abriu; app do Windows fechado: como antes (doc 06 §39.3) | `TestT230WSLAsksWindowsApp`; manual com a ligação WSL→Windows caída |
 | T231 | A página de aprovação mostra só o método padrão, com "Usar outro método"; o padrão vem de Configuração → Como aprovar (doc 06 §39.4) | `TestT231OnlyDefaultMethod`, `TestSetDefaultMethod`, `TestPasskeyApprove` |
 | T232 | "Usar outro método" lista os métodos deste computador; escolher um vale só para o pedido (doc 06 §39.4) | `TestT232OtherMethodList`, `TestPasskeyButtonsAndCode`, `TestPasskeyLoginAlternative` |
 | T233 | Padrão indisponível abre a página na lista, dizendo por quê (doc 06 §39.4) | `TestT233DefaultUnavailableOpensList`, `TestT233NoComputerPasskeyInBrowser` |

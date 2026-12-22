@@ -2072,6 +2072,11 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 - **Como o WSL avisa o Windows:** o app do Windows escuta numa porta fixa de controle (fora da faixa que o Windows reserva para o WSL). O WSL manda o endereço da página (com token), assinado com uma chave que o app do Windows gravou numa pasta que o WSL lê (`\\wsl.localhost` no sentido inverso não serve; a chave fica em `%LOCALAPPDATA%\EnvGuard`, lida pelo WSL em `/mnt/c/...`). O app do Windows só abre endereços `http://127.0.0.1:` com a porta da instalação do WSL que registrou.
 - **Sem o app do Windows aberto, ou sem resposta em 3 s:** o terminal diz "Abra o EnvGuard no Windows, ou abra este endereço no navegador: <endereço>" e nunca diz que abriu o que não abriu (atrito de 21/12/2026).
 - Nada disso depende da ligação WSL→Windows (`cmd.exe`, `wslview`): a ligação caída de 21/12/2026 deixa de quebrar o EnvGuard.
+- **Notas de implementação (22/12/2026):**
+  - **Porta:** a de controle do app do Windows (a do `--fechar`, 47713; 47715 no EnvGuard RC), com o caminho `/janela`. A chave fica em `%LOCALAPPDATA%\EnvGuard\janela-wsl` (o WSL lê em `/mnt/c/…`), gravada quando o app do Windows abre e apagada quando ele fecha.
+  - **Pedido:** traz a instalação (`wsl:Ubuntu`), o endereço e um desafio novo, assinados com a chave (HMAC-SHA256); a resposta também é assinada e só diz "abri" se a janela abriu. O app do Windows abre só `http` em `127.0.0.1` ou `localhost` com porta, numa janela "EnvGuard · WSL (Ubuntu)".
+  - **Qualquer porta local, não só a do app do WSL:** a aprovação que começa no terminal do WSL (`run`, `edit`) tem porta própria, a cada pedido. Quem garante que o pedido é da mesma pessoa é a assinatura, não a porta.
+  - **App do Windows fechado:** sem a chave (o app do Windows não está aberto), o WSL faz como antes (Edge do Windows pela ligação WSL→Windows, §18). Assim ninguém precisa deixar o app do Windows aberto para usar o WSL. Com a chave, mas sem resposta em 3 s, o terminal mostra o endereço e não diz que abriu.
 
 ### 39.4 Página de aprovação: um botão
 

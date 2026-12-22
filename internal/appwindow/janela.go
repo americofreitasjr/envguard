@@ -276,3 +276,61 @@ func (w ServerWatch) Run() bool {
 		}
 	}
 }
+
+// WSLNoAnswer is what the terminal of the WSL says when the Windows app is
+// open but does not show the page within 3 s (doc 06 §39.3), followed by the
+// address.
+const WSLNoAnswer = "o EnvGuard do Windows não respondeu. Abra o EnvGuard no Windows, ou abra este endereço no navegador: "
+
+type askResult int
+
+const (
+	askNone     askResult = iota // no Windows app open: the window of §18
+	askOpened                    // the Windows app showed the page
+	askNoAnswer                  // open, but did not answer
+)
+
+// wslKeyFile is the key file of the window of the WSL, as this program sees
+// it: on Windows, in %LOCALAPPDATA%; on the WSL, the same file under /mnt.
+func (s system) wslKeyFile() (string, error) {
+	switch {
+	case s.wsl:
+		win, err := s.winLocalAppData()
+		if err != nil {
+			return "", err
+		}
+		return s.toUnix(win + `\` + instance.Folder("EnvGuard") + `\janela-wsl`)
+	case s.goos == "windows":
+		base := s.getenv("LOCALAPPDATA")
+		if base == "" {
+			return "", errors.New("pasta LOCALAPPDATA não encontrada")
+		}
+		return strings.TrimRight(base, `\`) + `\` + instance.Folder("EnvGuard") + `\janela-wsl`, nil
+	}
+	return "", errors.New("só no Windows e no WSL")
+}
+
+// WSLKeyFile is the key file the Windows app writes for the WSL (doc 06
+// §39.3).
+func WSLKeyFile() (string, error) { return host().wslKeyFile() }
+
+// WSLTitle is the title of the window the Windows app opens for install
+// ("wsl:Ubuntu" → "EnvGuard · WSL (Ubuntu)").
+func WSLTitle(install string) string {
+	return instance.Display() + " · WSL (" + strings.TrimPrefix(install, "wsl:") + ")"
+}
+
+func (s system) askWindowsApp(page string) askResult {
+	if !s.wsl || s.askWSL == nil {
+		return askNone
+	}
+	file, err := s.wslKeyFile()
+	if err != nil || !s.exists(file) {
+		return askNone
+	}
+	win, _ := instance.Ports()
+	if s.askWSL(instance.ControlPort(win), "wsl:"+s.getenv("WSL_DISTRO_NAME"), file, page, 3*time.Second) {
+		return askOpened
+	}
+	return askNoAnswer
+}

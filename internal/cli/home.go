@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -255,7 +256,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		ctlMu.Lock()
 		c := cctx
 		ctlMu.Unlock()
-		if err := instance.ServeClose(c, port, inst.ID, a.controlFile(port), func() { askOnce.Do(func() { close(closeAsked) }) }); err != nil {
+		if err := instance.ServeClose(c, port, inst.ID, a.controlFile(port), func() { askOnce.Do(func() { close(closeAsked) }) }, a.wslWindowExtras()...); err != nil {
 			fmt.Fprintf(stderr, "EnvGuard: aviso: fechar pelo terminal (envguard --fechar) não vai funcionar neste EnvGuard: %v\n", err)
 		}
 	}
@@ -576,4 +577,19 @@ func lastError(out, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// wslWindowExtras: the Windows app shows the pages of the EnvGuard of the WSL
+// in windows of its own (doc 06 §39.3), asked by its control port.
+func (a *App) wslWindowExtras() []instance.Extra {
+	if runtime.GOOS != "windows" || a.OpenBrowser != nil || a.HomePort < 0 {
+		return nil
+	}
+	file, err := appwindow.WSLKeyFile()
+	if err != nil {
+		return nil
+	}
+	return []instance.Extra{instance.WSLWindow(file, func(install, page string) error {
+		return appwindow.Open(page, appwindow.Options{Title: appwindow.WSLTitle(install), Warn: a.stderr()})
+	})}
 }

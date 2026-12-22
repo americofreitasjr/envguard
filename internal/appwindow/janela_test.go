@@ -250,3 +250,58 @@ func TestT224WindowProgramHasNoBridge(t *testing.T) {
 		t.Error("janela/main.go deve validar o endereço, manter o arquivo da janela e fechar com o servidor")
 	}
 }
+
+// T230: on the WSL, with the Windows app open, the page goes to it; when it
+// does not answer, the terminal gives the address and nothing claims it
+// opened; with the Windows app closed (no key), the window of §18.
+func TestT230WSLAsksWindowsApp(t *testing.T) {
+	t.Setenv(ProfileEnv, "")
+	dir := t.TempDir()
+	key := filepath.Join(dir, "janela-wsl")
+	var started []string
+	start := func(p string, args []string, _ func()) error { started = append([]string{p}, args...); return nil }
+	var defaulted string
+	fallback := func(u string) error { defaulted = u; return nil }
+	mk := func(answer bool, asked *string) system {
+		s := fake("linux", true, wslEdge, key)
+		s.getenv = func(k string) string { return map[string]string{"WSL_DISTRO_NAME": "Ubuntu"}[k] }
+		s.toUnix = func(p string) (string, error) {
+			if strings.HasSuffix(p, `\janela-wsl`) {
+				return key, nil
+			}
+			return filepath.Join(dir, "navegador"), nil
+		}
+		s.askWSL = func(port int, install, file, page string, _ time.Duration) bool {
+			*asked = install + " " + file + " " + page
+			return answer
+		}
+		return s
+	}
+	var asked string
+	var warn bytes.Buffer
+	if err := mk(true, &asked).open("http://127.0.0.1:47614/?t=a", Options{Warn: &warn}, start, fallback); err != nil {
+		t.Fatal(err)
+	}
+	if asked != "wsl:Ubuntu "+key+" http://127.0.0.1:47614/?t=a" || started != nil || defaulted != "" || warn.Len() != 0 || FellBack() {
+		t.Fatalf("app do Windows: pedido=%q iniciou=%q padrão=%q aviso=%q", asked, started, defaulted, warn.String())
+	}
+	asked = ""
+	if err := mk(false, &asked).open("http://127.0.0.1:47614/?t=b", Options{Warn: &warn}, start, fallback); err != nil {
+		t.Fatal(err)
+	}
+	if started != nil || defaulted != "" || !strings.Contains(warn.String(), WSLNoAnswer+"http://127.0.0.1:47614/?t=b") || !FellBack() {
+		t.Fatalf("sem resposta: iniciou=%q padrão=%q aviso=%q", started, defaulted, warn.String())
+	}
+	asked, warn = "", bytes.Buffer{}
+	s := mk(true, &asked)
+	s.exists = func(p string) bool { return p == wslEdge }
+	if err := s.open("http://127.0.0.1:47614/", Options{Warn: &warn}, start, fallback); err != nil {
+		t.Fatal(err)
+	}
+	if asked != "" || len(started) == 0 || started[0] != wslEdge {
+		t.Fatalf("app do Windows fechado: pedido=%q iniciou=%q", asked, started)
+	}
+	if WSLTitle("wsl:Ubuntu") != "EnvGuard · WSL (Ubuntu)" {
+		t.Error(WSLTitle("wsl:Ubuntu"))
+	}
+}

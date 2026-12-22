@@ -105,7 +105,7 @@ func readKey(file string) ([]byte, error) {
 // once for a signed request of the same installation. The key goes to
 // keyFile and is removed when ctx ends. It returns at once with the error
 // when the port is taken or the key cannot be written.
-func ServeClose(ctx context.Context, port int, install, keyFile string, closeHome func()) error {
+func ServeClose(ctx context.Context, port int, install, keyFile string, closeHome func(), extras ...Extra) error {
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
 	if err != nil {
 		return err
@@ -136,6 +136,11 @@ func ServeClose(ctx context.Context, port int, install, keyFile string, closeHom
 		fmt.Fprint(w, controlReply+"\n"+install+"\n"+sign(key, "resposta", install, challenge))
 		go closeHome()
 	})
+	for _, e := range extras {
+		if err := e(ctx, mux, host); err != nil {
+			fmt.Fprintf(os.Stderr, "EnvGuard: aviso: %v\n", err)
+		}
+	}
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(l) }()
 	go func() {
@@ -183,5 +188,112 @@ func AskClose(port int, install, keyFile string) bool {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	want := controlReply + "\n" + install + "\n" + sign(key, "resposta", install, challenge)
+	return resp.StatusCode == http.StatusOK && hmac.Equal(b, []byte(want))
+}
+
+// Extra adds a handler to the control port of the app (host is the address
+// the handlers check); it lives until ctx ends.
+type Extra func(ctx context.Context, mux *http.ServeMux, host string) error
+
+// The window of the WSL is the Windows app's (doc 06 §39.3): the EnvGuard of
+// the WSL asks the Windows app, by its control port, to show one of its
+// pages. The request is signed like --fechar, with a key the Windows app
+// writes to its own folder (%LOCALAPPDATA%\EnvGuard), which the WSL of the
+// same person reads under /mnt/c. The key file exists only while the
+// Windows app is open. Nothing here depends on the WSL starting Windows
+// programs (cmd.exe, wslview): only on the files of /mnt/c and on
+// 127.0.0.1, which the Windows app reaches in the WSL.
+
+const wslWindowReply = "envguard-janela-aberta"
+
+// WSLWindowFile is the key file of the window of the WSL in dir (the folder
+// of the Windows app in %LOCALAPPDATA%).
+func WSLWindowFile(dir string) string { return filepath.Join(dir, "janela-wsl") }
+
+// wslPage tells whether u is a page the Windows app opens for the WSL: http
+// on 127.0.0.1 or localhost, with a port.
+func wslPage(u string) bool {
+	p, err := url.Parse(u)
+	if err != nil || p.Scheme != "http" || p.User != nil || p.Opaque != "" {
+		return false
+	}
+	if h := p.Hostname(); h != "127.0.0.1" && h != "localhost" {
+		return false
+	}
+	n, err := strconv.Atoi(p.Port())
+	return err == nil && n > 0 && n <= 65535
+}
+
+// WSLWindow is the Extra of the Windows app that opens the pages of the
+// WSL: open gets the installation ("wsl:Ubuntu") and the address. The key
+// goes to keyFile and is removed when ctx ends.
+func WSLWindow(keyFile string, open func(install, page string) error) Extra {
+	return func(ctx context.Context, mux *http.ServeMux, host string) error {
+		key, err := writeKey(keyFile)
+		if err != nil {
+			return fmt.Errorf("o WSL não vai conseguir abrir janelas neste EnvGuard: %w", err)
+		}
+		written := hex.EncodeToString(key)
+		go func() {
+			<-ctx.Done()
+			if b, err := os.ReadFile(keyFile); err == nil && bytes.Equal(bytes.TrimSpace(b), []byte(written)) {
+				_ = os.Remove(keyFile)
+			}
+		}()
+		mux.HandleFunc("/janela", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.Host != host || r.Header.Get(controlHeader) != "1" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			install, page, challenge := r.PostFormValue("i"), r.PostFormValue("u"), r.PostFormValue("d")
+			if !strings.HasPrefix(install, "wsl:") || len(install) > 80 || !wslPage(page) || len(page) > 2048 {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			if len(challenge) < 32 || len(challenge) > 128 || !hmac.Equal([]byte(r.PostFormValue("a")), []byte(sign(key, "janela", install, challenge+"\n"+page))) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			if err := open(install, page); err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			fmt.Fprint(w, wslWindowReply+"\n"+install+"\n"+sign(key, "aberta", install, challenge))
+		})
+		return nil
+	}
+}
+
+// AskWSLWindow asks the Windows app listening for control on port to show
+// page, signing with the key in keyFile; it reports whether the Windows app
+// answered that it opened it.
+func AskWSLWindow(port int, install, keyFile, page string, timeout time.Duration) bool {
+	if port <= 0 {
+		return false
+	}
+	key, err := readKey(keyFile)
+	if err != nil {
+		return false
+	}
+	d := make([]byte, 32)
+	if _, err := rand.Read(d); err != nil {
+		return false
+	}
+	challenge := hex.EncodeToString(d)
+	form := url.Values{"i": {install}, "u": {page}, "d": {challenge}, "a": {sign(key, "janela", install, challenge+"\n"+page)}}
+	c := &http.Client{Timeout: timeout}
+	req, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:"+strconv.Itoa(port)+"/janela", strings.NewReader(form.Encode()))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(controlHeader, "1")
+	resp, err := c.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	want := wslWindowReply + "\n" + install + "\n" + sign(key, "aberta", install, challenge)
 	return resp.StatusCode == http.StatusOK && hmac.Equal(b, []byte(want))
 }

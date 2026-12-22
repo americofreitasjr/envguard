@@ -62,6 +62,8 @@ type Options struct {
 	DefaultBrowser bool
 	// Warn receives the one-line notice when the window falls back.
 	Warn io.Writer
+	// Title of the window program; empty: the name of the installation.
+	Title string
 }
 
 // Browser is a browser that can open an application window.
@@ -123,7 +125,16 @@ func InUse() bool {
 	if err != nil {
 		return false
 	}
-	return s.inUse(local) || windowsOpen(windowDir(local), s.goos, s.alive)
+	return s.inUse(local) || windowsOpen(windowDir(local), s.pidRule(), s.alive)
+}
+
+// pidRule: on the WSL the windows are Windows programs, whose files are
+// held open on the Windows side.
+func (s system) pidRule() string {
+	if s.wsl {
+		return "windows"
+	}
+	return s.goos
 }
 
 // windowDir is the data folder of the window program, next to the browser
@@ -150,7 +161,7 @@ func (s system) clear() error {
 	if _, err := os.Stat(local); os.IsNotExist(err) {
 		return nil
 	}
-	if s.inUse(local) || windowsOpen(windowDir(local), s.goos, s.alive) {
+	if s.inUse(local) || windowsOpen(windowDir(local), s.pidRule(), s.alive) {
 		return ErrInUse
 	}
 	_ = os.RemoveAll(windowDir(local))
@@ -178,6 +189,8 @@ type system struct {
 	alive           func(pid int) bool
 	// exe is this program (os.Executable): the window program sits next to it.
 	exe func() (string, error)
+	// askWSL is instance.AskWSLWindow: the WSL asks the Windows app (§39.3).
+	askWSL func(port int, install, keyFile, page string, timeout time.Duration) bool
 }
 
 func host() system {
@@ -193,6 +206,7 @@ func host() system {
 		toWin:           func(p string) (string, error) { return wslpath("-w", p) },
 		alive:           processAlive,
 		exe:             os.Executable,
+		askWSL:          instance.AskWSLWindow,
 	}
 }
 
@@ -212,13 +226,30 @@ func (s system) open(url string, o Options, start startFunc, fallback func(strin
 		}
 		return fallback(url)
 	}
-	// The window program first (doc 06 §39.2); not on the WSL, whose window
-	// is the Windows app's (§39.3).
+	// On the WSL, the window is the Windows app's (doc 06 §39.3): when it is
+	// open, it shows the page; when it is open but does not answer, the
+	// terminal gives the address and never says it opened.
+	switch s.askWindowsApp(url) {
+	case askOpened:
+		fellBack.Store(false)
+		return nil
+	case askNoAnswer:
+		fellBack.Store(true)
+		if o.Warn != nil {
+			fmt.Fprintln(o.Warn, "EnvGuard: "+WSLNoAnswer+url)
+		}
+		return nil
+	}
+	// The window program first (doc 06 §39.2); not on the WSL.
 	if p, ok := s.windowProgram(); ok {
 		if _, local, err := s.profile(); err == nil {
 			dir := windowDir(local)
 			_ = os.MkdirAll(dir, 0o700)
-			if err := start(p, WindowArgs(url, instance.Display(), dir), func() { _ = fallBack() }); err == nil {
+			title := o.Title
+			if title == "" {
+				title = instance.Display()
+			}
+			if err := start(p, WindowArgs(url, title, dir), func() { _ = fallBack() }); err == nil {
 				fellBack.Store(false)
 				return nil
 			}
