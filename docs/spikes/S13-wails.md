@@ -75,6 +75,16 @@ Falha encontrada no caminho, que pesa a favor do Wails: com a ligação do WSL c
 - Falta confirmar com a ligação WSL→Windows caída de verdade. O compartilhamento `\\wsl.localhost` é outro serviço, mas não deu para reproduzir a queda. Se ele também cair, o endereço pode vir pela rede: uma porta fixa de controle, com o mesmo esquema de chave e assinatura do `home --fechar`.
 - **Desenho que sai daqui:** um único app no Windows (Wails), que abre a home do Windows e a do WSL, cada uma na sua janela. O `envguard` do WSL deixa de abrir janela: ele avisa o app do Windows, ou mostra o endereço se o app não estiver aberto.
 
+## Resultado parcial do P2 (21/12/2026, iPhone do autor)
+
+| Pergunta | Resultado |
+|---|---|
+| B2: passkey num app da Tela de Início (PWA)? | **Sim.** No modo "app da Tela de Início", com Face ID: "passkey criada". Era a maior dúvida da pesquisa. |
+| Permissão de aviso e inscrição do Web Push no PWA? | **Sim:** permissão concedida, inscrição feita, service worker ativo. |
+| Resposta do celular pelo ntfy.sh? | **Não.** O ntfy.sh recusa qualquer publicação vinda de página web (`403 blocked`, com qualquer `Origin`, testado daqui). A resposta do pareamento (983 bytes) não chegou ao computador. |
+
+O caminho de volta, do celular para o computador, precisa de outro retransmissor que aceite páginas web, ou de um retransmissor próprio (um worker gratuito, por exemplo). Sem isso, não dá para testar o aviso nem a aprovação de ponta a ponta.
+
 ## O que o protótipo precisa do autor
 
 - **P1:** baixar o módulo Go do Wails (proxy do Go) para o protótipo; rodar o `.exe` no Windows.
