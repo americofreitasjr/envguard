@@ -2217,7 +2217,7 @@ Aprovado pelo autor e implementado em 22/12/2026.
 
 ## 41. Chaves SSH: conectar com aprovação, sem a chave em arquivo (issue #33)
 
-> Status: **proposta de 22/12/2026, para aprovar** (decisões 91–98 no §41.9). Nada implementado. Spike S14: concluído no Linux; Windows e macOS pendentes.
+> Status: **aprovado pelo autor em 22/12/2026** (decisões 91–100 no §41.9). Nada implementado; começa depois do teste do celular (§40). Spike S14: concluído no Linux; Windows e macOS pendentes.
 
 **Problema.** Quem acessa vários computadores remotos tem vários pares de chaves em `~/.ssh`. Qualquer programa do usuário, inclusive um agente de código, lê e copia a chave privada.
 
@@ -2226,7 +2226,7 @@ Aprovado pelo autor e implementado em 22/12/2026.
 ### 41.1 Jornada simulada (pessoa com três servidores)
 
 1. Abre **Segredos → Chaves SSH**. Vazia: "Guarde aqui as chaves que você usa para acessar outros computadores." com **Adicionar chave**.
-2. Escolhe **Trazer uma que já uso**. O EnvGuard lista as chaves de `~/.ssh` pelo nome. *Atrito evitado:* não precisa saber o caminho nem o formato. Se a chave tem senha, ela é pedida ali.
+2. **Criar uma nova** é a opção recomendada. *Atrito:* o servidor ainda não conhece a chave nova; o EnvGuard a instala usando a antiga [§41.2.1]. Quem prefere manter a chave escolhe **Trazer uma que já uso**: o EnvGuard lista as chaves de `~/.ssh` pelo nome. *Atrito evitado:* não precisa saber o caminho nem o formato. Se a chave tem senha, ela é pedida ali.
 3. Informa o servidor. *Atrito:* o endereço já está no `~/.ssh/config`. O EnvGuard sugere os servidores que usam aquela chave, e a pessoa só confere [§41.3].
 4. O EnvGuard mostra a identificação do servidor. *Atrito:* ninguém confere uma impressão digital de cabeça. Se o computador já conhece o servidor, a tela diz isso e não pede nada [§41.3].
 5. **Testar a conexão** pede uma aprovação e termina em "Conectou".
@@ -2237,12 +2237,21 @@ Aprovado pelo autor e implementado em 22/12/2026.
 
 ### 41.2 As chaves
 
-- **Criar uma nova** (Ed25519) ou **trazer uma que já existe**, no formato OpenSSH ou PEM, com ou sem senha: Ed25519, ECDSA e RSA de 2048 bits ou mais. Chaves de aparelho físico (`sk-`) ficam fora: já não expõem a parte privada.
+- **Criar uma nova** (Ed25519), primeira opção e recomendada: nasce cifrada no cofre e nunca passa por arquivo. Ou **trazer uma que já existe**, no formato OpenSSH ou PEM, com ou sem senha: Ed25519, ECDSA e RSA de 2048 bits ou mais. Chaves de aparelho físico (`sk-`) ficam fora: já não expõem a parte privada.
 - **No cofre:** cada chave é um arquivo `ssh/<id>.env.enc`, no mesmo formato cifrado dos projetos. O acesso por computador, a recuperação, a sincronização e a troca de acessos continuam os de hoje. O nome e a chave pública ficam legíveis; a privada, nunca. A senha original é usada uma vez e não é guardada.
 - **Nunca sai:** nenhuma tela mostra ou copia a chave privada. **Copiar a chave pública** é livre. Exportar a privada segue as regras do doc 01 §10.8: senha por padrão e autenticação completa.
 - **O arquivo original não é apagado sozinho.** Depois de um teste de conexão que deu certo, aparece **Apagar o arquivo**, com o aviso: "O git, o scp e o VS Code deixam de achar esta chave." Enquanto o arquivo existir, a chave leva o selo **Ainda em arquivo**.
-- **Chave trazida pode ter sido copiada antes.** A tela diz isso uma vez e sugere criar outra e trocar no servidor.
+- **Chave trazida pode ter sido copiada antes.** A tela diz isso uma vez e oferece **Trocar por uma nova** (§41.2.1).
 - **Excluir** pede aprovação e lista os servidores que deixam de conectar.
+
+#### 41.2.1 Levar a chave nova ao servidor
+
+- **Servidor que a pessoa já acessa: Instalar no servidor.** Ela escolhe a chave que usa hoje (em `~/.ssh` ou no cofre). Com uma aprovação, o EnvGuard entra com a antiga e acrescenta a chave pública nova ao `~/.ssh/authorized_keys` do usuário, sem repetir nem mexer nas outras linhas. Outra aprovação testa a entrada com a nova.
+- **A chave antiga só sai depois.** Com o teste certo, aparece **Tirar a chave antiga deste servidor**. Pede outra aprovação, entra com a chave **nova** e apaga só a linha daquela chave. Se o teste falhar, nada é removido, e a pessoa continua entrando como antes.
+- **Uma chave antiga em vários servidores:** a troca é um servidor por vez. **Apagar o arquivo** avisa em quais servidores cadastrados ela ainda é usada.
+- **Servidor novo: Copiar a chave pública**, para colar no painel do provedor ao criar a máquina.
+- **Fora da primeira etapa:** instalar entrando com senha e em servidores Windows. Nesses casos, a tela oferece copiar a chave pública.
+- A chave pública é validada e o comando remoto é fixo; o nome dado à chave não entra nele.
 
 ### 41.3 Os servidores
 
@@ -2283,9 +2292,9 @@ Aprovado pelo autor e implementado em 22/12/2026.
 
 ### 41.8 Riscos e testes
 
-Riscos R44–R47 no doc 01; testes T244–T253 no doc 03. Dependência: `golang.org/x/crypto` (`ssh`, `ssh/agent`, `ssh/knownhosts`) passa de indireta a direta. É mantida pela equipe do Go e evita escrever o protocolo e a criptografia à mão.
+Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.org/x/crypto` (`ssh`, `ssh/agent`, `ssh/knownhosts`) passa de indireta a direta. É mantida pela equipe do Go e evita escrever o protocolo e a criptografia à mão.
 
-### 41.9 Decisões (para aprovar)
+### 41.9 Decisões (aprovadas em 22/12/2026)
 
 - **91.** O EnvGuard assina e nunca entrega a chave privada ao `ssh` (§41.4). Recomendado: **sim**.
 - **92.** Primeira etapa só com `envguard ssh`; `git`, `scp` e VS Code depois (§41.7). Recomendado: **sim**.
@@ -2295,3 +2304,5 @@ Riscos R44–R47 no doc 01; testes T244–T253 no doc 03. Dependência: `golang.
 - **96.** O `~/.ssh/config` só sugere servidores; o `ssh` roda sem ele (§41.3, §41.4). Recomendado: **sim**.
 - **97.** Exigir OpenSSH 8.9 ou mais novo, sem modo reduzido (§41.4). Recomendado: **sim**, depois de conferir o Windows no S14.
 - **98.** `golang.org/x/crypto` como dependência direta (§41.8). Recomendado: **sim**.
+- **99.** Criar a chave no EnvGuard é a opção principal; trazer uma existente é a alternativa (§41.2). Pedido do autor.
+- **100.** **Instalar no servidor** usa a chave antiga, testa a nova e só então oferece tirar a antiga (§41.2.1). Recomendado: **sim**.
