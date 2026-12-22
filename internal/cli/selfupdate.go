@@ -250,12 +250,16 @@ func (a *App) healShortcut() {
 		if err != nil {
 			return
 		}
-		if notify.ShortcutUsesTerminal(f.StartMenuShortcut()) || notify.ShortcutUsesTerminal(desktopShortcut()) {
+		if notify.ShortcutUsesTerminal(f.StartMenuShortcut()) || notify.ShortcutUsesTerminal(desktopShortcut()) ||
+			notify.ShortcutRunsHome(f.StartMenuShortcut()) || notify.ShortcutRunsHome(desktopShortcut()) {
 			refreshWindowsRegistration(cli, a.stderr())
 		}
 	case notify.IsWSL():
 		f, err := notify.FindWindowsFolders()
-		if err != nil || !notify.ShortcutUsesTerminal(f.StartMenuShortcut()) || notify.FindWSLG() == "" {
+		if err != nil || notify.FindWSLG() == "" {
+			return
+		}
+		if !notify.ShortcutUsesTerminal(f.StartMenuShortcut()) && !notify.ShortcutRunsHome(f.StartMenuShortcut()) {
 			return
 		}
 		refreshWSLRegistration(exe, a.stderr())

@@ -66,7 +66,7 @@ func TestQA4WhoAskedAndDetails(t *testing.T) {
 	}
 	d := pageData(req, "x", "y")
 	d.Back = testHome
-	if page := render(t, d); !strings.Contains(page, "a home, nesta janela") {
+	if page := render(t, d); !strings.Contains(page, "o EnvGuard, nesta janela") {
 		t.Error("pedido da home sem dizer quem pediu")
 	}
 	req = &request.Request{Op: "edit", File: "/src/api/.env.enc", Cwd: "/src/api", Origin: []string{"bash"}, GitHead: "abc123"}

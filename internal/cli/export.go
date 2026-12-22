@@ -39,7 +39,7 @@ func (a *App) exportReleaser(cfg keystore.Config, cont release.Continuation) rel
 // It blocks until the export ends and returns a short result for the terminal.
 // Origins of the requests started on a page, first in "Pedido por".
 const (
-	originHome   = "home do EnvGuard"
+	originHome   = "EnvGuard"
 	originEditor = "editor do EnvGuard"
 )
 
@@ -79,7 +79,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			return "", fmt.Errorf("interpretar %s: %w", p, err)
 		}
 		if keys := enc.PlainKeys(); len(keys) > 0 {
-			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo na home: Projetos → Proteger", p, strings.Join(keys, ", "))
+			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger", p, strings.Join(keys, ", "))
 		}
 		abs = append(abs, p)
 		parsed[p] = enc

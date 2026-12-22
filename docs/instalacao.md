@@ -2,7 +2,7 @@
 
 ## Instalador
 
-Instale onde os seus projetos rodam. Com Windows e WSL, instale nos dois: cada lado tem a sua instalação, a sua chave e a sua home, e o segundo usa o mesmo cofre do primeiro (veja o [manual, Windows com WSL](manual/README.md#windows-com-wsl)). No fim, cada instalador lembra do outro lado.
+Instale onde os seus projetos rodam. Com Windows e WSL, instale nos dois: cada lado tem a sua instalação, a sua chave e o seu EnvGuard, e o segundo usa o mesmo cofre do primeiro (veja o [manual, Windows com WSL](manual/README.md#windows-com-wsl)). No fim, cada instalador lembra do outro lado.
 
 Linux, WSL ou macOS:
 
@@ -18,7 +18,7 @@ irm https://github.com/americofreitasjr/envguard/releases/latest/download/instal
 
 O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala em `~/.local/bin` (ou `%LOCALAPPDATA%\Programs\envguard`, já no PATH). Prefere ler antes? Baixe o [`install.sh`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh) ou o [`install.ps1`](https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1).
 
-- **Atalho no Windows:** o instalador cria **EnvGuard** no Menu Iniciar, que abre a home sem janela de terminal: ele chama o `envguardw.exe`, instalado ao lado do `envguard.exe` (o mesmo programa, só para a home, a configuração e os avisos; os outros comandos ficam no `envguard` do terminal). Para criar também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`; para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano.
+- **Atalho no Windows:** o instalador cria **EnvGuard** no Menu Iniciar, que abre o EnvGuard sem janela de terminal: ele chama o `envguardw.exe`, instalado ao lado do `envguard.exe` (o mesmo programa, só para o app, a configuração e os avisos; os outros comandos ficam no `envguard` do terminal). Para criar também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`; para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano.
 - **Avisos de aprovação:** o atalho recebe o identificador e o ícone do EnvGuard, e o instalador registra o link `envguard:` (em `HKCU`, sem administrador), para os avisos do Windows saírem com o nome e o logo e o clique reabrir o pedido. No Linux com área de trabalho, o `install.sh` grava o ícone e um atalho EnvGuard no menu de aplicativos. Veja o [manual, UC-30](manual/README.md#uc-30--avisos-de-aprovação).
 - **Outra pasta:** `ENVGUARD_INSTALL_DIR`.
 - **Versão específica:** `ENVGUARD_VERSION=v0.1.1` antes do comando.
@@ -40,11 +40,11 @@ scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket
 scoop install envguard
 ```
 
-O pacote traz o mesmo binário do release, com o hash do `SHA256SUMS`. No Windows, ele instala o `envguard.exe` (terminal) e o `envguardw.exe` (abre a home sem janela de terminal).
+O pacote traz o mesmo binário do release, com o hash do `SHA256SUMS`. No Windows, ele instala o `envguard.exe` (terminal) e o `envguardw.exe` (abre o EnvGuard sem janela de terminal).
 
-- **Atualizar:** `brew upgrade envguard` ou `scoop update envguard`. Use o gerenciador, não o **Atualizar** da home, para ele continuar sabendo qual versão está instalada.
+- **Atualizar:** `brew upgrade envguard` ou `scoop update envguard`. Use o gerenciador, não o **Atualizar** do EnvGuard, para ele continuar sabendo qual versão está instalada.
 - **Atalho e avisos no Windows:** o Scoop não cria o atalho **EnvGuard** no Menu Iniciar nem registra o link `envguard:` dos avisos; para isso, use o `install.ps1`.
-- **Desinstalar:** `brew uninstall envguard` ou `scoop uninstall envguard` removem o programa; a chave, o cofre e a auditoria ficam, como no **Remover só o programa** da home.
+- **Desinstalar:** `brew uninstall envguard` ou `scoop uninstall envguard` removem o programa; a chave, o cofre e a auditoria ficam, como no **Remover só o programa** do EnvGuard.
 
 ## Versões de teste
 
@@ -58,7 +58,7 @@ curl -fsSL https://github.com/americofreitasjr/envguard/releases/download/v0.3.0
 $env:ENVGUARD_VERSION='v0.3.0-rc.1'; irm https://github.com/americofreitasjr/envguard/releases/download/v0.3.0-rc.1/install.ps1 | iex
 ```
 
-Uma versão de teste instalada recebe, pela home, as versões de teste seguintes; uma estável, só as estáveis.
+Uma versão de teste instalada recebe, pelo EnvGuard, as versões de teste seguintes; uma estável, só as estáveis.
 
 ## Instalação manual
 
@@ -80,9 +80,9 @@ Baixe o binário, confira o hash (`sha256sum -c SHA256SUMS --ignore-missing`), r
 
 ## Atualização
 
-Pela home: **Configuração → Versão → Atualizar**. A home baixa o binário do seu sistema, confere a assinatura do EnvGuard e o hash, pede o código ou o login, troca o programa e reabre. No WSL e no Windows há duas instalações; cada home atualiza a sua e diz qual é. No Windows, a atualização troca juntos o `envguard.exe` e o `envguardw.exe`.
+No EnvGuard: **Configuração → Versão → Atualizar**. O EnvGuard baixa o binário do seu sistema, confere a assinatura do EnvGuard e o hash, pede o código ou o login, troca o programa e reabre. No WSL e no Windows há duas instalações; cado EnvGuard atualiza a sua e diz qual é. No Windows, a atualização troca juntos o `envguard.exe` e o `envguardw.exe`.
 
-**Voltar atrás:** a versão anterior fica ao lado, como `envguard.old` (`envguard.old.exe` no Windows). Feche a home e troque os nomes:
+**Voltar atrás:** a versão anterior fica ao lado, como `envguard.old` (`envguard.old.exe` no Windows). Feche o EnvGuard e troque os nomes:
 
 ```bash
 mv ~/.local/bin/envguard.old ~/.local/bin/envguard
@@ -98,7 +98,7 @@ $d = Join-Path $env:LOCALAPPDATA 'Programs\envguard'; Move-Item -Force "$d\envgu
 go build -o bin/envguard ./cmd/envguard
 ```
 
-Go 1.26 ou mais novo. Um binário compilado por você não tem a chave de verificação das atualizações (a home mostra o comando do instalador) nem o cliente do login Google do EnvGuard: use o app autenticador, ou configure um cliente OAuth próprio.
+Go 1.26 ou mais novo. Um binário compilado por você não tem a chave de verificação das atualizações (o EnvGuard mostra o comando do instalador) nem o cliente do login Google do EnvGuard: use o app autenticador, ou configure um cliente OAuth próprio.
 
 ### Cliente OAuth próprio
 
@@ -110,12 +110,12 @@ No [Google Cloud Console](https://console.cloud.google.com/), num projeto só pa
 
 ## Desinstalação
 
-Pela home: **Configuração → Desinstalar**. As duas opções pedem o código ou o login.
+No EnvGuard: **Configuração → Desinstalar**. As duas opções pedem o código ou o login.
 
 - **Remover só o programa:** apaga o executável (no Windows, o `envguard.exe` e o `envguardw.exe`), os atalhos e o registro dos avisos (link `envguard:` e ícones). A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
 - **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, as ligações, os arquivos padrão de cada pasta e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar o acesso deste computador dos arquivos (mais uma aprovação). Confirme digitando `remover`.
 
-A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard run --` dos scripts (a home não edita o `package.json`) e, se quiser, remova o hook de pre-commit (ele já avisa e deixa o commit seguir sem o EnvGuard).
+A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard run --` dos scripts (o EnvGuard não edita o `package.json`) e, se quiser, remova o hook de pre-commit (ele já avisa e deixa o commit seguir sem o EnvGuard).
 
 **O que fica com você:**
 
@@ -124,7 +124,7 @@ A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard 
 - o acesso do login Google: em [Conta Google → Apps de terceiros](https://myaccount.google.com/connections);
 - no Windows, se ligou a cópia no Visualizador de Eventos: `Remove-EventLog -Source EnvGuard` num PowerShell de administrador.
 
-### Sem a home
+### Sem o EnvGuard aberto
 
 Se o programa já não abre, apague à mão. Linux e WSL:
 

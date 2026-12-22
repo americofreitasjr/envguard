@@ -414,11 +414,11 @@ func TestSameVault(t *testing.T) {
 		if len(asked) != 0 {
 			t.Errorf("pediu acesso antes do nome: %q", asked)
 		}
-		if !strings.Contains(p3, "o pedido de acesso vai para a home do Windows com este nome") {
+		if !strings.Contains(p3, "o pedido de acesso vai para o EnvGuard do Windows com este nome") {
 			t.Error("o passo 3 não diz que o pedido sai com o nome")
 		}
 		_, p := h.post("recovery", url.Values{"action": {"finish"}, "nome": {"Notebook da Ana · WSL"}})
-		if !strings.Contains(p, "Falta aprovar na home do Windows") {
+		if !strings.Contains(p, "Falta aprovar no EnvGuard do Windows") {
 			t.Error("página final sem a aprovação no Windows")
 		}
 	})
@@ -448,7 +448,7 @@ func TestSameVaultRequestFails(t *testing.T) {
 		h.post("totp", url.Values{"code": {code}})
 		h.post("vault", url.Values{"cofre": {"mesmo"}})
 		_, p := h.post("recovery", url.Values{"action": {"finish"}})
-		if !strings.Contains(p, "A home do Windows não abriu") || !strings.Contains(p, "a interop não respondeu") {
+		if !strings.Contains(p, "O EnvGuard do Windows não abriu") || !strings.Contains(p, "a interop não respondeu") {
 			t.Error("página final sem o erro do pedido")
 		}
 	})
@@ -674,7 +674,7 @@ func TestDoneHomeNext(t *testing.T) {
 		_, err := run(t, &Server{Now: func() time.Time { return now }, HomeNext: next}, func(h *harness) {
 			enrollTOTP(t, h, now)
 			_, p := h.post("recovery", url.Values{"action": {"finish"}})
-			if next && (!strings.Contains(p, "A home abre em seguida") || strings.Contains(p, `class="code-box"`)) {
+			if next && (!strings.Contains(p, "O EnvGuard abre em seguida") || strings.Contains(p, `class="code-box"`)) {
 				t.Error("HomeNext: página final sem 'A home abre em seguida' ou ainda com o comando")
 			}
 			if !next && (!strings.Contains(p, "atalho EnvGuard") || strings.Contains(p, "terminal:")) {

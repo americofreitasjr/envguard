@@ -23,7 +23,7 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// T121: `envguard home --fechar` closes the home of this installation only.
+// T121: `envguard --fechar` closes the home of this installation only.
 func TestT121CloseControl(t *testing.T) {
 	if ControlPort(47613) != 47713 || ControlPort(47616) != 47716 || ControlPort(0) != 0 || ControlPort(-1) != 0 {
 		t.Fatal("porta de controle inesperada")

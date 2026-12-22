@@ -705,7 +705,7 @@ func writeResultPageBack(w http.ResponseWriter, status int, title, message, back
 		message = strings.TrimSpace(strings.Replace(message, "Pode fechar esta janela.", "", 1))
 		b := template.HTMLEscapeString(back)
 		head = `<meta http-equiv="refresh" content="1;url=` + b + `">`
-		tail = `<p class="back">Voltando à home… <a href="` + b + `">Voltar à home</a></p>`
+		tail = `<p class="back">Voltando ao EnvGuard… <a href="` + b + `">Voltar ao EnvGuard</a></p>`
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

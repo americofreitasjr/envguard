@@ -57,7 +57,7 @@ func TestSameVaultFromWindows(t *testing.T) {
 	script := `#!/bin/sh
 case "$1" in
 __info-publica) echo '{"instalacao":"windows","nome":"DEV-2024 · Windows","configurado":true,"remote":"git@github.com:ana/envguard-cofre.git"}' ;;
-__dar-acesso) printf '%s|%s\n' "$2" "$3" >> '` + log + `'; echo "home aberta" ;;
+__dar-acesso) printf '%s|%s\n' "$2" "$3" >> '` + log + `'; echo "EnvGuard aberto" ;;
 esac
 `
 	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {

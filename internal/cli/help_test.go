@@ -22,7 +22,7 @@ func TestHelpListaSoOsComandosQueFicam(t *testing.T) {
 		for cmd := range commandHelp {
 			_, gone := retired[cmd]
 			listed := strings.Contains(out.String(), "  "+cmd+" ") || strings.Contains(out.String(), "envguard "+cmd+" ")
-			if gone == listed && cmd != "setup" && cmd != "home" {
+			if gone == listed && cmd != "setup" && cmd != "app" {
 				t.Errorf("%v: %q listado=%v", args, cmd, listed)
 			}
 		}

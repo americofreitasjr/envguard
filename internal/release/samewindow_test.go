@@ -77,7 +77,7 @@ func TestSameWindowGoesBack(t *testing.T) {
 		resp := mustPostForm(t, c, u+"/deny", url.Values{"csrf": {csrf}, "volta": {"http://evil.example/"}}, http.StatusOK)
 		csp := resp.Header.Get("Content-Security-Policy")
 		b := bodyString(t, resp)
-		if !strings.Contains(b, refresh) || !strings.Contains(b, `<a href="`+testHome+`">Voltar à home</a>`) || strings.Contains(b, "Pode fechar") || strings.Contains(b, "evil") {
+		if !strings.Contains(b, refresh) || !strings.Contains(b, `<a href="`+testHome+`">Voltar ao EnvGuard</a>`) || strings.Contains(b, "Pode fechar") || strings.Contains(b, "evil") {
 			t.Errorf("página de resultado sem a volta: %s", b)
 		}
 		if !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "navigate-to") {

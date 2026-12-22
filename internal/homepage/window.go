@@ -373,7 +373,7 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 var goTmpl = template.Must(template.New("go").Funcs(webui.Funcs()).Parse(`<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="0;url={{.}}"><title>EnvGuard · Aprovação</title>` + appwindow.HeadTags + `
 <style>{{egStyle}}</style></head>
-<body><main class="solo"><div class="card"><h1>Abrindo a aprovação…</h1><p class="hint">A aprovação abre nesta janela; depois, ela volta para a home.</p><p><a class="btn primary" href="{{.}}">Abrir a aprovação</a></p></div></main></body></html>`))
+<body><main class="solo"><div class="card"><h1>Abrindo a aprovação…</h1><p class="hint">A aprovação abre nesta janela; depois, volta para o EnvGuard.</p><p><a class="btn primary" href="{{.}}">Abrir a aprovação</a></p></div></main></body></html>`))
 
 func writeGo(w http.ResponseWriter, url string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -384,7 +384,7 @@ func writeGo(w http.ResponseWriter, url string) {
 // Operação aberta (achados de QA 29, 62, 76, 98 e 129): a home faz uma
 // operação por vez. Quando a pessoa sai de uma aprovação, do editor ou da
 // página de exportação sem concluir, a operação continua aberta até expirar.
-// Toda página da home mostra então o que está aberto, até quando, um link
+// Toda página do EnvGuard mostra então o que está aberto, até quando, um link
 // para voltar a ela (quando ela tem página) e "Cancelar essa operação", que
 // encerra o pedido pendente sem liberar nada.
 
@@ -589,7 +589,7 @@ func (s *Server) cancelOp(ctx context.Context) (string, error) {
 	}
 	s.mu.Unlock()
 	if !ended {
-		return "A home foi liberada. A página da operação cancelada ainda pode aparecer aberta; ela se encerra sozinha.", nil
+		return "O EnvGuard foi liberado. A página da operação cancelada ainda pode aparecer aberta; ela se encerra sozinha.", nil
 	}
 	return cancelledText(approved, h.kind), nil
 }

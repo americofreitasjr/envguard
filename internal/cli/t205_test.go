@@ -66,7 +66,7 @@ func updateHomeOn(t *testing.T, tmp string, swapErr error, port int) (*App, stri
 	}
 	t.Setenv("ENVGUARD_BROWSER_PROFILE", t.TempDir())
 	done := make(chan int, 1)
-	go func() { done <- app.Main([]string{"home", "--scan", tmp}) }()
+	go func() { done <- app.Main([]string{"app", "--scan", tmp}) }()
 	select {
 	case u := <-first:
 		return app, u, done, &opened, &mu
@@ -167,7 +167,7 @@ func TestT205UpdateOpensInSameWindow(t *testing.T) {
 		}
 		closer, _, _ := newTestApp(t, tmp)
 		closer.HomePort = app.HomePort
-		_ = closer.Main([]string{"home", "--fechar"})
+		_ = closer.Main([]string{"app", "--fechar"})
 		select {
 		case <-childDone:
 		case <-time.After(20 * time.Second):
@@ -176,7 +176,7 @@ func TestT205UpdateOpensInSameWindow(t *testing.T) {
 	})
 
 	body, loc := checkAndInstall(t, u)
-	if strings.Join(gotArgs, " ") != "home --janela --seguir-atualizacao --scan "+tmp {
+	if strings.Join(gotArgs, " ") != "app --janela --seguir-atualizacao --scan "+tmp {
 		t.Fatalf("argumentos da versão nova: %q", gotArgs)
 	}
 	if len(gotToken) != 64 || strings.Contains(strings.Join(gotArgs, " "), gotToken) {
@@ -254,7 +254,7 @@ func TestT205NoReadyOldHomeGoesOn(t *testing.T) {
 		body = string(b)
 	}
 	if !strings.Contains(body, "foi instalada, mas não abriu") || strings.Contains(body, "http-equiv=\"refresh\"") {
-		t.Fatalf("sem o erro na home: %s", body)
+		t.Fatalf("sem o erro no EnvGuard: %s", body)
 	}
 	if l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(app.HomePort)); err == nil {
 		l.Close()
@@ -268,7 +268,7 @@ func TestT205NoReadyOldHomeGoesOn(t *testing.T) {
 	closer, _, _ := newTestApp(t, tmp)
 	closer.HomePort = app.HomePort
 	deadline := time.Now().Add(5 * time.Second)
-	for closer.Main([]string{"home", "--fechar"}) != 0 {
+	for closer.Main([]string{"app", "--fechar"}) != 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("home --fechar não funcionou depois")
 		}
@@ -357,7 +357,7 @@ func TestT209UpdateWithoutFixedPortKeepsHome(t *testing.T) {
 		t.Error("iniciou a versão nova sem porta fixa para a janela ir")
 	}
 	if !strings.Contains(body, "Feche esta janela e abra o EnvGuard de novo") {
-		t.Fatalf("sem o aviso na home: %s", body)
+		t.Fatalf("sem o aviso no EnvGuard: %s", body)
 	}
 	select {
 	case <-done:

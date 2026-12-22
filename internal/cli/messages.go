@@ -15,7 +15,7 @@ func readErr(path string, err error) string {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		if strings.HasSuffix(path, ".enc") {
-			return fmt.Sprintf("%s não existe nesta pasta. Os arquivos do cofre aparecem na home: envguard", path)
+			return fmt.Sprintf("%s não existe nesta pasta. Os arquivos do cofre aparecem no EnvGuard: envguard", path)
 		}
 		return fmt.Sprintf("%s não existe", path)
 	case errors.Is(err, fs.ErrPermission):

@@ -180,7 +180,7 @@ var startFollower = func(exe string, args []string, token string, port int, wait
 			return nil
 		}
 		stop()
-		return errors.New("a versão nova encerrou sem abrir a home")
+		return errors.New("a versão nova encerrou sem abrir o EnvGuard")
 	case <-t.C:
 		stop()
 		return errors.New("a versão nova não respondeu a tempo")
@@ -228,9 +228,9 @@ func (u *homeUpdate) handOver(version, exe string) (string, error) {
 	port := h.srv.FixedPort()
 	token, err := followToken()
 	if err != nil {
-		return "", fmt.Errorf("a versão %s foi instalada, mas não abriu: %v. Encerre esta home e abra o EnvGuard de novo", v, err)
+		return "", fmt.Errorf("a versão %s foi instalada, mas não abriu: %v. Feche o EnvGuard e abra de novo", v, err)
 	}
-	args := []string{"home", "--janela", "--seguir-atualizacao"}
+	args := []string{"app", "--janela", "--seguir-atualizacao"}
 	for _, d := range h.scan {
 		args = append(args, "--scan", d)
 	}
@@ -240,13 +240,13 @@ func (u *homeUpdate) handOver(version, exe string) (string, error) {
 	}
 	if err := startFollower(followExe(exe), args, token, port, followReadyWait); err != nil {
 		if e := h.srv.TakeFixedAgain(); e != nil {
-			fmt.Fprintf(stderr, "EnvGuard: aviso: esta home não voltou a atender o próximo envguard: %v\n", e)
+			fmt.Fprintf(stderr, "EnvGuard: aviso: este EnvGuard não voltou a atender o próximo envguard: %v\n", e)
 		}
 		if h.startControl != nil {
 			h.startControl()
 		}
 		fmt.Fprintf(stderr, "EnvGuard: a versão %s foi instalada, mas não abriu: %v.\n", v, err)
-		return "", fmt.Errorf("a versão %s foi instalada, mas não abriu (%v). Esta home continua aberta: encerre-a e abra o EnvGuard de novo para usar a versão nova", v, err)
+		return "", fmt.Errorf("a versão %s foi instalada, mas não abriu (%v). Este EnvGuard continua aberto: feche-o e abra de novo para usar a versão nova", v, err)
 	}
 	h.srv.Follow("http://127.0.0.1:"+strconv.Itoa(port)+"/seguir/"+token, "Atualizado para "+v)
 	u.mu.Lock()
@@ -261,6 +261,6 @@ func (u *homeUpdate) handOver(version, exe string) (string, error) {
 		}
 		u.finish()
 	}()
-	fmt.Fprintf(stderr, "EnvGuard: atualizado para %s; a versão nova abre na mesma janela e esta home se encerra.\n", v)
+	fmt.Fprintf(stderr, "EnvGuard: atualizado para %s; a versão nova abre na mesma janela e esta se encerra.\n", v)
 	return "Atualizado para " + v + ".", nil
 }

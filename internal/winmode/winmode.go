@@ -49,7 +49,7 @@ func Allowed(args []string) bool {
 		return true
 	}
 	switch args[0] {
-	case "home", "__abrir", "__home-em":
+	case "app", "home", "--fechar", "__abrir", "__home-em":
 		return true
 	case "setup":
 		return len(args) == 1

@@ -273,6 +273,22 @@ func flagError(err error, args []string) string {
 	return msg
 }
 
+// legacyHomeCall tells whether `home` came from what an older version left
+// behind (doc 06 §39.1): a shortcut without a terminal (envguardw.exe home,
+// or wslg … home --janela) or the handover after an update.
+func legacyHomeCall(window bool, rest []string) bool {
+	if window {
+		return true
+	}
+	for _, a := range rest {
+		switch a {
+		case "--janela", "-janela", "--seguir-atualizacao", "-seguir-atualizacao":
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) Main(args []string) int {
 	if a.Window && !winmode.Allowed(args) {
 		fmt.Fprintln(a.stderr(), "erro: "+winmode.TerminalOnly())
@@ -282,7 +298,7 @@ func (a *App) Main(args []string) int {
 		return a.start()
 	}
 	if page, ok := retired[args[0]]; ok && !wantsHelp(args[1:]) {
-		fmt.Fprintf(a.stderr(), "aviso: envguard %s sai do terminal numa próxima versão; use a home (envguard) → %s.\n", args[0], page)
+		fmt.Fprintf(a.stderr(), "aviso: envguard %s sai do terminal numa próxima versão; use o EnvGuard (envguard) → %s.\n", args[0], page)
 	}
 	if args[0] == "setup" && len(args) > 1 && !wantsHelp(args[1:]) {
 		fmt.Fprintln(a.stderr(), "aviso: as opções do envguard setup saem numa próxima versão; rode envguard e configure pela página.")
@@ -334,8 +350,24 @@ func (a *App) Main(args []string) int {
 		return a.cmdHook(args[1:])
 	case "log":
 		return a.cmdLog(args[1:])
-	case "home":
+	case "app":
 		return a.cmdHome(args[1:])
+	case "--fechar":
+		if len(args) > 1 {
+			fmt.Fprintln(a.stderr(), "erro: argumentos inesperados")
+			return 2
+		}
+		return a.closeOpenHome()
+	case "home":
+		// `envguard home` left with the home (doc 06 §39.1). What still
+		// arrives as `home` is not a person: a shortcut made by an older
+		// version (no terminal, or --janela) or the older version handing
+		// over after an update (--seguir-atualizacao).
+		if legacyHomeCall(a.Window, args[1:]) {
+			return a.cmdHome(args[1:])
+		}
+		fmt.Fprintln(a.stderr(), "erro: o comando envguard home não existe mais; use envguard app (ou só envguard)")
+		return 2
 	case "edit":
 		return a.cmdEdit(args[1:])
 	case "recipients":
@@ -512,7 +544,7 @@ func (a *App) cmdSetup(args []string) int {
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
 			fmt.Fprintf(stderr, "erro: este computador já está configurado (%s)\n", path)
-			fmt.Fprintln(stderr, "Para o cofre, abra a home (envguard) → Cofre.")
+			fmt.Fprintln(stderr, "Para o cofre, abra o EnvGuard (envguard) → Cofre.")
 			return 1
 		}
 		fmt.Fprintf(stderr, "erro ao salvar a configuração deste computador: %v\n", err)
@@ -540,7 +572,7 @@ func (a *App) cmdInit(args []string) int {
 	if !a.page {
 		// Proteger, on the home, runs init with --yes: the notice is for the
 		// terminal only (B1 do manual).
-		fmt.Fprintln(stderr, "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme na home.")
+		fmt.Fprintln(stderr, "aviso: as opções do envguard init saem numa próxima versão; rode envguard init e confirme no EnvGuard.")
 	}
 	tag, err := envfile.NormalizeTag(*tagFlag)
 	if err != nil {
@@ -563,7 +595,7 @@ func (a *App) cmdInit(args []string) int {
 
 	target := arquivo + ".enc"
 	if _, err := os.Stat(a.at(target)); err == nil {
-		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use a home: Projetos → Proteger (para levá-lo ao cofre: Projetos → Mover para o cofre)\n", target)
+		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use o EnvGuard: Projetos → Proteger (para levá-lo ao cofre: Projetos → Mover para o cofre)\n", target)
 		return 1
 	}
 	// Doc 05: by default the file goes to the vault, at the project's entry.
@@ -628,7 +660,7 @@ func (a *App) cmdInit(args []string) int {
 			if other := a.tagOwner(a.cwd(), t, filepath.Base(target)); other == "" {
 				tag = t
 			} else {
-				fmt.Fprintf(stderr, "aviso: a tag %s já é de %s; %s fica sem tag (troque na home: Projetos → Trocar tag)\n", t, other, filepath.Base(target))
+				fmt.Fprintf(stderr, "aviso: a tag %s já é de %s; %s fica sem tag (troque no EnvGuard: Projetos → Trocar tag)\n", t, other, filepath.Base(target))
 			}
 		}
 	}
@@ -647,7 +679,7 @@ func (a *App) cmdInit(args []string) int {
 	if dev.Config.RecoveryRecipient != "" {
 		base = append(base, dev.Config.RecoveryRecipient)
 	} else {
-		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie na home: Configuração → Recuperação")
+		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie no EnvGuard: Configuração → Recuperação")
 	}
 	recipStrs := dedupeStrings(append(base, recipients...))
 	ageRecips, err := envfile.ParseRecipients(recipStrs)
@@ -744,7 +776,7 @@ func (a *App) cmdInit(args []string) int {
 		a.commitVault(dev, "init", vt.Path)
 		fmt.Fprintf(stdout, "Feito: %s no cofre, com %s. Nada do EnvGuard vai para o repositório do projeto.\n", a.fileLabel(vt, ""), count(len(names), "variável", "variáveis"))
 		if a.vaultRepo(dev).Remote == "" {
-			fmt.Fprintln(stdout, "Atenção: o cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre.")
+			fmt.Fprintln(stdout, "Atenção: o cofre ainda não tem cópia fora deste computador. Conecte um repositório privado no EnvGuard: Cofre.")
 		}
 		fmt.Fprintf(stdout, "Próximo passo: rode com %s (por exemplo, nos scripts do package.json).\n", a.runExample(cwd, filepath.Base(target), tag))
 		return 0
@@ -941,7 +973,7 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo na home: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 
@@ -1021,7 +1053,7 @@ func (a *App) cmdRun(args []string) int {
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
 		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": "valores sem cifra", "keys": plainKeys})
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo na home: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 	id, err := dev.AgeIdentity()

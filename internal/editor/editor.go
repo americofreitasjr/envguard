@@ -509,13 +509,13 @@ func (p *resultPage) back(home string) {
 	p.Back = home
 	switch {
 	case p.Kind == "ok":
-		p.Message = "A home mostra o mesmo resumo, só com nomes."
+		p.Message = "O EnvGuard mostra o mesmo resumo, só com nomes."
 	case p.Kind == "info" && p.Title == "Nada alterado":
 		p.Message = "Nenhuma alteração."
 	case p.Kind == "info":
 		p.Message = "Nada foi alterado."
 	case p.Title == expiredPage.Title:
-		p.Message = "Nada foi salvo. Abra o editor de novo pela home."
+		p.Message = "Nada foi salvo. Abra o editor de novo pelo EnvGuard."
 	}
 }
 
@@ -532,7 +532,7 @@ h1{font-size:18px;font-weight:600;margin:0 0 6px}p{margin:0;color:#667085}
 .dot{width:8px;height:8px;border-radius:999px}.k{color:#667085;font-size:13px}.v{font:500 13px ui-monospace,"JetBrains Mono",Consolas,monospace}
 .back{margin-top:14px}.back a{color:#0F766E}
 </style></head><body><div class="card {{.Kind}}"><div class="top"><div class="ic">{{if eq .Kind "ok"}}✓{{else if eq .Kind "error"}}!{{else}}i{{end}}</div>
-<h1>{{.Title}}</h1><p>{{.Message}}</p>{{if .Back}}<p class="back">Voltando à home… <a href="{{.Back}}">Voltar à home</a></p>{{end}}</div>
+<h1>{{.Title}}</h1><p>{{.Message}}</p>{{if .Back}}<p class="back">Voltando ao EnvGuard… <a href="{{.Back}}">Voltar ao EnvGuard</a></p>{{end}}</div>
 {{if not .Changes.Empty}}<div class="sum">
 {{range .Changes.Changed}}<span class="dot" style="background:#B54708"></span><span class="k">Alterada</span><span class="v">{{.}}</span>{{end}}
 {{range .Changes.Renamed}}<span class="dot" style="background:#B54708"></span><span class="k">Renomeada</span><span class="v">{{.From}} → {{.To}}</span>{{end}}

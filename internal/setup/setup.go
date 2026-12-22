@@ -846,7 +846,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		if next == "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = pageTmpl.Execute(w, pageData{State: "simple", Error: "A home não abriu", Notice: "Este computador está configurado. Abra a home pelo atalho EnvGuard ou, num terminal, com envguard."})
+			_ = pageTmpl.Execute(w, pageData{State: "simple", Error: "O EnvGuard não abriu", Notice: "Este computador está configurado. Abra o EnvGuard pelo atalho EnvGuard ou, num terminal, com envguard."})
 			return
 		}
 		http.Redirect(w, r, next, http.StatusSeeOther)

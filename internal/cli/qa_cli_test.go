@@ -25,7 +25,7 @@ import (
 func TestUnknownFlagInPortuguese(t *testing.T) {
 	tmp := t.TempDir()
 	for _, args := range [][]string{
-		{"home", "--xyz"},
+		{"app", "--xyz"},
 		{"run", "--xyz", "--", "true"},
 		{"log", "--tail", "3"},
 	} {
@@ -77,7 +77,7 @@ func TestVersionFlag(t *testing.T) {
 // Achados 6 e 7: a ajuda de home, init e setup descreve o comportamento de hoje.
 func TestHelpDescribesToday(t *testing.T) {
 	for cmd, want := range map[string][]string{
-		"home":  {"--fechar", "home.log", "envguardw.exe", "fecha quando você fecha a janela"},
+		"app":   {"--fechar", "home.log", "envguardw.exe", "fecha quando você fecha a janela"},
 		"init":  {"Proteger um projeto", "saem numa próxima versão"},
 		"setup": {"saem numa próxima versão"},
 	} {
@@ -186,7 +186,7 @@ func TestInitDetachedOpensProtect(t *testing.T) {
 	if code := app.Main([]string{"init"}); code != 0 {
 		t.Fatalf("código %d: %s", code, out.String())
 	}
-	want := "home --janela --inicio " + homepage.ProtectStart(tmp)
+	want := "app --janela --inicio " + homepage.ProtectStart(tmp)
 	if strings.Join(gotArgs, " ") != want {
 		t.Fatalf("argumentos: %q, want %q", gotArgs, want)
 	}

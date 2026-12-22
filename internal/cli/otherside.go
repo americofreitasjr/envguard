@@ -84,7 +84,7 @@ func (a *App) cmdGrantRequest(args []string) int {
 			fmt.Fprintln(a.stderr(), "erro: "+err.Error())
 			return 1
 		case ok:
-			fmt.Fprintln(a.stdout(), "home aberta")
+			fmt.Fprintln(a.stdout(), "EnvGuard aberto")
 			return 0
 		}
 	}

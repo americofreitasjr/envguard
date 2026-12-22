@@ -2045,6 +2045,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
   - Exemplos: "Voltando à home…" vira "Voltando ao EnvGuard…"; "a home já estava aberta; abri de novo" vira "o EnvGuard já estava aberto; trouxe a janela para a frente"; "Para fechar por aqui: envguard home --fechar" vira "Para fechar pelo terminal: envguard --fechar".
 - `envguard` sem argumentos abre o app, como hoje. O comando explícito passa a ser `envguard app` (e `envguard app --fechar`, também como `envguard --fechar`). `envguard home` sai de vez, sem período de aviso, porque o EnvGuard está em beta (decisão do autor, 21/12/2026); quem digitar recebe "comando desconhecido" com a sugestão `envguard app`. Scripts, atalhos e o instalador passam a chamar `envguard app`.
 - O glossário do doc 06 troca "home" por "app". O `TestNoJargonInUserText` passa a recusar "home" (com exceção de caminhos como `/home/...`).
+- **Notas de implementação (21/12/2026):** `envguard app` é o comando; `envguard --fechar` também fecha. `home` ainda é aceito só quando não vem de uma pessoa: o atalho sem terminal de uma versão anterior (`envguardw.exe home`, `wslg … home --janela`) e a versão anterior que passa a vez depois de atualizar (`home --janela --seguir-atualizacao`). Os atalhos passam a gravar `app`, e o EnvGuard refaz sozinho, ao abrir, o atalho que ainda chama `home`. O arquivo de registro continua `home.log` (é um caminho). Telas do manual com "home" no nome do arquivo ficam como estão até serem refeitas.
 
 ### 39.2 Janela própria com Wails (Windows, Linux e macOS)
 

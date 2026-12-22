@@ -60,7 +60,7 @@ cd ~/src/minha-api
 envguard init
 ```
 
-A home abre em **Proteger um projeto** com a pasta atual: ela mostra o que será feito (cifrar o `.env`, apagá-lo, ajustar o `.gitignore`) e você confirma. Depois, coloque `envguard run --` na frente dos scripts:
+O EnvGuard abre em **Proteger um projeto** com a pasta atual: ela mostra o que será feito (cifrar o `.env`, apagá-lo, ajustar o `.gitignore`) e você confirma. Depois, coloque `envguard run --` na frente dos scripts:
 
 ```json
 {
@@ -78,7 +78,7 @@ A home abre em **Proteger um projeto** com a pasta atual: ela mostra o que será
 1. `envguard run -- <comando>` abre uma página local com a pergunta "Foi você que pediu isto?" e o comando em destaque.
 2. Você autoriza com o código do app autenticador (ou o login Google). A aprovação vale só para aquele pedido; se não reconhece, nega.
 3. A CLI decifra só na memória e entrega as variáveis ao processo. Nada fica no disco: nem texto puro, nem sessão, nem token.
-4. `envguard` abre a **home**: projetos, cofre, auditoria e configuração. É o único lugar de configuração, incluindo atualizar e desinstalar.
+4. `envguard` abre o **EnvGuard**: projetos, cofre, auditoria e configuração. É o único lugar de configuração, incluindo atualizar e desinstalar.
 5. O cofre é um repositório git seu (privado), sincronizado entre os seus computadores. A criptografia usa [age](https://age-encryption.org).
 
 ```
@@ -98,19 +98,19 @@ O EnvGuard garante que **nenhum processo recebe os segredos pelo EnvGuard sem qu
 
 | Comando | O que faz |
 |---|---|
-| `envguard` | Abre a home (ou a configuração, na primeira vez) |
-| `envguard init` | Abre "Proteger um projeto" na home, para a pasta atual |
+| `envguard` | Abre o EnvGuard (ou a configuração, na primeira vez) |
+| `envguard init` | Abre "Proteger um projeto" no EnvGuard, para a pasta atual |
 | `envguard run [tag] -- <cmd>` | Pede aprovação e roda o comando com os segredos (do arquivo com a tag, como `dev`; sem tag, do arquivo marcado como padrão da pasta em Projetos, senão do `.env.enc`) |
 | `envguard edit [tag]` | Editor visual dos valores, após aprovação |
 | `envguard check` / `hook` | Usados pelo git (pre-commit) e pela CI |
 
-O resto (cofre, outros computadores, recuperação, auditoria, exportação, atualização, desinstalação) fica na home.
+O resto (cofre, outros computadores, recuperação, auditoria, exportação, atualização, desinstalação) fica no EnvGuard.
 
 ## Documentação
 
 | Documento | Para quem |
 |---|---|
-| [Guia de uso](docs/uso.md) | Dia a dia: home, cofre, outro computador, exportação, recuperação |
+| [Guia de uso](docs/uso.md) | Dia a dia: o app, cofre, outro computador, exportação, recuperação |
 | [Manual funcional](docs/manual/README.md) | Cada tela e cada caso de uso, com imagens |
 | [Instalação e desinstalação](docs/instalacao.md) | Instalação manual, versões de teste, código-fonte, cliente OAuth próprio |
 | [Segurança](docs/seguranca.md) | O que o EnvGuard garante e os ataques que funcionam de propósito |

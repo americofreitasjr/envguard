@@ -65,7 +65,7 @@ func TestEditorResultGoesBack(t *testing.T) {
 		w := httptest.NewRecorder()
 		writeResult(w, with)
 		b := w.Body.String()
-		if !strings.Contains(b, `<meta http-equiv="refresh" content="1;url=`+home+`">`) || !strings.Contains(b, `<a href="`+home+`">Voltar à home</a>`) || strings.Contains(b, "Pode fechar") {
+		if !strings.Contains(b, `<meta http-equiv="refresh" content="1;url=`+home+`">`) || !strings.Contains(b, `<a href="`+home+`">Voltar ao EnvGuard</a>`) || strings.Contains(b, "Pode fechar") {
 			t.Errorf("%s: %s", p.Title, b)
 		}
 		without := p
@@ -244,7 +244,7 @@ func TestEditorExpiredSave(t *testing.T) {
 	if saved {
 		t.Error("salvou depois de expirar")
 	}
-	if !strings.Contains(string(b), "fechou por tempo") || !strings.Contains(string(b), `<a href="`+s.Back+`">Voltar à home</a>`) || strings.Contains(string(b), "ENVGUARD_CANARY") {
+	if !strings.Contains(string(b), "fechou por tempo") || !strings.Contains(string(b), `<a href="`+s.Back+`">Voltar ao EnvGuard</a>`) || strings.Contains(string(b), "ENVGUARD_CANARY") {
 		t.Errorf("página depois de expirar: %s", b)
 	}
 }

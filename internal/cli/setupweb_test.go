@@ -206,7 +206,7 @@ func TestHomeOpensSetupWhenNotConfigured(t *testing.T) {
 		}()
 		return nil
 	}
-	if code := app.Main([]string{"home"}); code != 1 {
+	if code := app.Main([]string{"app"}); code != 1 {
 		t.Fatalf("home sem configuração: código %d (stderr: %s)", code, errb.String())
 	}
 	if !strings.Contains(page, "Configurar este computador") {

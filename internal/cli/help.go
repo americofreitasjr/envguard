@@ -16,9 +16,10 @@ import (
 const usageText = `EnvGuard — segredos do .env cifrados num cofre local e liberados só com a sua aprovação.
 
 Uso:
-  envguard                     abre a home (ou a configuração, na primeira vez)
+  envguard                     abre o EnvGuard (ou a configuração, na primeira vez)
+  envguard app [--fechar]      o mesmo; --fechar fecha o EnvGuard aberto
   envguard run [tag] -- <cmd>  pede aprovação e roda o comando com os segredos
-  envguard init                abre "Proteger um projeto" na home, para a pasta atual
+  envguard init                abre "Proteger um projeto" no EnvGuard, para a pasta atual
   envguard edit [tag]          abre o editor visual dos valores, após aprovação
 
 Repositório e CI:
@@ -31,7 +32,7 @@ Outros:
   help          mostra esta ajuda, ou a de um comando
 
 Configuração, cofre, outros computadores, recuperação, auditoria, atualização
-e desinstalação ficam na home.
+e desinstalação ficam no EnvGuard (envguard).
 
 Exemplos:
   envguard run dev -- nest start --watch
@@ -57,14 +58,14 @@ funcionam, com aviso, e saem numa próxima versão: configure pela página.
 	"init": `Uso:
   envguard init
 
-Abre "Proteger um projeto" na home, para a pasta atual: lá você confere o que
+Abre "Proteger um projeto" no EnvGuard, para a pasta atual: lá você confere o que
 vai mudar e confirma. A tag (dev, prd...) se dá depois, em Projetos → Trocar
-tag, ou ao enviar arquivos pela home. Os valores vão cifrados para o
+tag, ou ao enviar arquivos pelo EnvGuard. Os valores vão cifrados para o
 cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
-do EnvGuard vai para o repositório do projeto. Com a home já aberta, ela abre
-de novo nessa tela.
+do EnvGuard vai para o repositório do projeto. Com o EnvGuard já aberto, ele
+abre nessa tela.
 
-Sem .env na pasta, a home oferece criar a partir de um modelo (.env.example,
+Sem .env na pasta, o EnvGuard oferece criar a partir de um modelo (.env.example,
 .env.sample, .env.template ou .env.dist); o modelo não é apagado.
 
 As opções antigas do terminal (--yes, --no-cofre, --nome, --recipient, --tag e
@@ -93,10 +94,10 @@ Git. Se você aprovar, decifra os valores só na memória e roda o comando com
 eles no ambiente. Cada execução pede aprovação de novo.
 
 A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
-nome dele. Sem tag, usa o arquivo padrão do projeto (home: Projetos → Usar
+nome dele. Sem tag, usa o arquivo padrão do projeto (EnvGuard: Projetos → Usar
 como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f sempre vencem o
 padrão. Numa subpasta do projeto, vale o mesmo que na pasta do projeto. A tag
-de cada arquivo aparece e se troca na home (Projetos).
+de cada arquivo aparece e se troca no EnvGuard (Projetos).
 
 Opções (antes do --):
   -f <arquivo>     arquivo cifrado pelo nome
@@ -200,28 +201,28 @@ Opções:
   --web             abre uma página local, só de leitura, com busca e filtros
                     (fica aberta por 30 minutos; Ctrl+C encerra antes)
 `,
-	"home": `Uso:
-  envguard home [--scan <pasta>]...
-  envguard home --fechar
+	"app": `Uso:
+  envguard app [--scan <pasta>]...
+  envguard app --fechar     (ou envguard --fechar)
 
-Abre a home do EnvGuard: projetos, cofre, auditoria e configuração. A home
-mostra só nomes e estados, nunca valores; Editar e Exportar pedem uma
-aprovação própria, que aparece na mesma janela.
+Abre o EnvGuard: projetos, cofre, auditoria e configuração. Ele mostra só
+nomes e estados, nunca valores; Editar e Exportar pedem uma aprovação
+própria, que aparece na mesma janela. É o mesmo que envguard sem argumentos.
 
-A home abre na janela do EnvGuard (ou no navegador padrão, se você escolheu
+O EnvGuard abre na janela dele (ou no navegador padrão, se você escolheu
 assim em Configuração). Com a janela, no Linux, no WSL e no macOS, o terminal
-volta na hora e a home fecha quando você fecha a janela; o que ela escreveria
-no terminal vai para o arquivo home.log, ao lado da auditoria. No navegador
-padrão, a home fica aberta por 30 minutos.
+volta na hora e o EnvGuard fecha quando você fecha a janela; o que ele
+escreveria no terminal vai para o arquivo home.log, ao lado da auditoria. No
+navegador padrão, ele fica aberto por 30 minutos.
 
-No Windows, o atalho "EnvGuard" do Menu Iniciar abre a home sem terminal
-(envguardw.exe), e ela também fecha com a janela. O atalho usa o EnvGuard do
+No Windows, o atalho "EnvGuard" do Menu Iniciar abre o EnvGuard sem terminal
+(envguardw.exe), e ele também fecha com a janela. O atalho usa o EnvGuard do
 Windows: vê os projetos do lado Windows, não os do WSL.
 
 Opções:
   --scan <pasta>    procura arquivos .env.enc nessa pasta (pode repetir); a
                     página também tem um campo para procurar em outra pasta
-  --fechar          fecha a home aberta, depois de terminar de enviar o cofre
+  --fechar          fecha o EnvGuard aberto, depois de terminar de enviar o cofre
 `,
 	"config": `Uso:
   envguard config
@@ -269,7 +270,7 @@ func (a *App) printCommandHelp(w io.Writer, cmd string) bool {
 		return false
 	}
 	if page, ok := retired[cmd]; ok {
-		fmt.Fprintf(w, "Este comando sai do terminal numa próxima versão; use a home (envguard) → %s.\n\n", page)
+		fmt.Fprintf(w, "Este comando sai do terminal numa próxima versão; use o EnvGuard (envguard) → %s.\n\n", page)
 	}
 	fmt.Fprint(w, strings.ReplaceAll(text, "{metodo}", a.helpMethod()))
 	return true

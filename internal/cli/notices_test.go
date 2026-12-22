@@ -114,7 +114,7 @@ func TestApprovalNoticeFromTerminalOnly(t *testing.T) {
 	_ = app.editFile(".env.enc", originHome)
 	time.Sleep(200 * time.Millisecond)
 	if got := rec.wait(2); len(got) != 2 {
-		t.Fatalf("edit pela home avisou: %+v", got)
+		t.Fatalf("edit pelo EnvGuard avisou: %+v", got)
 	}
 
 	if err := app.setNotices(false); err != nil {

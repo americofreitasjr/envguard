@@ -115,7 +115,7 @@ func TestT170RunOutsideProject(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(plain, ".env"), []byte("PORTA=3000\n"), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if s := run(plain); !strings.Contains(s, "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre a home em Proteger) e rode de novo.") {
+	if s := run(plain); !strings.Contains(s, "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre o EnvGuard em Proteger) e rode de novo.") {
 		t.Fatalf(".env: %q", s)
 	}
 
@@ -296,10 +296,10 @@ func TestT167InitGivesTerminalBackWithBrowser(t *testing.T) {
 	if code := app.Main([]string{"init"}); code != 0 {
 		t.Fatalf("código %d: %s", code, out.String())
 	}
-	if want := "home --janela --inicio " + homepage.ProtectStart(tmp); strings.Join(gotArgs, " ") != want {
+	if want := "app --janela --inicio " + homepage.ProtectStart(tmp); strings.Join(gotArgs, " ") != want {
 		t.Fatalf("argumentos: %q, want %q", gotArgs, want)
 	}
-	if s := out.String(); !strings.Contains(s, "EnvGuard: abriu no navegador. Ele fecha sozinho às 14:35, pelo botão Fechar o EnvGuard ou com envguard home --fechar.") {
+	if s := out.String(); !strings.Contains(s, "EnvGuard: abriu no navegador. Ele fecha sozinho às 14:35, pelo botão Fechar o EnvGuard ou com envguard --fechar.") {
 		t.Fatalf("mensagem: %q", s)
 	}
 }
@@ -620,7 +620,7 @@ func TestT167ReopenSaysBrowser(t *testing.T) {
 	if code := app.startDetachedHome(nil, ""); code != 0 {
 		t.Fatalf("código %d", code)
 	}
-	if s := out.String(); !strings.Contains(s, "a home já estava aberta; abri de novo no navegador.") {
+	if s := out.String(); !strings.Contains(s, "o EnvGuard já estava aberto; abri de novo no navegador.") {
 		t.Fatalf("sem janela: %q", s)
 	}
 	findAppWindow = func() (appwindow.Browser, bool) { return appwindow.Browser{Path: "/usr/bin/navegador"}, true }

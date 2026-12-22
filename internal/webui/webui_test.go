@@ -173,7 +173,7 @@ func TestGravandoReleasesButtonsOutsideTheForm(t *testing.T) {
 
 // Achado 59: "baixar" disables only the marked buttons, after the submission
 // (a button disabled during the event would not be sent), not for Cancelar
-// or Voltar à home (formaction), and only when the fields are what the server
+// or Voltar ao EnvGuard (formaction), and only when the fields are what the server
 // accepts. Its text comes from the page.
 func TestBaixarBehavior(t *testing.T) {
 	src := Files()["js/40-baixar.js"]

@@ -238,11 +238,11 @@ func TestHomeVaultCheckingAndQueuedCommit(t *testing.T) {
 	defer app.send.close(30 * time.Second)
 	hv := app.homeVault()
 	// A commit made in a terminal: pending in the vault.
-	if err := os.WriteFile(filepath.Join(app.vaultDir(), "LEIA-ME.txt"), []byte("fora da home\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(app.vaultDir(), "LEIA-ME.txt"), []byte("fora do EnvGuard\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	gitT(t, app.vaultDir(), "add", "-A")
-	gitT(t, app.vaultDir(), "commit", "-q", "-m", "fora da home")
+	gitT(t, app.vaultDir(), "commit", "-q", "-m", "fora do EnvGuard")
 	app.send.add(gitEvent{kind: evRefresh})
 	if !app.send.wait(30 * time.Second) {
 		t.Fatal("a fila do git não terminou")
@@ -282,7 +282,7 @@ func TestHomeVaultNotCheckingAfterFailedSend(t *testing.T) {
 	}
 	app.send = newGitQueue(app)
 	defer app.send.close(30 * time.Second)
-	if err := os.WriteFile(filepath.Join(app.vaultDir(), "LEIA-ME.txt"), []byte("pela home\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(app.vaultDir(), "LEIA-ME.txt"), []byte("pelo EnvGuard\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	app.send.commit("teste", "LEIA-ME.txt")
@@ -299,7 +299,7 @@ func TestHomeVaultNotCheckingAfterFailedSend(t *testing.T) {
 		t.Fatal("a fila do git não terminou")
 	}
 	if v := app.homeVault().view(nil, nil); v.Checking {
-		t.Fatal("conferindo sem alteração nova feita fora da home")
+		t.Fatal("conferindo sem alteração nova feita fora do EnvGuard")
 	}
 }
 

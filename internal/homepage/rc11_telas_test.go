@@ -44,15 +44,15 @@ func TestResultSurvivesPageThatReloads(t *testing.T) {
 }
 
 // Achado 5: inside the home, the messages of the terminal say "em Cofre",
-// never "na home: Cofre".
+// never "no EnvGuard: Cofre".
 func TestMessagesSayWhereInTheHome(t *testing.T) {
 	s, _, _ := setup(t)
 	u, stop := serve(t, s)
 	defer stop()
-	s.Later("loja-api · .env.enc no cofre. O cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre.", nil)
+	s.Later("loja-api · .env.enc no cofre. O cofre ainda não tem cópia fora deste computador. Conecte um repositório privado no EnvGuard: Cofre.", nil)
 	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
 	if strings.Contains(body, "na home:") || !strings.Contains(body, "Conecte um repositório privado em Cofre.") || !strings.Contains(body, "loja-api · .env.enc") {
-		t.Fatalf("mensagem na home: %s", body)
+		t.Fatalf("mensagem no EnvGuard: %s", body)
 	}
 }
 
@@ -112,8 +112,8 @@ func TestLinksUseProductClasses(t *testing.T) {
 	if regexp.MustCompile(`<a href=`).MatchString(org) {
 		t.Errorf("link sem classe em A organizar: %s", org)
 	}
-	if !strings.Contains(setupHTML(t), `<a class="btn" href="{{.Base}}/seguir">Ir para a home</a>`) {
-		t.Error("Ir para a home sem a classe do botão")
+	if !strings.Contains(setupHTML(t), `<a class="btn" href="{{.Base}}/seguir">Ir para o EnvGuard</a>`) {
+		t.Error("Ir para o EnvGuard sem a classe do botão")
 	}
 }
 

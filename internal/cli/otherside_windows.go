@@ -26,10 +26,10 @@ func (a *App) startHomeAt(path string) int {
 	cmd := exec.Command(exe, "__home-em", path)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags}
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(a.stderr(), "erro: a home não abriu: %v\n", err)
+		fmt.Fprintf(a.stderr(), "erro: o EnvGuard não abriu: %v\n", err)
 		return 1
 	}
 	_ = cmd.Process.Release()
-	fmt.Fprintln(a.stdout(), "home aberta")
+	fmt.Fprintln(a.stdout(), "EnvGuard aberto")
 	return 0
 }

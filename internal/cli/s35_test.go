@@ -144,7 +144,7 @@ func TestT202SecondComputerWaitsThenLinksAll(t *testing.T) {
 	script := `#!/bin/sh
 case "$1" in
 __info-publica) echo '{"instalacao":"windows","nome":"DEV-2024 · Windows","configurado":true,"remote":"` + bare + `"}' ;;
-__dar-acesso) printf '%s|%s\n' "$2" "$3" >> '` + asked + `'; echo "home aberta" ;;
+__dar-acesso) printf '%s|%s\n' "$2" "$3" >> '` + asked + `'; echo "EnvGuard aberto" ;;
 esac
 `
 	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
@@ -191,7 +191,7 @@ esac
 	t.Cleanup(func() {
 		closer, _, _ := newTestApp(t, tmpL)
 		closer.HomePort = app.HomePort
-		_ = closer.Main([]string{"home", "--fechar"})
+		_ = closer.Main([]string{"app", "--fechar"})
 		select {
 		case <-done:
 		case <-time.After(30 * time.Second):

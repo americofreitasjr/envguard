@@ -158,7 +158,7 @@ func (a *App) regTampered() bool {
 }
 
 func tamperedError() error {
-	return fmt.Errorf("%v; nada foi liberado. Abra a home (envguard → Projetos) para conferir as pastas deste computador e gravar de novo", registry.ErrTampered)
+	return fmt.Errorf("%v; nada foi liberado. Abra o EnvGuard (envguard → Projetos) para conferir as pastas deste computador e gravar de novo", registry.ErrTampered)
 }
 
 // ErrRegistryConflict is the alert of a write lost to another machine's

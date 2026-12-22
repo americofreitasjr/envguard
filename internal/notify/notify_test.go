@@ -356,7 +356,7 @@ func TestWSLRegistration(t *testing.T) {
 // terminal window; the home runs in the foreground of the hidden session.
 func TestWSLRegistrationWithoutTerminal(t *testing.T) {
 	r := WSLRegistration(`C:\x`, "Ubuntu 24", "/home/a b/envguard", WSLGWindowsPath)
-	if r.Target != WSLGWindowsPath || r.Args != `-d "Ubuntu 24" -e "/home/a b/envguard" home --janela` {
+	if r.Target != WSLGWindowsPath || r.Args != `-d "Ubuntu 24" -e "/home/a b/envguard" app --janela` {
 		t.Errorf("atalho: %s %s", r.Target, r.Args)
 	}
 	if r.Command != `"C:\Program Files\WSL\wslg.exe" -d "Ubuntu 24" -e "/home/a b/envguard" __abrir "%1"` {
@@ -398,5 +398,48 @@ func TestShortcutUsesTerminal(t *testing.T) {
 	}
 	if ShortcutUsesTerminal(filepath.Join(dir, "nao-existe.lnk")) || ShortcutUsesTerminal("") {
 		t.Error("atalho ausente tomado por terminal")
+	}
+}
+
+// doc 06 §39.1: a shortcut that still runs `home` is rewritten with `app`;
+// "home" inside a path does not count.
+func TestShortcutRunsHome(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	utf16 := func(s string) []byte {
+		var b []byte
+		for _, c := range []byte(s) {
+			b = append(b, c, 0)
+		}
+		return b
+	}
+	yes := map[string][]byte{
+		"win": append(append(utf16(`C:\Users\ana\envguardw.exe`), 4, 0), utf16("home")...),
+		"wsl": utf16(`-d Ubuntu -e /home/ana/.local/bin/envguard home --janela`),
+		"cmd": []byte(`/c title EnvGuard & "C:\x\envguard.exe" home || pause`),
+	}
+	for name, b := range yes {
+		if !ShortcutRunsHome(write(name+".lnk", b)) {
+			t.Errorf("%s: home não achado", name)
+		}
+	}
+	no := map[string][]byte{
+		"app":  utf16(`-d Ubuntu -e /home/ana/.local/bin/envguard app --janela`),
+		"path": utf16(`C:\Users\home\envguardw.exe`),
+		"word": []byte("homepage homes"),
+	}
+	for name, b := range no {
+		if ShortcutRunsHome(write(name+".lnk", b)) {
+			t.Errorf("%s: tomado por home", name)
+		}
+	}
+	if ShortcutRunsHome(filepath.Join(dir, "nao-existe.lnk")) {
+		t.Error("arquivo ausente")
 	}
 }

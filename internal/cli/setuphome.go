@@ -107,7 +107,7 @@ func (a *App) startDetachedSetup() int {
 		return 1
 	}
 	if !a.tracksWindow() {
-		fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu no navegador. Conclua lá; a home abre em seguida, na mesma aba.")
+		fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu no navegador. Conclua lá; o EnvGuard abre em seguida, na mesma aba.")
 		return 0
 	}
 	fmt.Fprintln(a.stderr(), "EnvGuard: a configuração abriu na janela do EnvGuard.")

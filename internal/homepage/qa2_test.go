@@ -54,7 +54,7 @@ func TestHomeStartLog(t *testing.T) {
 	_, stop := serveOut(t, s, &log)
 	stop()
 	out := log.String()
-	if !strings.Contains(out, "home no navegador") || !strings.Contains(out, "30 minutos") || strings.Contains(out, "30m0s") || strings.Contains(out, "Ctrl+C") {
+	if !strings.Contains(out, "aberto no navegador") || !strings.Contains(out, "30 minutos") || strings.Contains(out, "30m0s") || strings.Contains(out, "Ctrl+C") {
 		t.Fatalf("saída: %q", out)
 	}
 	s2, _, _ := setup(t)

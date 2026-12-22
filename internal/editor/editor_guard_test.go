@@ -369,8 +369,8 @@ func TestResultBackMessages(t *testing.T) {
 	}{
 		{resultPage{Kind: "info", Title: "Nada alterado"}, "Nenhuma alteração."},
 		{resultPage{Kind: "info", Title: "Edição cancelada"}, "Nada foi alterado."},
-		{resultPage{Kind: "ok", Title: "Alterações salvas"}, "A home mostra o mesmo resumo, só com nomes."},
-		{expiredPage, "Nada foi salvo. Abra o editor de novo pela home."},
+		{resultPage{Kind: "ok", Title: "Alterações salvas"}, "O EnvGuard mostra o mesmo resumo, só com nomes."},
+		{expiredPage, "Nada foi salvo. Abra o editor de novo pelo EnvGuard."},
 		{resultPage{Kind: "error", Title: "Não foi salvo", Message: "Não foi salvo: x"}, "Não foi salvo: x"},
 	} {
 		p := c.p

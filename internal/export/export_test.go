@@ -48,7 +48,7 @@ func TestNames(t *testing.T) {
 }
 
 // T117 (doc 06 §27.3) e T163 (§29.9): in the home's window, the export page
-// has "Voltar à home" as a link (GET) to the home's address, never a form to
+// has "Voltar ao EnvGuard" as a link (GET) to the home's address, never a form to
 // this server; cancelling still goes back by a page. The export ends right
 // with the download, also with Back. Without Back, there is no link.
 func TestExportGoesBackToHome(t *testing.T) {
@@ -73,11 +73,11 @@ func TestExportGoesBackToHome(t *testing.T) {
 		if m == nil {
 			t.Fatal("página sem csrf")
 		}
-		if got := strings.Contains(string(b), `<a class="btn" href="`+back+`">Voltar à home</a>`); got != (back != "") {
-			t.Fatalf("link Voltar à home na página = %v com Back %q", got, back)
+		if got := strings.Contains(string(b), `<a class="btn" href="`+back+`">Voltar ao EnvGuard</a>`); got != (back != "") {
+			t.Fatalf("link Voltar ao EnvGuard na página = %v com Back %q", got, back)
 		}
 		if strings.Contains(string(b), "/voltar") {
-			t.Fatal("Voltar à home ainda posta para a exportação")
+			t.Fatal("Voltar ao EnvGuard ainda posta para a exportação")
 		}
 		steps(c, srv.URL+"/e/x", m[1])
 		return <-done
@@ -209,7 +209,7 @@ func TestExportAfterDownload(t *testing.T) {
 			page := string(b)
 			ok := resp.StatusCode == status && strings.Contains(page, "api.env.txt foi baixado às") && !strings.Contains(page, "ENVGUARD_CANARY")
 			if back != "" {
-				ok = ok && strings.Contains(page, `href="`+back+`">Voltar à home</a>`) && !strings.Contains(page, "Pode fechar")
+				ok = ok && strings.Contains(page, `href="`+back+`">Voltar ao EnvGuard</a>`) && !strings.Contains(page, "Pode fechar")
 			} else {
 				ok = ok && strings.Contains(page, "Pode fechar esta janela")
 			}
@@ -230,7 +230,7 @@ func TestExportAfterDownload(t *testing.T) {
 // Achado 59 da bateria de QA: the page turns on the "baixar" behavior of the
 // webui package, whose script is the only one and is pinned by its hash.
 // Baixar, the hidden Baixar of Enter and Cancelar are disabled after the
-// download; Voltar à home is not. The canary value never reaches the page.
+// download; Voltar ao EnvGuard is not. The canary value never reaches the page.
 func TestExportPageBaixarBehavior(t *testing.T) {
 	for _, back := range []string{"", "http://127.0.0.1:47613/h/abc/volta"} {
 		s := &Session{Single: true, Back: back, Items: []Item{{ZipPath: "api/.env", Values: []envfile.KV{{Key: "A", Value: "ENVGUARD_CANARY_exp_baixar"}}}}}
@@ -248,7 +248,7 @@ func TestExportPageBaixarBehavior(t *testing.T) {
 		html := page[:strings.Index(page, "<script>")] // the script names the markers too
 		feito := `data-eg-feito="Baixado. O arquivo está em Downloads`
 		if back != "" {
-			feito = `data-eg-feito="Download iniciado. Voltando à home…" data-volta="` + back + `"`
+			feito = `data-eg-feito="Download iniciado. Voltando ao EnvGuard…" data-volta="` + back + `"`
 		}
 		if !strings.Contains(html, `data-eg="baixar gerar-senha"`) || !strings.Contains(page, feito) || strings.Count(html, "data-eg-aviso") != 1 {
 			t.Errorf("Back %q: sem o comportamento baixar", back)
@@ -256,8 +256,8 @@ func TestExportPageBaixarBehavior(t *testing.T) {
 		if n := strings.Count(html, "data-eg-baixar-fim"); n != 3 {
 			t.Errorf("Back %q: %d botões desativados depois do download, esperado 3", back, n)
 		}
-		if back != "" && !strings.Contains(html, `<a class="btn" href="`+back+`">Voltar à home</a>`) {
-			t.Error("Voltar à home não é um link para a home")
+		if back != "" && !strings.Contains(html, `<a class="btn" href="`+back+`">Voltar ao EnvGuard</a>`) {
+			t.Error("Voltar ao EnvGuard não é um link para a home")
 		}
 	}
 }

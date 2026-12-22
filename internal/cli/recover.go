@@ -168,6 +168,6 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	if newPath != "" {
 		fmt.Fprintf(stdout, "Nova chave de recuperação em %s; a antiga deixou de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico. Copie a nova para fora deste computador e apague daqui.\n", newPath)
 	}
-	fmt.Fprintln(stdout, "Agora tire o acesso do computador perdido: home → Cofre → Computadores com acesso → Tirar acesso. E troque as senhas e chaves dos projetos na origem.")
+	fmt.Fprintln(stdout, "Agora tire o acesso do computador perdido: EnvGuard → Cofre → Computadores com acesso → Tirar acesso. E troque as senhas e chaves dos projetos na origem.")
 	return 0
 }

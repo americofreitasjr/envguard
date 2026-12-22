@@ -16,13 +16,13 @@ func TestT120WindowsRegistration(t *testing.T) {
 	_ = os.WriteFile(cli, []byte("x"), 0o755)
 
 	r := WindowsRegistration(cli)
-	if !strings.HasSuffix(r.Target, `cmd.exe`) || !strings.Contains(r.Args, `"`+cli+`" home`) || r.Command != `"`+cli+`" __abrir "%1"` {
+	if !strings.HasSuffix(r.Target, `cmd.exe`) || !strings.Contains(r.Args, `"`+cli+`" app`) || r.Command != `"`+cli+`" __abrir "%1"` {
 		t.Fatalf("sem envguardw.exe: %+v", r)
 	}
 	_ = os.WriteFile(win, []byte("x"), 0o755)
 	for _, exe := range []string{cli, win} {
 		r = WindowsRegistration(exe)
-		if r.Target != win || r.Args != "home" || r.Command != `"`+win+`" __abrir "%1"` || r.Icon != filepath.Join(dir, "envguard.ico") {
+		if r.Target != win || r.Args != "app" || r.Command != `"`+win+`" __abrir "%1"` || r.Icon != filepath.Join(dir, "envguard.ico") {
 			t.Fatalf("com envguardw.exe (%s): %+v", exe, r)
 		}
 		if s := r.Script(); strings.Contains(s, "cmd.exe") || !strings.Contains(s, "$l.TargetPath = '"+win+"'") {
@@ -44,7 +44,7 @@ func TestT120InstallPs1WindowExe(t *testing.T) {
 		`$wcmd = if ($rc) { 'envguardw-rc' } else { 'envguardw' }`,
 		`foreach ($f in $files)`,
 		`$lnk.TargetPath = $wtarget`,
-		`$lnk.Arguments = 'home'`,
+		`$lnk.Arguments = 'app'`,
 		`'"' + $linkExe + '" __abrir "%1"'`,
 		`$linkExe = if ($wtarget) { $wtarget } else { $target }`,
 	} {

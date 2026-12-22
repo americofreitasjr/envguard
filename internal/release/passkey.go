@@ -274,7 +274,7 @@ func RegisterPasskey(pr PasskeyRegistration) Continuation {
 			mu.Lock()
 			defer mu.Unlock()
 			if finished {
-				writeResultPageBack(w, http.StatusConflict, "Cadastro encerrado", "Este cadastro já terminou. Veja a home.", back)
+				writeResultPageBack(w, http.StatusConflict, "Cadastro encerrado", "Este cadastro já terminou. Veja no EnvGuard.", back)
 				return
 			}
 			port := localPort(r)

@@ -13,7 +13,7 @@ envguard              # fora do agente de IA; configura este computador na prime
 Na raiz do projeto, onde está o `.env`:
 
 ```bash
-envguard init         # a home abre "Proteger um projeto": confira o plano e confirme
+envguard init         # o EnvGuard abre "Proteger um projeto": confira o plano e confirme
 ```
 
 ## 3. Ajuste os scripts do `package.json`

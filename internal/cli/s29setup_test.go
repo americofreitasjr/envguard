@@ -98,7 +98,7 @@ func TestSetupGoesOnToHomeSameWindow(t *testing.T) {
 	}
 	closer, _, _ := newTestApp(t, tmp)
 	closer.HomePort = app.HomePort
-	if closer.Main([]string{"home", "--fechar"}) != 0 {
+	if closer.Main([]string{"app", "--fechar"}) != 0 {
 		t.Fatal("a home não atendeu o pedido para fechar")
 	}
 	select {
@@ -143,7 +143,7 @@ func TestSetupRunsApartFromTerminal(t *testing.T) {
 
 // T161 (doc 06 §29.7): "Abrir o cofre com a chave de recuperação", started by
 // the home after "Perdi meu computador", ends on the Cofre page with the next
-// step, without the terminal's path "home → Cofre".
+// step, without the terminal's path "EnvGuard → Cofre".
 func TestRecoverFromHomeNextStep(t *testing.T) {
 	canary := "EGCAN-161rv00aa11bb22"
 	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
@@ -177,7 +177,7 @@ func TestRecoverFromHomeNextStep(t *testing.T) {
 // setup's …/seguir, not only the first: the meta refresh and the link "Ir
 // para a home" may both ask, and the browser keeps the last answer. With a
 // one-shot channel, the second waited until the end and the window showed
-// "A home não abriu".
+// "O EnvGuard não abriu".
 func TestSetupHandoffEveryFollowGetsHome(t *testing.T) {
 	h := &setupHandoff{ready: make(chan struct{}), gone: make(chan struct{}), start: "/projetos"}
 	got := make(chan string, 3)

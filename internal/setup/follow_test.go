@@ -58,7 +58,7 @@ func TestDoneFollowsToHome(t *testing.T) {
 		<-reopened
 		enrollTOTP(t, h, now)
 		_, p := h.post("recovery", url.Values{"action": {"finish"}})
-		if !strings.Contains(p, `<meta http-equiv="refresh" content="1;url=`) || !strings.Contains(p, "/seguir") || !strings.Contains(p, "A home abre nesta janela em seguida") || strings.Contains(p, home) {
+		if !strings.Contains(p, `<meta http-equiv="refresh" content="1;url=`) || !strings.Contains(p, "/seguir") || !strings.Contains(p, "O EnvGuard abre nesta janela em seguida") || strings.Contains(p, home) {
 			t.Errorf("página final sem o redirecionamento para a home: %s", p)
 		}
 		if code, loc := seguir(h.page); code != http.StatusSeeOther || loc != home {
@@ -71,7 +71,7 @@ func TestDoneFollowsToHome(t *testing.T) {
 	select {
 	case <-asked:
 	default:
-		t.Fatal("a rota de seguir não perguntou pela home")
+		t.Fatal("a rota de seguir não perguntou pelo EnvGuard")
 	}
 	// Between the setup and the home: neither a second setup nor a home.
 	if ok, err := askOpen(port, "wsl:Ubuntu"); ok || !errors.Is(err, instance.ErrFinishing) {

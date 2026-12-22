@@ -47,7 +47,7 @@ var GitTimeout = 20 * time.Second
 var ErrNoGit = errors.New("o cofre precisa do git instalado (https://git-scm.com); sem ele, use --no-cofre")
 
 // ErrNoRemote means the vault has no remote configured on this device.
-var ErrNoRemote = errors.New("o cofre não tem remote; conecte um na home: Cofre")
+var ErrNoRemote = errors.New("o cofre não tem remote; conecte um no EnvGuard: Cofre")
 
 // DefaultDir is the vault location for this OS; ENVGUARD_VAULT overrides it.
 func DefaultDir() (string, error) {

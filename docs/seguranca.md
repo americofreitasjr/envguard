@@ -46,7 +46,7 @@ A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 
 ## Atualizações
 
-O workflow de release assina `"envguard <versão>"` + `SHA256SUMS` com uma chave Ed25519 do projeto (biblioteca padrão do Go). A parte pública vai embutida no binário. A home só troca o programa com a assinatura válida, o hash conferido e uma versão mais nova que a instalada, e pede o código ou o login antes. Sem a chave embutida (binário compilado por você), ela só mostra o comando do instalador.
+O workflow de release assina `"envguard <versão>"` + `SHA256SUMS` com uma chave Ed25519 do projeto (biblioteca padrão do Go). A parte pública vai embutida no binário. O EnvGuard só troca o programa com a assinatura válida, o hash conferido e uma versão mais nova que a instalada, e pede o código ou o login antes. Sem a chave embutida (binário compilado por você), ela só mostra o comando do instalador.
 
 ## Mais detalhes
 

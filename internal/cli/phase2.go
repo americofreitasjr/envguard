@@ -119,7 +119,7 @@ func (a *App) releaseFailed(log *audit.Log, reqID string, err error) int {
 func (a *App) failText(err error) string {
 	if errors.Is(err, context.Canceled) {
 		if a.lend != nil {
-			return "cancelada na home"
+			return "cancelada no EnvGuard"
 		}
 		return "cancelada no terminal"
 	}
@@ -232,7 +232,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 		return 1
 	}
 	if keys := enc.PlainKeys(); len(keys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo na home: Projetos → Proteger\n", *file, strings.Join(keys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
 	recips, err := envfile.ParseRecipients(enc.Recipients)

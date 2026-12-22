@@ -63,7 +63,7 @@ func (a *App) initFromHome() int {
 			case errors.As(err, &tagged):
 				fmt.Fprintln(a.stderr(), "erro: "+tagged.terminal())
 			case errors.Is(err, errAlreadyProtected):
-				fmt.Fprintln(a.stderr(), "erro: este projeto já está protegido. Para mudar valores: envguard edit, ou Editar na home (envguard).")
+				fmt.Fprintln(a.stderr(), "erro: este projeto já está protegido. Para mudar valores: envguard edit, ou Editar no EnvGuard (envguard).")
 			default:
 				fmt.Fprintln(a.stderr(), "erro: "+strings.TrimSuffix(err.Error(), ".")+".")
 			}
@@ -75,13 +75,13 @@ func (a *App) initFromHome() int {
 
 func (a *App) runHome(args []string, startPath string) int {
 	stderr := a.stderr()
-	fs := a.flagSet("home")
+	fs := a.flagSet("app")
 	var scan stringList
 	fs.Var(&scan, "scan", "pasta para procurar arquivos .env.enc (pode repetir)")
-	detached := fs.Bool("janela", false, "home já separada do terminal (uso interno)")
-	start := fs.String("inicio", "", "tela em que a home separada abre (uso interno)")
-	closeIt := fs.Bool("fechar", false, "fecha a home aberta")
-	followUp := fs.Bool("seguir-atualizacao", false, "home da versão nova depois de atualizar (uso interno)")
+	detached := fs.Bool("janela", false, "EnvGuard já separado do terminal (uso interno)")
+	start := fs.String("inicio", "", "tela em que o EnvGuard separado abre (uso interno)")
+	closeIt := fs.Bool("fechar", false, "fecha o EnvGuard aberto")
+	followUp := fs.Bool("seguir-atualizacao", false, "versão nova depois de atualizar (uso interno)")
 	if err := a.parseFlags(fs, args); err != nil {
 		return 2
 	}
@@ -160,12 +160,12 @@ func (a *App) reopenedOpenHome(startPath string) bool {
 	if a.tracksWindow() {
 		where = "na janela do EnvGuard"
 	}
-	fmt.Fprintf(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo %s.\n", where)
+	fmt.Fprintf(a.stderr(), "EnvGuard: o EnvGuard já estava aberto; abri de novo %s.\n", where)
 	return true
 }
 
 // serveHome serves the home until it closes: Ctrl+C, the time limit, the
-// window closing (doc 06 §27.7), `envguard home --fechar`, an update or
+// window closing (doc 06 §27.7), `envguard --fechar`, an update or
 // Desinstalar. detached is the home apart from the terminal (home --janela),
 // started because the window is there: its page says so from the start.
 func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
@@ -207,7 +207,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 	aw := &homeAppWindow{a: a, stop: ctx.Done()}
 	inst := install.Current()
 	// The home closes with its window (doc 06 §27.7) or from the terminal
-	// (envguard home --fechar, §27.8).
+	// (envguard --fechar, §27.8).
 	served := make(chan struct{})
 	defer close(served)
 	windowGone := make(chan struct{})
@@ -229,7 +229,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		go func() {
 			switch watch.run(served) {
 			case watchClosed:
-				closedWhy <- "EnvGuard: a janela do EnvGuard fechou; a home encerrou."
+				closedWhy <- "EnvGuard: a janela do EnvGuard fechou; o EnvGuard encerrou."
 				close(windowGone)
 			case watchTimeout:
 				close(windowGone)
@@ -256,7 +256,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		c := cctx
 		ctlMu.Unlock()
 		if err := instance.ServeClose(c, port, inst.ID, a.controlFile(port), func() { askOnce.Do(func() { close(closeAsked) }) }); err != nil {
-			fmt.Fprintf(stderr, "EnvGuard: aviso: fechar pelo terminal (home --fechar) não vai funcionar nesta home: %v\n", err)
+			fmt.Fprintf(stderr, "EnvGuard: aviso: fechar pelo terminal (envguard --fechar) não vai funcionar neste EnvGuard: %v\n", err)
 		}
 	}
 	// After an update, the new version takes the control port (handOver);
@@ -280,7 +280,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		case <-un.stopped:
 		case <-windowGone:
 		case <-closeAsked:
-			closedWhy <- "EnvGuard: a home encerrou a pedido do terminal (home --fechar)."
+			closedWhy <- "EnvGuard: o EnvGuard encerrou a pedido do terminal (envguard --fechar)."
 		case <-served:
 			return
 		}
@@ -439,9 +439,9 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		v, handed := hu.installed, hu.handed
 		hu.mu.Unlock()
 		if handed {
-			fmt.Fprintf(stderr, "EnvGuard: esta home encerrou; a versão %s continua na mesma janela, separada deste terminal. Para fechar por aqui: %s home --fechar\n", v, instance.Command())
+			fmt.Fprintf(stderr, "EnvGuard: esta versão encerrou; a versão %s continua na mesma janela, separada deste terminal. Para fechar pelo terminal: %s --fechar\n", v, instance.Command())
 		} else {
-			fmt.Fprintf(stderr, "EnvGuard: atualizado para %s. Abra a home de novo: %s\n", v, instance.Command())
+			fmt.Fprintf(stderr, "EnvGuard: atualizado para %s. Abra o EnvGuard de novo: %s\n", v, instance.Command())
 		}
 	default:
 	}

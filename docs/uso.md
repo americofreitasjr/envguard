@@ -2,9 +2,9 @@
 
 Passo a passo com imagens de cada tela e todos os casos de uso: [Manual funcional](manual/README.md).
 
-Tudo o que não é rodar um comando acontece na **home**: rode `envguard` num terminal fora do agente de IA. A página fica em `127.0.0.1`, num endereço que só aquele terminal conhece, e fecha quando o terminal fecha (ou depois de 30 minutos, com aviso dois minutos antes). Rodar `envguard` de novo, com a home aberta, só traz a aba de volta.
+Tudo o que não é rodar um comando acontece no **EnvGuard**: rode `envguard` num terminal fora do agente de IA. A página fica em `127.0.0.1`, num endereço que só aquele terminal conhece, e fecha quando o terminal fecha (ou depois de 30 minutos, com aviso dois minutos antes). Rodar `envguard` de novo, com o EnvGuard aberto, só traz a aba de volta.
 
-No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. O EnvGuard do Windows e o do WSL são dois computadores para ele, cada um com a sua home.
+No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. O EnvGuard do Windows e o do WSL são dois computadores para ele, cada um com o seu EnvGuard.
 
 ## O que pede aprovação
 
@@ -23,7 +23,7 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 
 ## Projetos
 
-- **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). A home mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ela oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido.
+- **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). O EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ela oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido.
 - **Enviar arquivos:** no mesmo modal, aba *Enviar arquivos*, escolha (ou arraste) um ou vários `.env`, até 20 de até 256 KB. Cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Na tela seguinte, confira a **tag** de cada um (sugerida pelo nome: `dev`, `hml`, `prd`…) e, se quiser, o projeto. Sem projeto, o arquivo fica em **A organizar**. Depois, apague os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
 - **A organizar:** os arquivos enviados que ainda não têm projeto, já cifrados. **Ligar a um projeto…** move o arquivo para a pasta do projeto no cofre, sem decifrar. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
 - **Excluir…:** na linha de um arquivo, exclui só aquele; no botão do topo, você marca vários (nada vem marcado) e digita "excluir N" para confirmar. Pede autenticação completa. Do cofre, os arquivos saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git. Para reimportar, use *Enviar arquivos*.
@@ -39,7 +39,7 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 
 O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\cofre` no Windows, `~/.local/share/envguard/cofre` no Linux e WSL, `~/Library/Application Support/envguard/cofre` no macOS. Cada projeto fica num caminho derivado do remote git dele (`github.com/voce/api/.env.enc`), igual em qualquer computador; um projeto sem remote fica em `local/<nome>`, e você escolhe a pasta dele em cada computador.
 
-- **Repositório privado:** em **Cofre → Conectar repositório**. Cada mudança vira um commit (só a operação e o caminho, nunca nomes ou valores) e é enviada; a home sincroniza ao abrir. Sem repositório, perder o computador leva os arquivos junto.
+- **Repositório privado:** em **Cofre → Conectar repositório**. Cada mudança vira um commit (só a operação e o caminho, nunca nomes ou valores) e é enviada; o EnvGuard sincroniza ao abrir. Sem repositório, perder o computador leva os arquivos junto.
 - **Conflito:** se a mesma variável mudou em dois computadores, a sincronização para e mostra o arquivo e a variável, sem valores. Escolha o lado na página Cofre.
 - **Mover:** um `.env.enc` antigo dentro do projeto continua valendo e tem precedência; **Mover** o leva para o cofre.
 - **Remover do cofre:** para um projeto encerrado. Exporte antes, se ainda precisar dos valores.
@@ -47,7 +47,7 @@ O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\co
 ## Outro computador
 
 1. No computador novo, rode `envguard` e escolha **Já uso o EnvGuard em outro computador**, com o endereço do repositório do cofre.
-2. No computador antigo, abra a home → **Cofre → Dar acesso a outro computador**, cole a chave que o novo mostrou e aprove. Confira o final da chave na aprovação: só autorize se você acabou de colá-la.
+2. No computador antigo, abra o EnvGuard → **Cofre → Dar acesso a outro computador**, cole a chave que o novo mostrou e aprove. Confira o final da chave na aprovação: só autorize se você acabou de colá-la.
 3. No novo, **Sincronizar**.
 
 **Tirar acesso** (computador vendido ou perdido): na lista de computadores com acesso. Ele deixa de abrir as próximas versões, mas os valores que já passaram por ele podem ter sido copiados: troque as credenciais na origem.
@@ -63,7 +63,7 @@ A chave de recuperação é criada no último passo da configuração, em `Downl
 ## Configuração
 
 - **Sem novo código por:** depois de um código ou login, `run` e `edit` pedem só o clique, por até 8 horas. O padrão é a cada pedido. Nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar. Nunca vale para dar acesso, exportar ou mudar a configuração.
-- **Versão:** a home verifica atualização ao abrir (pode ser desligado; a consulta revela ao GitHub o seu IP). **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre a home. A versão anterior fica como `envguard.old`.
+- **Versão:** o EnvGuard verifica atualização ao abrir (pode ser desligado; a consulta revela ao GitHub o seu IP). **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre o EnvGuard. A versão anterior fica como `envguard.old`.
 - **Desinstalar:** veja [Instalação e desinstalação](instalacao.md#desinstalação).
 
 ## Auditoria

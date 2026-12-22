@@ -446,13 +446,13 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 {{else if and .Wait .Wait.Waiting}}<div class="state" data-eg="acompanhar">
 <h2>Esperando o acesso do {{.Wait.Side}}{{if .Wait.Where}} ({{.Wait.Where}}){{end}}</h2>
-<p>Na home do {{.Wait.Side}}, confira o final da chave e clique em <b>Dar acesso</b>. Esta página continua sozinha.</p>
+<p>No EnvGuard do {{.Wait.Side}}, confira o final da chave e clique em <b>Dar acesso</b>. Esta página continua sozinha.</p>
 <label class="k" for="minha-chave-w">Chave deste computador (pública, não é segredo)</label>
 <input id="minha-chave-w" class="keybox" type="text" readonly value="{{.Vault.Device}}">
 </div>
 {{else if and .Wait .Wait.Expired .Vault.NoAccess}}<div class="state warn">
 <h2>O acesso do {{.Wait.Side}}{{if .Wait.Where}} ({{.Wait.Where}}){{end}} ainda não chegou</h2>
-<p>Esta página parou de conferir sozinha. Na home do {{.Wait.Side}}, confira o final da chave e clique em <b>Dar acesso</b>; depois, aqui, clique em <b>Sincronizar</b>.</p>
+<p>Esta página parou de conferir sozinha. No EnvGuard do {{.Wait.Side}}, confira o final da chave e clique em <b>Dar acesso</b>; depois, aqui, clique em <b>Sincronizar</b>.</p>
 <label class="k" for="minha-chave-e">Chave deste computador (pública, não é segredo)</label>
 <input id="minha-chave-e" class="keybox" type="text" readonly value="{{.Vault.Device}}">
 </div>
@@ -461,7 +461,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <p>Cada computador tem a própria chave. Para este abrir o cofre, o computador que já lê precisa dar acesso a ele.</p>
 <label class="k" for="minha-chave">Chave deste computador (pública, não é segredo)</label>
 <input id="minha-chave" class="keybox" type="text" readonly value="{{.Vault.Device}}">
-<p>1. Copie a chave acima. 2. No outro computador, abra a home → Cofre → <b>Dar acesso a outro computador</b>, cole e aprove. 3. Aqui, clique em <b>Sincronizar</b>.</p>
+<p>1. Copie a chave acima. 2. No outro computador, abra o EnvGuard → Cofre → <b>Dar acesso a outro computador</b>, cole e aprove. 3. Aqui, clique em <b>Sincronizar</b>.</p>
 <p class="note">Perdeu o outro computador? Rode <code>envguard</code> e escolha <b>Perdi meu computador</b>: a chave de recuperação abre o cofre.</p>
 </div>
 {{else if not .Vault.Remote}}<div class="state warn">
@@ -475,7 +475,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 {{else if .Vault.Checking}}<div class="state" data-eg="acompanhar">
 <h2>Conferindo o envio…</h2>
-<p>Há {{if eq .Vault.Pending 1}}1 alteração{{else}}{{.Vault.Pending}} alterações{{end}} feita{{if ne .Vault.Pending 1}}s{{end}} fora da home que o repositório ainda não recebeu. Em instantes esta página mostra se falta enviar.</p>
+<p>Há {{if eq .Vault.Pending 1}}1 alteração{{else}}{{.Vault.Pending}} alterações{{end}} feita{{if ne .Vault.Pending 1}}s{{end}} fora do EnvGuard que o repositório ainda não recebeu. Em instantes esta página mostra se falta enviar.</p>
 </div>
 {{else if .Vault.Pending}}<div class="state warn">
 <h2>{{if eq .Vault.Pending 1}}1 alteração ainda não enviada{{else}}{{.Vault.Pending}} alterações ainda não enviadas{{end}}</h2>
@@ -508,7 +508,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .Vault.Exists}}{{if not .Vault.Remote}}{{template "conectar" .}}{{end}}
 
 {{if .Vault.Readable}}<div class="modal{{if eq .Reopen "dar-acesso"}} open{{end}}" id="dar-acesso" role="dialog" aria-labelledby="dar-t"><div class="box">
-<div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra a home → Configuração e copie a chave dele.</p></div><a class="x" href="{{if eq .Reopen "dar-acesso"}}{{.Base}}/cofre{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="dar-t">Dar acesso a outro computador</h2><p>No outro computador, abra o EnvGuard → Configuração e copie a chave dele.</p></div><a class="x" href="{{if eq .Reopen "dar-acesso"}}{{.Base}}/cofre{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
 {{if eq .Reopen "dar-acesso"}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <form method="post" action="{{.Base}}/cofre/acesso" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 {{if and .GrantKey (ne .Reopen "dar-acesso")}}<p class="note" style="margin:0">Pedido do outro lado deste computador ({{.GrantName}}). Confira o final da chave com o que aparece lá.</p>{{end}}
@@ -565,12 +565,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="crow"><div class="grow"><b>EnvGuard {{.Current}}</b><div>Executável do {{.Which}}.{{if .Checking}} Verificando…{{else if .Error}} {{.Error}}{{else if .Latest}} A versão <b>{{.Latest}}</b> está disponível.{{else if .Checked}} Esta é a versão mais nova.{{end}}</div></div>
 {{if and .Latest .CanInstall}}<a class="btn primary" href="#atualizar">Atualizar para {{.Latest}}</a>{{else}}<form method="post" action="{{$.Base}}/atualizacao/verificar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Verificar atualização</button></form>{{end}}</div>
 {{if and .Latest (not .CanInstall)}}<div class="crow"><div class="grow"><b>Para atualizar</b><div>Esta versão não confere assinatura sozinha. Rode num terminal fora do agente de IA:</div><pre>{{.Command}}</pre></div></div>{{end}}
-<div class="crow"><div class="grow"><b>Verificar ao abrir a home</b><div>A consulta vai ao GitHub e revela a ele o seu IP e que você usa o EnvGuard. Nada é guardado.</div></div>
+<div class="crow"><div class="grow"><b>Verificar ao abrir o EnvGuard</b><div>A consulta vai ao GitHub e revela a ele o seu IP e que você usa o EnvGuard. Nada é guardado.</div></div>
 <form method="post" action="{{$.Base}}/atualizacao/ao-abrir"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="ligar" value="{{if .CheckOnOpen}}0{{else}}1{{end}}"><button class="btn ghost" type="submit">{{if .CheckOnOpen}}Desligar{{else}}Ligar{{end}}</button></form></div>
 </section>
 {{if and .Latest .CanInstall}}<div class="modal" id="atualizar" role="dialog" aria-labelledby="atualizar-t"><div class="box">
 <div class="top"><div><h2 id="atualizar-t">Atualizar para {{.Latest}}</h2><p>Troca o programa que protege os segredos, então pede {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
-<ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6"><li>Baixa o executável do {{.Which}} e confere o hash e a <b>assinatura</b> do EnvGuard. Sem assinatura válida, nada é trocado.</li><li>A versão atual fica guardada como <span class="mono">envguard.old</span> (voltar atrás: veja a documentação).</li><li>A home fecha e reabre sozinha na versão nova.{{if eq .Which "WSL" "Windows"}} O outro executável (Windows ou WSL) se atualiza pela home dele.{{end}}</li></ul>
+<ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6"><li>Baixa o executável do {{.Which}} e confere o hash e a <b>assinatura</b> do EnvGuard. Sem assinatura válida, nada é trocado.</li><li>A versão atual fica guardada como <span class="mono">envguard.old</span> (voltar atrás: veja a documentação).</li><li>O EnvGuard fecha e reabre sozinho na versão nova.{{if eq .Which "WSL" "Windows"}} O outro executável (Windows ou WSL) se atualiza pelo EnvGuard dele.{{end}}</li></ul>
 <form method="post" action="{{$.Base}}/atualizacao/instalar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Atualizar</button></form>
 </div></div>{{end}}{{end}}
 {{with .AppWindow}}<section id="janela"><h2>Janela</h2>
@@ -589,10 +589,10 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else}}<div class="crow"><div class="grow"><b>Avisos de aprovação</b><div>Quando um <code>envguard run</code> ou <code>edit</code> do terminal pede aprovação, o {{if eq .Where "Linux"}}Linux{{else}}Windows{{end}} mostra um aviso do EnvGuard com o projeto e o arquivo, nunca os valores. Clicar no aviso abre o pedido; aprovar continua sendo na janela.</div></div>
 {{if .On}}<span class="tag ok">ligados</span>{{else}}<span class="tag">desligados</span>{{end}}
 <form method="post" action="{{$.Base}}/avisos/ligar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="ligar" value="{{if .On}}0{{else}}1{{end}}"><button class="btn ghost" type="submit">{{if .On}}Desligar{{else}}Ligar{{end}}</button></form></div>
-{{if .CanRegisterWSL}}<div class="crow"><div class="grow"><b>Avisos do Windows</b><div>{{if .FromWSL}}Registrados: o atalho EnvGuard do menu Iniciar abre a home deste WSL.{{else}}O EnvGuard não está instalado no Windows. Para os avisos aparecerem, registre o EnvGuard no Windows: cria o atalho EnvGuard no menu Iniciar (que também abre a home) e o link que abre o pedido.{{end}}</div></div>
+{{if .CanRegisterWSL}}<div class="crow"><div class="grow"><b>Avisos do Windows</b><div>{{if .FromWSL}}Registrados: o atalho EnvGuard do menu Iniciar abre o EnvGuard deste WSL.{{else}}O EnvGuard não está instalado no Windows. Para os avisos aparecerem, registre o EnvGuard no Windows: cria o atalho EnvGuard no menu Iniciar (que também abre o EnvGuard) e o link que abre o pedido.{{end}}</div></div>
 {{if .FromWSL}}<span class="tag ok">registrados</span>{{else}}<form method="post" action="{{$.Base}}/avisos/windows"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Ligar avisos do Windows</button></form>{{end}}</div>
 {{else if and (ne .Where "Linux") (not .Registered)}}<div class="crow"><div class="grow alert" style="margin:0">O atalho EnvGuard do menu Iniciar não foi encontrado; sem ele, o Windows não mostra os avisos. Instale de novo com o install.ps1.</div></div>{{end}}
-{{if .OldWSL}}<div class="crow"><div class="grow note" style="margin:0">Este WSL é a versão antiga, que vem com o Windows: o atalho EnvGuard abre a home junto com uma janela de terminal. Para abrir sem terminal, rode no PowerShell <code>wsl --update</code> e abra a home de novo (o atalho se refaz sozinho).</div></div>{{end}}
+{{if .OldWSL}}<div class="crow"><div class="grow note" style="margin:0">Este WSL é a versão antiga, que vem com o Windows: o atalho EnvGuard abre o EnvGuard junto com uma janela de terminal. Para abrir sem terminal, rode no PowerShell <code>wsl --update</code> e abra o EnvGuard de novo (o atalho se refaz sozinho).</div></div>{{end}}
 <div class="crow"><div class="grow"><b>Mostrar um aviso</b><div>Um aviso de exemplo, sem pedido nenhum, para conferir que o {{if eq .Where "Linux"}}sistema{{else}}Windows{{end}} deixa o EnvGuard avisar.</div></div>
 <form method="post" action="{{$.Base}}/avisos/testar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Mostrar um aviso</button></form></div>{{end}}
 </section>{{end}}
@@ -650,13 +650,13 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="actions"><button class="btn danger" type="submit">Remover tudo</button></div></form>
 </section>
 {{if .Projects}}<section><h2>Projetos que ainda usam o EnvGuard</h2>
-<p class="sub" style="margin:0 0 10px">Sem o programa, tire o <span class="mono">envguard run --</span> dos scripts (a home não edita o package.json). O hook impede o commit de um .env por engano; sem ele, essa proteção sai. Sem o programa, o hook avisa e deixa o commit seguir.</p>
+<p class="sub" style="margin:0 0 10px">Sem o programa, tire o <span class="mono">envguard run --</span> dos scripts (o EnvGuard não edita o package.json). O hook impede o commit de um .env por engano; sem ele, essa proteção sai. Sem o programa, o hook avisa e deixa o commit seguir.</p>
 {{if ge .Hooks 2}}<form method="post" action="{{$.Base}}/desinstalar/hooks" class="actions" style="margin:0 0 10px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Remover todos os hooks</button></form>{{end}}
 {{range .Projects}}<div class="crow"><div class="grow"><b class="mono">{{.Dir}}</b><div>{{if .Scripts}}package.json usa envguard run{{end}}{{if and .Scripts .Hook}} · {{end}}{{if .Hook}}hook de pre-commit{{end}}</div></div>
 {{if .Hook}}<form method="post" action="{{$.Base}}/desinstalar/hook"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pasta" value="{{.Dir}}"><button class="btn" type="submit">Remover hook</button></form>{{end}}</div>{{end}}
 </section>{{end}}
 <section><h2>Fica com você</h2>
-<p class="sub" style="margin:0 0 14px">{{if $.Status.TOTP}}O repositório do cofre é apagado por você, no GitHub (ou onde estiver o cofre).{{else}}O repositório do cofre e o acesso do Google são apagados por você, no GitHub (ou onde estiver o cofre) e em <span class="mono">myaccount.google.com/connections</span>.{{end}} {{if .OtherSide}}O EnvGuard do {{.OtherSide}} continua instalado e com acesso ao cofre. Para tirar o acesso dele, desinstale por lá, ou use Cofre → Tirar acesso aqui. {{else if eq .Which "WSL" "Windows"}}O EnvGuard do {{if eq .Which "WSL"}}Windows{{else}}WSL{{end}}, se houver, se desinstala pela home dele; se ele tiver acesso ao cofre, use Cofre → Tirar acesso aqui. {{end}}{{if $.Status.Windows}}Se você ligou a cópia no Visualizador de Eventos, o registro dela sai com <span class="mono">Remove-EventLog -Source EnvGuard</span> num PowerShell de administrador.{{end}}</p>
+<p class="sub" style="margin:0 0 14px">{{if $.Status.TOTP}}O repositório do cofre é apagado por você, no GitHub (ou onde estiver o cofre).{{else}}O repositório do cofre e o acesso do Google são apagados por você, no GitHub (ou onde estiver o cofre) e em <span class="mono">myaccount.google.com/connections</span>.{{end}} {{if .OtherSide}}O EnvGuard do {{.OtherSide}} continua instalado e com acesso ao cofre. Para tirar o acesso dele, desinstale por lá, ou use Cofre → Tirar acesso aqui. {{else if eq .Which "WSL" "Windows"}}O EnvGuard do {{if eq .Which "WSL"}}Windows{{else}}WSL{{end}}, se houver, se desinstala pelo EnvGuard dele; se ele tiver acesso ao cofre, use Cofre → Tirar acesso aqui. {{end}}{{if $.Status.Windows}}Se você ligou a cópia no Visualizador de Eventos, o registro dela sai com <span class="mono">Remove-EventLog -Source EnvGuard</span> num PowerShell de administrador.{{end}}</p>
 </section>
 </div>{{end}}
 

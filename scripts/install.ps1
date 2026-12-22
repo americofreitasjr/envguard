@@ -104,7 +104,7 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
       $lnk = $shell.CreateShortcut((Join-Path $place "$nome.lnk"))
       if ($wtarget) {
         $lnk.TargetPath = $wtarget
-        $lnk.Arguments = 'home'
+        $lnk.Arguments = 'app'
       } else {
         $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
         $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home || pause'

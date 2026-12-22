@@ -36,7 +36,7 @@ func TestRunDefault(t *testing.T) {
 	out := app.Stdout.(interface{ String() string })
 
 	mustRun(t, app, 1, "run", "--", "cmd")
-	if req != nil || !strings.Contains(out.String(), "marque um padrão na home: Projetos → Usar como padrão") {
+	if req != nil || !strings.Contains(out.String(), "marque um padrão no EnvGuard: Projetos → Usar como padrão") {
 		t.Fatal("sem padrão e sem .env.enc: deveria sugerir marcar um padrão")
 	}
 

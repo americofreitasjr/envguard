@@ -166,7 +166,7 @@ func openTestHomeWith(t *testing.T, n int, remote, local bool, block ...string) 
 	app.OpenBrowser = func(u string) error { homes <- u; return nil }
 	t.Setenv("ENVGUARD_BROWSER_PROFILE", t.TempDir())
 	done := make(chan int, 1)
-	go func() { done <- app.Main([]string{"home", "--scan", h.work}) }()
+	go func() { done <- app.Main([]string{"app", "--scan", h.work}) }()
 	select {
 	case h.url = <-homes:
 	case <-time.After(10 * time.Second):
@@ -176,7 +176,7 @@ func openTestHomeWith(t *testing.T, n int, remote, local bool, block ...string) 
 		h.release()
 		closer, _, _ := newTestApp(t, tmp)
 		closer.HomePort = app.HomePort
-		_ = closer.Main([]string{"home", "--fechar"})
+		_ = closer.Main([]string{"app", "--fechar"})
 		select {
 		case <-done:
 		case <-time.After(20 * time.Second):
@@ -529,7 +529,7 @@ func TestHomeSnapshotSeesOutsideChanges(t *testing.T) {
 		t.Fatalf("a página chamou o git %d vez(es)", n)
 	}
 	if !strings.Contains(page, "alterado fora do EnvGuard") {
-		t.Fatal("a mudança feita fora da home não apareceu depois de uma rodada")
+		t.Fatal("a mudança feita fora do EnvGuard não apareceu depois de uma rodada")
 	}
 }
 

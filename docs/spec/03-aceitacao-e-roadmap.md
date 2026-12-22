@@ -304,7 +304,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T216 | Proteger uma pasta com `.env` cujas variáveis o arquivo protegido já tem (doc 06 §38) | O plano diz "N novas, M substituídas" e os nomes antes de mudar algo; sem marcar a troca, nada muda; nenhum valor aparece |
 | T217 | Desinstalar tira a linha do PATH do `~/.bashrc`/`~/.zshrc` (doc 06 §30.2, issue #30) | Uma cópia do arquivo como estava fica em `<arquivo>.envguard-antes`, com a mesma permissão, e não é trocada depois; o novo conteúdo entra por troca atômica; sem poder gravar, o arquivo fica intacto; nenhum temporário sobra; a suíte falha se mexer nos arquivos de início do shell reais |
 | T218 | `run` aprovado (issue #31) | Antes de o comando rodar, o terminal mostra "EnvGuard: aprovado. Rodando <comando> com N variáveis de <arquivo>.", só com nomes e contagem, nunca valores; negado não mostra essa linha |
-| T219–T236 | App EnvGuard: janela própria, aprovação simples e celular (doc 06 §39, proposta de 21/12/2026) | Detalhados no doc 06 §39.7; viram linhas próprias quando a proposta for aprovada |
+| T219 | Nenhum texto para o usuário diz "home" (doc 06 §39.1) | `TestNoJargonInUserText` recusa "home" fora de caminhos (`/home/…`) e do arquivo `home.log` |
+| T220 | `envguard app` abre o EnvGuard; `envguard app --fechar` e `envguard --fechar` fecham (doc 06 §39.1) | `TestT220AppAndCloseFromTerminal`, e os testes da home passam a abrir com `app` |
+| T221 | `envguard home` é recusado com a sugestão `envguard app`; atalhos antigos e a troca de versão ainda chegam como `home` e abrem (doc 06 §39.1) | `TestT221HomeRefusedWithSuggestion`, `TestLegacyHomeCall`, `TestShortcutRunsHome` |
+| T222–T236 | App EnvGuard: janela própria, aprovação simples e celular (doc 06 §39, aprovada em 21/12/2026) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código
 

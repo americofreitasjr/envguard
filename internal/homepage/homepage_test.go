@@ -1539,7 +1539,7 @@ func TestT169ProtectBox(t *testing.T) {
 	s, dir, _ := setup(t)
 	s.ProtectPlan = func(d string) (ProtectPlan, error) { return ProtectPlan{Dir: d, Steps: []string{"Cifrar"}}, nil }
 	box := ProtectedBox{Name: "loja-api", Command: "cd ~/src/loja-api && envguard run prd -- <comando>",
-		Notes: []string{"Loja-api · .env.enc no cofre, com 3 variáveis.", "O cofre ainda não tem cópia fora deste computador. Conecte um repositório privado na home: Cofre."}}
+		Notes: []string{"Loja-api · .env.enc no cofre, com 3 variáveis.", "O cofre ainda não tem cópia fora deste computador. Conecte um repositório privado no EnvGuard: Cofre."}}
 	s.Protect = func(string) (string, error) { return box.String(), nil }
 	u, stop := serve(t, s)
 	defer stop()

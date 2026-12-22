@@ -320,12 +320,12 @@ func WindowsRegistration(exe string) Registration {
 	dir := cli[:strings.LastIndexAny(cli, `/\`)+1]
 	r := Registration{Icon: dir + "envguard.ico"}
 	if win != "" && exists(win) {
-		r.Target, r.Args = win, "home"
+		r.Target, r.Args = win, "app"
 		r.Command = `"` + win + `" __abrir "%1"`
 		return r
 	}
 	r.Target = `C:\Windows\System32\cmd.exe`
-	r.Args = `/c title ` + instance.Display() + ` - feche para encerrar & "` + cli + `" home || pause`
+	r.Args = `/c title ` + instance.Display() + ` - feche para encerrar & "` + cli + `" app || pause`
 	r.Command = `"` + cli + `" __abrir "%1"`
 	return r
 }
@@ -352,6 +352,56 @@ func ShortcutUsesTerminal(path string) bool {
 		u = append(u, c, 0)
 	}
 	return bytes.Contains(low, u)
+}
+
+// ShortcutRunsHome says whether the shortcut at path runs the command
+// `home`, which left with the home (doc 06 §39.1): a shortcut made by an
+// older version, to be rewritten with `app`. Like ShortcutUsesTerminal, it
+// reads the .lnk and runs nothing; "home" inside a path (/home/ana) does not
+// count.
+func ShortcutRunsHome(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() > 1<<20 {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	return runsHome(bytes.ToLower(b), 1) || runsHome(bytes.ToLower(b), 2)
+}
+
+// runsHome looks for the word home in b, written with width bytes per
+// character (1 for text, 2 for the UTF-16 of the .lnk), not next to a slash.
+func runsHome(b []byte, width int) bool {
+	word := make([]byte, 0, 4*width)
+	for _, c := range []byte("home") {
+		word = append(word, c)
+		if width == 2 {
+			word = append(word, 0)
+		}
+	}
+	isPathChar := func(i int) bool {
+		if i < 0 || i+width > len(b) {
+			return false
+		}
+		c := b[i]
+		if width == 2 && b[i+1] != 0 {
+			return false
+		}
+		return c == '/' || c == '\\' || (c >= 'a' && c <= 'z') || c == '.' || c == '-' || c == '_'
+	}
+	for i := 0; ; {
+		j := bytes.Index(b[i:], word)
+		if j < 0 {
+			return false
+		}
+		at := i + j
+		if !isPathChar(at-width) && !isPathChar(at+len(word)) {
+			return true
+		}
+		i = at + width
+	}
 }
 
 // WSLGWindowsPath is where the WSL from the Microsoft Store installs
@@ -381,7 +431,7 @@ func WSLRegistration(winIconDir, distro, exe, wslg string) Registration {
 		return Registration{
 			Icon:    winIconDir + `\envguard.ico`,
 			Target:  wslg,
-			Args:    `-d ` + winArg(distro) + ` -e ` + winArg(exe) + ` home --janela`,
+			Args:    `-d ` + winArg(distro) + ` -e ` + winArg(exe) + ` app --janela`,
 			Command: run + ` __abrir "%1"`,
 		}
 	}
@@ -390,7 +440,7 @@ func WSLRegistration(winIconDir, distro, exe, wslg string) Registration {
 	return Registration{
 		Icon:    winIconDir + `\envguard.ico`,
 		Target:  cmdExe,
-		Args:    `/c title EnvGuard - feche para encerrar & ` + wsl + ` -d ` + winArg(distro) + ` -e ` + winArg(exe) + ` home || pause`,
+		Args:    `/c title EnvGuard - feche para encerrar & ` + wsl + ` -d ` + winArg(distro) + ` -e ` + winArg(exe) + ` app || pause`,
 		Command: `"` + wsl + `" -d ` + winArg(distro) + ` -e ` + winArg(exe) + ` __abrir "%1"`,
 	}
 }

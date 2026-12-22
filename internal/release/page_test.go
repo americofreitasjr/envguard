@@ -145,8 +145,8 @@ func TestApprovePageConfigChange(t *testing.T) {
 	}
 	d := pageData(req, "x", "y")
 	d.Back = testHome
-	if page := renderPage(t, d); !strings.Contains(page, "pedido pela home, nesta janela") {
-		t.Error("intervalo pela home sem dizer de onde veio")
+	if page := renderPage(t, d); !strings.Contains(page, "pedido pelo EnvGuard, nesta janela") {
+		t.Error("intervalo pelo EnvGuard sem dizer de onde veio")
 	}
 }
 
@@ -161,7 +161,7 @@ func TestApprovePageBackLink(t *testing.T) {
 	}
 	d.Back = testHome
 	page := renderPage(t, d)
-	for _, want := range []string{">Negar e voltar</button>", "Se não foi você, negue.", `action="/a/abc/deny"`, ">PEDIDO<", "Editar dev.env.enc · loja-api", "pedido pela home, nesta janela", `data-volta="` + testHome + `"`, "Projeto</div><div class=\"v\">loja-api"} {
+	for _, want := range []string{">Negar e voltar</button>", "Se não foi você, negue.", `action="/a/abc/deny"`, ">PEDIDO<", "Editar dev.env.enc · loja-api", "pedido pelo EnvGuard, nesta janela", `data-volta="` + testHome + `"`, "Projeto</div><div class=\"v\">loja-api"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("página sem %q", want)
 		}

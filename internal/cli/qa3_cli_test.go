@@ -120,7 +120,7 @@ func TestHelpTexts(t *testing.T) {
 	for cmd, page := range retired {
 		out.Reset()
 		mustRun(t, app, 0, "help", cmd)
-		if s := out.String(); !strings.HasPrefix(s, "Este comando sai do terminal numa próxima versão; use a home (envguard) → "+page) {
+		if s := out.String(); !strings.HasPrefix(s, "Este comando sai do terminal numa próxima versão; use o EnvGuard (envguard) → "+page) {
 			t.Errorf("help %s sem aviso de saída: %q", cmd, s)
 		}
 	}

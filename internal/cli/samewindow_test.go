@@ -109,7 +109,7 @@ func TestSameWindowFromHome(t *testing.T) {
 			t.Fatalf("a home não mostrou %q", result)
 		}
 		if strings.Contains(body, "ENVGUARD_CANARY") {
-			t.Fatal("a home mostra valor")
+			t.Fatal("o EnvGuard mostra valor")
 		}
 	}
 
@@ -146,7 +146,7 @@ func TestSameWindowFromHome(t *testing.T) {
 		t.Fatal("o editor não abriu na variável clicada")
 	}
 	code, body = post(t, c, editor+"/cancel", url.Values{"csrf": {edCSRF}})
-	if m := backRefresh.FindStringSubmatch(body); code != http.StatusOK || m == nil || html.UnescapeString(m[1]) != back || !strings.Contains(body, "Voltar à home") {
+	if m := backRefresh.FindStringSubmatch(body); code != http.StatusOK || m == nil || html.UnescapeString(m[1]) != back || !strings.Contains(body, "Voltar ao EnvGuard") {
 		t.Fatalf("Cancelar no editor não voltou à home (%d): %s", code, body)
 	}
 	backHome("Edição cancelada")

@@ -470,7 +470,7 @@ func TestHomeCancelFreesStuckAction(t *testing.T) {
 	csrf := csrfRe.FindStringSubmatch(body)[1]
 	resp, _ := c.PostForm(u+"/editar", url.Values{"csrf": {csrf}, "editar": {enc}})
 	resp.Body.Close()
-	if b := postFollow(t, u+"/operacao/cancelar", url.Values{"csrf": {csrf}, "pagina": {"/projetos"}}); !strings.Contains(b, "A home foi liberada") {
+	if b := postFollow(t, u+"/operacao/cancelar", url.Values{"csrf": {csrf}, "pagina": {"/projetos"}}); !strings.Contains(b, "O EnvGuard foi liberado") {
 		t.Fatal("cancelar não liberou a home")
 	}
 	s.mu.Lock()

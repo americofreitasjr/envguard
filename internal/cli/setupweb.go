@@ -33,7 +33,7 @@ func (a *App) setupWeb(detached bool) int {
 	}
 	if _, err := os.Stat(path); err == nil {
 		fmt.Fprintf(stderr, "erro: este computador já está configurado (%s)\n", path)
-		fmt.Fprintln(stderr, "Para o cofre, abra a home (envguard) → Cofre.")
+		fmt.Fprintln(stderr, "Para o cofre, abra o EnvGuard (envguard) → Cofre.")
 		return 1
 	}
 	if !detached && a.givesTerminalBack() {
@@ -222,7 +222,7 @@ func (a *App) setupWebHere(path string, detached bool) int {
 				return a.recoverFromHome(w, with, key, rotate)
 			},
 		}
-		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: aprove a abertura do cofre com a chave de recuperação.")
+		return a.openHomeAt("/cofre", "Abrindo o EnvGuard no Cofre: aprove a abertura do cofre com a chave de recuperação.")
 	case res.RecoverWith != "" || len(res.RecoverKey) > 0:
 		key := newHeldKey(res.RecoverKey)
 		code := 0
@@ -237,18 +237,18 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		}
 		// The next step is on the Cofre page: take the access of the lost
 		// computer (novo 21 da terceira rodada de QA).
-		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: em Computadores com acesso, tire o acesso do computador perdido.")
+		return a.openHomeAt("/cofre", "Abrindo o EnvGuard no Cofre: em Computadores com acesso, tire o acesso do computador perdido.")
 	case res.SameVault && res.AccessError == "" && srv.SameVault != nil:
 		// The home of this process opens on the Cofre and waits for the
 		// access, syncing by itself (doc 06 §35.2, decision 78).
-		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). A home do %s abriu em Cofre → Dar acesso: confira o final da chave e aprove; a home deste lado espera o acesso.\n", res.VaultRemote, res.VaultFiles, srv.SameVault.Side)
+		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). O EnvGuard do %s abriu em Cofre → Dar acesso: confira o final da chave e aprove; o EnvGuard deste lado espera o acesso.\n", res.VaultRemote, res.VaultFiles, srv.SameVault.Side)
 		a.accessWait = &accessWait{side: srv.SameVault.Side, where: srv.SameVault.Where}
-		return a.openHomeAt("/cofre", "Abrindo a home no Cofre: ela espera o acesso e continua sozinha.")
+		return a.openHomeAt("/cofre", "Abrindo o EnvGuard no Cofre: ele espera o acesso e continua sozinha.")
 	case res.VaultRemote != "":
-		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, home → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
+		fmt.Fprintf(stdout, "Cofre trazido de %s (%d arquivos). Falta dar acesso a este computador: no outro, EnvGuard → Cofre → Dar acesso.\n", res.VaultRemote, res.VaultFiles)
 	}
 	if res.ConnectTo != "" && res.VaultError == "" {
-		fmt.Fprintf(stdout, "Cofre novo, com a cópia em %s; se o envio falhar, a home mostra Tentar de novo.\n", res.ConnectTo)
+		fmt.Fprintf(stdout, "Cofre novo, com a cópia em %s; se o envio falhar, o EnvGuard mostra Tentar de novo.\n", res.ConnectTo)
 	}
 	if res.RecoveryPath != "" && !res.RecoveryDeleted {
 		fmt.Fprintf(stdout, "Chave de recuperação em %s: copie para fora deste computador e apague daqui.\n", res.RecoveryPath)
@@ -283,7 +283,7 @@ func setupGit(job func()) {
 // whoever started from the shortcut has no terminal to type envguard in. The
 // fixed port is free again: the setup closed it before returning.
 func (a *App) openHomeAfterSetup() int {
-	return a.openHomeAt("", "Abrindo a home (lá, Proteger um projeto).")
+	return a.openHomeAt("", "Abrindo o EnvGuard (lá, Proteger um projeto).")
 }
 
 // openHomeAt is openHomeAfterSetup starting at the page start.

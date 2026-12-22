@@ -47,8 +47,8 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{if .Actions}}<div class="warnbox"><b>Um pedido só, com duas ações:</b><ul class="list">{{range .Actions}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if eq .Op "recipients-add"}}<div class="warnbox"><b>Só autorize se você acabou de colar a chave do seu outro computador e o final é o mesmo que aparece nele.</b></div>{{end}}
 {{else if and .Argv (eq .Op "run")}}<div class="dark"><div class="k">COMANDO</div><div class="v">{{cmdline .Argv}}</div>{{if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
-{{else if .ChangeValue}}<div class="dark"><div class="k">{{.ChangeKey}}</div><div class="v">{{visible .ChangeValue}}</div>{{if .Back}}<div class="o">pedido pela home, nesta janela</div>{{else if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
-{{else if .Back}}<div class="dark"><div class="k">PEDIDO</div><div class="v">{{.RequestLine}}</div><div class="o">pedido pela home, nesta janela</div></div>
+{{else if .ChangeValue}}<div class="dark"><div class="k">{{.ChangeKey}}</div><div class="v">{{visible .ChangeValue}}</div>{{if .Back}}<div class="o">pedido pelo EnvGuard, nesta janela</div>{{else if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
+{{else if .Back}}<div class="dark"><div class="k">PEDIDO</div><div class="v">{{.RequestLine}}</div><div class="o">pedido pelo EnvGuard, nesta janela</div></div>
 {{else if .Origin}}<div class="dark"><div class="k">PEDIDO POR</div><div class="v">{{range $i, $o := .Origin}}{{if $i}} {{end}}<span>{{visible $o}}</span>{{end}}</div></div>{{end}}
 {{if .Files}}<div class="facts"><div><div class="k">{{if eq (len .Files) 1}}Arquivo{{else}}Arquivos ({{len .Files}}){{end}}</div><div class="v m"><ul class="list">{{range .Files}}<li>{{refLabel .}}{{if .Tag}} · tag {{visible .Tag}}{{end}}</li>{{end}}</ul></div></div></div>
 {{else if or .Vault .ProjectRoot}}<div class="facts">{{if .Project}}<div><div class="k">Projeto</div><div class="v">{{visible .Project}}</div></div>{{end}}{{if .FileName}}<div><div class="k">Arquivo e tag</div><div class="v m">{{visible .FileName}} · {{if .Tag}}tag {{visible .Tag}}{{else}}sem tag{{end}}{{if .Default}} · padrão{{end}}</div></div>{{end}}{{if .RunFolder}}<div><div class="k">Pasta</div><div class="v m">{{if .Side}}{{.Side}} · {{end}}{{visible .RunFolder}}</div></div><div><div class="k">Pasta do projeto</div><div class="v m">{{visible .ProjectRoot}}</div></div>{{else if .ProjectRoot}}<div><div class="k">Pasta</div><div class="v m">{{if .Side}}{{.Side}} · {{end}}{{.ProjectRoot}}</div></div>{{end}}</div>{{end}}
@@ -57,7 +57,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{if .Vault}}{{if .EncUncommitted}}<div class="danger">O arquivo do cofre foi alterado fora do EnvGuard{{if .ChangedVars}}. Variáveis alteradas: {{range .ChangedVars}}<code>{{visible .}}</code> {{end}}{{end}}. Se não foi você, clique em Negar.</div>{{end}}{{else}}
 {{if .EncUncommitted}}<div class="warnbox">O .env.enc tem alterações não commitadas.</div>{{end}}
 {{if .ChangedVars}}<div class="warnbox">Variáveis alteradas desde o último commit: {{range .ChangedVars}}<code>{{visible .}}</code> {{end}}</div>{{end}}{{end}}
-{{if .Twin}}<div class="warnbox">Há duas versões deste arquivo, no projeto e no cofre; vale a do projeto. Para ficar só com o cofre, use Mover para o cofre na home.</div>{{end}}
+{{if .Twin}}<div class="warnbox">Há duas versões deste arquivo, no projeto e no cofre; vale a do projeto. Para ficar só com o cofre, use Mover para o cofre no EnvGuard.</div>{{end}}
 {{if .PlainEnvPresent}}<div class="warnbox">Existe um <code>.env</code> em texto puro no projeto.</div>{{end}}
 {{if eq .Op "delete"}}<div class="warnbox">{{if eq (len .Files) 1}}O arquivo acima vai ser excluído. Do cofre, ele sai com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só volta se estiver no git.{{else}}Os arquivos acima vão ser excluídos. Do cofre, eles saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git.{{end}} Nada é decifrado.</div>{{end}}
 {{if or (eq .Op "export") (eq .Op "export_all")}}<div class="warnbox">Este pedido entrega os valores {{if eq (len .Files) 1}}do arquivo acima{{else if .Files}}de todos os {{len .Files}} arquivos acima{{else}}de todas as variáveis do arquivo{{end}} de uma vez, para baixar. Depois de autorizar, você escolhe o formato: cifrado com senha ou texto puro.</div>{{end}}
@@ -104,7 +104,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{if or .GitHead .GitDirty .GitRemote}}<dt>Git</dt><dd>{{if .GitDirty}}com alterações{{else}}limpo{{end}}{{if .GitHead}} · {{.GitHead}}{{end}}</dd>{{end}}
 {{if .DirtyFiles}}<dt>Alterados</dt><dd>{{range .DirtyFiles}}{{visible .}} {{end}}</dd>{{end}}
 <dt>Computador</dt><dd>{{.HostUser}}</dd>
-<dt>Quem pediu</dt><dd>{{if .Origin}}{{range .Origin}}{{visible .}} {{end}}<em>(informado pelo sistema; pode ser imitado)</em>{{else if .Back}}a home, nesta janela{{else}}o sistema não informou{{end}}</dd>
+<dt>Quem pediu</dt><dd>{{if .Origin}}{{range .Origin}}{{visible .}} {{end}}<em>(informado pelo sistema; pode ser imitado)</em>{{else if .Back}}o EnvGuard, nesta janela{{else}}o sistema não informou{{end}}</dd>
 <dt>Identificador</dt><dd>{{.RequestHash}} <em>(o mesmo da auditoria)</em></dd>
 </dl>
 </details>

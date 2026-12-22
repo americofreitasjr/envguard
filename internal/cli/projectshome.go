@@ -520,7 +520,7 @@ func (a *App) resignRegistryNow() int {
 	if m == nil {
 		return fail("este computador não tem pastas no registro de projetos")
 	}
-	req, err := a.pageReq(request.NewNoFile("projects", []string{"envguard", "home", "regravar pastas"}))
+	req, err := a.pageReq(request.NewNoFile("projects", []string{"envguard", "app", "regravar pastas"}))
 	if err != nil {
 		return fail(err.Error())
 	}

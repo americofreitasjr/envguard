@@ -12,7 +12,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
-// Configuração na home (doc 06 §13.2-3): changes that decide who can release
+// Configuração no EnvGuard (doc 06 §13.2-3): changes that decide who can release
 // the secrets ask for the code or the login; the page only starts them.
 
 // setWindowFromHome changes the window without new code, approved in the

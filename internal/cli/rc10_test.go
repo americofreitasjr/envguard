@@ -13,7 +13,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/request"
 )
 
-// Achados do autor nos testes da rc.10 e da rc.11: abrir o editor pela home
+// Achados do autor nos testes da rc.10 e da rc.11: abrir o editor pelo EnvGuard
 // demorava, primeiro porque cada pergunta ao git do pedido esperava uma
 // rodada da fila, depois porque o pedido inteiro ainda esperava uma rodada
 // (com o projeto numa pasta do WSL, lenta no Windows). Agora, na home, o
@@ -115,7 +115,7 @@ func TestHomeRequestNeverWaitsForGit(t *testing.T) {
 	}
 	// In the terminal, git is asked now.
 	if app.reqGit() != request.LiveGit {
-		t.Fatal("fora da home, o pedido não pergunta ao git na hora")
+		t.Fatal("fora do EnvGuard, o pedido não pergunta ao git na hora")
 	}
 	cli, err := app.newRequest("edit", target, nil)
 	if err != nil || cli.GitRemote != "git@github.com:voce/loja.git" || cli.GitHead == "" {
@@ -219,11 +219,11 @@ func TestHomeEditDoesNotSyncFirst(t *testing.T) {
 			t.Error("pullBeforeEdit falhou na home")
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("editar pela home esperou a sincronização")
+		t.Fatal("editar pelo EnvGuard esperou a sincronização")
 	}
 	release()
 	if strings.Contains(errs.String(), "sincronizar") {
-		t.Errorf("editar pela home tentou sincronizar: %q", errs.String())
+		t.Errorf("editar pelo EnvGuard tentou sincronizar: %q", errs.String())
 	}
 	if !q.wait(10 * time.Second) {
 		t.Fatal("a fila não terminou")
@@ -232,7 +232,7 @@ func TestHomeEditDoesNotSyncFirst(t *testing.T) {
 	again := q.syncs
 	q.mu.Unlock()
 	if again != syncs {
-		t.Error("editar pela home sincronizou antes")
+		t.Error("editar pelo EnvGuard sincronizou antes")
 	}
 }
 

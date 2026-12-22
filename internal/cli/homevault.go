@@ -51,9 +51,9 @@ func (h *homeVault) startSync() {
 		var ce *vault.ConflictError
 		switch {
 		case errors.As(err, &ce):
-			note = "A sincronização ao abrir a home parou num conflito. Clique em Tentar de novo, no topo, para ver as variáveis e escolher o lado."
+			note = "A sincronização ao abrir o EnvGuard parou num conflito. Clique em Tentar de novo, no topo, para ver as variáveis e escolher o lado."
 		case err != nil:
-			note = "Não foi possível sincronizar ao abrir a home: " + plainGitError(err).Error()
+			note = "Não foi possível sincronizar ao abrir o EnvGuard: " + plainGitError(err).Error()
 		}
 		h.mu.Lock()
 		h.syncNote = note

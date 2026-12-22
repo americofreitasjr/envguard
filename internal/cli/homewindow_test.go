@@ -181,13 +181,13 @@ func TestT121GivesTerminalBack(t *testing.T) {
 	var gotArgs []string
 	spawnHome = func(exe string, args []string) error { gotArgs = args; return nil }
 
-	if code := app.Main([]string{"home", "--scan", tmp}); code != 0 {
+	if code := app.Main([]string{"app", "--scan", tmp}); code != 0 {
 		t.Fatalf("código %d: %s", code, out.String())
 	}
-	if strings.Join(gotArgs, " ") != "home --janela --scan "+tmp {
+	if strings.Join(gotArgs, " ") != "app --janela --scan "+tmp {
 		t.Fatalf("argumentos da home separada: %q", gotArgs)
 	}
-	if s := out.String(); !strings.Contains(s, "abriu na janela do EnvGuard") || !strings.Contains(s, "Feche a janela do EnvGuard para encerrar.") || !strings.Contains(s, "home --fechar") {
+	if s := out.String(); !strings.Contains(s, "abriu numa janela própria") || !strings.Contains(s, "Feche a janela do EnvGuard para encerrar.") || !strings.Contains(s, "envguard --fechar") {
 		t.Fatalf("mensagem no terminal: %q", s)
 	}
 
@@ -213,7 +213,7 @@ func TestT121GivesTerminalBack(t *testing.T) {
 	}
 }
 
-// T121: `envguard home --fechar` closes the open home of this installation.
+// T121: `envguard --fechar` closes the open home of this installation.
 func TestT121CloseFromTerminal(t *testing.T) {
 	tmp := t.TempDir()
 	app, _, _ := newTestApp(t, tmp)
@@ -221,14 +221,14 @@ func TestT121CloseFromTerminal(t *testing.T) {
 	app.OpenBrowser = func(string) error { return nil }
 	t.Setenv("ENVGUARD_BROWSER_PROFILE", t.TempDir())
 	done := make(chan int, 1)
-	go func() { done <- app.Main([]string{"home", "--scan", tmp}) }()
+	go func() { done <- app.Main([]string{"app", "--scan", tmp}) }()
 
 	closer, out, _ := newTestApp(t, tmp)
 	closer.HomePort = app.HomePort
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		out.Reset()
-		if closer.Main([]string{"home", "--fechar"}) == 0 {
+		if closer.Main([]string{"app", "--fechar"}) == 0 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -245,7 +245,7 @@ func TestT121CloseFromTerminal(t *testing.T) {
 		t.Fatal("a home não fechou")
 	}
 	out.Reset()
-	if closer.Main([]string{"home", "--fechar"}) != 1 || !strings.Contains(out.String(), "não há home aberta") {
+	if closer.Main([]string{"app", "--fechar"}) != 1 || !strings.Contains(out.String(), "não está aberto nesta instalação") {
 		t.Fatalf("sem home: %q", out.String())
 	}
 }

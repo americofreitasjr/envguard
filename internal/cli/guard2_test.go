@@ -128,8 +128,8 @@ func TestCancelledOperationInPortuguese(t *testing.T) {
 	}
 
 	app.lend = &homeLend{}
-	if got := app.failText(context.Canceled); got != "cancelada na home" {
-		t.Errorf("pela home: %q", got)
+	if got := app.failText(context.Canceled); got != "cancelada no EnvGuard" {
+		t.Errorf("pelo EnvGuard: %q", got)
 	}
 	if got := app.failText(errors.New("outro erro")); got != "outro erro" {
 		t.Errorf("outro erro: %q", got)

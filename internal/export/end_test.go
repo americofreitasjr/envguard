@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Achado 29 da QA: the page after the export ("Voltando à home…") has the
+// Achado 29 da QA: the page after the export ("Voltando ao EnvGuard…") has the
 // look of the other pages (doc 06 §27.2), with or without the way back.
 func TestEndPageHasTheLook(t *testing.T) {
 	for _, back := range []string{"", "http://127.0.0.1:47613/h/abc/volta"} {
@@ -22,8 +22,8 @@ func TestEndPageHasTheLook(t *testing.T) {
 		if strings.Contains(b, "style=\"font:14px system-ui") {
 			t.Errorf("Back %q: página sem o estilo comum", back)
 		}
-		if got := strings.Contains(b, "Voltando à home"); got != (back != "") {
-			t.Errorf("Back %q: Voltando à home = %v", back, got)
+		if got := strings.Contains(b, "Voltando ao EnvGuard"); got != (back != "") {
+			t.Errorf("Back %q: Voltando ao EnvGuard = %v", back, got)
 		}
 		if got := strings.Contains(b, "Pode fechar esta janela"); got != (back == "") {
 			t.Errorf("Back %q: Pode fechar = %v", back, got)

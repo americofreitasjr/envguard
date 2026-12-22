@@ -101,7 +101,7 @@ func (w *homeAppWindow) clear() (string, error) {
 		w.clearing = true
 		go w.waitAndClear()
 	}
-	return "A janela está aberta. Feche todas as janelas do EnvGuard (esta também): a limpeza acontece assim que elas fecharem. Depois, abra a home de novo.", nil
+	return "A janela está aberta. Feche todas as janelas do EnvGuard (esta também): a limpeza acontece assim que elas fecharem. Depois, abra o EnvGuard de novo.", nil
 }
 
 func (w *homeAppWindow) waitAndClear() {

@@ -700,14 +700,14 @@ func (s *Server) Run(ctx context.Context) error {
 			if s.FollowToken != "" {
 				// The new version after an update needs the fixed port: the
 				// old home goes on (follow.go).
-				return fmt.Errorf("a porta da home está ocupada: %w", err)
+				return fmt.Errorf("a porta do EnvGuard está ocupada: %w", err)
 			}
 			switch ok, err := openExisting(s.SinglePort, s.StartPath, s.Install); {
 			case err != nil:
 				fmt.Fprintln(out, "EnvGuard: "+err.Error()+".")
 				return nil
 			case ok:
-				fmt.Fprintln(out, "EnvGuard: a home já estava aberta; abri de novo nela.")
+				fmt.Fprintln(out, "EnvGuard: o EnvGuard já estava aberto; trouxe a janela para a frente.")
 				return nil
 			}
 		}
@@ -1124,9 +1124,9 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		if on {
-			return "A home vai verificar atualização ao abrir.", nil
+			return "O EnvGuard vai verificar atualização ao abrir.", nil
 		}
-		return "A home não vai mais verificar atualização ao abrir.", nil
+		return "O EnvGuard não vai mais verificar atualização ao abrir.", nil
 	}))
 	mux.HandleFunc(base+"/janela/abrir-em", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.AppWindowSet == nil {
@@ -1432,14 +1432,14 @@ func (s *Server) waitActions(ctx context.Context, out io.Writer) {
 	if limit <= 0 {
 		limit = 3 * time.Minute
 	}
-	fmt.Fprintln(out, "EnvGuard: esperando a operação em andamento terminar antes de encerrar a home.")
+	fmt.Fprintln(out, "EnvGuard: esperando a operação em andamento terminar antes de encerrar o EnvGuard.")
 	done := make(chan struct{})
 	go func() { s.actions.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-ctx.Done():
 	case <-time.After(limit):
-		fmt.Fprintln(out, "EnvGuard: a operação em andamento não terminou a tempo; a home encerrou assim mesmo.")
+		fmt.Fprintln(out, "EnvGuard: a operação em andamento não terminou a tempo; o EnvGuard encerrou assim mesmo.")
 	}
 }
 
@@ -1458,11 +1458,11 @@ func reloads(d *pageData) bool {
 }
 
 // inHome says where to go in the words of the home: the messages of the
-// terminal say "na home: Cofre", but on a page of the home it is only "em
+// terminal say "no EnvGuard: Cofre", but on a page of the home it is only "em
 // Cofre" (achado 5 das telas da v0.5.0-rc.11).
 func inHome(msg string) string {
-	msg = strings.ReplaceAll(msg, " na home: ", " em ")
-	return strings.ReplaceAll(msg, " home → ", " ")
+	msg = strings.ReplaceAll(msg, " no EnvGuard: ", " em ")
+	return strings.ReplaceAll(msg, " EnvGuard → ", " ")
 }
 
 // ErrLater is returned by an action of the home that went to the git queue
@@ -1506,7 +1506,7 @@ func (s *Server) syncState(conflicts []VaultConflict, err error) {
 }
 
 // notFoundText is the 404 of the home (achado novo 9).
-const notFoundText = "Este endereço não é de uma página da home aberta. Para abrir a home, abra o EnvGuard de novo."
+const notFoundText = "Este endereço não é de uma página do EnvGuard aberto. Abra o EnvGuard de novo."
 
 // errBusy is shown when another action is still open; the notice at the top
 // of the page says which, until when, and offers to go back or cancel it.

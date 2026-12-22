@@ -250,7 +250,7 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 			if !a.tracksWindow() {
 				where = "no navegador" // doc 06 §30.5: no application window
 			}
-			fmt.Fprintln(a.stderr(), "EnvGuard: a home já estava aberta; abri de novo "+where+".")
+			fmt.Fprintln(a.stderr(), "EnvGuard: o EnvGuard já estava aberto; abri de novo "+where+".")
 			return 0
 		}
 	}
@@ -259,7 +259,7 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 		fmt.Fprintf(a.stderr(), "erro: não foi possível achar o executável: %v\n", err)
 		return 1
 	}
-	args := []string{"home", "--janela"}
+	args := []string{"app", "--janela"}
 	if startPath != "" {
 		args = append(args, "--inicio", startPath)
 	}
@@ -271,29 +271,29 @@ func (a *App) startDetachedHome(scan []string, startPath string) int {
 	}
 	log := winmode.LogPath(a.auditPath())
 	if err := spawnHome(exe, args); err != nil {
-		fmt.Fprintf(a.stderr(), "erro: a home não abriu (%v). Detalhes em %s\n", err, log)
+		fmt.Fprintf(a.stderr(), "erro: o EnvGuard não abriu (%v). Detalhes em %s\n", err, log)
 		return 1
 	}
 	if !a.tracksWindow() {
 		// Without the application window: the default browser (doc 06
 		// §30.5); the page has the button "Fechar o EnvGuard" (§30.6).
-		fmt.Fprintf(a.stderr(), "EnvGuard: abriu no navegador. Ele fecha sozinho às %s, pelo botão Fechar o EnvGuard ou com %s home --fechar.\n", a.now().Add(homeTimeout()).Format("15:04"), instance.Command())
+		fmt.Fprintf(a.stderr(), "EnvGuard: abriu no navegador. Ele fecha sozinho às %s, pelo botão Fechar o EnvGuard ou com %s --fechar.\n", a.now().Add(homeTimeout()).Format("15:04"), instance.Command())
 		return 0
 	}
-	fmt.Fprintf(a.stderr(), "EnvGuard: a home de %s abriu na janela do EnvGuard (registro em %s).\n", a.machineName(), log)
-	fmt.Fprintln(a.stderr(), "Feche a janela do EnvGuard para encerrar. Para fechar por aqui: "+instance.Command()+" home --fechar")
+	fmt.Fprintf(a.stderr(), "EnvGuard: o EnvGuard de %s abriu numa janela própria (registro em %s).\n", a.machineName(), log)
+	fmt.Fprintln(a.stderr(), "Feche a janela do EnvGuard para encerrar. Para fechar pelo terminal: "+instance.Command()+" --fechar")
 	return 0
 }
 
-// closeOpenHome is `envguard home --fechar` (doc 06 §27.8): it asks the home of
+// closeOpenHome is `envguard --fechar` (doc 06 §27.8): it asks the home of
 // this installation to close; the home waits for the vault sending in
 // progress, as when its window closes.
 func (a *App) closeOpenHome() int {
 	port := instance.ControlPort(a.homePort())
 	if instance.AskClose(port, install.Current().ID, a.controlFile(port)) {
-		fmt.Fprintln(a.stderr(), "EnvGuard: a home vai fechar. Se estiver enviando o cofre, fecha assim que terminar.")
+		fmt.Fprintln(a.stderr(), "EnvGuard: o EnvGuard vai fechar. Se estiver enviando o cofre, fecha assim que terminar.")
 		return 0
 	}
-	fmt.Fprintln(a.stderr(), "EnvGuard: não há home aberta nesta instalação.")
+	fmt.Fprintln(a.stderr(), "EnvGuard: o EnvGuard não está aberto nesta instalação.")
 	return 1
 }

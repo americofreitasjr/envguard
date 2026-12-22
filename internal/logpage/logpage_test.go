@@ -170,7 +170,7 @@ func TestDetailsInPortuguese(t *testing.T) {
 		t.Errorf("repositório: %q", rw.Summary)
 	}
 	s.Summary = func(audit.Event) string { return "context canceled" }
-	if rw = s.row(audit.Event{Type: "error", Fields: map[string]any{"error": "context canceled"}}); rw.Summary != "cancelada na home" || rw.Fields[0].Value != "cancelada na home" {
+	if rw = s.row(audit.Event{Type: "error", Fields: map[string]any{"error": "context canceled"}}); rw.Summary != "cancelada no EnvGuard" || rw.Fields[0].Value != "cancelada no EnvGuard" {
 		t.Errorf("cancelada: %q %v", rw.Summary, rw.Fields)
 	}
 }

@@ -177,7 +177,7 @@ var actionLabels = map[string]string{
 }
 
 // valueLabels names other values written in English.
-var valueLabels = map[string]string{"registered": "registrado", "context canceled": "cancelada na home"}
+var valueLabels = map[string]string{"registered": "registrado", "context canceled": "cancelada no EnvGuard"}
 
 // DurationLabel says a duration for people, in minutes and hours: "30
 // minutos", "1 hora", "12 horas", "1 hora e 30 minutos" (never "30m0s").

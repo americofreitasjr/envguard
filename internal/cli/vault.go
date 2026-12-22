@@ -151,7 +151,7 @@ func (a *App) missingInProject(name string, vt encTarget) error {
 		names = append(names, f.Name)
 	}
 	if len(names) == 0 {
-		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja na home: Projetos → Proteger", name, project)
+		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Projetos → Proteger", name, project)
 	}
 	return fmt.Errorf("%s não existe em %s; os arquivos deste projeto: %s", name, project, strings.Join(names, ", "))
 }
@@ -209,7 +209,7 @@ func (a *App) otherFolderHint(vt encTarget, missing string) string {
 
 // twinWarning is shown when the project and the vault both hold the file.
 func twinWarning(t encTarget) string {
-	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: home → Projetos → Mover para o cofre", filepath.Base(t.ProjectFile))
+	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: EnvGuard → Projetos → Mover para o cofre", filepath.Base(t.ProjectFile))
 }
 
 // newRequest describes an operation on t, with the vault details (doc 05).
@@ -317,7 +317,7 @@ func (a *App) commitRels(repo *vault.Repo, msg string, rels []string) {
 		return
 	}
 	if err := repo.PushQuiet(); err != nil {
-		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao repositório privado (%v); vai no próximo envio ou em Sincronizar, na home (Cofre)\n", err)
+		fmt.Fprintf(a.stderr(), "aviso: alteração gravada no cofre, mas não enviada ao repositório privado (%v); vai no próximo envio ou em Sincronizar, no EnvGuard (Cofre)\n", err)
 	}
 }
 
@@ -340,7 +340,7 @@ func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
 	var ce *vault.ConflictError
 	switch {
 	case errors.As(err, &ce):
-		fmt.Fprintf(a.stderr(), "erro: %v\nResolva na home (envguard → Cofre).\n", err)
+		fmt.Fprintf(a.stderr(), "erro: %v\nResolva no EnvGuard (envguard → Cofre).\n", err)
 		return false
 	case err != nil:
 		fmt.Fprintf(a.stderr(), "aviso: não foi possível sincronizar o cofre antes de editar (%v); editando a versão local\n", err)
@@ -395,18 +395,18 @@ func (a *App) vaultStatus() int {
 		return 0
 	}
 	if !st.Exists {
-		fmt.Fprintln(out, "                ainda não criado: proteger um projeto cria; para usar o cofre de outro computador, abra a home (envguard) → Cofre → Conectar repositório")
+		fmt.Fprintln(out, "                ainda não criado: proteger um projeto cria; para usar o cofre de outro computador, abra o EnvGuard (envguard) → Cofre → Conectar repositório")
 		return 0
 	}
 	if st.Remote == "" {
 		fmt.Fprintln(out, "Repositório:    nenhum")
 		fmt.Fprintln(out, "                Se perder este computador, perde os arquivos do cofre; a chave de recuperação sozinha não basta.")
-		fmt.Fprintln(out, "                Conecte um repositório privado na home (envguard) → Cofre → Conectar repositório")
+		fmt.Fprintln(out, "                Conecte um repositório privado no EnvGuard (envguard) → Cofre → Conectar repositório")
 	} else {
 		fmt.Fprintf(out, "Repositório:    %s\n", st.Remote)
 		switch {
 		case st.Pending > 0:
-			fmt.Fprintf(out, "Envio:          %s (home → Cofre → Sincronizar)\n", plural(st.Pending, "1 alteração não enviada", fmt.Sprintf("%d alterações não enviadas", st.Pending)))
+			fmt.Fprintf(out, "Envio:          %s (EnvGuard → Cofre → Sincronizar)\n", plural(st.Pending, "1 alteração não enviada", fmt.Sprintf("%d alterações não enviadas", st.Pending)))
 		default:
 			fmt.Fprintln(out, "Envio:          em dia")
 		}
@@ -800,7 +800,7 @@ func (a *App) vaultMove(args []string) int {
 	}
 	vt, ok := a.vaultTarget(src)
 	if !ok {
-		fmt.Fprintln(stderr, "erro: este projeto não está num repositório git com endereço (GitHub, GitLab…); escolha a pasta dele na home: Projetos → Escolher a pasta")
+		fmt.Fprintln(stderr, "erro: este projeto não está num repositório git com endereço (GitHub, GitLab…); escolha a pasta dele no EnvGuard: Projetos → Escolher a pasta")
 		return 1
 	}
 	if existing, err := os.ReadFile(vt.Path); err == nil && string(existing) != string(data) {

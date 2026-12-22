@@ -17,7 +17,7 @@ import (
 )
 
 // T163 (doc 06 §29.9): Exportar on the home ends the home's operation right
-// after the download; the export page's "Voltar à home" is a link to the
+// after the download; the export page's "Voltar ao EnvGuard" is a link to the
 // home's way back; the home shows "Exportado" from the export's own result
 // (the exported event), never from the address; going back without
 // exporting (here, Negar) does not show "Exportado".
@@ -98,7 +98,7 @@ func TestExportFromHomeEndsWithDownload(t *testing.T) {
 	u, _ := url.Parse(approval)
 	page := "http://" + u.Host + resp.Header.Get("Location")
 	body, exCSRF := getPage(t, c, page)
-	if !strings.Contains(body, `href="`+back+`">Voltar à home</a>`) || !strings.Contains(body, `data-volta="`+back+`"`) {
+	if !strings.Contains(body, `href="`+back+`">Voltar ao EnvGuard</a>`) || !strings.Contains(body, `data-volta="`+back+`"`) {
 		t.Fatalf("a exportação não tem o link para a home: %s", body)
 	}
 	resp, err = c.PostForm(page+"/baixar", url.Values{"csrf": {exCSRF}, "formato": {"texto_puro"}, "entendo": {"sim"}})

@@ -176,7 +176,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			if closed && downloaded != "" {
 				// The page does not change after the download (no script):
 				// reloading it, or clicking Baixar or Cancelar again,
-				// confirms the download, with "Voltar à home" in the home's
+				// confirms the download, with "Voltar ao EnvGuard" in the home's
 				// window (achado A13 do manual; QA achados 58 e 59). A new
 				// Baixar or Cancelar gets the same page with 410 Gone.
 				status := http.StatusOK
@@ -286,7 +286,7 @@ h1 { font-size:18px; margin-bottom:6px; } p { color:var(--muted); margin:0 0 16p
 @media (max-width:560px) { .card { margin:16px; padding:24px 16px; } }
 </style></head><body><div class="card"><h1>{{.Name}} foi baixado às {{.At}}</h1>
 <p>Ele está em Downloads e não pode ser baixado de novo.{{if not .Back}} Pode fechar esta janela.{{end}}</p>
-{{if .Back}}<a class="btn primary" href="{{.Back}}">Voltar à home</a>{{end}}
+{{if .Back}}<a class="btn primary" href="{{.Back}}">Voltar ao EnvGuard</a>{{end}}
 </div></body></html>`))
 
 // renderDone is the page after the download, for a reload or another click.
@@ -305,7 +305,7 @@ var endTmpl = template.Must(template.New("end").Funcs(webui.Funcs()).Parse(`<!do
 h1 { font-size:18px; margin-bottom:6px; } p { color:var(--muted); margin:0; } .back { margin-top:14px; } .back a { color:var(--primary); }
 @media (max-width:560px) { .card { margin:16px; padding:24px 16px; } }
 </style></head><body><div class="card"><h1>{{.Text}}</h1>
-{{if .Back}}<p class="back">Voltando à home… <a href="{{.Back}}">Voltar à home</a></p>{{else}}<p>Pode fechar esta janela.</p>{{end}}
+{{if .Back}}<p class="back">Voltando ao EnvGuard… <a href="{{.Back}}">Voltar ao EnvGuard</a></p>{{else}}<p>Pode fechar esta janela.</p>{{end}}
 </div></body></html>`))
 
 // writeEnd is the page after the export, in the look of the other pages
