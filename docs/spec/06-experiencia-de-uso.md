@@ -2034,3 +2034,77 @@ O teste da rc.14 em ambiente isolado (três áreas, dados fictícios) achou trê
 - **Renomear o `.env.enc` sem padrão marcado.** Sem padrão marcado, o `.env.enc` é o padrão por si; ao renomeá-lo, o nome novo passa a ser o padrão marcado e `envguard run` sem tag continua funcionando (§36.1, T215).
 - **Nome do computador na aprovação só com clique.** A página da aprovação sem novo código diz o nome dado no setup, como as outras (T214).
 - **Textos.** Desinstalar negado diz "Negado. Nada foi removido; o EnvGuard continua instalado." (§29.4); a troca da chave de recuperação diz o mesmo nos três lugares (§33.5); a exportação cifrada manda reimportar pela home (decisão 73), com `age -d` como alternativa; a Auditoria diz "clique, sem novo código" e não mostra os argumentos internos nem o git do projeto nas operações da home; o comando "Para usar" põe aspas no nome com espaço; o erro do "Guardar como" fica embaixo do campo; o commit do cofre de um arquivo renomeado diz "renomear a → b"; mensagens de erro começam com maiúscula; `run` na raiz diz "a raiz do sistema" e, numa pasta vazia, manda criar o `.env` antes do `init`; a ajuda do `init` não promete escolher a tag no modal.
+
+## 39. App EnvGuard: janela própria nos três sistemas, aprovação simples e celular (issues #27 e #19)
+
+Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de duas impressões do autor. **Para aprovar.** Revisa três decisões do doc `02`: "sem app desktop", "sem servidor" e "aprovação na página local". Riscos novos R39–R41 no doc 01; testes T219–T236 no doc 03.
+
+### 39.1 Não existe mais "home": existe o app
+
+- Para quem usa, o EnvGuard é **um app**. A palavra "home" sai de todo texto que a pessoa vê (páginas, terminal, avisos, manual, site). No lugar dela, vale "o EnvGuard" ou o nome da tela ("Início", "Projetos", "Cofre", "Configuração").
+  - Exemplos: "Voltando à home…" vira "Voltando ao EnvGuard…"; "a home já estava aberta; abri de novo" vira "o EnvGuard já estava aberto; trouxe a janela para a frente"; "Para fechar por aqui: envguard home --fechar" vira "Para fechar pelo terminal: envguard --fechar".
+- `envguard` sem argumentos abre o app, como hoje. `envguard home` continua aceito, mas não aparece em ajuda nem em texto; `--fechar` passa a valer em `envguard --fechar`.
+- O glossário do doc 06 troca "home" por "app". O `TestNoJargonInUserText` passa a recusar "home" (com exceção de caminhos como `/home/...`).
+
+### 39.2 Janela própria com Wails (Windows, Linux e macOS)
+
+- **O que muda:** a janela do EnvGuard deixa de ser o Edge/Chrome em modo app (§18) e passa a ser uma janela própria, feita com o Wails v2 (WebView2 no Windows, WebKit no macOS, WebKitGTK no Linux). A página continua a mesma, servida em `127.0.0.1` com token (§18, §27); a janela só a mostra.
+- **Sem ponte com o Go:** o app não expõe nenhuma função do Go às páginas. O que a página faz continua indo por HTTP para o servidor local, como hoje. O programa fala com a janela só pelo lado dele (título, trazer para a frente, fechar, abrir outra página).
+- **Navegação presa:** a janela só abre `http://127.0.0.1:<porta do EnvGuard>/…`. Qualquer outro endereço (links externos, documentação, GitHub) abre no navegador padrão.
+- **Uma janela por instalação.** Abrir o EnvGuard de novo traz a janela para a frente. Fechar a janela encerra o app, como hoje (§27.7).
+- **Páginas de aprovação:** abrem na mesma janela quando a operação começou nela (§27.3). As que vêm do terminal (`run`, `edit`) abrem numa janela pequena própria, que **fecha sozinha** depois de aprovar ou negar (S13: `window.close()` não fecha no Wails; quem fecha é o programa).
+- **Sem a janela:** se o sistema não tem o motor da janela (Linux sem `webkit2gtk`), o EnvGuard abre no navegador padrão e diz por quê, com o comando para instalar.
+- **Build:** um por sistema, na máquina de cada sistema na CI. Windows sem CGO; Linux e macOS com CGO. `envguardw.exe` passa a ser a versão com janela no Windows; no Linux e no macOS, o mesmo executável abre a janela quando há tela, e no terminal sem tela se comporta como hoje.
+- **Instalador:** no Linux, confere `libwebkit2gtk-4.1` e avisa com o comando para instalar; não instala sozinho.
+
+### 39.3 WSL: a janela é do Windows
+
+- Com o EnvGuard instalado no Windows, o do WSL **não abre janela**. Ele pede ao app do Windows que mostre a sua página: o app do Windows abre uma janela "EnvGuard · WSL (Ubuntu)" apontando para `127.0.0.1:<porta do WSL>` (a rede espelhada leva o Windows ao WSL; S13 P1b).
+- **Como o WSL avisa o Windows:** o app do Windows escuta numa porta fixa de controle (fora da faixa que o Windows reserva para o WSL). O WSL manda o endereço da página (com token), assinado com uma chave que o app do Windows gravou numa pasta que o WSL lê (`\\wsl.localhost` no sentido inverso não serve; a chave fica em `%LOCALAPPDATA%\EnvGuard`, lida pelo WSL em `/mnt/c/...`). O app do Windows só abre endereços `http://127.0.0.1:` com a porta da instalação do WSL que registrou.
+- **Sem o app do Windows aberto, ou sem resposta em 3 s:** o terminal diz "Abra o EnvGuard no Windows, ou abra este endereço no navegador: <endereço>" e nunca diz que abriu o que não abriu (atrito de 21/12/2026).
+- Nada disso depende da ligação WSL→Windows (`cmd.exe`, `wslview`): a ligação caída de 21/12/2026 deixa de quebrar o EnvGuard.
+
+### 39.4 Página de aprovação: um botão
+
+- **Tela principal:** "Foi você que pediu isto?", uma linha com o que se aprova (por exemplo, "Rodar o anexos-gateway (dev) neste computador"), **um botão** com o método padrão ("Aprovar com Windows Hello", "Aprovar com o celular", "Digitar o código do app autenticador") e **Negar**. Os detalhes do pedido continuam recolhidos.
+- **"Usar outro método":** link discreto, abaixo dos botões. Leva a uma segunda tela com os métodos configurados que funcionam aqui, cada um com uma linha de explicação. Escolher um faz dele o método deste pedido (não muda o padrão).
+- **Padrão indisponível:** se o método padrão não funciona neste computador ou nesta janela (passkey do computador no WSL, celular sem pareamento), a página já abre na lista, com uma linha dizendo por quê.
+- **Escolher o padrão:** em Configuração → Como aprovar, entre os métodos configurados. Sem escolha, vale a ordem: passkey do computador, celular, app autenticador, login Google.
+- O código do app autenticador continua sendo digitado na própria página; só deixa de aparecer junto dos outros.
+
+### 39.5 Aprovar pelo celular (opcional)
+
+- **O que é:** um método a mais. O pedido chega como aviso no celular; a pessoa toca, vê o que está aprovando e confirma com Face ID ou digital. O celular assina o hash do pedido com uma passkey (WebAuthn), conferida no computador com o `go-webauthn` (como §21).
+- **App do celular:** uma página instalada na tela de início (PWA), servida pelo site do projeto, sem loja de aplicativos. No iPhone, só funciona instalada na tela de início (S13).
+- **Retransmissor da pessoa:** o caminho de volta, do celular para o computador, passa por um retransmissor na conta da própria pessoa (um worker gratuito da Cloudflare), nunca por um servidor do EnvGuard. A Configuração guia a criação, com o código do worker pronto. O retransmissor guarda cada mensagem por 5 minutos, até 4 KB, aceita envio só da página do EnvGuard e apaga ao entregar.
+- **Pareamento:** em Configuração → Como aprovar → Celular, o EnvGuard mostra um QR com o endereço da página, o retransmissor e um desafio aleatório. O celular cria a passkey e a inscrição de aviso e manda de volta pelo retransmissor. O cadastro é uma mudança de configuração e exige aprovação pelo método já configurado (como §21).
+- **No celular, a tela do pedido** mostra operação, projeto e computador, em letras grandes, e o botão de aprovar. Sem código para comparar (o autor aprovou sem conferir no S13). Se o computador tiver mais de um pedido aberto, o celular mostra todos e a pessoa escolhe.
+- **Quando falha:** sem resposta até o pedido expirar, nada é liberado; a página do computador continua aberta e oferece "Usar outro método".
+- **Em todo pedido**, o computador também abre a página de aprovação: o celular nunca é o único caminho.
+
+### 39.6 Riscos (doc 01)
+
+- **R39 · Janela própria (§39.2, §39.3).** Uma página carregada na janela pode tentar falar com o programa. Mitigação: nenhuma função do Go exposta; navegação só para a porta da instalação; mensagens de `chrome.webview`/WebKit ignoradas; o pedido do WSL ao app do Windows é assinado e só abre `127.0.0.1` na porta registrada. Residual: um programa que já controla a conta da pessoa (fora do alvo A2+A3).
+- **R40 · Página do celular (§39.5).** A página instalada no celular decide o que a pessoa vê antes de assinar; uma página adulterada no site poderia mostrar um pedido e assinar outro. Mitigação: o celular assina o hash do pedido, e o computador só libera se a assinatura bate com o pedido aberto; a página mostra o que veio do computador, e a assinatura cobre exatamente esse hash; a página é publicada só por release assinado, com o hash da versão conferido pelo computador no pareamento. Residual: quem aprova sem ler (como R28).
+- **R41 · Retransmissor (§39.5).** Fica na conta da pessoa, fora do controle do EnvGuard. Mitigação: só carrega inscrição de aviso e assinaturas, nunca valor; não consegue aprovar (não tem a passkey); se atrasa ou perde, o pedido expira e nada é liberado. Residual: o serviço do retransmissor sabe quando a pessoa aprova algo.
+
+### 39.7 Testes (doc 03)
+
+- **T219–T221 (§39.1):** nenhum texto para o usuário contém "home" (teste de jargão); `envguard --fechar` fecha; `envguard home` continua aceito.
+- **T222–T227 (§39.2):** a janela abre a página da instalação; links externos vão para o navegador; nenhuma função do Go aparece na página; abrir de novo traz a janela para a frente; fechar encerra; a janela de aprovação fecha sozinha; sem `webkit2gtk`, abre no navegador e explica.
+- **T228–T230 (§39.3):** pedido assinado do WSL abre a janela do WSL; pedido sem assinatura ou com outra porta é recusado; sem o app do Windows, o terminal mostra o endereço e não diz que abriu.
+- **T231–T233 (§39.4):** a página mostra só o método padrão; "Usar outro método" lista os configurados; padrão indisponível abre na lista.
+- **T234–T236 (§39.5):** pareamento só com aprovação; assinatura de outro pedido é recusada; sem resposta, o pedido expira e nada é liberado.
+
+### 39.8 Decisões (para aprovar)
+
+- **80.** "home" sai dos textos; o EnvGuard é um app (§39.1). Recomendado: **sim**.
+- **81.** Janela própria com Wails nos três sistemas, sem ponte com o Go (§39.2). Aprovado pelo autor no S13; falta aprovar os detalhes.
+- **82.** O WSL pede a janela ao app do Windows por uma porta de controle assinada (§39.3). Recomendado: **sim**.
+- **83.** Página de aprovação com um botão e "Usar outro método"; padrão escolhido na Configuração (§39.4). Recomendado: **sim**.
+- **84.** Celular como método opcional, com retransmissor na conta da pessoa e página publicada pelo projeto (§39.5). Aprovado pelo autor no S13; falta aprovar os detalhes.
+- **85.** Ordem da leva: textos (§39.1) e página de aprovação (§39.4) primeiro, porque não dependem do Wails; depois janela (§39.2) e WSL (§39.3); celular por último (§39.5).
+
+### 39.9 Telas
+
+Página `#27 · App EnvGuard: janela própria, aprovação simples e celular` no Figma (a desenhar): app com a janela própria; página de aprovação com um botão; "Usar outro método"; Configuração → Como aprovar (padrão e celular, com QR); tela do pedido no celular.
