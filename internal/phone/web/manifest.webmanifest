@@ -1,0 +1,12 @@
+{
+  "name": "EnvGuard",
+  "short_name": "EnvGuard",
+  "description": "Aprovar no celular os pedidos do EnvGuard do seu computador.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0F766E",
+  "icons": [{ "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

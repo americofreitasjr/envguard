@@ -1,0 +1,312 @@
+// App do EnvGuard no celular (doc 06 §39.5). Página estática, sem
+// biblioteca: pareia com o computador (passkey deste celular e inscrição de
+// avisos, entregues pelo retransmissor da pessoa) e aprova os pedidos que
+// chegam como aviso, assinando o hash do pedido com a passkey. O computador
+// confere a assinatura; nada que esta página diga aprova sem ela.
+"use strict";
+(function () {
+  var CACHE = "envguard-pedidos";
+  var WORKER = "envguard-retransmissor";
+  var $ = function (id) { return document.getElementById(id); };
+  var telas = ["instalar", "ler", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
+  function mostrar(id) { telas.forEach(function (t) { $(t).hidden = t !== id; }); }
+  var instalado = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+  // ---- base64url
+  function dec(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    var b = atob(s), out = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  }
+  function enc(buf) {
+    var b = new Uint8Array(buf), s = "";
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  // ---- retransmissor
+  function relayCurto(r) {
+    var m = /^https:\/\/envguard-retransmissor\.([a-z0-9-]+)\.workers\.dev$/.exec(r || "");
+    return m ? m[1] : (r || "");
+  }
+  function relayCompleto(s) {
+    s = (s || "").trim();
+    if (!s) return "";
+    if (s.indexOf("/") < 0 && s.indexOf(".") < 0) s = "https://" + WORKER + "." + s.toLowerCase() + ".workers.dev";
+    if (!/^https:\/\/[^\/@?#]+(\/[^?#]*)?$/.test(s)) return "";
+    return s.replace(/\/+$/, "");
+  }
+  function topicoOk(t) { return /^[a-z0-9-]{8,80}$/.test(t); }
+  function pegar(relay, topico) {
+    return fetch(relay + "/t/" + topico, { cache: "no-store", credentials: "omit" }).then(function (r) {
+      if (r.status === 200) return r.text();
+      if (r.status === 204) return "";
+      throw new Error("o retransmissor respondeu " + r.status);
+    });
+  }
+  function deixar(relay, topico, corpo) {
+    return fetch(relay + "/t/" + topico, { method: "POST", body: corpo, headers: { "content-type": "text/plain" }, credentials: "omit" }).then(function (r) {
+      if (r.status !== 200) throw new Error("o retransmissor respondeu " + r.status);
+    });
+  }
+  function esperar(relay, topico, ms) {
+    var fim = Date.now() + ms;
+    return new Promise(function (ok, falha) {
+      (function vez() {
+        pegar(relay, topico).then(function (m) {
+          if (m) return ok(m);
+          if (Date.now() > fim) return falha(new Error("tempo esgotado"));
+          setTimeout(vez, 2000);
+        }, function () {
+          if (Date.now() > fim) return falha(new Error("tempo esgotado"));
+          setTimeout(vez, 2000);
+        });
+      })();
+    });
+  }
+
+  // ---- guardado neste celular
+  function lerJSON(k, padrao) { try { return JSON.parse(localStorage.getItem(k)) || padrao; } catch (_) { return padrao; } }
+  function gravarJSON(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+  // Chaves dos avisos: feitas aqui, uma vez, para a mesma inscrição servir a
+  // todos os computadores pareados; cada computador recebe a privada no
+  // pareamento (só serve para mandar avisos a este celular).
+  function chavesAviso() {
+    var salvo = lerJSON("envguard.vapid", null);
+    if (salvo && salvo.pub && salvo.priv) return Promise.resolve(salvo);
+    return crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]).then(function (par) {
+      return crypto.subtle.exportKey("jwk", par.privateKey);
+    }).then(function (jwk) {
+      var x = dec(jwk.x), y = dec(jwk.y), pub = new Uint8Array(65);
+      pub[0] = 4; pub.set(x, 1); pub.set(y, 33);
+      var v = { pub: enc(pub), priv: jwk.d };
+      gravarJSON("envguard.vapid", v);
+      return v;
+    });
+  }
+
+  // ---- WebAuthn em JSON (o formato que o go-webauthn lê)
+  function regJSON(c) {
+    var r = c.response;
+    return { id: c.id, rawId: enc(c.rawId), type: c.type, authenticatorAttachment: c.authenticatorAttachment || undefined,
+      clientExtensionResults: {}, response: { clientDataJSON: enc(r.clientDataJSON), attestationObject: enc(r.attestationObject),
+        transports: r.getTransports ? r.getTransports() : [] } };
+  }
+  function getJSON(c) {
+    var r = c.response;
+    return { id: c.id, rawId: enc(c.rawId), type: c.type, authenticatorAttachment: c.authenticatorAttachment || undefined,
+      clientExtensionResults: {}, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData),
+        signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : undefined } };
+  }
+
+  // ---- pareamento
+  var oferta = null, relayAtual = "", registro = null;
+  function normalCodigo(s) {
+    s = (s || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+    return s.length === 8 ? s.slice(0, 4) + "-" + s.slice(4) : "";
+  }
+  function continuar() {
+    var relay = relayCompleto($("campo-relay").value), codigo = normalCodigo($("campo-codigo").value);
+    $("ler-erro").textContent = "";
+    if (!relay) { $("ler-erro").textContent = "Confira o retransmissor."; return; }
+    if (!codigo) { $("ler-erro").textContent = "O código tem 8 letras e números."; return; }
+    $("continuar").disabled = true;
+    pegar(relay, "p-" + codigo.replace("-", "").toLowerCase()).then(function (m) {
+      var o = m ? JSON.parse(m) : null;
+      if (!o || o.v !== 1 || !topicoOk(o.t) || !o.ch || !o.u || !o.c || o.x * 1000 < Date.now()) {
+        throw new Error("Código não encontrado ou vencido. Peça um novo no computador.");
+      }
+      oferta = o; relayAtual = relay; registro = null;
+      localStorage.removeItem("envguard.pareando");
+      $("parear-computador").textContent = o.c;
+      $("parear-botao").textContent = "Parear";
+      mostrar("parear");
+    }).catch(function (e) {
+      $("ler-erro").textContent = e.message || "Não deu para ler o código.";
+    }).then(function () { $("continuar").disabled = false; });
+  }
+
+  // Dois toques: a passkey (Face ID ou digital) e depois a permissão dos
+  // avisos; o iPhone pede um toque da pessoa para cada um.
+  function parear() {
+    var botao = $("parear-botao");
+    $("parear-erro").textContent = "";
+    botao.disabled = true;
+    var passo = registro ? ligarAvisos() : criarPasskey();
+    passo.catch(function (e) {
+      $("parear-erro").textContent = (e && e.name === "NotAllowedError") ? "Cancelado. Toque de novo para tentar." : (e.message || "Não deu para parear.");
+    }).then(function () { botao.disabled = false; });
+  }
+  function criarPasskey() {
+    var nome = "EnvGuard · " + oferta.c;
+    return navigator.credentials.create({ publicKey: {
+      challenge: dec(oferta.ch), rp: { id: location.hostname, name: "EnvGuard" },
+      user: { id: dec(oferta.u), name: nome, displayName: nome },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
+      attestation: "none", timeout: 120000 } }).then(function (c) {
+      registro = regJSON(c);
+      $("parear-botao").textContent = "Ligar os avisos";
+    });
+  }
+  function ligarAvisos() {
+    return Notification.requestPermission().then(function (p) {
+      if (p !== "granted") throw new Error("Sem os avisos, os pedidos não chegam. Permita os avisos do EnvGuard nos Ajustes.");
+      return Promise.all([chavesAviso(), navigator.serviceWorker.ready]);
+    }).then(function (r) {
+      var v = r[0], reg = r[1];
+      return reg.pushManager.getSubscription().then(function (s) {
+        var chave = s && s.options && s.options.applicationServerKey ? enc(s.options.applicationServerKey) : "";
+        if (s && chave === v.pub) return s;
+        var antes = s ? s.unsubscribe() : Promise.resolve();
+        return antes.then(function () { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dec(v.pub) }); });
+      }).then(function (s) {
+        var corpo = JSON.stringify({ reg: registro, sub: s.toJSON(), n: $("campo-nome").value || "", vk: v });
+        return deixar(relayAtual, oferta.t, corpo);
+      });
+    }).then(function () {
+      mostrar("esperando");
+      return esperar(relayAtual, oferta.t + "-ok", 5 * 60 * 1000);
+    }).then(function () {
+      var lista = lerJSON("envguard.pareados", []).filter(function (p) { return p.computador !== oferta.c; });
+      lista.push({ computador: oferta.c, relay: relayAtual });
+      gravarJSON("envguard.pareados", lista);
+      $("pronto-computador").textContent = oferta.c;
+      mostrar("pronto");
+    }, function (e) {
+      if (!$("esperando").hidden) {
+        mostrar("parear");
+        throw new Error("O computador não confirmou a tempo. Peça um novo código no computador.");
+      }
+      throw e;
+    });
+  }
+
+  // ---- pedidos
+  var atual = null;
+  function pedidos() {
+    if (!("caches" in window)) return Promise.resolve([]);
+    return caches.open(CACHE).then(function (c) {
+      return c.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) {
+          return c.match(k).then(function (r) { return r.json(); }).then(function (p) {
+            if (!p || p.x * 1000 < Date.now()) { c.delete(k); return null; }
+            return p;
+          }, function () { c.delete(k); return null; });
+        }));
+      });
+    }).then(function (l) { return l.filter(Boolean); });
+  }
+  function esquecer(p) { return caches.open(CACHE).then(function (c) { return c.delete("pedido/" + p.t); }); }
+  function mostrarPedido(p) {
+    atual = p;
+    $("pedido-op").textContent = p.o || "Liberar os segredos?";
+    $("pedido-projeto").textContent = p.p || "";
+    $("pedido-linha").textContent = [p.e, p.c].filter(Boolean).join(" · ");
+    $("pedido-erro").textContent = "";
+    mostrar("pedido");
+  }
+  function atualizar() {
+    if (!instalado) return;
+    pedidos().then(function (l) {
+      if (atual && l.some(function (p) { return p.t === atual.t; }) && !$("pedido").hidden) return;
+      if (l.length === 1) return mostrarPedido(l[0]);
+      if (l.length > 1) {
+        var ul = $("lista-itens");
+        ul.textContent = "";
+        l.forEach(function (p) {
+          var li = document.createElement("li"), b = document.createElement("button");
+          b.className = "btn"; b.type = "button";
+          b.textContent = (p.o || "Liberar os segredos?") + " " + (p.p || "") + (p.c ? " · " + p.c : "");
+          b.addEventListener("click", function () { mostrarPedido(p); });
+          li.appendChild(b); ul.appendChild(li);
+        });
+        return mostrar("lista");
+      }
+      if (!$("feito").hidden || !$("pronto").hidden || !$("parear").hidden || !$("esperando").hidden) return;
+      mostrar(lerJSON("envguard.pareados", []).length ? "vazio" : "ler");
+    });
+  }
+  function responder(aprovar) {
+    var p = atual;
+    if (!p) return;
+    $("aprovar").disabled = $("negar").disabled = true;
+    $("pedido-erro").textContent = "";
+    var corpo = aprovar ? navigator.credentials.get({ publicKey: {
+      challenge: dec(p.ch), rpId: location.hostname, userVerification: "required", timeout: 120000,
+      allowCredentials: p.k.map(function (id) { return { type: "public-key", id: dec(id) }; }) } }).then(function (c) { return JSON.stringify(getJSON(c)); })
+      : Promise.resolve('{"negar":true}');
+    corpo.then(function (c) { return deixar(p.r, p.t, c); }).then(function () {
+      return esquecer(p);
+    }).then(function () {
+      atual = null;
+      $("feito-selo").textContent = aprovar ? "✓" : "✕";
+      $("feito-selo").className = aprovar ? "selo ok" : "selo negado";
+      $("feito-titulo").textContent = aprovar ? "Aprovado" : "Negado";
+      $("feito-texto").textContent = aprovar ? "Pode voltar ao computador." : "O pedido foi negado no computador. Se não foi você, troque as senhas do projeto.";
+      mostrar("feito");
+    }).catch(function (e) {
+      $("pedido-erro").textContent = (e && e.name === "NotAllowedError") ? "Cancelado. Toque de novo para aprovar." : "Não deu para responder: " + (e.message || e);
+    }).then(function () { $("aprovar").disabled = $("negar").disabled = false; });
+  }
+
+  // ---- câmera (onde o navegador lê QR: BarcodeDetector)
+  function lerQR() {
+    var video = $("video");
+    var det = new window.BarcodeDetector({ formats: ["qr_code"] });
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(function (stream) {
+      video.srcObject = stream; video.hidden = false; video.play();
+      var parar = function () { stream.getTracks().forEach(function (t) { t.stop(); }); video.hidden = true; };
+      (function vez() {
+        det.detect(video).then(function (cs) {
+          var achou = cs.map(function (c) { return lerLink(c.rawValue); }).filter(Boolean)[0];
+          if (achou) { parar(); preencher(achou); return continuar(); }
+          if (!video.hidden) requestAnimationFrame(vez);
+        }, function () { if (!video.hidden) setTimeout(vez, 300); });
+      })();
+    }, function () { $("ler-erro").textContent = "Sem acesso à câmera. Digite o código."; });
+  }
+  function lerLink(s) {
+    var i = (s || "").indexOf("#");
+    if (i < 0) return null;
+    var q = new URLSearchParams(s.slice(i + 1)), r = q.get("r"), c = q.get("c");
+    return r && c ? { r: r, c: c } : null;
+  }
+  function preencher(x) { $("campo-relay").value = relayCurto(x.r); $("campo-codigo").value = x.c; }
+
+  // ---- início
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+  var doQR = lerLink(location.href);
+  if (doQR) {
+    // Guardado para o app instalado (no Android ele lê o que o navegador
+    // guardou; no iPhone, não: por isso a tela mostra o código).
+    gravarJSON("envguard.pareando", doQR);
+    history.replaceState(null, "", location.pathname);
+  }
+  $("continuar").addEventListener("click", continuar);
+  $("parear-botao").addEventListener("click", parear);
+  $("aprovar").addEventListener("click", function () { responder(true); });
+  $("negar").addEventListener("click", function () { responder(false); });
+  $("outro").addEventListener("click", function () { mostrar("ler"); });
+  if ("BarcodeDetector" in window && navigator.mediaDevices) {
+    $("camera").hidden = false;
+    $("camera").addEventListener("click", lerQR);
+  }
+  if (!instalado) {
+    var x = doQR || lerJSON("envguard.pareando", null);
+    $("instalar-codigo").textContent = x ? relayCurto(x.r) + "  " + x.c : "";
+    $("instalar-codigo").hidden = !x;
+    mostrar("instalar");
+    return;
+  }
+  var guardado = lerJSON("envguard.pareando", null);
+  if (guardado) preencher(guardado);
+  else { var ult = lerJSON("envguard.pareados", []).slice(-1)[0]; if (ult) $("campo-relay").value = relayCurto(ult.relay); }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", atualizar);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) atualizar(); });
+  mostrar(guardado ? "ler" : "vazio");
+  atualizar();
+})();

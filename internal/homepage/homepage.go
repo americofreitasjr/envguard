@@ -32,6 +32,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/logpage"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/webui"
 )
@@ -78,7 +79,27 @@ type Status struct {
 	Passkeys        []PasskeyView
 	PasskeyHint     bool
 	PasskeyComputer string
+	// Phones are the phones that approve by notice (doc 06 §39.5), with the
+	// relay they answer through (its subdomain on workers.dev, or the
+	// address).
+	Phones     []PhoneView
+	PhoneRelay string
 }
+
+// PhoneView is one paired phone in Configuração.
+type PhoneView struct {
+	ID, Name, Created string
+	Default           bool
+}
+
+// MethodIsDefault: the code or the Google login is the default of the
+// approval page (doc 06 §39.4), in place of a passkey or the phone.
+func (s Status) MethodIsDefault() bool {
+	return s.DefaultMethod == "codigo" || s.DefaultMethod == "google"
+}
+
+// HasOthers: a passkey or a phone, so there is a default to choose.
+func (s Status) HasOthers() bool { return len(s.Passkeys) > 0 || len(s.Phones) > 0 }
 
 // PasskeyView is one passkey in Configuração: never its key, only the ID
 // (public) that the forms send back.
@@ -296,8 +317,12 @@ type Server struct {
 	// Passkeys (doc 06 §21): PasskeyAdd and PasskeyRemove ask for the code or
 	// the login in the home's window; PasskeyPreferred and PasskeyHintOff
 	// change the page only, without approval.
-	PasskeyAdd       func(w *Window, kind, name string) (string, error)
-	PasskeyRemove    func(w *Window, id string) (string, error)
+	PasskeyAdd    func(w *Window, kind, name string) (string, error)
+	PasskeyRemove func(w *Window, id string) (string, error)
+	// PhoneAdd pairs a phone through the relay (doc 06 §39.5), approved by
+	// the method configured in the home's window; PhoneRemove removes one.
+	PhoneAdd         func(w *Window, relay string) (string, error)
+	PhoneRemove      func(w *Window, id string) (string, error)
 	PasskeyPreferred func(id string) (string, error)
 	// DefaultMethod makes the code or the Google login the default of the
 	// approval page (doc 06 §39.4); without approval, like PasskeyPreferred.
@@ -608,6 +633,10 @@ type pageData struct {
 	CanConfig bool
 	// CanPasskey shows the Passkeys row and its modals (doc 06 §21.2).
 	CanPasskey bool
+	// CanPhone shows the Celular row and its modals (doc 06 §39.5);
+	// RelayCode is the code of the relay, to paste in the person's worker.
+	CanPhone  bool
+	RelayCode string
 
 	// seconds until the closing warning and the end of the home (CSS, no script)
 	WarnIn, EndIn int
@@ -1072,6 +1101,27 @@ func (s *Server) Run(ctx context.Context) error {
 		id := r.PostFormValue("id")
 		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "remover uma passkey"}, func(win *Window) (string, error) {
 			return s.PasskeyRemove(win, id)
+		})
+	}))
+	mux.HandleFunc(base+"/config/celular/parear", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.PhoneAdd == nil {
+			return "", errNotFound
+		}
+		relay := strings.TrimSpace(r.PostFormValue("retransmissor"))
+		if relay == "" {
+			return "", fmt.Errorf("informe o retransmissor")
+		}
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela: primeiro "+authAsk(Status{TOTP: s.status().TOTP})+", depois o QR para o celular.", opKind{what: "parear um celular"}, func(win *Window) (string, error) {
+			return s.PhoneAdd(win, relay)
+		})
+	}))
+	mux.HandleFunc(base+"/config/celular/remover", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.PhoneRemove == nil {
+			return "", errNotFound
+		}
+		id := r.PostFormValue("id")
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "remover um celular"}, func(win *Window) (string, error) {
+			return s.PhoneRemove(win, id)
 		})
 	}))
 	mux.HandleFunc(base+"/config/passkey/preferida", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
@@ -2230,6 +2280,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.ConnectPage = "configuracao"
 		d.Gh = d.CanRepo && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
+		d.CanPhone = st.Configured && s.PhoneAdd != nil
+		d.RelayCode = phone.RelayCode
 		if s.Update != nil {
 			u := s.Update()
 			u.Error = updateError(u.Error)

@@ -80,6 +80,10 @@ type approveData struct {
 	Passkeys     []passkeyButton
 	PasskeyCode  bool
 	PasskeyLogin bool
+	// Phones names the paired phones (doc 06 §39.5), for the phone method;
+	// PhoneStatus is where the page asks whether the phone answered.
+	Phones      string
+	PhoneStatus string
 	// Methods are the ways to approve on this page, the default first (doc
 	// 06 §39.4); Main is the one shown alone, List the "Usar outro método"
 	// screen, ListWhy why it opened on the list. Want is the method asked
@@ -271,6 +275,10 @@ func subject(req *request.Request) string {
 		return "Cadastrar uma passkey neste computador"
 	case "passkey-remove":
 		return "Remover uma passkey deste computador"
+	case "phone-add":
+		return "Parear um celular para aprovar os pedidos deste computador"
+	case "phone-remove":
+		return "Remover um celular que aprova os pedidos deste computador"
 	case "update":
 		if len(req.Argv) > 1 {
 			return "Atualizar o EnvGuard para " + req.Argv[1]

@@ -1686,3 +1686,68 @@ func TestHomeProtectAsksBeforeReplacing(t *testing.T) {
 		t.Fatal("com a troca marcada, deveria proteger")
 	}
 }
+
+// T234 (Configuração, doc 06 §39.5): Celular with the relay guide while no
+// relay is saved; Parear sends the relay; each phone has Usar como padrão
+// and Remover; the method row says when it is the default.
+func TestHomePhones(t *testing.T) {
+	s, _, _ := setup(t)
+	var mu sync.Mutex
+	var paired, removed []string
+	phones := []PhoneView{}
+	relay, def := "", ""
+	status := s.Status
+	s.Status = func() Status {
+		st := status()
+		mu.Lock()
+		defer mu.Unlock()
+		st.Phones, st.PhoneRelay, st.DefaultMethod = phones, relay, def
+		return st
+	}
+	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
+	s.PhoneAdd = func(_ *Window, r string) (string, error) {
+		mu.Lock()
+		paired = append(paired, r)
+		mu.Unlock()
+		return "Celular pareado.", nil
+	}
+	s.PhoneRemove = func(_ *Window, id string) (string, error) {
+		mu.Lock()
+		removed = append(removed, id)
+		mu.Unlock()
+		return "Celular removido.", nil
+	}
+	s.DefaultMethod = func(m string) (string, error) { return "Padrão: " + m + ".", nil }
+	u, stop := serve(t, s)
+	defer stop()
+
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	for _, want := range []string{`id="celular-parear"`, "Parear celular", "envguard-retransmissor", "env.RELAY.put", `name="retransmissor"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configuração sem %q", want)
+		}
+	}
+	if strings.Contains(body, `<span class="tag ok">padrão na aprovação</span>`) {
+		t.Fatal("sem celular nem passkey, não há padrão a mostrar")
+	}
+	postPK(t, u+"/config/celular/parear", http.StatusBadRequest, url.Values{"csrf": {csrf}})
+	postPK(t, u+"/config/celular/parear", http.StatusForbidden, url.Values{"retransmissor": {"ana"}})
+	postPK(t, u+"/config/celular/parear", http.StatusOK, url.Values{"csrf": {csrf}, "retransmissor": {"ana"}})
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(paired) == 1 && paired[0] == "ana" })
+
+	mu.Lock()
+	phones, relay, def = []PhoneView{{ID: "Aw", Name: "iPhone da Ana", Created: "22/12/2026"}}, "ana", "codigo"
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	for _, want := range []string{"iPhone da Ana", "pareado em 22/12/2026", `id="celular-remover-0"`, "Parear outro", `value="celular"`, `value="ana"`, "padrão na aprovação"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configuração sem %q", want)
+		}
+	}
+	if strings.Contains(body, "env.RELAY.put") {
+		t.Fatal("com o retransmissor já salvo, o guia não precisa aparecer")
+	}
+	postPK(t, u+"/config/celular/remover", http.StatusOK, url.Values{"csrf": {csrf}, "id": {"Aw"}})
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(removed) == 1 && removed[0] == "Aw" })
+}

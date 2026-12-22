@@ -14,6 +14,7 @@ internal/editor     94
 internal/homepage   85
 internal/keystore   82
 internal/passkey    83
+internal/phone      75
 internal/registry   85
 internal/release    82
 internal/request    91

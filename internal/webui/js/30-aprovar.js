@@ -160,6 +160,24 @@ EG.comportamento("aprovar", function (card) {
       });
     });
   }
+  // Celular (doc 06 §39.5): o pedido foi para o celular; a página pergunta
+  // ao EnvGuard se ele respondeu e segue a decisão, como se fosse dela.
+  var cel = document.getElementById("celular");
+  if (cel) {
+    var estado = cel.getAttribute("data-estado");
+    var vez = function () {
+      if (sent) { return; }
+      fetch(estado, { headers: { "X-EnvGuard": "fetch" }, credentials: "same-origin", cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (sent) { return; }
+          if (s.decisao) { answer(s.decisao); return; }
+          if (!s.esperando) { end("Pedido encerrado", "Este pedido já foi respondido."); return; }
+          setTimeout(vez, 1500);
+        }, function () { setTimeout(vez, 3000); });
+    };
+    setTimeout(vez, 1500);
+  }
   document.querySelectorAll("form[data-decide]").forEach(function (f) {
     f.addEventListener("submit", function (ev) {
       ev.preventDefault();

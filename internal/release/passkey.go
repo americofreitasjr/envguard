@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,10 +76,18 @@ type Passkey struct {
 	Login Releaser
 	// Back: see OIDC.Back.
 	Back func(approvalURL string) string
+	// Phone asks the paired phones (doc 06 §39.5); nil without phones.
+	Phone PhoneAsker
 }
 
+// PhoneAsker sends the request to the paired phones and waits until ctx
+// ends: a grant approves, (nil, nil) is "Não fui eu", an error leaves the
+// request to the page.
+type PhoneAsker func(ctx context.Context, req *request.Request, expires time.Time) (*Grant, error)
+
 func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, error) {
-	if len(o.Config.Passkeys) == 0 {
+	phones := o.Phone != nil && len(o.Config.Phones) > 0
+	if len(o.Config.Passkeys) == 0 && !phones {
 		return nil, errors.New("nenhuma passkey cadastrada")
 	}
 	challenge, err := hex.DecodeString(req.Hash())
@@ -98,18 +107,26 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 		Back:        o.Back,
 		login:       o.Login != nil,
 		ready: func(port int) error {
+			if len(o.Config.Passkeys) == 0 {
+				return nil
+			}
 			var err error
 			login, err = passkey.NewLogin(passkey.Origin(port), o.UserID, o.Config.Passkeys, challenge)
 			return err
 		},
 		decorate: func(d *approveData) {
-			d.Passkeys = passkeyButtons(o.Config, login)
+			if login != nil {
+				d.Passkeys = passkeyButtons(o.Config, login)
+			}
+			if phones {
+				d.Phones = phoneNames(o.Config.Phones)
+			}
 			d.PasskeyCode = code
 			d.PasskeyLogin = o.Login != nil
 			chooseMethod(d, o.Config)
 		},
 		verify: func(r *http.Request, now time.Time) (*Grant, *retry) {
-			if answer := r.PostFormValue("passkey"); answer != "" {
+			if answer := r.PostFormValue("passkey"); answer != "" && login != nil {
 				p, err := login.Verify([]byte(answer))
 				if err != nil {
 					return nil, nil
@@ -131,6 +148,12 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			return wrongCodeMsg
 		},
 		denyReason: "passkey ou código recusados (3 tentativas)",
+	}
+	if phones {
+		la.remote = func(ctx context.Context) (*Grant, error) {
+			return o.Phone(ctx, req, time.Now().Add(time.Duration(timeoutOr(o.Config.TimeoutSec))*time.Second))
+		}
+		la.remoteNow = o.Config.DefaultMethod == keystore.DefaultPhone || len(o.Config.Passkeys) == 0
 	}
 	g, err := la.run(ctx, req)
 	if errors.Is(err, errUseLogin) && o.Login != nil {
@@ -369,3 +392,26 @@ func kindLabel(kind string) string {
 
 // PasskeyKindLabel is kindLabel for the other packages.
 func PasskeyKindLabel(kind string) string { return kindLabel(kind) }
+
+// phoneNames: "iPhone da Ana" or "iPhone da Ana e Pixel".
+func phoneNames(list []keystore.Phone) string {
+	var names []string
+	for _, p := range list {
+		names = append(names, p.Name)
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
+}
+
+// timeoutOr is the time a request waits: sec, or 120 s.
+func timeoutOr(sec int) int {
+	if sec <= 0 {
+		return 120
+	}
+	return sec
+}

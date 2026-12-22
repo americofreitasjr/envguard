@@ -117,12 +117,19 @@ func LocalPage(u string) bool {
 // writeStatus is GET …/estado: whether the request still waits. The
 // envguard: link checks it before opening the page again (§19.3). It carries
 // nothing about the request.
-func writeStatus(w http.ResponseWriter, r *http.Request, waiting bool) {
+func writeStatus(w http.ResponseWriter, r *http.Request, waiting bool, final ...*decision) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"esperando": waiting})
+	out := struct {
+		Waiting  bool      `json:"esperando"`
+		Decision *decision `json:"decisao,omitempty"`
+	}{Waiting: waiting}
+	if len(final) > 0 {
+		out.Decision = final[0]
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // startNotice calls notify, if set, next to the opening of the page and

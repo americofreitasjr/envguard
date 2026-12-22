@@ -36,6 +36,10 @@ func fill(t *testing.T, v reflect.Value, seed string) {
 	case reflect.Int, reflect.Int64, reflect.Int32:
 		v.SetInt(int64(len(seed) + 7))
 	case reflect.Slice:
+		if v.Type() == reflect.TypeOf(json.RawMessage(nil)) {
+			v.SetBytes([]byte(`{"endpoint":"https://push.example/` + seed + `"}`))
+			return
+		}
 		if v.Type().Elem().Kind() == reflect.Uint8 {
 			v.SetBytes([]byte("bytes-" + seed))
 			return

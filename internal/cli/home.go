@@ -319,6 +319,8 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		SetWindow:        a.setWindowFromHome,
 		PasskeyAdd:       a.addPasskeyFromHome,
 		PasskeyRemove:    a.removePasskeyFromHome,
+		PhoneAdd:         a.addPhoneFromHome,
+		PhoneRemove:      a.removePhoneFromHome,
 		PasskeyPreferred: a.setPreferredPasskey,
 		DefaultMethod:    a.setDefaultMethod,
 		PasskeyHintOff:   a.hidePasskeyHint,
@@ -507,6 +509,8 @@ func (a *App) homeStatus() homepage.Status {
 	st.WindowSec = cfg.ReauthWindowSec
 	st.Windows = runtime.GOOS == "windows"
 	st.Passkeys = passkeyViews(cfg)
+	st.Phones = phoneViews(cfg)
+	st.PhoneRelay = shortRelay(cfg.PhoneRelay)
 	st.DefaultMethod = cfg.DefaultMethod
 	st.PasskeyHint = len(cfg.Passkeys) == 0 && !cfg.NoPasskeyHint
 	st.PasskeyComputer = release.ComputerPasskeyName()

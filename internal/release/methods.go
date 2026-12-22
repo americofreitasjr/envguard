@@ -12,6 +12,7 @@ const (
 	methodListNoPasskey = "lista-sem-passkey"
 	methodCode          = keystore.DefaultCode
 	methodLogin         = keystore.DefaultLogin
+	methodPhone         = keystore.DefaultPhone
 )
 
 // approvalMethod is one way to approve on the page: a kind of passkey, the
@@ -28,6 +29,7 @@ type approvalMethod struct {
 func (m approvalMethod) IsPasskey() bool { return m.Passkey != "" }
 func (m approvalMethod) IsCode() bool    { return m.Key == methodCode }
 func (m approvalMethod) IsLogin() bool   { return m.Key == methodLogin }
+func (m approvalMethod) IsPhone() bool   { return m.Key == methodPhone }
 
 // methodHint and methodName say each kind of passkey in the list.
 func passkeyMethod(b passkeyButton) approvalMethod {
@@ -58,6 +60,9 @@ func chooseMethod(d *approveData, cfg keystore.Config) {
 	for _, b := range d.Passkeys {
 		all = append(all, passkeyMethod(b))
 	}
+	if d.Phones != "" {
+		all = append(all, approvalMethod{Key: methodPhone, Label: "Aprovar no celular", Name: "Celular", Hint: "O aviso chega no app do EnvGuard no celular; confirme com o rosto ou a digital."})
+	}
 	if d.PasskeyCode {
 		all = append(all, approvalMethod{Key: methodCode, Label: "Digitar o código do app autenticador", Name: "Código do app autenticador", Hint: "Digite o código de 6 dígitos do app no celular."})
 	}
@@ -70,7 +75,7 @@ func chooseMethod(d *approveData, cfg keystore.Config) {
 	main := 0
 	switch cfg.DefaultMethod {
 	case "":
-	case methodCode, methodLogin:
+	case methodCode, methodLogin, methodPhone:
 		if i := indexOf(all, cfg.DefaultMethod); i >= 0 {
 			main = i
 		} else {

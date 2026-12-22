@@ -319,6 +319,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T231 | A página de aprovação mostra só o método padrão, com "Usar outro método"; o padrão vem de Configuração → Como aprovar (doc 06 §39.4) | `TestT231OnlyDefaultMethod`, `TestSetDefaultMethod`, `TestPasskeyApprove` |
 | T232 | "Usar outro método" lista os métodos deste computador; escolher um vale só para o pedido (doc 06 §39.4) | `TestT232OtherMethodList`, `TestPasskeyButtonsAndCode`, `TestPasskeyLoginAlternative` |
 | T233 | Padrão indisponível abre a página na lista, dizendo por quê (doc 06 §39.4) | `TestT233DefaultUnavailableOpensList`, `TestT233NoComputerPasskeyInBrowser` |
+| T234 | Parear celular só depois da aprovação pelo método já configurado; a passkey precisa ser do site da página; a Configuração guia o retransmissor (doc 06 §39.5) | `TestT234Pairing`, `TestT234PairPhonePage`, `TestHomePhones`, `TestPhonePairAndApprove`; manual com iPhone e Android |
+| T235 | Só a assinatura do pedido aberto aprova; outro pedido, outra origem ou resposta sem assinatura não aprovam; "Não fui eu" nega; sem resposta, expira e nada é liberado (doc 06 §39.5, R41) | `TestT235Ask`, `TestT235PhoneAsk`, `TestPhonePairAndApprove` |
+| T236 | A página do computador mostra o celular como método, segue a decisão dele e só chama o celular quando ele é o método mostrado ou escolhido (doc 06 §39.5) | `TestT236PhoneOnApprovalPage`, `TestT236PhoneOnlyWhenChosen` |
+| T237 | O pareamento confere que a página do celular publicada é a desta versão; o app do celular segue as regras das páginas locais (doc 06 §39.5, R40) | `TestT237PageIntegrity`, `TestPhoneAppRules` |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

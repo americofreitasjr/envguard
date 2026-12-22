@@ -32,7 +32,27 @@ const (
 	PasskeyComputer = "computador" // Windows Hello, Touch ID
 	PasskeyPhone    = "celular"    // the phone, by the QR on the page
 	PasskeyKey      = "chave"      // a security key (YubiKey or similar)
+	// PasskeyPhoneApp is the passkey of the EnvGuard app on the phone (doc
+	// 06 §39.5), on the site of the phone page, not on localhost.
+	PasskeyPhoneApp = "app-celular"
 )
+
+// Phone is a phone paired to approve by notice (doc 06 §39.5): its passkey
+// (on the site of the phone page) and the subscription its notices go to.
+// Only public data: the subscription is an address of the push service and
+// the keys that encrypt the notice to that phone.
+type Phone struct {
+	Name         string          `json:"name"`
+	Passkey      Passkey         `json:"passkey"`
+	Subscription json.RawMessage `json:"subscription"`
+	// VAPIDPublic and VAPIDPrivate sign the notices to this phone. The
+	// phone makes them (one subscription serves every computer it pairs
+	// with) and hands them over at the pairing; they only send notices and
+	// approve nothing.
+	VAPIDPublic  string    `json:"vapid_public"`
+	VAPIDPrivate string    `json:"vapid_private"`
+	Created      time.Time `json:"created"`
+}
 
 // Passkey is a registered WebAuthn credential (doc 06 §21.6). Only public
 // data: the credential ID and public key, never a signature or a session.
@@ -99,6 +119,10 @@ type Config struct {
 	PasskeyUser []byte `json:"passkey_user,omitempty"`
 	// NoPasskeyHint hides the "approve faster" suggestion of Início.
 	NoPasskeyHint bool `json:"no_passkey_hint,omitempty"`
+	// Phones approve by notice (doc 06 §39.5). PhoneRelay is the relay of
+	// the person (https), the way back from the phone.
+	Phones     []Phone `json:"phones,omitempty"`
+	PhoneRelay string  `json:"phone_relay,omitempty"`
 }
 
 // Preferred is the passkey of the main button: the chosen one, or the first.
@@ -118,6 +142,7 @@ func (c *Config) Preferred() (Passkey, bool) {
 const (
 	DefaultCode  = "codigo"
 	DefaultLogin = "google"
+	DefaultPhone = "celular"
 )
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.

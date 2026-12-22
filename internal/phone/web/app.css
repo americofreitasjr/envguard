@@ -1,0 +1,33 @@
+:root{--teal:#0F766E;--tinta:#101828;--cinza:#667085;--fundo:#fff;--erro:#B42318}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fundo);color:var(--tinta);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:420px;min-height:100vh;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.marca{display:flex;align-items:center;gap:8px;font-size:17px}
+.marca img{border-radius:10px}
+section{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:12px}
+section[hidden]{display:none}
+h1{font-size:24px;line-height:1.25;margin:8px 0 0}
+p{margin:0;color:var(--cinza)}
+.passos{text-align:left;color:var(--tinta);padding-left:20px;margin:0}
+.passos li{margin:6px 0}
+.codigo{font:600 26px/1.2 ui-monospace,Menlo,monospace;color:var(--tinta);letter-spacing:.04em;word-break:break-all}
+.nota{font-size:14px}
+label{display:flex;flex-direction:column;gap:4px;text-align:left;font-size:14px;color:var(--cinza)}
+input{font:18px ui-monospace,Menlo,monospace;padding:12px;border:1px solid #D0D5DD;border-radius:10px;color:var(--tinta)}
+.btn{font:600 17px/1 inherit;padding:16px;border-radius:12px;border:1px solid #D0D5DD;background:#fff;color:var(--tinta)}
+.btn.primario{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.grande{font-size:19px;padding:18px;margin-top:20px}
+.btn.link{border:0;background:none;color:var(--teal);font-weight:500}
+.btn:disabled{opacity:.6}
+.erro{color:var(--erro);min-height:1.4em}
+.selo{width:88px;height:88px;margin:0 auto;border-radius:24px;background:#ECFDF3;display:flex;align-items:center;justify-content:center;font-size:44px;color:var(--teal)}
+.selo img{border-radius:16px}
+.selo.negado{background:#FEF3F2;color:var(--erro)}
+.cadeado{font-size:56px}
+.projeto{font-size:30px;font-weight:700;color:var(--tinta);word-break:break-word}
+.linha{font-size:15px}
+.girando{width:48px;height:48px;margin:0 auto;border:4px solid #D0D5DD;border-top-color:var(--teal);border-radius:50%;animation:g 1s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+video{width:100%;border-radius:12px;background:#000}
+#lista-itens{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+#lista-itens button{width:100%;text-align:left;font-weight:500}

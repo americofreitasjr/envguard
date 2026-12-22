@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -26,6 +27,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/notify"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -64,8 +66,17 @@ type App struct {
 	// passkeys: registering and removing a passkey (doc 06 §21.2); nil =>
 	// the code or the login.
 	BaseReleaser func(cfg keystore.Config, cont release.Continuation) release.Releaser
-	Exec         func(argv, env []string) (int, error)
-	Getwd        func() (string, error)
+	// PhoneSend and PhoneHTTP reach the phones (doc 06 §39.5): the notice
+	// service and the relay. nil => Web Push and the default client.
+	PhoneSend phone.Sender
+	PhoneHTTP *http.Client
+	// PhonePage is where the app of the phone is published, to compare with
+	// the one in this program (R40); "" => phone.PageURL, "-" => no check.
+	PhonePage string
+	// PhonePoll is how often the relay is asked (0 => 2 s).
+	PhonePoll time.Duration
+	Exec      func(argv, env []string) (int, error)
+	Getwd     func() (string, error)
 	// OpenBrowser and Now are used by the setup page; nil means the defaults.
 	OpenBrowser func(url string) error
 	Now         func() time.Time
@@ -1809,6 +1820,7 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
+		"phone-add": "parear um celular", "phone-remove": "remover um celular",
 	}
 	s := labels[op]
 	if s == "" {

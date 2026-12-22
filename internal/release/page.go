@@ -76,6 +76,8 @@ var opNames = map[string]string{
 	"vault-remove":       "remoção do cofre",
 	"passkey-add":        "cadastro de passkey",
 	"passkey-remove":     "remoção de passkey",
+	"phone-add":          "pareamento de celular",
+	"phone-remove":       "remoção de celular",
 	"update":             "atualização",
 	"uninstall":          "desinstalação",
 }

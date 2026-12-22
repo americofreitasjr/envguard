@@ -1,12 +1,16 @@
 name: Pages
 
-# Publica a pasta site/ no GitHub Pages (https://americofreitasjr.github.io/envguard/).
-# Requer Settings → Pages → Source: GitHub Actions.
+# Publica a pasta site/ no GitHub Pages (https://americofreitasjr.github.io/envguard/),
+# com o app do celular (internal/phone/web, doc 06 §39.5) em /envguard/celular/.
+# Requer Settings → Pages → Source: GitHub Actions. As tags v* também publicam,
+# para o app do celular ser o da versão lançada (o EnvGuard confere, R40); o
+# ambiente github-pages precisa aceitar as tags v* (Settings → Environments).
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    tags: ["v*"]
+    paths: ["site/**", "internal/phone/web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +33,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@v6
+      - name: App do celular
+        run: |
+          rm -rf site/celular
+          cp -r internal/phone/web site/celular
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

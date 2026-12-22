@@ -100,6 +100,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-35 | Passar os projetos para o novo formato (registro no cofre) | Projetos → Seus projetos no novo formato | não |
 | UC-36 | Escolher uma pasta no seletor; adicionar, remover, renomear e juntar projetos | Projetos e Cofre | não |
 | UC-37 | Desinstalar | Configuração → Desinstalar | sim (um pedido só, também para tirar o acesso) |
+| UC-39 | Aprovar pelo celular: criar o retransmissor, parear, aprovar e remover | Configuração → Como aprovar → Celular + app do EnvGuard no celular | código do app, login ou passkey para parear e remover |
 
 ---
 
@@ -690,6 +691,16 @@ Em **Configuração → Avisos**:
 - **Auditoria:** a aprovação aparece como "passkey Notebook do trabalho" (tipo e nome; nunca a assinatura nem o ID). O cadastro, a remoção e a troca do método padrão aparecem como mudança de configuração.
 
 *As telas foram feitas com uma passkey de teste, simulada no navegador. A janela do Windows Hello, o QR do celular e a chave física ainda não aparecem aqui.*
+
+**UC-39 · Aprovar pelo celular.** O pedido chega como aviso no celular; você toca, vê o que está aprovando e confirma com o rosto ou a digital. O app do EnvGuard no celular é uma página instalada na tela de início, sem loja de aplicativos. A página de aprovação do computador continua abrindo em todo pedido: o celular nunca é o único caminho.
+
+- **Retransmissor (uma vez):** a resposta do celular volta ao computador por um retransmissor seu, um worker gratuito na sua conta da Cloudflare; o EnvGuard não tem servidor. Em **Configuração → Como aprovar → Celular → Parear celular**, o modal mostra o passo a passo e o código pronto: crie o worker com o nome `envguard-retransmissor`, cole o código, implante, associe um KV com o nome `RELAY` e cole aqui só o subdomínio (`envguard-retransmissor.`**`ana`**`.workers.dev` → `ana`). O retransmissor aceita mensagens só da página do EnvGuard, guarda cada uma por 5 minutos e apaga ao entregar.
+- **Parear:** **Parear** pede o método já configurado (passkey deste computador, código do app ou login). Depois, a página mostra um QR e o código, por exemplo `ana K7Q2-M9XD`. No celular: aponte a câmera para o QR, instale o EnvGuard na tela de início como a página ensina (no iPhone, **Compartilhar → Adicionar à Tela de Início**) e abra pelo ícone novo. O app pede o retransmissor e o código (no Android, **Abrir a câmera** lê o QR), mostra **Parear com NOTE-ANA?** com o nome do celular, e o botão **Parear** pede o rosto ou a digital; depois, **Ligar os avisos** pede a permissão de avisos. No computador, a página diz **Celular pareado** e volta à Configuração. Antes de parear, o EnvGuard confere se a página do celular publicada é a desta versão; se não for, o pareamento nem começa.
+- **Aprovar:** quando o celular é o método padrão (**Usar como padrão** na linha dele) ou o computador não tem passkey, o aviso sai junto com a página de aprovação, que mostra **Aviso enviado para iPhone da Ana**. Com outro padrão, escolha **Usar outro método → Celular** para mandar o aviso. No celular, a tela mostra **Liberar os segredos?** (ou a operação), o projeto em letras grandes, o ambiente e o computador, com **🔒 Aprovar** e **Não fui eu**. A página do computador segue sozinha: autoriza, ou nega com "Negado no celular". Sem resposta até o pedido expirar, nada é liberado e os outros métodos continuam na página.
+- **Remover:** **Remover**, na linha do celular, pede aprovação; ele deixa de receber os pedidos deste computador.
+- **Auditoria:** a aprovação aparece como passkey do celular, com o nome dele; o pareamento e a remoção, como mudança de configuração.
+
+*Telas ainda não refeitas: a Configuração com o Celular, a página do QR e o app no celular estão só no Figma (página #27). Os testes com iPhone, Android e a Cloudflare de verdade são feitos com o autor.*
 
 **UC-37 · Desinstalar.** **Configuração → Desinstalar…** abre a página de desinstalação, com duas opções:
 

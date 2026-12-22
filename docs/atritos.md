@@ -150,6 +150,15 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | No teste da aprovação pelo celular (S13), o autor aprovou sem conferir o código de conferência. | O celular mostra operação, projeto e computador, ou pede que se toque no código certo entre três (a decidir no S13). |
 | Com a ligação do WSL com o Windows caída, `envguard` diz que abriu a janela, mas nada abre. | Avisar que não abriu, mostrar o endereço e sugerir `wsl --shutdown` (a decidir). |
 
+## Da implementação da aprovação pelo celular (22/12/2026)
+
+| Atrito | O que muda |
+|---|---|
+| Criar o retransmissor pede conta na Cloudflare, criar o worker, colar o código e associar um KV: é o passo mais longo de todo o EnvGuard, e só existe porque o projeto não tem servidor. | Por ora, o passo a passo no modal, com o código pronto e o nome fixo, para colar só o subdomínio. A decidir: um botão "Implantar na Cloudflare" (precisa de um repositório com o worker) ou um retransmissor oferecido pelo projeto, que muda "sem servidor". |
+| No iPhone, o app instalado não vê o que o Safari guardou nem tem leitor de QR na página: o código precisa ser digitado. | A tela do Safari mostra o código antes de instalar, e o código tem 8 caracteres sem 0/O e 1/I/L. A decidir: ler o QR por uma biblioteca na página (aumenta o que precisa ser conferido, R40). |
+| Parear pede dois toques no celular (passkey, depois avisos), porque o iPhone exige um gesto da pessoa para cada permissão. | O botão muda de "Parear" para "Ligar os avisos" depois da passkey. |
+| A página do celular muda com as versões; uma versão antiga do EnvGuard deixa de parear quando a página publicada muda (aprovar continua). | Mensagem diz que a página não é a desta versão; atualizar resolve. |
+
 ## Decisões do autor (20/12/2026)
 
 O autor revisou os itens abertos um a um e aceitou as recomendações: **S** entra na próxima leva, para testar tudo de uma vez; **N** não será feito.

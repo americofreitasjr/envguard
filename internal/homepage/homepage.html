@@ -538,13 +538,17 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if not .Status.Configured}}<div class="alert">{{if .Status.Error}}Não foi possível ler a configuração deste computador: {{.Status.Error}}{{else}}Este computador ainda não foi configurado. Rode <code>envguard</code> num terminal fora do agente de IA.{{end}}</div>{{end}}
 <div class="cfg">
 <section id="como-aprovar"><h2>Como aprovar</h2>
-<div class="crow"><div class="grow"><b>Método</b>{{if and .Status.Passkeys .Status.DefaultMethod}} <span class="tag ok">padrão na aprovação</span>{{end}}<div>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}{{if .Status.Emails}} · {{join .Status.Emails ", "}}{{end}}</div></div>{{if .Status.TOTP}}<span class="tag ok">mais seguro</span>{{end}}
-{{if and .Status.Passkeys (not .Status.DefaultMethod)}}<form method="post" action="{{$.Base}}/config/metodo-padrao"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="metodo" value="{{if .Status.TOTP}}codigo{{else}}google{{end}}"><button class="btn ghost" type="submit">Usar como padrão</button></form>{{end}}</div>
+<div class="crow"><div class="grow"><b>Método</b>{{if and .Status.HasOthers .Status.MethodIsDefault}} <span class="tag ok">padrão na aprovação</span>{{end}}<div>{{if .Status.Configured}}{{.Status.Method}}{{else}}—{{end}}{{if .Status.Emails}} · {{join .Status.Emails ", "}}{{end}}</div></div>{{if .Status.TOTP}}<span class="tag ok">mais seguro</span>{{end}}
+{{if and .Status.HasOthers (not .Status.MethodIsDefault)}}<form method="post" action="{{$.Base}}/config/metodo-padrao"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="metodo" value="{{if .Status.TOTP}}codigo{{else}}google{{end}}"><button class="btn ghost" type="submit">Usar como padrão</button></form>{{end}}</div>
 <div class="crow"><div class="grow"><b>{{if and .Status.Configured (eq .Status.WindowSec 0)}}Novo {{.AuthWords}}{{else}}Sem novo {{.AuthWords}} por{{end}}</b><div>Depois de aprovar com {{$.AuthAsk}}, run e edit pedem só o clique em Autorizar. Nesse tempo, um agente que controle o navegador consegue clicar.</div></div><b>{{if .Status.Configured}}{{.WindowLabel}}{{else}}—{{end}}</b>{{if .CanConfig}}<a class="btn" href="#intervalo">Mudar</a>{{end}}</div>
 {{if .CanPasskey}}<div class="crow" id="passkeys"><div class="grow"><b>Passkeys</b><div>{{if .Status.Passkeys}}Aprovam com {{.Status.PasskeyComputer}}, o celular ou uma chave física, sem digitar o código. O {{.Status.Method}} continua como alternativa.{{else}}Aprovar mais rápido com {{.Status.PasskeyComputer}}, o celular ou uma chave física. Cadastrar pede {{$.MethodAsk}}.{{end}}</div></div><a class="btn" href="#passkey-cadastrar">{{if .Status.Passkeys}}Cadastrar outra{{else}}Cadastrar{{end}}</a></div>
 {{range $i, $p := .Status.Passkeys}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Preferred}} <span class="tag ok">padrão na aprovação</span>{{end}}<div>{{$p.KindLabel}} · cadastrada em {{$p.Created}}{{if eq $p.Kind "computador"}}. Só com PIN, a proteção é menor que a do app autenticador.{{end}}</div></div>
 {{if not $p.Preferred}}<form method="post" action="{{$.Base}}/config/passkey/preferida"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><button class="btn ghost" type="submit">Usar como padrão</button></form>{{end}}
 <a class="btn" href="#passkey-remover-{{$i}}">Remover</a></div>{{end}}{{end}}
+{{if .CanPhone}}<div class="crow" id="celulares"><div class="grow"><b>Celular</b><div>{{if .Status.Phones}}O pedido chega como aviso no app do EnvGuard no celular; você confirma com o rosto ou a digital. O {{.Status.Method}} continua como alternativa.{{else}}Aprovar pelo celular: o pedido chega como aviso e você confirma com o rosto ou a digital. Parear pede {{$.MethodAsk}}.{{end}}</div></div><a class="btn" href="#celular-parear">{{if .Status.Phones}}Parear outro{{else}}Parear celular{{end}}</a></div>
+{{range $i, $p := .Status.Phones}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Default}} <span class="tag ok">padrão na aprovação</span>{{end}}<div>Celular · pareado em {{$p.Created}}</div></div>
+{{if not $p.Default}}<form method="post" action="{{$.Base}}/config/metodo-padrao"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="metodo" value="celular"><button class="btn ghost" type="submit">Usar como padrão</button></form>{{end}}
+<a class="btn" href="#celular-remover-{{$i}}">Remover</a></div>{{end}}{{end}}
 </section>
 <section id="recuperacao"><h2>Recuperação</h2>
 <div class="crow"><div class="grow"><b>Chave de recuperação</b><div>{{if .Status.RecoveryFile}}Ainda está em <span class="mono">{{.Status.RecoveryFile}}</span>: copie para fora deste computador e apague daqui.{{else if .Status.RecoveryRecipient}}Abre os seus segredos se você perder os computadores.{{else}}Sem ela, perder este computador é perder os segredos.{{end}}</div></div>
@@ -623,6 +627,25 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{range $i, $p := .Status.Passkeys}}<div class="modal" id="passkey-remover-{{$i}}" role="dialog" aria-labelledby="passkey-remover-t-{{$i}}"><div class="box">
 <div class="top"><div><h2 id="passkey-remover-t-{{$i}}">Remover a passkey {{$p.Name}}</h2><p>Pede {{$.MethodAsk}}. {{if eq (len $.Status.Passkeys) 1}}Sem passkey, a aprovação volta a ser só pelo {{$.Status.Method}}.{{else}}As outras passkeys continuam valendo.{{end}}</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{$.Base}}/config/passkey/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover</button></form>
+</div></div>{{end}}{{end}}
+{{if .CanPhone}}<div class="modal" id="celular-parear" role="dialog" aria-labelledby="celular-t"><div class="box">
+<div class="top"><div><h2 id="celular-t">Parear um celular</h2><p>Pede {{$.MethodAsk}} antes. Depois, o EnvGuard mostra um QR para o celular.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{.Base}}/config/celular/parear" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<p style="margin:0">A resposta do celular volta por um <b>retransmissor</b> seu: um worker gratuito na sua conta da Cloudflare, que guarda cada mensagem por 5 minutos e apaga ao entregar. O EnvGuard não tem servidor.</p>
+{{if not .Status.PhoneRelay}}<ol class="note" style="margin:0;padding-left:18px">
+<li>Entre em <span class="mono">dash.cloudflare.com</span> (a conta gratuita basta) e abra <b>Workers</b> → <b>Criar</b> → <b>Começar com Hello World</b>.</li>
+<li>Dê o nome <span class="mono">envguard-retransmissor</span>, crie e clique em <b>Editar código</b>.</li>
+<li>Apague o código de exemplo, cole o código abaixo e clique em <b>Implantar</b>.</li>
+<li>Em <b>Configurações</b> → <b>Associações</b>, adicione um <b>KV namespace</b> com o nome de variável <span class="mono">RELAY</span>.</li>
+<li>Copie o subdomínio do endereço (<span class="mono">envguard-retransmissor.<b>seu-subdominio</b>.workers.dev</span>) e cole aqui.</li>
+</ol>
+<details><summary>Código do retransmissor</summary><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">{{.RelayCode}}</pre></details>{{end}}
+<label class="field">Retransmissor<input type="text" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="seu-subdominio" value="{{.Status.PhoneRelay}}"></label>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Parear</button></div></form>
+</div></div>
+{{range $i, $p := .Status.Phones}}<div class="modal" id="celular-remover-{{$i}}" role="dialog" aria-labelledby="celular-remover-t-{{$i}}"><div class="box">
+<div class="top"><div><h2 id="celular-remover-t-{{$i}}">Remover o celular {{$p.Name}}</h2><p>Pede {{$.AuthAsk}}. Ele deixa de receber os pedidos deste computador.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{$.Base}}/config/celular/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover</button></form>
 </div></div>{{end}}{{end}}
 <div class="modal" id="nova-recuperacao" role="dialog" aria-labelledby="rec-t"><div class="box">
 <div class="top"><div><h2 id="rec-t">{{if .Status.RecoveryRecipient}}Criar outra chave de recuperação{{else}}Criar a chave de recuperação{{end}}</h2><p>A chave nova vai para Downloads. {{if .Status.RecoveryRecipient}}A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico. {{end}}Se o cofre tem arquivos, pede {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>

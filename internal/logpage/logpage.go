@@ -157,7 +157,7 @@ var opLabels = map[string]string{
 	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
 	"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
-	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "projects": "gravar as pastas de novo",
+	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "projects": "gravar as pastas de novo",
 }
 
 // keyValueLabels names, by field, values written in English (achado novo 35).

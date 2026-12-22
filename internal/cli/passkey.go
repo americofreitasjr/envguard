@@ -40,10 +40,13 @@ func (a *App) baseReleaser(cfg keystore.Config, cont release.Continuation, local
 // passkeyReleaser is the approval with a passkey, the method configured
 // staying as the alternative; nil without passkeys.
 func (a *App) passkeyReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
-	if len(cfg.Passkeys) == 0 || len(cfg.PasskeyUser) == 0 {
+	if (len(cfg.Passkeys) == 0 && len(cfg.Phones) == 0) || len(cfg.PasskeyUser) == 0 {
 		return nil
 	}
 	p := &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now}
+	if len(cfg.Phones) > 0 {
+		p.Phone = release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll)
+	}
 	if cfg.Method != keystore.MethodTOTP {
 		p.Login = a.baseReleaser(cfg, cont, false)
 	}
@@ -264,6 +267,8 @@ func (a *App) setDefaultMethod(method string) (string, error) {
 		label = "o código do app autenticador"
 	case method == keystore.DefaultLogin && dev.Config.Method == keystore.MethodOIDC:
 		label = "o login com o Google"
+	case method == keystore.DefaultPhone && len(dev.Config.Phones) > 0:
+		label = "o celular"
 	default:
 		return "", errors.New("método não configurado neste computador")
 	}

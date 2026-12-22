@@ -50,6 +50,15 @@ type localApproval struct {
 	maxAttempts int
 	retryMsg    string
 	denyReason  string
+	// remote, if set, decides in the background while the page waits (the
+	// phone, doc 06 §39.5): a grant approves, (nil, nil) denies, an error
+	// leaves the decision to the page. The page asks …/estado and follows
+	// the decision.
+	remote func(ctx context.Context) (*Grant, error)
+	// remoteNow starts remote with the page; otherwise it starts when the
+	// page shows its method (?metodo=celular), so the phone is not called
+	// for a request the person approves on the computer.
+	remoteNow bool
 }
 
 // retry is a failed approve that says why: free spends no attempt; wait is
@@ -116,7 +125,32 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	decided := false
 	attempts := 0
 	outcomeCh := make(chan releaseOutcome, 1)
-	finish := func(oc releaseOutcome) { decided = true; outcomeCh <- oc }
+	// byRemote: the decision came from the phone; the outcome waits until
+	// the page took it from …/estado (or 3 s), so the server is still up
+	// when the page asks.
+	byRemote := false
+	delivered := make(chan struct{})
+	var deliverOnce sync.Once
+	finish := func(oc releaseOutcome) {
+		decided = true
+		if !byRemote {
+			outcomeCh <- oc
+			return
+		}
+		go func() {
+			t := time.NewTimer(3 * time.Second)
+			defer t.Stop()
+			select {
+			case <-delivered:
+			case <-t.C:
+			}
+			outcomeCh <- oc
+		}()
+	}
+	// final is the decision taken away from the page (by the phone), for
+	// …/estado to hand to it.
+	var final *decision
+	var startRemote func()
 
 	page := func(w http.ResponseWriter, errMsg, want string) {
 		data := pageData(req, pathID, csrf)
@@ -166,6 +200,9 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			return
 		}
 		want := r.URL.Query().Get("metodo")
+		if want == methodPhone {
+			startRemote()
+		}
 		if want == methodList && r.URL.Query().Get("motivo") == "passkey" {
 			want = methodListNoPasskey
 		}
@@ -174,9 +211,12 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		mu.Lock()
-		waiting := !decided
+		waiting, d := !decided, final
 		mu.Unlock()
-		writeStatus(w, r, waiting)
+		writeStatus(w, r, waiting, d)
+		if d != nil {
+			deliverOnce.Do(func() { close(delivered) })
+		}
 	})
 	mux.HandleFunc(pathBase+"/deny", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
@@ -214,6 +254,29 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			}
 			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: "Entrar com o Google", Message: msg, Back: back()})
 		})
+	}
+	// accept ends the request with grant (with mu held): the operation
+	// continues on the page, or the request is approved.
+	accept := func(grant *Grant) (int, decision) {
+		grant.Nonce = req.Hash()
+		if o.Continue != nil {
+			base := "/e/" + pathID
+			mount := func(pattern string, h http.HandlerFunc) {
+				mux.HandleFunc(base+pattern, func(w http.ResponseWriter, r *http.Request) {
+					setHeaders(w)
+					h(w, r)
+				})
+			}
+			path, done, err := o.Continue(ctx, grant, mount, base)
+			if err != nil {
+				finish(releaseOutcome{err: err})
+				return http.StatusInternalServerError, decision{Result: "erro", Title: "Erro", Message: "Erro ao continuar a operação: " + err.Error(), Back: back()}
+			}
+			finish(releaseOutcome{grant: grant, done: done})
+			return http.StatusOK, decision{Result: "continuar", Next: path}
+		}
+		finish(releaseOutcome{grant: grant})
+		return http.StatusOK, decision{Result: "autorizado", Title: "Autorizado", Message: approvedMsg, Back: back()}
 	}
 	mux.HandleFunc(pathBase+"/approve", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
@@ -257,28 +320,42 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			page(w, msg, wantAfter(r))
 			return
 		}
-		grant.Nonce = req.Hash()
-		if o.Continue != nil {
-			base := "/e/" + pathID
-			mount := func(pattern string, h http.HandlerFunc) {
-				mux.HandleFunc(base+pattern, func(w http.ResponseWriter, r *http.Request) {
-					setHeaders(w)
-					h(w, r)
-				})
-			}
-			path, done, err := o.Continue(ctx, grant, mount, base)
-			if err != nil {
-				finish(releaseOutcome{err: err})
-				writeDecision(w, r, http.StatusInternalServerError, decision{Result: "erro", Title: "Erro", Message: "Erro ao continuar a operação: " + err.Error(), Back: back()})
-				return
-			}
-			finish(releaseOutcome{grant: grant, done: done})
-			writeDecision(w, r, http.StatusOK, decision{Result: "continuar", Next: path})
+		status, d := accept(grant)
+		writeDecision(w, r, status, d)
+	})
+	rctx, rcancel := context.WithCancel(ctx)
+	defer rcancel()
+	var remoteOnce sync.Once
+	startRemote = func() {
+		if o.remote == nil {
 			return
 		}
-		finish(releaseOutcome{grant: grant})
-		writeDecision(w, r, http.StatusOK, decision{Result: "autorizado", Title: "Autorizado", Message: approvedMsg, Back: back()})
-	})
+		remoteOnce.Do(func() {
+			go func() {
+				g, err := o.remote(rctx)
+				if err != nil {
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if decided {
+					return
+				}
+				byRemote = true
+				if g == nil {
+					de := &DenyError{Reason: ReasonPhone}
+					finish(releaseOutcome{err: de})
+					final = &decision{Result: "negado", Title: "Negado", Message: denyText(de, req.Op), Back: back()}
+					return
+				}
+				_, d := accept(g)
+				final = &d
+			}()
+		})
+	}
+	if o.remoteNow {
+		startRemote()
+	}
 
 	server := &http.Server{Handler: instance.Mark(mux)}
 	go func() { _ = server.Serve(l) }()

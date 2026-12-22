@@ -36,10 +36,11 @@ import (
 var files embed.FS
 
 // FetchFiles are the behaviors that may use fetch: "aprovar", which runs on
-// the approval page, and "mais-tempo", on the editor (doc 06 §29.8); both
+// the approval page, "parear-celular", on the pairing page that follows it
+// (doc 06 §39.5), and "mais-tempo", on the editor (doc 06 §29.8); these
 // pages have connect-src 'self'. Elsewhere the CSP has no connect-src, so a
 // fetch would be blocked anyway.
-var FetchFiles = map[string]bool{"js/30-aprovar.js": true, "js/35-mais-tempo.js": true}
+var FetchFiles = map[string]bool{"js/30-aprovar.js": true, "js/32-parear-celular.js": true, "js/35-mais-tempo.js": true}
 
 var (
 	bundle = join("js/*.js")

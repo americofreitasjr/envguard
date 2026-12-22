@@ -58,6 +58,7 @@ var pages = []string{
 	"../setup/setup.html",
 	"../release/approve.html",
 	"../release/passkey_register.html",
+	"../release/phone_pair.html",
 	"../editor/editor.html",
 	"../export/export.html",
 	"../logpage/logpage.html",
@@ -280,7 +281,7 @@ func TestMaisTempoBehavior(t *testing.T) {
 	if strings.Contains(src, "FormData") || strings.Contains(src, "querySelector") {
 		t.Error("mais-tempo não pode mandar campos do formulário")
 	}
-	if !FetchFiles["js/35-mais-tempo.js"] || len(FetchFiles) != 2 {
+	if !FetchFiles["js/35-mais-tempo.js"] || len(FetchFiles) != 3 {
 		t.Errorf("FetchFiles: %v", FetchFiles)
 	}
 }

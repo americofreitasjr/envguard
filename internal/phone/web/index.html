@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0F766E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EnvGuard">
+<title>EnvGuard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-512.png">
+<link rel="icon" href="icone-512.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="app">
+  <header class="marca"><img src="icone-512.png" alt="" width="40" height="40"><b>EnvGuard</b></header>
+
+  <!-- Aberto pelo QR no navegador: ensina a instalar (doc 06 §39.5). -->
+  <section id="instalar" hidden>
+    <h1>Instale o EnvGuard na tela de início</h1>
+    <ol class="passos">
+      <li>No iPhone, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. No Android, toque no menu <b>⋮</b> e em <b>Instalar app</b>.</li>
+      <li>Abra o <b>EnvGuard</b> pelo ícone novo.</li>
+      <li>Toque em <b>Digitar o código</b> e digite:</li>
+    </ol>
+    <p class="codigo" id="instalar-codigo"></p>
+    <p class="nota">Os avisos só chegam com o app aberto pela tela de início.</p>
+  </section>
+
+  <!-- App instalado, sem pareamento em curso: ler ou digitar o código. -->
+  <section id="ler" hidden>
+    <h1>Parear com o computador</h1>
+    <p>No computador, abra <b>Configuração → Como aprovar → Celular</b> e toque em <b>Parear celular</b>.</p>
+    <button class="btn" id="camera" type="button" hidden>Abrir a câmera</button>
+    <video id="video" playsinline muted hidden></video>
+    <label>Retransmissor<input id="campo-relay" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="seu-subdominio"></label>
+    <label>Código<input id="campo-codigo" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="9"></label>
+    <button class="btn primario" id="continuar" type="button">Continuar</button>
+    <p class="erro" id="ler-erro" role="alert"></p>
+  </section>
+
+  <!-- Pareamento: o computador e o botão Parear. -->
+  <section id="parear" hidden>
+    <div class="selo"><img src="icone-512.png" alt="" width="64" height="64"></div>
+    <h1>Parear com <span id="parear-computador"></span>?</h1>
+    <p>Este celular vai poder aprovar os pedidos do EnvGuard desse computador, com Face ID ou digital.</p>
+    <label>Nome deste celular<input id="campo-nome" maxlength="40" placeholder="iPhone da Ana"></label>
+    <button class="btn primario" id="parear-botao" type="button">Parear</button>
+    <p class="erro" id="parear-erro" role="alert"></p>
+  </section>
+
+  <section id="esperando" hidden>
+    <div class="girando" aria-hidden="true"></div>
+    <h1>Esperando o computador</h1>
+    <p>Confira no computador e aprove o pareamento por lá.</p>
+  </section>
+
+  <section id="pronto" hidden>
+    <div class="selo ok">✓</div>
+    <h1>Celular pareado</h1>
+    <p>Os próximos pedidos de <b id="pronto-computador"></b> chegam aqui como aviso.</p>
+  </section>
+
+  <!-- O pedido: tela de autenticação, só o essencial. -->
+  <section id="pedido" hidden>
+    <div class="cadeado" aria-hidden="true">🔒</div>
+    <h1 id="pedido-op">Liberar os segredos?</h1>
+    <p class="projeto" id="pedido-projeto"></p>
+    <p class="linha" id="pedido-linha"></p>
+    <button class="btn primario grande" id="aprovar" type="button">🔒 Aprovar</button>
+    <button class="btn link" id="negar" type="button">Não fui eu</button>
+    <p class="erro" id="pedido-erro" role="alert"></p>
+  </section>
+
+  <section id="lista" hidden>
+    <h1>Pedidos abertos</h1>
+    <ul id="lista-itens"></ul>
+  </section>
+
+  <section id="feito" hidden>
+    <div class="selo ok" id="feito-selo">✓</div>
+    <h1 id="feito-titulo">Aprovado</h1>
+    <p id="feito-texto">Pode voltar ao computador.</p>
+  </section>
+
+  <section id="vazio" hidden>
+    <div class="selo"><img src="icone-512.png" alt="" width="64" height="64"></div>
+    <h1>Nenhum pedido agora</h1>
+    <p>Quando o EnvGuard do computador pedir, o aviso chega aqui.</p>
+    <button class="btn link" id="outro" type="button">Parear outro computador</button>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

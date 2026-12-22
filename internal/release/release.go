@@ -67,6 +67,9 @@ type DenyError struct {
 // can compare with it to print only "erro: pedido negado." (no reason to add).
 const ReasonUser = "negado pelo usuário"
 
+// ReasonPhone: "Não fui eu" on the phone (doc 06 §39.5).
+const ReasonPhone = "negado no celular"
+
 func (e *DenyError) Error() string {
 	return "pedido negado: " + e.Reason
 }
@@ -97,7 +100,7 @@ func NothingText(op string) string {
 	case "update":
 		return "Nada mudou; a versão instalada continua."
 	case "config", "projects", "recipients-add", "recipients-remove", "recovery-new",
-		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove":
+		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove", "phone-add", "phone-remove":
 		return "Nada mudou."
 	}
 	return "Nada foi liberado."

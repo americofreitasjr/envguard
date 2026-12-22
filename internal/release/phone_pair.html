@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnvGuard · Parear celular</title>
+<meta name="theme-color" content="#0F766E">
+<style>
+{{egStyle}}
+.solo { max-width:560px; gap:16px; }
+.pair { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+.pair .qr { width:200px; height:200px; flex:none; }
+.pair ol { margin:0; padding-left:18px; font-size:13px; } .pair li { margin:4px 0; }
+.codigo { font:600 20px/1.2 ui-monospace,Menlo,monospace; letter-spacing:.04em; }
+.wait { display:flex; gap:10px; align-items:center; font-size:13px; color:var(--muted,#667085); }
+.spin { flex:none; width:18px; height:18px; border:3px solid var(--line,#e5e7eb); border-top-color:#0F766E; border-radius:50%; animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="card solo" data-eg="parear-celular" data-estado="{{.Status}}"{{if .Back}} data-volta="{{.Back}}"{{end}}>
+<div><h1>Parear celular</h1><div class="sub">Aprovado. Agora use o celular.</div></div>
+<div class="pair">{{.QR}}
+<ol>
+<li>Aponte a câmera do celular para o QR.</li>
+<li>Instale o EnvGuard na tela de início, como a página ensina, e abra pelo ícone.</li>
+<li>Toque em <b>Parear</b>. Se o app pedir, digite:<div class="codigo">{{.Relay}} {{.Code}}</div></li>
+</ol></div>
+<div class="wait" id="espera"><div class="spin" aria-hidden="true"></div><span>Esperando o celular. O código vale 5 minutos.</span></div>
+<noscript><div class="warnbox">Depois de parear no celular, recarregue esta página.</div></noscript>
+</div>
+<script>{{egScript}}</script>
+</body>
+</html>
