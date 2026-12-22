@@ -87,6 +87,22 @@ Tentativa seguinte (21/12/2026): publicar por GET `no-cors` (`/publish?message=`
 
 O caminho de volta, do celular para o computador, precisa de outro retransmissor que aceite páginas web, ou de um retransmissor próprio (um worker gratuito, por exemplo). Sem isso, não dá para testar o aviso nem a aprovação de ponta a ponta.
 
+## Resultado do P2 (21/12/2026, iPhone do autor): funciona de ponta a ponta
+
+Com um retransmissor próprio (worker gratuito da Cloudflare com KV, `cmd/s13phone/relay` no ramo `spike/s13`; aceita envio só da página de teste, apaga a mensagem ao ler, 5 minutos, 4 KB), o caminho completo funcionou:
+
+1. Pareamento: passkey criada no app da Tela de Início e inscrição de aviso, enviadas pelo retransmissor e conferidas no computador com o `go-webauthn`.
+2. Pedido fictício: Web Push pelo serviço da Apple (201), aviso no iPhone com o app fechado.
+3. Toque no aviso, Face ID, assinatura do hash do pedido de volta pelo retransmissor: **"APROVADO: a passkey do celular assinou exatamente este pedido"**, 16 s depois do envio.
+
+O que o caminho ensinou:
+
+- **O ntfy.sh não serve:** recusa qualquer pedido vindo de navegador (403 "blocked"), por qualquer método. O caminho de volta precisa de um retransmissor próprio. Um worker gratuito basta e é pequeno, mas é um servidor, o que mexe na decisão "sem servidor" (doc `02`).
+- **O iPhone abre o app pela tela inicial e ignora o endereço do aviso.** O pedido precisa ficar guardado pelo service worker (Cache Storage) e ser lido quando o app abre ou volta para a frente.
+- **Inscrição de aviso presa às chaves antigas:** trocar as chaves do aviso exige apagar a inscrição (`unsubscribe`) antes, senão `InvalidStateError`.
+- **Detalhes do `go-webauthn`:** a sessão de cadastro precisa declarar os algoritmos aceitos (`CredParams`), senão "Credential public key algorithm not supported". O remetente do Web Push não pode repetir "mailto:", porque a biblioteca já acrescenta; com ele duplicado, a Apple responde 403.
+- **Atrito:** o autor aprovou **sem conferir o código de conferência**. A assinatura amarra a aprovação ao pedido (o desafio é o hash), mas um pedido falso disparado na mesma hora seria aprovado do mesmo jeito. No produto, o celular precisa mostrar o que importa (operação, projeto, computador) em vez de um código para comparar, ou pedir que se toque no código certo entre três.
+
 ## O que o protótipo precisa do autor
 
 - **P1:** baixar o módulo Go do Wails (proxy do Go) para o protótipo; rodar o `.exe` no Windows.
