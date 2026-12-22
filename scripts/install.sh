@@ -61,6 +61,26 @@ mv "$tmp/$bin" "$dir/$cmd"
 echo "Instalado em $dir/$cmd"
 "$dir/$cmd" version
 
+# ---- doc 06 §39.2: a janela do EnvGuard ----
+# Programa à parte (envguard-janela), ao lado do envguard. Sem ele, o EnvGuard
+# abre no Edge/Chrome ou no navegador padrão; por isso, uma falha aqui só avisa.
+# No WSL a janela é a do EnvGuard do Windows (§39.3): nada a instalar.
+jbin="envguard-janela-$os-$arch"
+if ! grep -qi microsoft /proc/version 2>/dev/null; then
+  jwant=$(awk -v f="$jbin" '$2 == f || $2 == "*"f { print $1 }' "$tmp/SHA256SUMS")
+  if [ -n "$jwant" ] && curl -fsSL -o "$tmp/$jbin" "$base/$jbin" && [ "$(sha "$tmp/$jbin")" = "$jwant" ]; then
+    chmod 0755 "$tmp/$jbin"
+    mv "$tmp/$jbin" "$dir/$cmd-janela"
+    echo "Instalado em $dir/$cmd-janela (a janela do EnvGuard)"
+    if [ "$os" = linux ] && command -v ldconfig >/dev/null 2>&1 && ! ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4\.1'; then
+      echo "Aviso: a janela do EnvGuard precisa da biblioteca WebKitGTK. Sem ela, o EnvGuard abre no navegador."
+      echo "  No Ubuntu e no Debian: sudo apt install libwebkit2gtk-4.1-0"
+    fi
+  elif [ -n "$jwant" ]; then
+    echo "Aviso: a janela do EnvGuard não foi instalada (download ou hash); o EnvGuard abre no navegador."
+  fi
+fi
+
 # ---- seção 30.2: PATH (doc 06 §30.2) ----
 # Sem a pasta no PATH, pergunta (padrão N) se acrescenta uma linha marcada ao
 # ~/.bashrc (~/.zshrc no zsh). A pergunta lê de /dev/tty, porque a entrada do

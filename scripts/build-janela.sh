@@ -1,0 +1,23 @@
+#!/bin/sh
+# Compila o programa da janela (doc 06 §39.2, decisão 86): envguard-janela,
+# feito com o Wails v2, num módulo Go próprio (janela/).
+#
+#   sh scripts/build-janela.sh <os> <arch> <saída> [versão]
+#
+# Windows: sem CGO, compila de qualquer sistema.
+# Linux: com CGO, na própria máquina, com libwebkit2gtk-4.1-dev e pkg-config.
+# macOS: com CGO, num Mac (arch amd64 ou arm64).
+set -eu
+os="$1"; arch="$2"; out="$3"; version="${4:-dev}"
+tags="desktop,production"
+ldflags="-s -w -X main.version=${version}"
+cgo=1
+case "$os" in
+  windows) cgo=0; ldflags="$ldflags -H windowsgui" ;;
+  linux) tags="$tags,webkit2_41" ;;
+  darwin) ;;
+  *) echo "sistema não suportado: $os" >&2; exit 2 ;;
+esac
+case "$out" in /*) ;; *) out="$(pwd)/$out" ;; esac
+cd "$(dirname "$0")/../janela"
+CGO_ENABLED="$cgo" GOOS="$os" GOARCH="$arch" go build -trimpath -tags "$tags" -ldflags "$ldflags" -o "$out" .

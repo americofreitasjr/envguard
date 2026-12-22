@@ -602,17 +602,24 @@ func noticeRegistration() noticeReg {
 
 // programFiles are the executables of this installation: exe and, on
 // Windows, the other of envguard.exe and envguardw.exe when it is there
-// (doc 06 §27.6). The terminal one comes first.
+// (doc 06 §27.6), and the window program next to it (envguard-janela,
+// §39.2). The terminal one comes first.
 func programFiles(exe string) []string {
 	cli, win, ok := instance.Executables(exe)
-	if !ok || strings.ToLower(filepath.Ext(exe)) != ".exe" {
+	if !ok {
 		return []string{exe}
 	}
-	out := []string{}
-	for _, p := range []string{cli, win} {
-		if p == exe || fileExists(p) {
-			out = append(out, p)
+	out := []string{exe}
+	if strings.ToLower(filepath.Ext(exe)) == ".exe" {
+		out = out[:0]
+		for _, p := range []string{cli, win} {
+			if p == exe || fileExists(p) {
+				out = append(out, p)
+			}
 		}
+	}
+	if j := appwindow.WindowProgramFor(cli); fileExists(j) {
+		out = append(out, j)
 	}
 	return out
 }

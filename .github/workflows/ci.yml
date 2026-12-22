@@ -51,3 +51,10 @@ jobs:
         run: sh scripts/coverage.sh
       - name: build
         run: go build -o bin/ ./cmd/envguard
+      # A janela do EnvGuard (doc 06 §39.2): o Windows compila sem CGO daqui;
+      # Linux e macOS só no workflow de Release, com as bibliotecas de cada um.
+      - name: janela do EnvGuard (Windows)
+        if: runner.os == 'Linux'
+        run: |
+          sh scripts/build-janela.sh windows amd64 "$RUNNER_TEMP/envguard-janela.exe"
+          (cd janela && test -z "$(gofmt -l .)" && GOOS=windows go vet -tags desktop,production .)

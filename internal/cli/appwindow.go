@@ -50,7 +50,8 @@ func (w *homeAppWindow) view() homepage.AppWindowView {
 		v.Configured = true
 		v.App = !dev.Config.DefaultBrowser
 	}
-	if b, ok := appwindow.Find(); ok {
+	// The window program needs no name (doc 06 §39.2); a browser does.
+	if b, ok := appwindow.Find(); ok && b.Name != appwindow.WindowName {
 		v.Browser = b.Name
 	}
 	if p, err := appwindow.ProfileDir(); err == nil {

@@ -59,3 +59,26 @@ func TestT120UpdateTargets(t *testing.T) {
 		t.Errorf("linux: %q %q", names, paths)
 	}
 }
+
+// The update brings the window program next to envguard (doc 06 §39.2),
+// not on the WSL and not when the release has none.
+func TestUpdateBringsWindowProgram(t *testing.T) {
+	arch := runtime.GOARCH
+	win := "envguard-janela-windows-" + arch + ".exe"
+	lin := "envguard-janela-linux-" + arch
+	rel := &update.Release{Assets: map[string]string{win: "u", lin: "u"}}
+	names, paths := withWindowProgram("windows", false, `C:\p\envguardw-rc.exe`, rel, []string{"a"}, []string{"b"})
+	if strings.Join(names, "|") != "a|"+win || strings.Join(paths, "|") != `b|C:\p\envguard-rc-janela.exe` {
+		t.Errorf("windows: %q %q", names, paths)
+	}
+	names, paths = withWindowProgram("linux", false, "/home/ana/.local/bin/envguard", rel, nil, nil)
+	if strings.Join(names, "|") != lin || strings.Join(paths, "|") != "/home/ana/.local/bin/envguard-janela" {
+		t.Errorf("linux: %q %q", names, paths)
+	}
+	if names, _ := withWindowProgram("linux", true, "/home/ana/.local/bin/envguard", rel, nil, nil); len(names) != 0 {
+		t.Errorf("WSL: %q", names)
+	}
+	if names, _ := withWindowProgram("linux", false, "/home/ana/.local/bin/envguard", &update.Release{}, nil, nil); len(names) != 0 {
+		t.Errorf("release sem a janela: %q", names)
+	}
+}

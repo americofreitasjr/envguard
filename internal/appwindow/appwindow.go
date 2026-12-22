@@ -87,8 +87,26 @@ func Args(url, profile string) []string {
 	}
 }
 
-// Find returns the browser used for the window on this computer.
-func Find() (Browser, bool) { return host().browser() }
+// Find returns what shows the window on this computer: the window program
+// (Name WindowName) or the browser.
+func Find() (Browser, bool) {
+	s := host()
+	if p, ok := s.windowProgram(); ok {
+		return Browser{Name: WindowName, Path: p}, true
+	}
+	return s.browser()
+}
+
+func (s system) windowProgram() (string, bool) {
+	if s.wsl || s.exe == nil {
+		return "", false
+	}
+	exe, err := s.exe()
+	if err != nil {
+		return "", false
+	}
+	return windowProgram(s.goos, exe, s.exists)
+}
 
 // ProfileDir is the profile folder as seen by this program (on WSL, the
 // Windows folder under /mnt).
@@ -97,14 +115,21 @@ func ProfileDir() (string, error) {
 	return local, err
 }
 
-// InUse tells whether a browser is running with the EnvGuard profile.
+// InUse tells whether an EnvGuard window is open: a browser with the
+// EnvGuard profile or the window program (doc 06 §39.2).
 func InUse() bool {
 	s := host()
 	_, local, err := s.profile()
 	if err != nil {
 		return false
 	}
-	return s.inUse(local)
+	return s.inUse(local) || windowsOpen(windowDir(local), s.goos, s.alive)
+}
+
+// windowDir is the data folder of the window program, next to the browser
+// profile (deleted with it by Clear).
+func windowDir(profile string) string {
+	return filepath.Join(filepath.Dir(profile), "janela")
 }
 
 // Detach starts cmd apart from the terminal, as the browser of the window:
@@ -125,9 +150,10 @@ func (s system) clear() error {
 	if _, err := os.Stat(local); os.IsNotExist(err) {
 		return nil
 	}
-	if s.inUse(local) {
+	if s.inUse(local) || windowsOpen(windowDir(local), s.goos, s.alive) {
 		return ErrInUse
 	}
+	_ = os.RemoveAll(windowDir(local))
 	if err := os.RemoveAll(local); err != nil {
 		if s.inUse(local) {
 			return ErrInUse
@@ -150,6 +176,8 @@ type system struct {
 	toUnix          func(win string) (string, error)
 	toWin           func(unix string) (string, error)
 	alive           func(pid int) bool
+	// exe is this program (os.Executable): the window program sits next to it.
+	exe func() (string, error)
 }
 
 func host() system {
@@ -164,6 +192,7 @@ func host() system {
 		toUnix:          func(p string) (string, error) { return wslpath("-u", p) },
 		toWin:           func(p string) (string, error) { return wslpath("-w", p) },
 		alive:           processAlive,
+		exe:             os.Executable,
 	}
 }
 
@@ -182,6 +211,21 @@ func (s system) open(url string, o Options, start startFunc, fallback func(strin
 			fmt.Fprintln(o.Warn, "EnvGuard: "+FallbackNotice)
 		}
 		return fallback(url)
+	}
+	// The window program first (doc 06 §39.2); not on the WSL, whose window
+	// is the Windows app's (§39.3).
+	if p, ok := s.windowProgram(); ok {
+		if _, local, err := s.profile(); err == nil {
+			dir := windowDir(local)
+			_ = os.MkdirAll(dir, 0o700)
+			if err := start(p, WindowArgs(url, instance.Display(), dir), func() { _ = fallBack() }); err == nil {
+				fellBack.Store(false)
+				return nil
+			}
+			if s.goos == "linux" && o.Warn != nil {
+				fmt.Fprintln(o.Warn, "EnvGuard: "+WebKitNotice)
+			}
+		}
 	}
 	if b, ok := s.browser(); ok {
 		if arg, local, err := s.profile(); err == nil {

@@ -457,6 +457,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		appwindow.NoteWindow(w, r)
 		sess.mu.Lock()
 		defer sess.mu.Unlock()
 		render(w)
@@ -528,7 +529,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				back(w, r)
 				return
 			}
-			startLogin(w, r, sess, &oauthCfg)
+			startLogin(w, r, sess, &oauthCfg, back)
 		default:
 			sess.errMsg = "Escolha uma das opções."
 			back(w, r)
@@ -539,7 +540,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		startLogin(w, r, sess, &oauthCfg)
+		startLogin(w, r, sess, &oauthCfg, back)
 	})
 	handlePost("remove", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state == stAccounts && len(sess.emails) > 1 {
@@ -984,7 +985,14 @@ func recoveryErrMsg(path string, check func(string) error) string {
 // IsCanceled reports whether the user canceled before anything was saved.
 func IsCanceled(err error) bool { return errors.Is(err, errCanceled) }
 
-func startLogin(w http.ResponseWriter, r *http.Request, sess *session, cfg *oauth2.Config) {
+// googleInBrowser is the notice when the login of a page in the window of
+// the EnvGuard opens in the browser (doc 06 §39.2).
+// openOutside is appwindow.OpenDefault; tests replace it.
+var openOutside = appwindow.OpenDefault
+
+const googleInBrowser = "O login do Google abriu no seu navegador. Termine lá: a configuração continua naquela página."
+
+func startLogin(w http.ResponseWriter, r *http.Request, sess *session, cfg *oauth2.Config, back func(http.ResponseWriter, *http.Request)) {
 	key, err := randomHex(32)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -997,6 +1005,15 @@ func startLogin(w http.ResponseWriter, r *http.Request, sess *session, cfg *oaut
 		oauth2.S256ChallengeOption(sess.verifier),
 		oauth2.SetAuthURLParam("prompt", "select_account"),
 	)
+	// The window of the EnvGuard opens only its own pages (doc 06 §39.2):
+	// the Google login goes to the browser.
+	if appwindow.InWindow(r) {
+		if err := openOutside(loc); err == nil {
+			sess.notice = googleInBrowser
+			back(w, r)
+			return
+		}
+	}
 	http.Redirect(w, r, loc, http.StatusSeeOther)
 }
 

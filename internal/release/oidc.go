@@ -455,6 +455,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		appwindow.NoteWindow(w, r)
 		if decisionMade.Load() {
 			writeAnswered(w, r, back())
 			return
@@ -493,6 +494,13 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 			opts = append(opts, oauth2.SetAuthURLParam("login_hint", o.Config.AllowedEmails[0]))
 		}
 		loc := oauthCfg.AuthCodeURL(state, opts...)
+		// The window of the EnvGuard opens only its own pages (doc 06
+		// §39.2): the Google login goes to the browser; the approval ends
+		// there, and this window closes with the server.
+		if appwindow.InWindow(r) && openOutside(loc) == nil {
+			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: "Entrar com o Google", Message: "O login abriu no seu navegador. Termine lá; esta janela fecha sozinha.", Back: back()})
+			return
+		}
 		http.Redirect(w, r, loc, http.StatusSeeOther)
 	})
 

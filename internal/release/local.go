@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"net"
@@ -159,6 +160,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		appwindow.NoteWindow(w, r)
 		if decided {
 			writeAnswered(w, r, back())
 			return

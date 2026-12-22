@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"html/template"
 	"io"
@@ -760,6 +761,7 @@ func (s *Server) Run(ctx context.Context) error {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
+			appwindow.NoteWindow(w, r)
 			ready := ""
 			if page == "/cofre" {
 				// The access of the other side arrived (doc 06 §35.2).

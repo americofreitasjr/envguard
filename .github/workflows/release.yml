@@ -41,8 +41,45 @@ jobs:
       - run: go vet ./...
       - run: go test -count=1 ./...
 
+  # A janela do EnvGuard (doc 06 §39.2, decisão 86): programa à parte, feito
+  # com o Wails, compilado na máquina de cada sistema (Linux e macOS com CGO).
+  # O Windows sai do job release (sem CGO). Se uma máquina faltar, o release
+  # sai sem a janela daquele sistema: o EnvGuard abre no navegador.
+  janela:
+    needs: notas
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, os: linux, arch: amd64 }
+          - { runner: ubuntu-22.04-arm, os: linux, arch: arm64 }
+          - { runner: macos-latest, os: darwin, arch: arm64 }
+          - { runner: macos-latest, os: darwin, arch: amd64 }
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Bibliotecas do WebKitGTK
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+      - name: Compilar a janela
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh scripts/build-janela.sh ${{ matrix.os }} ${{ matrix.arch }} "dist/envguard-janela-${{ matrix.os }}-${{ matrix.arch }}" "${TAG#v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janela-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/envguard-janela-*
+          retention-days: 1
+
   release:
-    needs: test
+    needs: [test, janela]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write       # criar o release
@@ -55,6 +92,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
+      - name: Janelas do Linux e do macOS
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: janela-*
+          path: dist
+          merge-multiple: true
 
       - name: Compilar
         env:
@@ -100,6 +145,11 @@ jobs:
                 -o "dist/envguardw-${os}-${arch}${ext}" ./cmd/envguard
             fi
           done
+          for arch in amd64 arm64; do
+            sh scripts/build-janela.sh windows "$arch" "dist/envguard-janela-windows-${arch}.exe" "$version"
+          done
+          chmod 0755 dist/envguard-janela-* 2>/dev/null || true
+          ls dist/envguard-janela-* || echo "::warning::release sem a janela do EnvGuard"
           cp scripts/install.sh scripts/install.ps1 scripts/install-rc.sh scripts/install-rc.ps1 dist/
           (cd dist && sha256sum envguard-* envguardw-* install.sh install.ps1 install-rc.sh install-rc.ps1 > SHA256SUMS)
           if [ -n "$sign" ]; then

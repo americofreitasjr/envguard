@@ -65,6 +65,16 @@ func AssetNameFor(goos, goarch string) string {
 	return fmt.Sprintf("envguard-%s-%s%s", goos, goarch, ext)
 }
 
+// JanelaAssetNameFor is the window program of goos/goarch in a release
+// (envguard-janela, doc 06 §39.2).
+func JanelaAssetNameFor(goos, goarch string) string {
+	ext := ""
+	if goos == "windows" {
+		ext = ".exe"
+	}
+	return fmt.Sprintf("envguard-janela-%s-%s%s", goos, goarch, ext)
+}
+
 // WindowAssetName is the window executable of this system in a release,
 // envguardw.exe built with -H windowsgui (doc 06 §27.6); "" outside Windows.
 func WindowAssetName() string { return WindowAssetNameFor(runtime.GOOS, runtime.GOARCH) }

@@ -138,3 +138,23 @@ func TestUninstallRemovesBothExecutables(t *testing.T) {
 		t.Fatalf("programFiles = %q", got)
 	}
 }
+
+// The uninstall also removes the window program next to envguard (doc 06
+// §39.2), and only it.
+func TestUninstallRemovesWindowProgram(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "envguard")
+	win := filepath.Join(dir, "envguard-janela")
+	rc := filepath.Join(dir, "envguard-rc-janela")
+	for _, p := range []string{exe, win, rc} {
+		if err := os.WriteFile(p, nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := programFiles(exe); strings.Join(got, "|") != exe+"|"+win {
+		t.Fatalf("programFiles = %q", got)
+	}
+	if got := programFiles(filepath.Join(dir, "envguard-rc")); len(got) != 2 || got[1] != rc {
+		t.Fatalf("RC: %q", got)
+	}
+}

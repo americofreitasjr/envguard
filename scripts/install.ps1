@@ -33,6 +33,9 @@ $bin = "envguard-windows-$arch.exe"
 # continua sendo o comando do terminal.
 $wbin = "envguardw-windows-$arch.exe"
 $wcmd = if ($rc) { 'envguardw-rc' } else { 'envguardw' }
+# Doc 06, secao 39.2: a janela do EnvGuard e um programa a parte, ao lado.
+$jbin = "envguard-janela-windows-$arch.exe"
+$jcmd = "$cmd-janela"
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("envguard-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -47,6 +50,7 @@ try {
   $files = @($bin)
   # Versoes anteriores a 27.6 nao tem envguardw.exe: o atalho abre a home por um terminal.
   if ($sums.ContainsKey($wbin)) { $files += $wbin }
+  if ($sums.ContainsKey($jbin)) { $files += $jbin }
   foreach ($f in $files) {
     Write-Host "Baixando $f ($version)..."
     Invoke-WebRequest -UseBasicParsing "$base/$f" -OutFile (Join-Path $tmp $f)
@@ -69,6 +73,14 @@ try {
     # Um envguardw.exe de outra versao nao fica ao lado deste envguard.exe.
     Remove-Item -Force $wtarget -ErrorAction SilentlyContinue
     $wtarget = $null
+  }
+  $jtarget = Join-Path $dir "$jcmd.exe"
+  if ($files -contains $jbin) {
+    Move-Item -Force (Join-Path $tmp $jbin) $jtarget
+    Unblock-File $jtarget
+    Write-Host "Instalado em $jtarget (a janela do EnvGuard)"
+  } else {
+    Remove-Item -Force $jtarget -ErrorAction SilentlyContinue
   }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

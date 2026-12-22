@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"io"
 	"net/http"
 	"os"
@@ -142,6 +143,7 @@ func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err err
 		return "", "", "", fmt.Errorf("não foi possível achar o executável: %v", err)
 	}
 	names, paths := updateTargets(runtime.GOOS, exe, winmode.On(), rel)
+	names, paths = withWindowProgram(runtime.GOOS, notify.IsWSL(), exe, rel, names, paths)
 	fmt.Fprintf(stderr, "EnvGuard: baixando a versão %s…\n", rel.Version)
 	files, err := update.DownloadFiles(ctx, u.client, rel, Version, names)
 	if err != nil {
@@ -195,6 +197,19 @@ func updateTargets(goos, exe string, window bool, rel *update.Release) (names, p
 		names, paths = append(names, winName), append(paths, win)
 	}
 	return names, paths
+}
+
+// withWindowProgram adds the window program (envguard-janela, doc 06
+// §39.2) to an update that has it, next to envguard; it is added to an
+// installation made before it existed. Not on the WSL, whose window is the
+// Windows app's (§39.3), nor for an executable with a name of its own.
+func withWindowProgram(goos string, wsl bool, exe string, rel *update.Release, names, paths []string) ([]string, []string) {
+	name := update.JanelaAssetNameFor(goos, runtime.GOARCH)
+	cli, _, ok := instance.Executables(exe)
+	if wsl || !ok || rel.Assets[name] == "" {
+		return names, paths
+	}
+	return append(names, name), append(paths, appwindow.WindowProgramFor(cli))
 }
 
 // refreshWindowsRegistration points the Start menu shortcut and the
