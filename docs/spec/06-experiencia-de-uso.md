@@ -2043,7 +2043,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 
 - Para quem usa, o EnvGuard é **um app**. A palavra "home" sai de todo texto que a pessoa vê (páginas, terminal, avisos, manual, site). No lugar dela, vale "o EnvGuard" ou o nome da tela ("Início", "Projetos", "Cofre", "Configuração").
   - Exemplos: "Voltando à home…" vira "Voltando ao EnvGuard…"; "a home já estava aberta; abri de novo" vira "o EnvGuard já estava aberto; trouxe a janela para a frente"; "Para fechar por aqui: envguard home --fechar" vira "Para fechar pelo terminal: envguard --fechar".
-- `envguard` sem argumentos abre o app, como hoje. `envguard home` continua aceito, mas não aparece em ajuda nem em texto; `--fechar` passa a valer em `envguard --fechar`.
+- `envguard` sem argumentos abre o app, como hoje. O comando explícito passa a ser `envguard app` (e `envguard app --fechar`, também como `envguard --fechar`). `envguard home` vira um nome antigo: funciona e avisa "use envguard app" por duas versões, depois sai, como os outros comandos descontinuados (§6). Scripts, atalhos e o instalador passam a chamar `envguard app`.
 - O glossário do doc 06 troca "home" por "app". O `TestNoJargonInUserText` passa a recusar "home" (com exceção de caminhos como `/home/...`).
 
 ### 39.2 Janela própria com Wails (Windows, Linux e macOS)
@@ -2090,7 +2090,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 
 ### 39.7 Testes (doc 03)
 
-- **T219–T221 (§39.1):** nenhum texto para o usuário contém "home" (teste de jargão); `envguard --fechar` fecha; `envguard home` continua aceito.
+- **T219–T221 (§39.1):** nenhum texto para o usuário contém "home" (teste de jargão); `envguard app` abre e `envguard app --fechar` fecha; `envguard home` funciona e avisa "use envguard app".
 - **T222–T227 (§39.2):** a janela abre a página da instalação; links externos vão para o navegador; nenhuma função do Go aparece na página; abrir de novo traz a janela para a frente; fechar encerra; a janela de aprovação fecha sozinha; sem `webkit2gtk`, abre no navegador e explica.
 - **T228–T230 (§39.3):** pedido assinado do WSL abre a janela do WSL; pedido sem assinatura ou com outra porta é recusado; sem o app do Windows, o terminal mostra o endereço e não diz que abriu.
 - **T231–T233 (§39.4):** a página mostra só o método padrão; "Usar outro método" lista os configurados; padrão indisponível abre na lista.
@@ -2098,7 +2098,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 
 ### 39.8 Decisões (para aprovar)
 
-- **80.** "home" sai dos textos; o EnvGuard é um app (§39.1). Recomendado: **sim**.
+- **80.** "home" sai dos textos; o EnvGuard é um app; o comando vira `envguard app`, com `envguard home` avisando por duas versões (§39.1, sugestão do autor). Recomendado: **sim**.
 - **81.** Janela própria com Wails nos três sistemas, sem ponte com o Go (§39.2). Aprovado pelo autor no S13; falta aprovar os detalhes.
 - **82.** O WSL pede a janela ao app do Windows por uma porta de controle assinada (§39.3). Recomendado: **sim**.
 - **83.** Página de aprovação com um botão e "Usar outro método"; padrão escolhido na Configuração (§39.4). Recomendado: **sim**.
