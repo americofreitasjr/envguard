@@ -140,6 +140,13 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Setup cancelado | "Pode fechar esta janela" não diz como recomeçar | Dizer "rode envguard de novo" | P |
 | Importar zip | Arquivos importados chegam como `.env.enc`, `.env-2.enc`, `.env-3.enc` | Usar o nome do arquivo de dentro do zip | P |
 
+## Do teste do autor com um projeto real (21/12/2026)
+
+| Atrito | O que muda |
+|---|---|
+| Depois de aprovar um `run`, o terminal não diz nada; só a negação aparece. | Linha "EnvGuard: aprovado. Rodando … com N variáveis de …" (issue #31, T218). |
+| Com a ligação do WSL com o Windows caída, `envguard` diz que abriu a janela, mas nada abre. | Avisar que não abriu, mostrar o endereço e sugerir `wsl --shutdown` (a decidir). |
+
 ## Decisões do autor (20/12/2026)
 
 O autor revisou os itens abertos um a um e aceitou as recomendações: **S** entra na próxima leva, para testar tudo de uma vez; **N** não será feito.

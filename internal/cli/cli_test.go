@@ -220,6 +220,10 @@ func TestRunApproved(t *testing.T) {
 	if strings.Contains(out.String()+errb.String(), canary) {
 		t.Fatalf("stdout/stderr vazaram o canary")
 	}
+	// T218 (issue #31): the terminal says it was approved, before the command.
+	if want := "EnvGuard: aprovado. Rodando cmd arg1 com 2 variáveis de .env.enc."; !strings.Contains(out.String(), want) {
+		t.Fatalf("sem a linha de aprovado: %q", out.String())
+	}
 	auditData, err := os.ReadFile(app.AuditPath)
 	if err != nil {
 		t.Fatal(err)
@@ -257,6 +261,9 @@ func TestRunDenied(t *testing.T) {
 	}
 	out.Reset()
 	mustRun(t, app, 3, "run", "--", "cmd")
+	if strings.Contains(app.Stderr.(*bytes.Buffer).String(), "aprovado") {
+		t.Fatal("negado não diz aprovado")
+	}
 	if execCalled {
 		t.Fatal("Exec não deveria ter sido chamado")
 	}

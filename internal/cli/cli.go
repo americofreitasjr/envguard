@@ -1043,6 +1043,10 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 
+	// The terminal tells the approval too, not only the denial (issue #31):
+	// names and counts only, never a value.
+	fmt.Fprintln(stderr, approvedLine(len(kvs), *file, argv))
+
 	execFn := a.Exec
 	if execFn == nil {
 		execFn = runner.Run
@@ -1537,6 +1541,21 @@ func isGitIgnored(cwd, file string) (bool, error) {
 }
 
 // deniedLine is the terminal line of a denied request: "erro: pedido
+// approvedLine is what run says once the request is approved, before the
+// command starts (issue #31): "EnvGuard: aprovado. Rodando tsx watch
+// src/server.ts com 12 variáveis de api.env.enc."
+func approvedLine(n int, file string, argv []string) string {
+	cmd := strings.Join(argv, " ")
+	if len(cmd) > 80 {
+		cmd = cmd[:77] + "..."
+	}
+	vars := "1 variável"
+	if n != 1 {
+		vars = fmt.Sprintf("%d variáveis", n)
+	}
+	return fmt.Sprintf("EnvGuard: aprovado. Rodando %s com %s de %s.", cmd, vars, filepath.Base(file))
+}
+
 // negado." when the person clicked Negar, with the reason otherwise.
 func deniedLine(reason string) string {
 	switch reason {
