@@ -60,13 +60,24 @@ try {
   Write-Host 'Hash SHA-256 conferido.'
 
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  # Um programa aberto (a janela do EnvGuard, o envguardw) nao pode ser
+  # sobrescrito, mas pode ser renomeado: o antigo vira <nome>.old.exe, como no
+  # Atualizar, e sai na proxima instalacao.
+  function Install-Bin($src, $dst) {
+    $old = [IO.Path]::ChangeExtension($dst, '.old.exe')
+    Remove-Item -Force $old -ErrorAction SilentlyContinue
+    if (Test-Path $dst) {
+      try { Remove-Item -Force $dst } catch { Move-Item -Force $dst $old }
+    }
+    Move-Item -Force $src $dst
+  }
   $target = Join-Path $dir "$cmd.exe"
   $wtarget = Join-Path $dir "$wcmd.exe"
-  Move-Item -Force (Join-Path $tmp $bin) $target
+  Install-Bin (Join-Path $tmp $bin) $target
   Unblock-File $target
   Write-Host "Instalado em $target"
   if ($files -contains $wbin) {
-    Move-Item -Force (Join-Path $tmp $wbin) $wtarget
+    Install-Bin (Join-Path $tmp $wbin) $wtarget
     Unblock-File $wtarget
     Write-Host "Instalado em $wtarget (abre a home sem terminal)"
   } else {
@@ -76,7 +87,7 @@ try {
   }
   $jtarget = Join-Path $dir "$jcmd.exe"
   if ($files -contains $jbin) {
-    Move-Item -Force (Join-Path $tmp $jbin) $jtarget
+    Install-Bin (Join-Path $tmp $jbin) $jtarget
     Unblock-File $jtarget
     Write-Host "Instalado em $jtarget (a janela do EnvGuard)"
   } else {

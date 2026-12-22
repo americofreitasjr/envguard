@@ -219,3 +219,17 @@ func TestT164InstallShPath(t *testing.T) {
 		}
 	}
 }
+
+// install.ps1 replaces a program that is running (the EnvGuard window open
+// during the install of the rc.17): it renames the old one instead of
+// overwriting it, which Windows refuses.
+func TestInstallPs1ReplacesRunningProgram(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if strings.Contains(s, "Move-Item -Force (Join-Path $tmp") || strings.Count(s, "Install-Bin (Join-Path $tmp") != 3 || !strings.Contains(s, "'.old.exe'") {
+		t.Fatal("install.ps1 deveria instalar cada programa pelo Install-Bin, que renomeia o que está em uso")
+	}
+}
