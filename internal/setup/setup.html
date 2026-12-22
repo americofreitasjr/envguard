@@ -85,9 +85,9 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 </div>
 
 {{else if eq .State "totp"}}
-<div><h1>Cadastrar o app autenticador</h1><p class="sub">Escaneie o código com o app do seu celular.</p></div>
+<div><h1>Cadastrar o app autenticador</h1><p class="sub">Use um app autenticador: Google Authenticator, Microsoft Authenticator ou o app Senhas do iPhone. Não é o app do EnvGuard no celular.</p></div>
 <div class="enroll">{{.QR}}
-<ol><li>Abra o app autenticador e toque em adicionar conta.</li><li>Escaneie o QR code. Se preferir, digite a chave abaixo.</li><li>Digite o código de 6 dígitos que o app mostrar.</li></ol></div>
+<ol><li>Abra o app autenticador e toque em adicionar conta. No iPhone, basta apontar a câmera para o QR e tocar em <b>+</b> para criar um item novo no app Senhas.</li><li>Escaneie o QR code. Se preferir, digite a chave abaixo.</li><li>Digite o código de 6 dígitos que o app mostrar.</li></ol></div>
 <details><summary>Digitar a chave manualmente</summary><code>{{.TOTPKey}}</code></details>
 <form method="post" action="{{.Base}}/totp" id="totp"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <label class="lbl" for="code">Código do app</label>

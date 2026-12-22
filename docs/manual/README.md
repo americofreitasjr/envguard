@@ -114,9 +114,11 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 
 ![Passo 1: método de aprovação](img/01-setup-inicio.png)
 
-Com o app autenticador, escaneie o QR no app do celular, ou clique em **Digitar a chave manualmente**, e informe o código de 6 dígitos que o app mostrar. No app, a conta tem o nome da instalação: "No app, procure a conta **DEV-2024 · Linux**, do emissor EnvGuard." (na instalação de teste, o emissor é "EnvGuard RC"). A chave do app fica só neste computador, no arquivo protegido de configuração. Se você voltar do passo 2 para o 1 e escolher o app de novo, o setup vai direto ao passo 2, com "Código do app já verificado".
+Com o app autenticador (Google Authenticator, Microsoft Authenticator ou o app Senhas do iPhone; não é o app do EnvGuard no celular), escaneie o QR, ou clique em **Digitar a chave manualmente**, e informe o código de 6 dígitos que o app mostrar. No app, a conta tem o nome da instalação: "No app, procure a conta **DEV-2024 · Linux**, do emissor EnvGuard." (na instalação de teste, o emissor é "EnvGuard RC"). A chave do app fica só neste computador, no arquivo protegido de configuração. Se você voltar do passo 2 para o 1 e escolher o app de novo, o setup vai direto ao passo 2, com "Código do app já verificado".
 
 ![Cadastrar o app autenticador](img/02-setup-totp.png)
+
+*No iPhone, apontar a câmera para o QR abre "Adicionar Código de Verificação" do app Senhas: toque em **+** para criar um item novo. A tela acima ainda mostra o texto antigo do subtítulo.*
 
 ![Chave para digitar manualmente](img/03-setup-totp-chave.png)
 
