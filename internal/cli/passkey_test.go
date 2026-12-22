@@ -255,3 +255,36 @@ func TestPasskeyHint(t *testing.T) {
 		t.Error("nome vazio")
 	}
 }
+
+// T231 (doc 06 §39.4): Configuração → Como aprovar makes the code (or the
+// login) the default of the approval page; choosing a passkey again puts
+// it back. A method not configured here is refused.
+func TestSetDefaultMethod(t *testing.T) {
+	app := passkeyApp(t, keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: pkSecret})
+	if _, err := app.setDefaultMethod(keystore.DefaultLogin); err == nil {
+		t.Fatal("login aceito como padrão num computador com o app autenticador")
+	}
+	msg, err := app.setDefaultMethod(keystore.DefaultCode)
+	if err != nil || !strings.Contains(msg, "código do app autenticador") {
+		t.Fatalf("%q %v", msg, err)
+	}
+	d, _ := keystore.Load(app.devicePath())
+	if d.Config.DefaultMethod != keystore.DefaultCode {
+		t.Fatalf("padrão não gravado: %+v", d.Config)
+	}
+	p := keystore.Passkey{ID: []byte{1}, Kind: keystore.PasskeyComputer, Name: "Notebook"}
+	d.Config.Passkeys = []keystore.Passkey{p}
+	if err := keystore.Update(app.devicePath(), d); err != nil {
+		t.Fatal(err)
+	}
+	if views := passkeyViews(d.Config); views[0].Preferred {
+		t.Fatal("passkey marcada como padrão com o código escolhido")
+	}
+	if _, err := app.setPreferredPasskey(passkeyID(p.ID)); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = keystore.Load(app.devicePath())
+	if d.Config.DefaultMethod != "" || !passkeyViews(d.Config)[0].Preferred {
+		t.Fatalf("passkey não voltou a ser o padrão: %+v", d.Config)
+	}
+}

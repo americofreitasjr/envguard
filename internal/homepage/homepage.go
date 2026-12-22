@@ -48,10 +48,13 @@ var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 
 // Status is the device state shown on the page. It never carries secrets.
 type Status struct {
-	Configured        bool
-	Error             string // why the device could not be loaded, if it exists
-	Method            string // "app autenticador" or "login Google"
-	TOTP              bool
+	Configured bool
+	Error      string // why the device could not be loaded, if it exists
+	Method     string // "app autenticador" or "login Google"
+	TOTP       bool
+	// DefaultMethod is the method alone on the approval page when it is not
+	// a passkey (doc 06 §39.4): "codigo", "google" or "".
+	DefaultMethod     string
 	Emails            []string
 	Window            string // e.g. "a cada solicitação", "15 min"
 	DeviceRecipient   string
@@ -295,9 +298,12 @@ type Server struct {
 	PasskeyAdd       func(w *Window, kind, name string) (string, error)
 	PasskeyRemove    func(w *Window, id string) (string, error)
 	PasskeyPreferred func(id string) (string, error)
-	PasskeyHintOff   func() error
-	Update           func() UpdateView
-	UpdateCheck      func()
+	// DefaultMethod makes the code or the Google login the default of the
+	// approval page (doc 06 §39.4); without approval, like PasskeyPreferred.
+	DefaultMethod  func(method string) (string, error)
+	PasskeyHintOff func() error
+	Update         func() UpdateView
+	UpdateCheck    func()
 	// UpdateInstall asks for the code or the login in the home's window, like
 	// the other items of Configuração (doc 06 §29.2). Once the new version
 	// is serving, it calls Follow before returning: the window goes there.
@@ -1071,6 +1077,12 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", errNotFound
 		}
 		return s.PasskeyPreferred(r.PostFormValue("id"))
+	}))
+	mux.HandleFunc(base+"/config/metodo-padrao", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.DefaultMethod == nil {
+			return "", errNotFound
+		}
+		return s.DefaultMethod(r.PostFormValue("metodo"))
 	}))
 	mux.HandleFunc(base+"/passkey/agora-nao", s.action(host, base, "", func(r *http.Request) (string, error) {
 		if s.PasskeyHintOff == nil {

@@ -307,7 +307,11 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T219 | Nenhum texto para o usuário diz "home" (doc 06 §39.1) | `TestNoJargonInUserText` recusa "home" fora de caminhos (`/home/…`) e do arquivo `home.log` |
 | T220 | `envguard app` abre o EnvGuard; `envguard app --fechar` e `envguard --fechar` fecham (doc 06 §39.1) | `TestT220AppAndCloseFromTerminal`, e os testes da home passam a abrir com `app` |
 | T221 | `envguard home` é recusado com a sugestão `envguard app`; atalhos antigos e a troca de versão ainda chegam como `home` e abrem (doc 06 §39.1) | `TestT221HomeRefusedWithSuggestion`, `TestLegacyHomeCall`, `TestShortcutRunsHome` |
-| T222–T236 | App EnvGuard: janela própria, aprovação simples e celular (doc 06 §39, aprovada em 21/12/2026) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
+| T222–T230 | App EnvGuard: janela própria e WSL (doc 06 §39.2, §39.3) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
+| T231 | A página de aprovação mostra só o método padrão, com "Usar outro método"; o padrão vem de Configuração → Como aprovar (doc 06 §39.4) | `TestT231OnlyDefaultMethod`, `TestSetDefaultMethod`, `TestPasskeyApprove` |
+| T232 | "Usar outro método" lista os métodos deste computador; escolher um vale só para o pedido (doc 06 §39.4) | `TestT232OtherMethodList`, `TestPasskeyButtonsAndCode`, `TestPasskeyLoginAlternative` |
+| T233 | Padrão indisponível abre a página na lista, dizendo por quê (doc 06 §39.4) | `TestT233DefaultUnavailableOpensList`, `TestT233NoComputerPasskeyInBrowser` |
+| T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código
 

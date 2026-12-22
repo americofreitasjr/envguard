@@ -45,12 +45,12 @@ type pkButton struct {
 	main                 bool
 }
 
-var pkButtonRE = regexp.MustCompile(`<button class="btn( primary main)?" type="button" data-passkey="([^"]*)" data-tipo="([^"]*)">([^<]*)</button>`)
+var pkButtonRE = regexp.MustCompile(`<button class="(btn primary main|method)" type="button" data-passkey="([^"]*)" data-tipo="([^"]*)">(?:<b>)?([^<]*)`)
 
 func pageButtons(page string) []pkButton {
 	var out []pkButton
 	for _, m := range pkButtonRE.FindAllStringSubmatch(page, -1) {
-		out = append(out, pkButton{main: m[1] != "", options: html.UnescapeString(m[2]), kind: m[3], label: html.UnescapeString(m[4])})
+		out = append(out, pkButton{main: m[1] == "btn primary main", options: html.UnescapeString(m[2]), kind: m[3], label: html.UnescapeString(m[4])})
 	}
 	return out
 }
@@ -106,8 +106,12 @@ func TestPasskeyApprove(t *testing.T) {
 		if len(bs) != 1 || !bs[0].main || !strings.HasPrefix(bs[0].label, "Aprovar com ") {
 			t.Fatalf("botões: %+v", bs)
 		}
-		if !strings.Contains(page, "Usar o código do app") || strings.Contains(page, "Entrar com o Google") {
-			t.Error("alternativa errada na página")
+		if !strings.Contains(page, "Usar outro método") || strings.Contains(page, "Código do app autenticador") {
+			t.Error("a tela principal deveria ter só o método padrão e Usar outro método")
+		}
+		list := bodyString(t, mustGet(t, c, u+"?metodo=lista", http.StatusOK))
+		if !strings.Contains(list, "Código do app autenticador") || strings.Contains(list, "Login com o Google") {
+			t.Error("alternativa errada na lista")
 		}
 		body := postPasskey(t, c, u, extractCSRF(t, page), a.Get(bs[0].options, origin(t, u)))
 		if !strings.Contains(body, "Autorizado") {
@@ -192,9 +196,12 @@ func TestPasskeyButtonsAndCode(t *testing.T) {
 	g, err, _ := releasePasskey(t, cfg, nil, func(t *testing.T, u string) {
 		c := noRedirectClient()
 		page := bodyString(t, mustGet(t, c, u, http.StatusOK))
-		bs := pageButtons(page)
-		if len(bs) != 3 || bs[0].kind != keystore.PasskeyPhone || !bs[0].main || bs[0].label != "Aprovar com o celular" || bs[1].main || bs[2].label != "Aprovar com a chave física" {
-			t.Fatalf("botões: %+v", bs)
+		if bs := pageButtons(page); len(bs) != 1 || bs[0].kind != keystore.PasskeyPhone || !bs[0].main || bs[0].label != "Aprovar com o celular" {
+			t.Fatalf("tela principal: %+v", bs)
+		}
+		bs := pageButtons(bodyString(t, mustGet(t, c, u+"?metodo=lista", http.StatusOK)))
+		if len(bs) != 3 || bs[0].kind != keystore.PasskeyPhone || bs[0].main || bs[1].main || bs[2].label != "Chave física" {
+			t.Fatalf("lista: %+v", bs)
 		}
 		auth := map[string]*passkeytest.Authenticator{keystore.PasskeyComputer: pc, keystore.PasskeyPhone: phone, keystore.PasskeyKey: key}
 		for _, b := range bs {
@@ -229,8 +236,9 @@ func TestPasskeyLoginAlternative(t *testing.T) {
 	g, err, _ := releasePasskey(t, keystore.Config{Method: keystore.MethodOIDC, Passkeys: []keystore.Passkey{p}}, login, func(t *testing.T, u string) {
 		c := noRedirectClient()
 		page := bodyString(t, mustGet(t, c, u, http.StatusOK))
-		if !strings.Contains(page, "Entrar com o Google") || strings.Contains(page, "Usar o código do app") {
-			t.Error("alternativa errada na página")
+		list := bodyString(t, mustGet(t, c, u+"?metodo=lista", http.StatusOK))
+		if !strings.Contains(list, "Login com o Google") || strings.Contains(list, "Código do app autenticador") {
+			t.Error("alternativa errada na lista")
 		}
 		// Sem o app autenticador, um código não aprova.
 		if body := postCode(t, c, u, extractCSRF(t, page), "123456"); strings.Contains(body, "Autorizado") {

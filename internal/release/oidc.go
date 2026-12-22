@@ -80,6 +80,15 @@ type approveData struct {
 	Passkeys     []passkeyButton
 	PasskeyCode  bool
 	PasskeyLogin bool
+	// Methods are the ways to approve on this page, the default first (doc
+	// 06 §39.4); Main is the one shown alone, List the "Usar outro método"
+	// screen, ListWhy why it opened on the list. Want is the method asked
+	// in the address (?metodo=…).
+	Methods      []approvalMethod
+	Main         approvalMethod
+	List         bool
+	ListWhy      string
+	Want         string
 	Error        string
 	AttemptsLeft int
 	// Confirm shows only the Autorizar button: inside the reauthentication

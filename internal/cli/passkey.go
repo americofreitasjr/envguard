@@ -242,11 +242,37 @@ func (a *App) setPreferredPasskey(id string) (string, error) {
 		return "", errors.New("passkey não encontrada")
 	}
 	dev.Config.PreferredPasskey = p.ID
+	dev.Config.DefaultMethod = ""
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		return "", err
 	}
 	_ = audit.Open(a.auditPath()).Append("config", "", map[string]any{"passkey_preferred": p.Kind, "passkey_name": p.Name})
-	return "Preferida na aprovação: " + p.Name + ".", nil
+	return "Padrão na aprovação: " + p.Name + ".", nil
+}
+
+// setDefaultMethod makes the authenticator app code or the Google login the
+// method alone on the approval page (doc 06 §39.4), in place of a passkey.
+// Like the preferred passkey, it changes no one's power to approve.
+func (a *App) setDefaultMethod(method string) (string, error) {
+	dev := a.loadDevice()
+	if dev == nil {
+		return "", errors.New("este computador ainda não foi configurado")
+	}
+	var label string
+	switch {
+	case method == keystore.DefaultCode && dev.Config.Method == keystore.MethodTOTP:
+		label = "o código do app autenticador"
+	case method == keystore.DefaultLogin && dev.Config.Method == keystore.MethodOIDC:
+		label = "o login com o Google"
+	default:
+		return "", errors.New("método não configurado neste computador")
+	}
+	dev.Config.DefaultMethod = method
+	if err := keystore.Update(a.devicePath(), dev); err != nil {
+		return "", err
+	}
+	_ = audit.Open(a.auditPath()).Append("config", "", map[string]any{"default_method": method})
+	return "Padrão na aprovação: " + label + ".", nil
 }
 
 // hidePasskeyHint is "Agora não" of the Início suggestion.
@@ -267,7 +293,7 @@ func passkeyViews(cfg keystore.Config) []homepage.PasskeyView {
 		out = append(out, homepage.PasskeyView{
 			ID: passkeyID(p.ID), Kind: p.Kind, KindLabel: release.PasskeyKindLabel(p.Kind),
 			Name: p.Name, Created: p.Created.Local().Format("02/01/2006"),
-			Preferred: bytes.Equal(p.ID, pref.ID),
+			Preferred: cfg.DefaultMethod == "" && bytes.Equal(p.ID, pref.ID),
 		})
 	}
 	return out

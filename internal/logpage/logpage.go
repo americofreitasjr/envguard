@@ -132,7 +132,7 @@ var fieldLabels = map[string]string{
 	"moved": "movidos", "folders": "pastas", "projects": "projetos", "default_folder": "pasta (padrão)",
 	"app_window": "janela própria", "previous_app_window": "janela própria (antes)", "app_window_cleared": "janela limpa",
 	"approval_notice": "avisos de aprovação", "approval_notice_windows": "avisos do Windows",
-	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey preferida",
+	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey padrão", "default_method": "padrão na aprovação",
 	"passkey_name": "nome da passkey", "keys": "chaves", "status": "estado",
 	// achado novo 35
 	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",

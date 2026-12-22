@@ -96,7 +96,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-31 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
 | UC-32 | Usar um arquivo como padrão do projeto | Projetos → Usar como padrão | não |
 | UC-33 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
-| UC-34 | Aprovar com passkey: cadastrar, aprovar, escolher a preferida e remover | Início / Configuração → Aprovação + aprovação | código do app ou login para cadastrar e remover |
+| UC-34 | Aprovar com passkey: cadastrar, aprovar, escolher o método padrão e remover | Início / Configuração → Como aprovar + aprovação | código do app ou login para cadastrar e remover |
 | UC-35 | Passar os projetos para o novo formato (registro no cofre) | Projetos → Seus projetos no novo formato | não |
 | UC-36 | Escolher uma pasta no seletor; adicionar, remover, renomear e juntar projetos | Projetos e Cofre | não |
 | UC-37 | Desinstalar | Configuração → Desinstalar | sim (um pedido só, também para tirar o acesso) |
@@ -663,7 +663,7 @@ Em **Configuração → Avisos**:
 
   ![Sugestão de passkey no Início](img/140-passkey-sugestao.png)
 
-- **Cadastrar:** em **Configuração → Aprovação**, a linha **Passkeys** tem **Cadastrar** (ou **Cadastrar outra**). O modal pergunta o tipo (este computador, celular ou chave física) e um nome, por exemplo "Notebook do trabalho". **Cadastrar** leva a mesma janela do EnvGuard a uma aprovação que **pede primeiro o método já configurado** (o modal diz "Pede o código do app antes."; com o Google, o login): é isso que impede um programa de cadastrar a própria passkey. Depois do código, a mesma janela mostra **Cadastrar a passkey**; **Criar a passkey** chama o Windows Hello, o QR do celular ou a chave. A janela diz "Passkey cadastrada" e volta à Configuração. A primeira passkey cadastrada vira a preferida.
+- **Cadastrar:** em **Configuração → Como aprovar**, a linha **Passkeys** tem **Cadastrar** (ou **Cadastrar outra**). O modal pergunta o tipo (este computador, celular ou chave física) e um nome, por exemplo "Notebook do trabalho". **Cadastrar** leva a mesma janela do EnvGuard a uma aprovação que **pede primeiro o método já configurado** (o modal diz "Pede o código do app antes."; com o Google, o login): é isso que impede um programa de cadastrar a própria passkey. Depois do código, a mesma janela mostra **Cadastrar a passkey**; **Criar a passkey** chama o Windows Hello, o QR do celular ou a chave. A janela diz "Passkey cadastrada" e volta à Configuração. A primeira passkey cadastrada vira a preferida.
 
   ![Cadastrar uma passkey](img/142-passkey-modal.png)
 
@@ -674,16 +674,18 @@ Em **Configuração → Avisos**:
   ![Passkey cadastrada](img/145-passkey-cadastrada.png)
 
 - **Só com PIN:** o EnvGuard não consegue saber se você usou digital, rosto ou PIN. O cadastro do tipo **Este computador** e a linha dela na Configuração avisam: "Com digital ou rosto, um agente não consegue aprovar. Só com PIN, a proteção é menor que a do app autenticador: um programa que descubra o seu PIN pode aprovar."
-- **Aprovar:** com passkey cadastrada, a página de aprovação abre em `http://localhost:<porta>` (a passkey não funciona em `127.0.0.1`). O botão principal é a passkey preferida ("Aprovar com a passkey deste computador", "Aprovar com o celular" ou "Aprovar com a chave física"); as outras aparecem como botões menores, e cada botão pede só as passkeys daquele tipo. **Usar o código do app** abre o campo do código na mesma página, com **Autorizar com o código**; com o login Google, **Entrar com o Google** abre a página do login. **Negar** continua igual. Cancelar a janela do Windows Hello não gasta tentativa; três passkeys ou códigos recusados negam o pedido. A assinatura vale só para aquele pedido e só naquela página.
+- **Aprovar:** com passkey cadastrada, a página de aprovação abre em `http://localhost:<porta>` (a passkey não funciona em `127.0.0.1`). A página mostra **um botão**, com o método padrão ("Aprovar com Windows Hello", "Aprovar com o celular", "Aprovar com a chave física", o campo do código com **Aprovar com o código**, ou **Entrar com o Google**). **Usar outro método**, logo abaixo, leva à lista dos outros métodos deste computador, cada um com uma linha de explicação; escolher um vale só para esse pedido, e **‹ Voltar** volta ao padrão. Cada passkey pede só as passkeys daquele tipo. Se o padrão não funciona aqui (por exemplo, o navegador não oferece a passkey deste computador), a página já abre na lista e diz por quê. **Negar** continua igual. Cancelar a janela do Windows Hello não gasta tentativa; três passkeys ou códigos recusados negam o pedido. A assinatura vale só para aquele pedido e só naquela página.
 
   ![Aprovar com passkey](img/146-aprovar-passkey.png)
 
   ![Usar o código do app](img/147-aprovar-passkey-codigo.png)
 
-- **Preferida:** **Usar como preferida**, ao lado de cada passkey, troca o botão principal. Não pede aprovação (não muda quem pode aprovar) e fica na auditoria.
+  *Telas ainda não refeitas: mostram os botões de todos os métodos juntos, antes da v0.5.0-rc.16 (doc 06 §39.4).*
+
+- **Método padrão:** **Usar como padrão**, ao lado de cada passkey e do código do app (ou do login Google), escolhe o botão da página de aprovação; a etiqueta **padrão na aprovação** marca o atual. Sem escolha, vale a passkey, depois o código, depois o Google. Não pede aprovação (não muda quem pode aprovar) e fica na auditoria.
 - **Remover:** **Remover** pede o código do app (com o Google, o login), na mesma janela. Sem nenhuma passkey, a aprovação volta a ser só pelo código (ou pelo login).
 - **Sem novo código ou passkey por (UC-25):** vale igual. Depois de uma aprovação com passkey, `run` e `edit` pedem só o clique em Autorizar durante o tempo escolhido.
-- **Auditoria:** a aprovação aparece como "passkey Notebook do trabalho" (tipo e nome; nunca a assinatura nem o ID). O cadastro, a remoção e a troca da preferida aparecem como mudança de configuração.
+- **Auditoria:** a aprovação aparece como "passkey Notebook do trabalho" (tipo e nome; nunca a assinatura nem o ID). O cadastro, a remoção e a troca do método padrão aparecem como mudança de configuração.
 
 *As telas foram feitas com uma passkey de teste, simulada no navegador. A janela do Windows Hello, o QR do celular e a chave física ainda não aparecem aqui.*
 

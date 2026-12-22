@@ -2072,6 +2072,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 - **Padrão indisponível:** se o método padrão não funciona neste computador ou nesta janela (passkey do computador no WSL, celular sem pareamento), a página já abre na lista, com uma linha dizendo por quê.
 - **Escolher o padrão:** em Configuração → Como aprovar, entre os métodos configurados. Sem escolha, vale a ordem: passkey do computador, celular, app autenticador, login Google.
 - O código do app autenticador continua sendo digitado na própria página; só deixa de aparecer junto dos outros.
+- **Notas de implementação (21/12/2026):** a escolha fica em Configuração → Como aprovar (antes "Aprovação"): **Usar como padrão** ao lado de cada passkey (o antigo "Usar como preferida") e ao lado do código do app ou do login Google; o arquivo deste computador ganha `default_method` (vazio = passkey). A lista é a mesma página com `?metodo=lista`, sem script; escolher um método é `?metodo=<método>`. O script da página só abre a lista sozinho quando o padrão é a passkey deste computador e o navegador não a oferece. Sem passkey, a página continua com um método só (o código ou o login), como antes; o celular (§39.5) entra na mesma lista.
 
 ### 39.5 Aprovar pelo celular (opcional)
 

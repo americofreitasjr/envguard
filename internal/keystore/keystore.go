@@ -90,6 +90,10 @@ type Config struct {
 	// PreferredPasskey is the ID of the one on the main button.
 	Passkeys         []Passkey `json:"passkeys,omitempty"`
 	PreferredPasskey []byte    `json:"preferred_passkey,omitempty"`
+	// DefaultMethod is the method alone on the approval page (doc 06
+	// §39.4): "" for a passkey (PreferredPasskey, or the first), DefaultCode
+	// for the authenticator app code, DefaultLogin for the Google login.
+	DefaultMethod string `json:"default_method,omitempty"`
 	// PasskeyUser is the WebAuthn user handle of this computer (random, not a
 	// secret), made at the first registration.
 	PasskeyUser []byte `json:"passkey_user,omitempty"`
@@ -109,6 +113,12 @@ func (c *Config) Preferred() (Passkey, bool) {
 	}
 	return Passkey{}, false
 }
+
+// The values of Config.DefaultMethod besides "" (a passkey).
+const (
+	DefaultCode  = "codigo"
+	DefaultLogin = "google"
+)
 
 // MaxReauthWindowSec caps the reauthentication window at 12 hours.
 const MaxReauthWindowSec = 12 * 60 * 60

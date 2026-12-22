@@ -117,8 +117,9 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	outcomeCh := make(chan releaseOutcome, 1)
 	finish := func(oc releaseOutcome) { decided = true; outcomeCh <- oc }
 
-	page := func(w http.ResponseWriter, errMsg string) {
+	page := func(w http.ResponseWriter, errMsg, want string) {
 		data := pageData(req, pathID, csrf)
+		data.Want = want
 		if o.decorate != nil {
 			o.decorate(&data)
 		}
@@ -162,7 +163,11 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			writeAnswered(w, r, back())
 			return
 		}
-		page(w, "")
+		want := r.URL.Query().Get("metodo")
+		if want == methodList && r.URL.Query().Get("motivo") == "passkey" {
+			want = methodListNoPasskey
+		}
+		page(w, "", want)
 	})
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
@@ -225,7 +230,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: again.msg, AttemptsLeft: o.maxAttempts - attempts, Wait: again.wait})
 				return
 			}
-			page(w, again.msg)
+			page(w, again.msg, wantAfter(r))
 			return
 		}
 		if grant == nil {
@@ -247,7 +252,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 				writeJSON(w, http.StatusOK, decision{Result: "tentar", Message: msg, AttemptsLeft: o.maxAttempts - attempts})
 				return
 			}
-			page(w, msg)
+			page(w, msg, wantAfter(r))
 			return
 		}
 		grant.Nonce = req.Hash()
@@ -292,4 +297,13 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
 	}
 	return waitOutcome(ctx, outcomeCh, time.Duration(timeoutSec)*time.Second)
+}
+
+// wantAfter is the method the page shows again after a wrong answer: the
+// code field, when a code was typed (doc 06 §39.4).
+func wantAfter(r *http.Request) string {
+	if r.PostFormValue("code") != "" {
+		return methodCode
+	}
+	return ""
 }

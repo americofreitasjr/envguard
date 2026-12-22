@@ -1184,7 +1184,7 @@ func TestHomePasskeys(t *testing.T) {
 		{ID: "Ag", Kind: "celular", KindLabel: "Celular", Name: "iPhone", Created: "17/12/2026"}}
 	mu.Unlock()
 	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
-	for _, want := range []string{"Notebook", "preferida na aprovação", "Usar como preferida", `id="passkey-remover-1"`, "Cadastrar outra"} {
+	for _, want := range []string{"Notebook", "padrão na aprovação", "Usar como padrão", "/config/metodo-padrao", `id="passkey-remover-1"`, "Cadastrar outra"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("configuração sem %q", want)
 		}

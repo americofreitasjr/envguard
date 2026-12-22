@@ -106,6 +106,7 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			d.Passkeys = passkeyButtons(o.Config, login)
 			d.PasskeyCode = code
 			d.PasskeyLogin = o.Login != nil
+			chooseMethod(d, o.Config)
 		},
 		verify: func(r *http.Request, now time.Time) (*Grant, *retry) {
 			if answer := r.PostFormValue("passkey"); answer != "" {

@@ -1691,7 +1691,13 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "passkey removida: " + fmt.Sprint(ev.Fields["passkey_name"]) + " (" + k + ")"
 		}
 		if _, ok := ev.Fields["passkey_preferred"].(string); ok {
-			return "passkey preferida: " + fmt.Sprint(ev.Fields["passkey_name"])
+			return "passkey padrão na aprovação: " + fmt.Sprint(ev.Fields["passkey_name"])
+		}
+		if v, ok := ev.Fields["default_method"].(string); ok {
+			if v == keystore.DefaultCode {
+				return "padrão na aprovação: código do app autenticador"
+			}
+			return "padrão na aprovação: login com o Google"
 		}
 		if v, ok := ev.Fields["reauth_window_sec"].(float64); ok {
 			return windowSentence(int(v), "")

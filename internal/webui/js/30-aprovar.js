@@ -135,6 +135,15 @@ EG.comportamento("aprovar", function (card) {
     if (e) { e.textContent = text; e.hidden = false; }
   }
   var pk = document.getElementById("passkey");
+  // Padrão indisponível (doc 06 §39.4): a passkey deste computador como
+  // botão único, num navegador que não a oferece, abre a lista.
+  var only = pk && pk.querySelector('button.main[data-tipo="computador"]');
+  var other = pk && pk.querySelector("a[data-outro]");
+  if (only && other) {
+    var avail = window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable;
+    if (!avail) { location.replace(other.href + "&motivo=passkey"); }
+    else { avail.call(PublicKeyCredential).then(function (ok) { if (!ok) { location.replace(other.href + "&motivo=passkey"); } }, function () {}); }
+  }
   if (pk) {
     pk.querySelectorAll("button[data-passkey]").forEach(function (b) {
       b.addEventListener("click", function () {
