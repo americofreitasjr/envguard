@@ -1751,3 +1751,28 @@ func TestHomePhones(t *testing.T) {
 	postPK(t, u+"/config/celular/remover", http.StatusOK, url.Values{"csrf": {csrf}, "id": {"Aw"}})
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(removed) == 1 && removed[0] == "Aw" })
 }
+
+// Doc 06 §40.3: with the phone as the only method, the Início suggests a
+// passkey of this computer as the reserve (losing the phone leaves only
+// the recovery key), and the approval words name the phone.
+func TestPhoneOnlySuggestsReserve(t *testing.T) {
+	s, _, _ := setup(t)
+	status := s.Status
+	s.Status = func() Status {
+		st := status()
+		st.PhoneOnly, st.TOTP, st.PasskeyHint, st.Method = true, false, true, "celular"
+		return st
+	}
+	s.PasskeyAdd = func(*Window, string, string) (string, error) { return "", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u, http.StatusOK)
+	for _, want := range []string{"Cadastre uma reserva", "Se perder o celular, só a chave de recuperação abre os segredos", "Cadastrar pede o celular"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Início sem %q", want)
+		}
+	}
+	if authAsk(Status{PhoneOnly: true}) != "o celular" || authWords(Status{PhoneOnly: true}) != "celular" {
+		t.Error("as palavras da aprovação nomeiam o celular")
+	}
+}

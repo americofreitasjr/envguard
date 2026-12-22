@@ -54,6 +54,9 @@ type Status struct {
 	Error      string // why the device could not be loaded, if it exists
 	Method     string // "app autenticador" or "login Google"
 	TOTP       bool
+	// PhoneOnly: the phone is the method (doc 06 §40.3); the Início suggests
+	// a passkey of this computer as the reserve.
+	PhoneOnly bool
 	// DefaultMethod is the method alone on the approval page when it is not
 	// a passkey (doc 06 §39.4): "codigo", "google" or "".
 	DefaultMethod     string
@@ -1620,6 +1623,8 @@ func authWords(st Status) string {
 	w := "login"
 	if st.TOTP {
 		w = "código"
+	} else if st.PhoneOnly {
+		w = "celular"
 	}
 	if len(st.Passkeys) > 0 {
 		w += " ou passkey"
@@ -1640,6 +1645,8 @@ func authAsk(st Status) string {
 	w := "o login"
 	if st.TOTP {
 		w = "o código do app"
+	} else if st.PhoneOnly {
+		w = "o celular"
 	}
 	if len(st.Passkeys) > 0 {
 		w += " ou a passkey"
@@ -2017,7 +2024,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			return d
 		}
 	}
-	d.AuthWords, d.AuthAsk, d.MethodAsk = authWords(st), authAsk(st), authAsk(Status{TOTP: st.TOTP})
+	d.AuthWords, d.AuthAsk, d.MethodAsk = authWords(st), authAsk(st), authAsk(Status{TOTP: st.TOTP, PhoneOnly: st.PhoneOnly})
 	switch page {
 	case "":
 		d.Page, d.Title = "inicio", "Início"

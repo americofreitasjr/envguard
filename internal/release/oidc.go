@@ -39,6 +39,8 @@ var approveTmpl = template.Must(template.New("approve").Funcs(webui.Funcs()).Fun
 }).Parse(approveHTML))
 
 type approveData struct {
+	// Resent: the phone's notice was just sent again (doc 06 §40.3).
+	Resent         bool
 	PathID         string
 	Csrf           string
 	Op             string

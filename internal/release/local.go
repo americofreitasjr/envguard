@@ -152,9 +152,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	var final *decision
 	var startRemote func()
 
-	page := func(w http.ResponseWriter, errMsg, want string) {
-		data := pageData(req, pathID, csrf)
-		data.Want = want
+	render := func(w http.ResponseWriter, data approveData, errMsg string) {
 		if o.decorate != nil {
 			o.decorate(&data)
 		}
@@ -165,6 +163,18 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		data.ExpiresSec = secondsLeft(deadline)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = approveTmpl.Execute(w, data)
+	}
+	page := func(w http.ResponseWriter, errMsg, want string) {
+		data := pageData(req, pathID, csrf)
+		data.Want = want
+		render(w, data, errMsg)
+	}
+	// pageResent is the phone's view after Mandar de novo, saying so.
+	pageResent := func(w http.ResponseWriter, want string, resent bool) {
+		data := pageData(req, pathID, csrf)
+		data.Want = want
+		data.Resent = resent
+		render(w, data, "")
 	}
 	checkPost := func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Method != http.MethodPost {
@@ -203,10 +213,11 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		if want == methodPhone {
 			startRemote()
 		}
+		resent := want == methodPhone && r.URL.Query().Get("reenviado") == "1"
 		if want == methodList && r.URL.Query().Get("motivo") == "passkey" {
 			want = methodListNoPasskey
 		}
-		page(w, "", want)
+		pageResent(w, want, resent)
 	})
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
@@ -325,6 +336,30 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	})
 	rctx, rcancel := context.WithCancel(ctx)
 	defer rcancel()
+	// Mandar de novo (doc 06 §40.3): the phone's notice goes once more.
+	again := make(chan struct{}, 1)
+	rctx = context.WithValue(rctx, resendKey{}, (<-chan struct{})(again))
+	if o.remote != nil {
+		mux.HandleFunc(pathBase+"/reenviar", func(w http.ResponseWriter, r *http.Request) {
+			setHeaders(w)
+			if !checkPost(w, r) {
+				return
+			}
+			mu.Lock()
+			isDecided := decided
+			mu.Unlock()
+			if isDecided {
+				writeAnswered(w, r, back())
+				return
+			}
+			startRemote()
+			select {
+			case again <- struct{}{}:
+			default:
+			}
+			http.Redirect(w, r, pathBase+"?metodo="+methodPhone+"&reenviado=1", http.StatusSeeOther)
+		})
+	}
 	var remoteOnce sync.Once
 	startRemote = func() {
 		if o.remote == nil {

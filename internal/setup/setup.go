@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
@@ -32,6 +33,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/totp"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -194,6 +196,23 @@ type Server struct {
 	// when the home did not start. The page's server stays up for that, a
 	// little after Run returns.
 	Next func(ctx context.Context) string
+	// Phone, when set, offers the phone as the method, first and
+	// recommended (doc 06 §40.3).
+	Phone *PhoneSetup
+}
+
+// PhoneSetup is what the setup needs to pair the phone (doc 06 §40.3).
+type PhoneSetup struct {
+	HTTP *http.Client
+	// Page is the published page of the phone, compared with the one in
+	// this program before pairing (R40); "" is phone.PageURL, "-" skips it
+	// (tests).
+	Page string
+	// Relay prefills the relay field.
+	Relay    string
+	Computer string
+	Poll     time.Duration // 2 seconds by default
+	Renew    time.Duration // a new QR this long after the last
 }
 
 // enrollURI is the link of the enrollment QR code (doc 06 §30.3).
@@ -219,6 +238,8 @@ const (
 	stAccounts state = "accounts"
 	stTOTP     state = "totp"
 	stVault    state = "vault"
+	stPhone    state = "celular"
+	stPhoneQR  state = "celular-qr"
 	stRecovery state = "recovery"
 	stDone     state = "done"
 )
@@ -239,6 +260,12 @@ type pageData struct {
 	RecoveryPath string
 	Result       Result
 	MethodLabel  string
+	// PhoneOK offers the phone; Relay, RelayGuide and the QR's Code are the
+	// phone steps (doc 06 §40.3).
+	PhoneOK    bool
+	Relay      string
+	RelayGuide string
+	Code       string
 	// Follow: the done page goes by itself to …/seguir, then to the home.
 	Follow      bool
 	VaultChoice bool
@@ -283,9 +310,12 @@ type session struct {
 	// without handing it over.
 	recoverKey []byte
 	rotate     bool
-	loginKey   string // nonce + state of the login in progress
-	verifier   string
-	finished   bool
+	// phone is the pairing in progress (state celular-qr).
+	phone    *phonePairing
+	relayIn  string
+	loginKey string // nonce + state of the login in progress
+	verifier string
+	finished bool
 }
 
 func (s *Server) Run(ctx context.Context) (*Result, error) {
@@ -385,7 +415,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			formAction += " " + (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 		}
 	}
-	csp := "default-src 'none'; script-src " + webui.Source() + "; style-src 'unsafe-inline'; img-src data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
+	csp := "default-src 'none'; script-src " + webui.Source() + "; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
 
 	sess := &session{state: stChoose, secret: secret}
 	doneCh := make(chan error, 1)
@@ -429,10 +459,25 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			d.Name = s.Hostname
 		}
 		sess.errMsg, sess.notice = "", ""
-		if sess.result.Method == keystore.MethodTOTP {
+		switch sess.result.Method {
+		case keystore.MethodTOTP:
 			d.MethodLabel = "App autenticador"
-		} else {
+		case keystore.MethodPhone:
+			d.MethodLabel = "Celular"
+		default:
 			d.MethodLabel = "Google do EnvGuard"
+		}
+		d.PhoneOK = s.Phone != nil
+		if s.Phone != nil {
+			d.Relay = sess.relayIn
+			if d.Relay == "" {
+				d.Relay = shortRelay(s.Phone.Relay)
+			}
+			d.RelayGuide = phone.RelayCode
+		}
+		if sess.state == stPhoneQR && sess.phone != nil {
+			st := sess.phone.snapshot()
+			d.QR, d.Code, d.Relay = st.QR.SVG(), st.Code, shortRelay(sess.phone.relay)
 		}
 		if sess.state == stTOTP {
 			d.QR = qrSVG(s.enrollURI(secret))
@@ -522,6 +567,13 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			}
 			sess.state = stTOTP
 			back(w, r)
+		case "celular":
+			if s.Phone == nil {
+				sess.errMsg = "Escolha uma das opções."
+			} else {
+				sess.state = stPhone
+			}
+			back(w, r)
 		case "google":
 			sess.totpOK = nil
 			if provider == nil {
@@ -559,13 +611,23 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		if sess.state == stVault && sess.pending != nil && sess.pending.Method == keystore.MethodTOTP {
 			sess.totpOK = sess.pending
 		}
-		if sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault {
+		if sess.state == stPhoneQR && sess.phone != nil {
+			sess.phone.stop()
+			sess.phone = nil
+			sess.state = stPhone
+			back(w, r)
+			return
+		}
+		if sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault || sess.state == stPhone {
 			sess.state, sess.emails, sess.pending = stChoose, nil, nil
 		}
 		back(w, r)
 	})
 	handlePost("cancel", func(w http.ResponseWriter, r *http.Request) {
-		if sess.state == stChoose || sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault {
+		if sess.state == stChoose || sess.state == stAccounts || sess.state == stTOTP || sess.state == stVault || sess.state == stPhone || sess.state == stPhoneQR {
+			if sess.phone != nil {
+				sess.phone.stop()
+			}
 			finish(errCanceled)
 			writeSimple(w, "Configuração cancelada", "Nada foi salvo. Pode fechar esta janela.")
 			return
@@ -731,6 +793,79 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			return
 		}
 		back(w, r)
+	})
+	// The phone (doc 06 §40.3): the relay, then the QR that renews itself
+	// until the phone pairs; the device is made with the phone as the method.
+	// Pairing needs no approval here: this is the first configuration, as
+	// the code of the app is.
+	handlePost("celular", func(w http.ResponseWriter, r *http.Request) {
+		if sess.state != stPhone || s.Phone == nil {
+			back(w, r)
+			return
+		}
+		sess.relayIn = strings.TrimSpace(r.PostFormValue("retransmissor"))
+		relay, err := phone.NormalizeRelay(sess.relayIn)
+		if err != nil {
+			sess.errMsg = "Confira o retransmissor: cole o subdomínio da sua conta da Cloudflare ou o endereço https do worker."
+			back(w, r)
+			return
+		}
+		pp, err := startPhone(ctx, s.Phone, relay, timeout, now, func(ph keystore.Phone, userID []byte) error {
+			sess.mu.Lock()
+			defer sess.mu.Unlock()
+			if sess.state != stPhoneQR {
+				return errors.New("a configuração mudou")
+			}
+			cfg := keystore.Config{Method: keystore.MethodPhone, Phones: []keystore.Phone{ph}, PhoneRelay: relay,
+				PasskeyUser: userID, DefaultMethod: keystore.DefaultPhone, ReauthWindowSec: sess.reauth}
+			sess.phone = nil
+			if s.TestVault != nil {
+				sess.pending, sess.state = &cfg, stVault
+				sess.notice = "Celular pareado: " + ph.Name + "."
+				return nil
+			}
+			if !commit(cfg) {
+				finish(ErrConfiguredElsewhere)
+				sess.state = stChoose
+				return errors.New("este computador já está configurado")
+			}
+			return nil
+		})
+		if err != nil {
+			sess.errMsg = err.Error()
+			back(w, r)
+			return
+		}
+		sess.phone, sess.state = pp, stPhoneQR
+		back(w, r)
+	})
+	mux.HandleFunc(base+"/celular/estado", func(w http.ResponseWriter, r *http.Request) {
+		headers(w)
+		if r.Method != http.MethodGet || r.Header.Get("X-EnvGuard") != "fetch" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		sess.mu.Lock()
+		p, st := sess.phone, sess.state
+		var out phoneState
+		if p != nil {
+			out = p.snapshot()
+			if !out.Waiting && out.Error != "" {
+				// Back to the relay step, saying why; the page reloads.
+				sess.phone, sess.state, sess.errMsg = nil, stPhone, out.Error
+			}
+		}
+		sess.mu.Unlock()
+		switch {
+		case p != nil:
+		case st == stPhoneQR:
+			out = phoneState{Waiting: true}
+		default:
+			out = phoneState{Name: "ok"} // paired (or left): the page reloads the setup
+		}
+		out.Back = base
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	handlePost("totp", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state != stTOTP {

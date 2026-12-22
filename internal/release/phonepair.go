@@ -32,8 +32,9 @@ type PhonePairing struct {
 	Back     func() string
 	Save     func(keystore.Phone) error
 	HTTP     *http.Client
-	Timeout  time.Duration // 5 minutes by default
+	Timeout  time.Duration // how long the screen waits; 15 minutes by default
 	Poll     time.Duration // 2 seconds by default
+	Renew    time.Duration // a new QR this long after the last (doc 06 §40.3)
 }
 
 // PairPhone is the continuation of the pairing.
@@ -41,59 +42,72 @@ func PairPhone(pp PhonePairing) Continuation {
 	return func(ctx context.Context, _ *Grant, mount Mount, base string) (string, <-chan error, error) {
 		timeout, poll := pp.Timeout, pp.Poll
 		if timeout <= 0 {
-			timeout = 5 * time.Minute
+			timeout = 15 * time.Minute
 		}
 		if poll <= 0 {
 			poll = 2 * time.Second
 		}
 		relay := phone.Relay{Base: pp.Relay, HTTP: pp.HTTP}
-		p, err := phone.StartPairing(ctx, relay, pp.Computer, pp.UserID, pp.Now)
-		if err != nil {
-			return "", nil, fmt.Errorf("o retransmissor não respondeu: %w", err)
-		}
 		back := ""
 		if pp.Back != nil && LocalPage(pp.Back()) {
 			back = pp.Back()
 		}
-		done := make(chan error, 1)
 		var mu sync.Mutex
-		state := struct {
-			Waiting bool   `json:"esperando"`
-			Name    string `json:"pareado,omitempty"`
-			Error   string `json:"erro,omitempty"`
-			Back    string `json:"volta,omitempty"`
-		}{Waiting: true, Back: back}
+		state := pairState{Waiting: true, Back: back}
+		shown := make(chan struct{})
+		var shownOnce sync.Once
+		show := func(p *phone.Pairing) {
+			mu.Lock()
+			state.Gen++
+			state.Code = p.Code
+			state.QR = qrOf(p.Link())
+			mu.Unlock()
+			shownOnce.Do(func() { close(shown) })
+		}
+		done := make(chan error, 1)
+		pctx, pcancel := context.WithTimeout(ctx, timeout)
 		go func() {
-			wctx, cancel := context.WithTimeout(ctx, timeout)
-			defer cancel()
-			ph, err := p.Wait(wctx, poll, pp.Save)
+			defer pcancel()
+			ph, err := phone.Pair(pctx, relay, pp.Computer, pp.UserID, pp.Now, poll, pp.Renew, show, pp.Save)
 			mu.Lock()
 			state.Waiting = false
 			if err != nil {
 				state.Error = "O celular não pareou a tempo. Peça um novo código na Configuração."
-				if wctx.Err() == nil {
-					state.Error = "Não foi possível gravar o celular: " + err.Error()
+				if pctx.Err() == nil {
+					state.Error = "Não foi possível parear: " + err.Error()
 				}
 			} else {
 				state.Name = ph.Name
 			}
 			mu.Unlock()
-			if err != nil && wctx.Err() != nil {
+			if err != nil && pctx.Err() != nil {
 				err = ErrExpired
 			}
+			shownOnce.Do(func() { close(shown) })
 			// The page takes the result before the server ends.
 			time.Sleep(2 * poll)
 			done <- err
 		}()
+		<-shown
+		mu.Lock()
+		failed := state.Gen == 0
+		mu.Unlock()
+		if failed {
+			<-done
+			return "", nil, fmt.Errorf("o retransmissor não respondeu")
+		}
 		short := strings.TrimPrefix(strings.TrimSuffix(pp.Relay, ".workers.dev"), "https://"+phone.RelayWorkerName+".")
 		mount("/", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
 			}
+			mu.Lock()
+			q, code := state.QR, state.Code
+			mu.Unlock()
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = phonePairTmpl.Execute(w, map[string]any{
-				"QR": qrSVG(p.Link()), "Code": p.Code, "Relay": short,
+				"QR": q.SVG(), "Code": code, "Relay": short,
 				"Status": base + "/estado", "Back": back,
 			})
 		})
@@ -106,16 +120,31 @@ func PairPhone(pp PhonePairing) Continuation {
 	}
 }
 
-// qrSVG draws text as an inline SVG QR code (no image request: the CSP
-// stays strict).
-func qrSVG(text string) template.HTML {
+// pairState is what …/estado says to the page: waiting, the current QR and
+// code (they change while it waits, doc 06 §40.3), and the result.
+type pairState struct {
+	Waiting bool   `json:"esperando"`
+	Gen     int    `json:"geracao"`
+	Code    string `json:"codigo,omitempty"`
+	QR      QRPath `json:"qr"`
+	Name    string `json:"pareado,omitempty"`
+	Error   string `json:"erro,omitempty"`
+	Back    string `json:"volta,omitempty"`
+}
+
+// QRPath is a QR code as the size and the path of an SVG, so that the page
+// can redraw it without markup (only setAttribute of numbers and letters).
+type QRPath struct {
+	N int    `json:"n"`
+	D string `json:"d"`
+}
+
+func qrOf(text string) QRPath {
 	code, err := qr.Encode(text, qr.M)
 	if err != nil {
-		return ""
+		return QRPath{}
 	}
 	var b strings.Builder
-	n := code.Size + 8
-	fmt.Fprintf(&b, `<svg class="qr" viewBox="0 0 %d %d" role="img" aria-label="QR para parear o celular" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/><path fill="#101828" d="`, n, n, n, n)
 	for y := 0; y < code.Size; y++ {
 		for x := 0; x < code.Size; x++ {
 			if code.Black(x, y) {
@@ -123,6 +152,14 @@ func qrSVG(text string) template.HTML {
 			}
 		}
 	}
-	b.WriteString(`"/></svg>`)
-	return template.HTML(b.String()) // built only from numbers above
+	return QRPath{N: code.Size + 8, D: b.String()}
+}
+
+// SVG draws q inline (no image request: the CSP stays strict).
+func (q QRPath) SVG() template.HTML {
+	if q.N == 0 {
+		return ""
+	}
+	return template.HTML(fmt.Sprintf(`<svg class="qr" id="qr" viewBox="0 0 %d %d" role="img" aria-label="QR para parear o celular" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/><path fill="#101828" d="%s"/></svg>`,
+		q.N, q.N, q.N, q.N, q.D)) // built only from numbers and the letters M h v z
 }

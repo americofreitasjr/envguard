@@ -499,10 +499,14 @@ func (a *App) homeStatus() homepage.Status {
 	cfg := dev.Config
 	st.Configured = true
 	st.TOTP = cfg.Method == keystore.MethodTOTP
+	st.PhoneOnly = cfg.Method == keystore.MethodPhone
 	st.Method = "login Google"
-	if st.TOTP {
+	switch {
+	case st.TOTP:
 		st.Method = "app autenticador"
-	} else {
+	case st.PhoneOnly:
+		st.Method = "celular"
+	default:
 		st.Emails = cfg.AllowedEmails
 	}
 	st.Window = formatWindow(cfg.ReauthWindowSec)

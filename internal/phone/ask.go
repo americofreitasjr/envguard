@@ -74,7 +74,10 @@ func SendPush(ctx context.Context, payload []byte, sub *webpush.Subscription, p 
 // Ask sends r to every paired phone and waits, until ctx ends, for a signed
 // answer. Answers that do not check are ignored (they cannot approve); "não
 // fui eu" denies. It returns ctx.Err() when nothing valid came.
-func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay Relay, poll time.Duration) (Decision, error) {
+//
+// Each value from again sends the notice once more ("Mandar de novo", doc 06
+// §40.3); nil: no resend.
+func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay Relay, poll time.Duration, again <-chan struct{}) (Decision, error) {
 	if len(cfg.Phones) == 0 || cfg.PhoneRelay == "" {
 		return Decision{}, errors.New("nenhum celular pareado")
 	}
@@ -94,18 +97,38 @@ func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay
 	if err != nil {
 		return Decision{}, err
 	}
-	sent := 0
-	for _, p := range cfg.Phones {
-		var sub webpush.Subscription
-		if json.Unmarshal(p.Subscription, &sub) != nil {
-			continue
+	// deliver sends the notice to every phone and leaves the request in each
+	// phone's topic, for the app to find without the notice (doc 06 §40.3).
+	deliver := func() int {
+		sent := 0
+		for _, p := range cfg.Phones {
+			var sub webpush.Subscription
+			if json.Unmarshal(p.Subscription, &sub) == nil && send(ctx, payload, &sub, p) == nil {
+				sent++
+			}
+			if relay.Leave(ctx, PhoneTopic(p), string(payload)) == nil {
+				sent++
+			}
 		}
-		if send(ctx, payload, &sub, p) == nil {
-			sent++
-		}
+		return sent
 	}
-	if sent == 0 {
+	if deliver() == 0 {
 		return Decision{}, ErrNotSent
+	}
+	if again != nil {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case _, ok := <-again:
+					if !ok {
+						return
+					}
+					deliver()
+				}
+			}
+		}()
 	}
 	for {
 		msg, err := relay.Wait(ctx, topic, poll)

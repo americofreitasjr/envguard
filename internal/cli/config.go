@@ -41,11 +41,14 @@ func (a *App) showConfig() int {
 	out := a.stdout()
 	cfg := dev.Config
 	method := "login Google"
-	if cfg.Method == keystore.MethodTOTP {
+	switch cfg.Method {
+	case keystore.MethodTOTP:
 		method = "app autenticador"
+	case keystore.MethodPhone:
+		method = "celular"
 	}
 	fmt.Fprintf(out, "Aprovação:            %s\n", method)
-	if cfg.Method != keystore.MethodTOTP && len(cfg.AllowedEmails) > 0 {
+	if cfg.Method == keystore.MethodOIDC && len(cfg.AllowedEmails) > 0 {
 		fmt.Fprintf(out, "Contas:               %s\n", strings.Join(cfg.AllowedEmails, ", "))
 	}
 	fmt.Fprintf(out, "Reautenticar depois:  %s\n", formatWindow(cfg.ReauthWindowSec))

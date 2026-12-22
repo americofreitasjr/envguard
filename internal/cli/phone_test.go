@@ -6,17 +6,20 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/phone/phonetest"
+	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/totp"
 )
 
-var pairCodeRE = regexp.MustCompile(`<div class="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</div>`)
+var pairCodeRE = regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`)
 
 // pairByPage plays the person: the code on the approval page, then the
 // phone with the code of the QR page, until the page says it paired.
@@ -126,3 +129,77 @@ func TestPhonePairAndApprove(t *testing.T) {
 }
 
 func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// T240 (doc 06 §40.3): with the phone as the only method, the phone
+// approves the requests and the configuration changes; the page has no
+// "Usar outro método" but has "Mandar de novo", which sends the notice once
+// more (the first was lost); the last phone cannot be removed.
+func TestT240PhoneOnlyMethod(t *testing.T) {
+	relay := phonetest.NewRelay()
+	defer relay.Close()
+	ph := phonetest.New(relay, "iPhone da Ana")
+	app := passkeyApp(t, keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: pkSecret, TimeoutSec: 20})
+	app.PhoneHTTP, app.PhonePage, app.PhonePoll = relay.Client(), "-", 20*time.Millisecond
+	code, _ := totp.Code(pkSecret, pkNow)
+	app.OpenBrowser = pairByPage(t, ph, code)
+	if err := app.addPhone(relay.URL()); err != nil {
+		t.Fatal(err)
+	}
+	// As the setup leaves it: the phone alone, no code.
+	d, _ := keystore.Load(app.devicePath())
+	d.Config.Method, d.Config.TOTPSecret, d.Config.DefaultMethod = keystore.MethodPhone, "", keystore.DefaultPhone
+	if err := keystore.Update(app.devicePath(), d); err != nil {
+		t.Fatal(err)
+	}
+	cfg := d.Config
+
+	var notices atomic.Int32
+	answer := ph.Sender(nil)
+	app.PhoneSend = func(ctx context.Context, payload []byte, sub *webpush.Subscription, p keystore.Phone) error {
+		if notices.Add(1) == 1 {
+			return nil // the first notice is lost on the way
+		}
+		return answer(ctx, payload, sub, p)
+	}
+	app.OpenBrowser = func(u string) error {
+		go func() {
+			c := noFollow()
+			page, _ := httpBody(c.Get(u))
+			if strings.Contains(page, "Usar outro método") || !strings.Contains(page, "Mandar de novo para o celular") || !strings.Contains(page, "Abra o EnvGuard no celular") {
+				t.Errorf("página do celular sozinho: %s", page)
+			}
+			m := csrfRE.FindStringSubmatch(page)
+			if m == nil {
+				t.Error("sem csrf")
+				return
+			}
+			_, resp := httpBody(c.PostForm(u+"/reenviar", url.Values{"csrf": {m[1]}}))
+			if resp == nil || resp.StatusCode != 303 || !strings.Contains(resp.Header.Get("Location"), "reenviado=1") {
+				t.Errorf("Mandar de novo: %+v", resp)
+			}
+			for i := 0; i < 400; i++ {
+				st, _ := httpBody(c.Get(u + "/estado"))
+				if strings.Contains(st, `"decisao"`) {
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			t.Error("a página não recebeu a decisão do celular")
+		}()
+		return nil
+	}
+	req, err := request.NewNoFile("config", []string{"reauth", "15m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := app.baseReleaser(cfg, nil, false).Release(context.Background(), req)
+	if err != nil || g.PasskeyKind != keystore.PasskeyPhoneApp || notices.Load() != 2 {
+		t.Fatalf("mudança de configuração pelo celular: %+v %v (avisos: %d)", g, err, notices.Load())
+	}
+	if w := release.MethodWords(cfg); w != "celular" {
+		t.Errorf("o terminal fala em %q", w)
+	}
+	if err := app.removePhone(passkeyID(cfg.Phones[0].Passkey.ID)); err == nil || !strings.Contains(err.Error(), "único") {
+		t.Fatalf("remover o único celular: %v", err)
+	}
+}

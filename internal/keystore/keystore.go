@@ -25,6 +25,9 @@ const (
 	// MethodPasskey is not a configured Method: it marks a release approved
 	// with one of Config.Passkeys (doc 06 §21), next to the method above.
 	MethodPasskey = "passkey"
+	// MethodPhone: the phone alone approves, chosen in the setup (doc 06
+	// §40.3); no code and no login on this computer.
+	MethodPhone = "celular"
 )
 
 // Passkey kinds (doc 06 §21.1).

@@ -42,10 +42,11 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 		op, project := phoneQuestion(req)
 		pctx, cancel := context.WithDeadline(ctx, expires)
 		defer cancel()
+		again, _ := ctx.Value(resendKey{}).(<-chan struct{})
 		d, err := phone.Ask(pctx, cfg, phone.Request{
 			Op: op, Project: project, Env: req.Tag, Computer: Machine(),
 			Challenge: challenge, Expires: expires,
-		}, send, phone.RelayOf(cfg, client), poll)
+		}, send, phone.RelayOf(cfg, client), poll, again)
 		if err != nil {
 			return nil, err
 		}
@@ -55,3 +56,7 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 		return &Grant{Method: keystore.MethodPasskey, PasskeyKind: keystore.PasskeyPhoneApp, PasskeyName: d.Phone.Name, AuthTime: time.Now()}, nil
 	}
 }
+
+// resendKey carries, in the context of the phone's question, the channel of
+// "Mandar de novo" of the approval page (doc 06 §40.3).
+type resendKey struct{}

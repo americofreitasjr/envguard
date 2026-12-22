@@ -13,7 +13,7 @@ import (
 // in this program; a changed or missing file stops the pairing.
 func TestT237PageIntegrity(t *testing.T) {
 	files := PageFiles()
-	for _, name := range []string{"index.html", "app.js", "app.css", "sw.js", "manifest.webmanifest", "icone-512.png"} {
+	for _, name := range []string{"index.html", "app.js", "app.css", "sw.js", "manifest.webmanifest", "icone-512.png", "jsqr.js", "jsqr-LICENSE.txt"} {
 		if len(files[name]) == 0 {
 			t.Fatalf("o app do celular não tem %s", name)
 		}
@@ -69,5 +69,41 @@ func TestPhoneAppRules(t *testing.T) {
 	}
 	if !strings.Contains(RelayCode, "const ORIGIN = '"+Origin+"'") || !strings.Contains(RelayCode, "expirationTtl: 300") || !strings.Contains(RelayCode, "4096") {
 		t.Error("o retransmissor precisa aceitar só a página, por 5 minutos, até 4 KB")
+	}
+}
+
+// T238 (doc 06 §40.2): the app reads the QR itself, with the reader that
+// came in the page (also on the iPhone), and takes only the address of this
+// page with the relay and the code; the reader is a file of the page like
+// the others, compared before pairing (R40).
+func TestT238AppReadsQR(t *testing.T) {
+	files := PageFiles()
+	index, app, reader := string(files["index.html"]), string(files["app.js"]), string(files["jsqr.js"])
+	r, a := strings.Index(index, `<script src="jsqr.js"></script>`), strings.Index(index, `<script src="app.js"></script>`)
+	if r < 0 || a < 0 || r > a {
+		t.Fatal("index.html precisa carregar o leitor de QR antes do app")
+	}
+	if !strings.Contains(reader, "jsQR 1.4.0") || !strings.Contains(reader, "sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==") {
+		t.Error("jsqr.js sem a origem e a integridade do pacote")
+	}
+	for _, want := range []string{
+		`id="camera" type="button">Ler o QR</button>`, // the main button
+		`id="digitar" type="button">Digitar o código</button>`,
+		`toque em <b>Ler o QR</b>`, // the page in the browser says what to do in the app
+		`O QR continua na tela do computador.`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html sem %q", want)
+		}
+	}
+	for _, want := range []string{
+		`s.slice(0, i) !== aqui`, // only this page's address
+		`window.jsQR(`, `"BarcodeDetector" in window`,
+		`Sem acesso à câmera. Permita em Ajustes`,
+		`crypto.subtle.digest("SHA-256", dec(rawId))`, // the topic of the phone, as PhoneTopic
+	} {
+		if !strings.Contains(app, want) {
+			t.Errorf("app.js sem %q", want)
+		}
 	}
 }

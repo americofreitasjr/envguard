@@ -96,7 +96,8 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 <div class="sub"><span id="tentativas">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}</span>. Cada código vale uma vez.</div></div>
 <button class="btn primary main" type="submit">Aprovar com o código</button>
 </form>
-{{else if .Main.IsPhone}}<div class="phone" id="celular" data-estado="/a/{{.PathID}}/estado"><div class="spin" aria-hidden="true"></div><div><b>Aviso enviado para {{.Phones}}</b><span>Toque no aviso e confirme com o rosto ou a digital. Esta página segue sozinha.</span></div></div>
+{{else if .Main.IsPhone}}<div class="phone" id="celular" data-estado="/a/{{.PathID}}/estado"><div class="spin" aria-hidden="true"></div><div><b>Aviso enviado para {{.Phones}}</b><span>{{if .Resent}}Mandei de novo. {{end}}Toque no aviso e confirme com o rosto ou a digital. Sem aviso? Abra o EnvGuard no celular: o pedido aparece lá. Esta página segue sozinha.</span></div></div>
+<form method="post" action="/a/{{.PathID}}/reenviar" class="resend"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Mandar de novo para o celular</button></form>
 <noscript><div class="warnbox">Depois de aprovar no celular, recarregue esta página.</div></noscript>
 {{else if .Main.IsLogin}}<form method="post" action="/a/{{.PathID}}/login" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary main" type="submit">{{.Main.Label}}</button></form>
 {{end}}

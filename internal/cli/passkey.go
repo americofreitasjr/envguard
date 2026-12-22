@@ -31,6 +31,13 @@ func (a *App) baseReleaser(cfg keystore.Config, cont release.Continuation, local
 		return a.BaseReleaser(cfg, cont)
 	}
 	release.SetMachine(a.machineName())
+	if cfg.Method == keystore.MethodPhone {
+		// The phone is the method (doc 06 §40.3): never a passkey of this
+		// computer here, as for the code and the login.
+		cfg.Passkeys = nil
+		return &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now,
+			Phone: release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll)}
+	}
 	if cfg.Method == keystore.MethodTOTP {
 		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now, Localhost: localhost}
 	}
@@ -47,7 +54,7 @@ func (a *App) passkeyReleaser(cfg keystore.Config, cont release.Continuation) re
 	if len(cfg.Phones) > 0 {
 		p.Phone = release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll)
 	}
-	if cfg.Method != keystore.MethodTOTP {
+	if cfg.Method == keystore.MethodOIDC {
 		p.Login = a.baseReleaser(cfg, cont, false)
 	}
 	return p

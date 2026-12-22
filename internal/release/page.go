@@ -155,8 +155,11 @@ func authWords(d *approveData) string {
 // "login" (Google), with " ou passkey" when there is one.
 func MethodWords(cfg keystore.Config) string {
 	w := "login"
-	if cfg.Method == keystore.MethodTOTP {
+	switch cfg.Method {
+	case keystore.MethodTOTP:
 		w = "código"
+	case keystore.MethodPhone:
+		w = "celular"
 	}
 	if len(cfg.Passkeys) > 0 {
 		w += " ou passkey"
@@ -168,8 +171,11 @@ func MethodWords(cfg keystore.Config) string {
 // a passkey".
 func MethodAsk(cfg keystore.Config) string {
 	w := "o login"
-	if cfg.Method == keystore.MethodTOTP {
+	switch cfg.Method {
+	case keystore.MethodTOTP:
 		w = "o código do app"
+	case keystore.MethodPhone:
+		w = "o celular"
 	}
 	if len(cfg.Passkeys) > 0 {
 		w += " ou a passkey"

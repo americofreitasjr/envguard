@@ -171,7 +171,7 @@ func TestT235Ask(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
 		defer cancel()
-		return Ask(ctx, cfg, req, send, r.relay(), 5*time.Millisecond)
+		return Ask(ctx, cfg, req, send, r.relay(), 5*time.Millisecond, nil)
 	}
 	sign := func(ch []byte, origin string) func(notice) string {
 		return func(notice) string { return string(a.Sign(ch, RPID, origin)) }
@@ -188,9 +188,11 @@ func TestT235Ask(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || d.Approved {
 		t.Fatalf("sem resposta válida: %+v %v", d, err)
 	}
-	// No phone reached: says so at once.
+	// No phone reached, neither by the notice nor by its topic: says so at
+	// once.
 	failing := func(context.Context, []byte, *webpush.Subscription, keystore.Phone) error { return errors.New("410") }
-	if _, err := Ask(context.Background(), cfg, req, failing, r.relay(), time.Millisecond); !errors.Is(err, ErrNotSent) {
+	down := Relay{Base: "https://127.0.0.1:1", HTTP: r.srv.Client()}
+	if _, err := Ask(context.Background(), cfg, req, failing, down, time.Millisecond, nil); !errors.Is(err, ErrNotSent) {
 		t.Fatal(err)
 	}
 }

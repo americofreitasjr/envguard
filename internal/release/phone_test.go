@@ -160,7 +160,7 @@ func TestT234PairPhonePage(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	page := bodyString(t, mustGet(t, srv.Client(), srv.URL+path, http.StatusOK))
-	m := regexp.MustCompile(`<div class="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</div>`).FindStringSubmatch(page)
+	m := regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`).FindStringSubmatch(page)
 	if m == nil || !strings.Contains(page, `data-eg="parear-celular"`) || !strings.Contains(page, `<svg class="qr"`) {
 		t.Fatalf("página do QR:\n%s", page)
 	}
@@ -205,7 +205,7 @@ func TestT235PhoneAsk(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	page := bodyString(t, mustGet(t, srv.Client(), srv.URL+path, http.StatusOK))
-	code := regexp.MustCompile(`([0-9A-Z]{4}-[0-9A-Z]{4})</div>`).FindStringSubmatch(page)[1]
+	code := regexp.MustCompile(`([0-9A-Z]{4}-[0-9A-Z]{4})</span>`).FindStringSubmatch(page)[1]
 	if err := ph.Pair(code); err != nil || <-done != nil {
 		t.Fatal(err)
 	}

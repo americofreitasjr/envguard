@@ -101,7 +101,9 @@ func (a *App) addPhone(relayIn string) error {
 		},
 	})
 	cfg := dev.Config
-	cfg.Phones = nil // the phone being paired does not approve its own pairing
+	if cfg.Method != keystore.MethodPhone {
+		cfg.Phones = nil // with code or login, those approve configuration changes
+	}
 	approver := a.passkeyReleaser(cfg, cont)
 	if approver == nil {
 		approver = a.baseReleaser(cfg, cont, true)
@@ -131,6 +133,9 @@ func (a *App) removePhone(id string) error {
 	p, ok := findPhone(dev.Config, id)
 	if !ok {
 		return errors.New("celular não encontrado")
+	}
+	if dev.Config.Method == keystore.MethodPhone && len(dev.Config.Phones) == 1 {
+		return errors.New("este celular é o único jeito de aprovar neste computador; pareie outro celular antes de remover este")
 	}
 	req, err := a.pageReq(request.NewNoFile("phone-remove", []string{"celular", "remover", p.Name}))
 	if err != nil {

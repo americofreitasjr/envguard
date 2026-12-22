@@ -1,0 +1,151 @@
+package setup
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"strings"
+	"sync"
+	"time"
+
+	"rsc.io/qr"
+
+	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/passkey"
+	"github.com/americofreitasjr/envguard/internal/phone"
+)
+
+// phoneState is what …/celular/estado says to the page (the same fields as
+// the pairing page of the Configuração, doc 06 §40.3): the current QR and
+// code while it waits, then the result. Back is where the page goes when
+// the phone paired.
+type phoneState struct {
+	Waiting bool   `json:"esperando"`
+	Gen     int    `json:"geracao"`
+	Code    string `json:"codigo,omitempty"`
+	QR      qrPath `json:"qr"`
+	Name    string `json:"pareado,omitempty"`
+	Error   string `json:"erro,omitempty"`
+	Back    string `json:"volta,omitempty"`
+}
+
+// qrPath is a QR as the size and the path of an SVG: the page redraws it
+// with setAttribute only.
+type qrPath struct {
+	N int    `json:"n"`
+	D string `json:"d"`
+}
+
+func qrOf(text string) qrPath {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return qrPath{}
+	}
+	var b strings.Builder
+	for y := 0; y < code.Size; y++ {
+		for x := 0; x < code.Size; x++ {
+			if code.Black(x, y) {
+				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+4, y+4)
+			}
+		}
+	}
+	return qrPath{N: code.Size + 8, D: b.String()}
+}
+
+// SVG draws q inline.
+func (q qrPath) SVG() template.HTML {
+	if q.N == 0 {
+		return ""
+	}
+	return template.HTML(fmt.Sprintf(`<svg class="qr" id="qr" viewBox="0 0 %d %d" role="img" aria-label="QR para parear o celular" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/><path fill="#101828" d="%s"/></svg>`,
+		q.N, q.N, q.N, q.N, q.D)) // built only from numbers and the letters M h v z
+}
+
+// phonePairing is the pairing of the setup in progress.
+type phonePairing struct {
+	relay  string
+	cancel context.CancelFunc
+	mu     sync.Mutex
+	st     phoneState
+}
+
+func (p *phonePairing) snapshot() phoneState {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.st
+}
+
+func (p *phonePairing) stop() { p.cancel() }
+
+// startPhone checks the published page of the phone (R40) and starts the
+// pairing; it returns once the first QR exists. saved is called (from
+// another goroutine) with the phone that checked and the user handle of its
+// passkey; an error there leaves the phone unpaired.
+func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.Duration, now func() time.Time,
+	saved func(keystore.Phone, []byte) error) (*phonePairing, error) {
+	if ps.Page != "-" {
+		page := ps.Page
+		if page == "" {
+			page = phone.PageURL
+		}
+		if err := phone.CheckPage(ctx, ps.HTTP, page); err != nil {
+			return nil, fmt.Errorf("O app do celular publicado não confere com esta versão do EnvGuard: %v", err)
+		}
+	}
+	userID, err := passkey.NewUserID()
+	if err != nil {
+		return nil, err
+	}
+	poll := ps.Poll
+	if poll <= 0 {
+		poll = 2 * time.Second
+	}
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	p := &phonePairing{relay: relay, cancel: cancel, st: phoneState{Waiting: true}}
+	first := make(chan struct{})
+	var once sync.Once
+	show := func(x *phone.Pairing) {
+		p.mu.Lock()
+		p.st.Gen++
+		p.st.Code, p.st.QR = x.Code, qrOf(x.Link())
+		p.mu.Unlock()
+		once.Do(func() { close(first) })
+	}
+	computer := ps.Computer
+	if computer == "" {
+		computer = "este computador"
+	}
+	go func() {
+		defer cancel()
+		ph, err := phone.Pair(pctx, phone.Relay{Base: relay, HTTP: ps.HTTP}, computer, userID, now, poll, ps.Renew, show,
+			func(ph keystore.Phone) error { return saved(ph, userID) })
+		p.mu.Lock()
+		p.st.Waiting = false
+		if err != nil {
+			p.st.Error = "O celular não pareou a tempo. Volte e tente de novo."
+			if pctx.Err() == nil {
+				p.st.Error = "Não foi possível parear: " + err.Error()
+			}
+		} else {
+			p.st.Name = ph.Name
+		}
+		p.mu.Unlock()
+		once.Do(func() { close(first) })
+	}()
+	<-first
+	if p.snapshot().Gen == 0 {
+		cancel()
+		return nil, fmt.Errorf("O retransmissor não respondeu. Confira o endereço e se o worker está publicado.")
+	}
+	return p, nil
+}
+
+// shortRelay is the relay as the person typed it: the subdomain of the
+// worker named as the guide says.
+func shortRelay(relay string) string {
+	pre, suf := "https://"+phone.RelayWorkerName+".", ".workers.dev"
+	if strings.HasPrefix(relay, pre) && strings.HasSuffix(relay, suf) {
+		return strings.TrimSuffix(strings.TrimPrefix(relay, pre), suf)
+	}
+	return relay
+}

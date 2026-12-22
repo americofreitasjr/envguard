@@ -2201,3 +2201,16 @@ Decisão do autor (22/12/2026): nas versões de teste, cada pessoa usa o seu ret
 ### 40.8 Telas
 
 Página `#32 · Celular sem atrito: o app lê o QR e o celular entra no setup` no Figma.
+
+### 40.9 Notas de implementação (22/12/2026)
+
+Aprovado pelo autor e implementado em 22/12/2026.
+
+- **Leitor de QR:** `internal/phone/web/jsqr.js` é o `dist/jsQR.js` do pacote npm `jsqr@1.4.0`, sem mudança, com um cabeçalho que diz a origem e a integridade (sha512 do pacote); a licença vai em `jsqr-LICENSE.txt`. Baixado com a autorização do autor. Conferido: só usa `evaluateAt`, sem `eval`, rede ou `Function`; e decodifica o QR que o computador desenha (`rsc.io/qr`) com o endereço completo. O app usa `BarcodeDetector` onde houver e o jsQR nos quadros do vídeo, num `canvas`, onde não houver (iPhone). O tamanho da página cresce cerca de 257 KB.
+- **Correção do #27:** a câmera dentro do app estava desenhada no #27, mas a implementação dependia de `BarcodeDetector` e ficava escondida no iPhone; o início sem pareamento mostrava "Nenhum pedido agora". Agora **Ler o QR** é o botão principal, e o app sem pareamento abre em "Parear com o computador".
+- **QR que se renova:** `phone.Pair` faz um código novo 45 s antes do atual vencer (`Renew` nos testes) e continua esperando cada código mostrado até o fim dos seus 5 minutos; o primeiro celular que confere é salvo uma vez. A página da Configuração e a do setup pedem `…/estado`, que traz o QR como tamanho e caminho do SVG (`{"qr":{"n","d"}}`), e o script redesenha só com `setAttribute`, depois de conferir que o caminho tem só números e `M h v z`. A espera da página da Configuração passou de 5 para 15 minutos; a do setup é a da sessão (10 minutos).
+- **Tópico do celular:** `phone.PhoneTopic` é `c-` + os 16 primeiros bytes, em hexa, do SHA-256 do ID da passkey do celular; o app calcula o mesmo ao parear e guarda em `envguard.pareados`. `phone.Ask` envia o aviso e deixa o mesmo pedido nesse tópico; o app busca ao abrir e junta com os que vieram por aviso. O pedido conta como enviado se chegou por um dos dois caminhos.
+- **Mandar de novo:** `POST /a/<id>/reenviar` (com o CSRF da página) reenvia aviso e tópico e volta à página com "Mandei de novo.". O canal chega ao `PhoneAsk` pelo contexto.
+- **Celular como método:** `keystore.MethodPhone = "celular"`. O setup grava `Method: celular`, o celular, o retransmissor, o `PasskeyUser` e o padrão `celular`, sem segredo de código. `baseReleaser` com esse método é a aprovação só pelo celular (sem as passkeys do computador), e vale para as mudanças de configuração e para cadastrar a passkey de reserva. Remover o único celular é recusado antes de pedir aprovação. Parear outro celular é aprovado pelos celulares já pareados.
+- **Setup:** o CSP da página do setup ganhou `connect-src 'self'`, para o script perguntar `…/celular/estado`; com erro no pareamento, a página volta ao passo do retransmissor com o motivo. Antes de parear, o setup confere a página publicada (R40), como a Configuração.
+- **Ainda não feito:** as telas do manual e do Figma do Produto; os testes com iPhone, Android e a Cloudflare de verdade, com o autor.

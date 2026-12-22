@@ -23,23 +23,34 @@
     <h1>Instale o EnvGuard na tela de início</h1>
     <ol class="passos">
       <li>No iPhone, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. No Android, toque no menu <b>⋮</b> e em <b>Instalar app</b>.</li>
-      <li>Abra o <b>EnvGuard</b> pelo ícone novo.</li>
-      <li>Toque em <b>Digitar o código</b> e digite:</li>
+      <li>Abra o <b>EnvGuard</b> pelo ícone novo e toque em <b>Ler o QR</b>.</li>
     </ol>
-    <p class="codigo" id="instalar-codigo"></p>
-    <p class="nota">Os avisos só chegam com o app aberto pela tela de início.</p>
+    <p class="nota"><b>O QR continua na tela do computador.</b> Os avisos só chegam com o app aberto pela tela de início.</p>
+    <p class="nota" id="instalar-alt" hidden>Sem câmera? No app, toque em <b>Digitar o código</b>: <span class="codigo pequeno" id="instalar-codigo"></span></p>
   </section>
 
   <!-- App instalado, sem pareamento em curso: ler ou digitar o código. -->
   <section id="ler" hidden>
+    <div class="selo"><img src="icone-512.png" alt="" width="64" height="64"></div>
     <h1>Parear com o computador</h1>
-    <p>No computador, abra <b>Configuração → Como aprovar → Celular</b> e toque em <b>Parear celular</b>.</p>
-    <button class="btn" id="camera" type="button" hidden>Abrir a câmera</button>
-    <video id="video" playsinline muted hidden></video>
+    <p>Aponte para o QR que aparece no computador, no setup ou em <b>Configuração → Como aprovar</b>.</p>
+    <button class="btn primario grande" id="camera" type="button">Ler o QR</button>
+    <p class="nota">A câmera abre aqui dentro do app.</p>
+    <button class="btn link" id="digitar" type="button">Digitar o código</button>
+    <div id="manual" class="manual" hidden>
     <label>Retransmissor<input id="campo-relay" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="seu-subdominio"></label>
     <label>Código<input id="campo-codigo" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="9"></label>
     <button class="btn primario" id="continuar" type="button">Continuar</button>
+    </div>
     <p class="erro" id="ler-erro" role="alert"></p>
+  </section>
+
+  <!-- A câmera dentro do app (doc 06 §40.2): lê o QR do computador. -->
+  <section id="camera-tela" class="escura" hidden>
+    <div class="moldura"><video id="video" playsinline muted autoplay></video></div>
+    <h1>Aponte para o QR do computador</h1>
+    <p>Ao ler, o app segue sozinho.</p>
+    <button class="btn link claro" id="camera-cancelar" type="button">Cancelar</button>
   </section>
 
   <!-- Pareamento: o computador e o botão Parear. -->
@@ -48,6 +59,10 @@
     <h1>Parear com <span id="parear-computador"></span>?</h1>
     <p>Este celular vai poder aprovar os pedidos do EnvGuard desse computador, com Face ID ou digital.</p>
     <label>Nome deste celular<input id="campo-nome" maxlength="40" placeholder="iPhone da Ana"></label>
+    <ol class="passos dois">
+      <li id="passo-chave">Criar a chave (Face ID ou digital)</li>
+      <li id="passo-avisos">Ligar os avisos</li>
+    </ol>
     <button class="btn primario" id="parear-botao" type="button">Parear</button>
     <p class="erro" id="parear-erro" role="alert"></p>
   </section>
@@ -93,6 +108,7 @@
     <button class="btn link" id="outro" type="button">Parear outro computador</button>
   </section>
 </main>
+<script src="jsqr.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

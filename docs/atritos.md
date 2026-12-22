@@ -157,7 +157,7 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Criar o retransmissor pede conta na Cloudflare, criar o worker, colar o código e associar um KV: é o passo mais longo de todo o EnvGuard, e só existe porque o projeto não tem servidor. | Por ora, o passo a passo no modal, com o código pronto e o nome fixo, para colar só o subdomínio. A decidir: um botão "Implantar na Cloudflare" (precisa de um repositório com o worker) ou um retransmissor oferecido pelo projeto, que muda "sem servidor". |
 | No iPhone, o app instalado não vê o que o Safari guardou nem tem leitor de QR na página: o código precisa ser digitado. | A tela do Safari mostra o código antes de instalar, e o código tem 8 caracteres sem 0/O e 1/I/L. A decidir: ler o QR por uma biblioteca na página (aumenta o que precisa ser conferido, R40). |
 | Parear pede dois toques no celular (passkey, depois avisos), porque o iPhone exige um gesto da pessoa para cada permissão. | O botão muda de "Parear" para "Ligar os avisos" depois da passkey. |
-| No setup, "Escaneie o código com o app do seu celular" levou o autor a abrir o app do EnvGuard no celular, que só pareia; ele usou a câmera, e o iPhone abriu "Adicionar Código de Verificação" do app Senhas, sem dizer que isso serve (teste da rc.16). | O setup nomeia os apps autenticadores, diz que não é o app do EnvGuard e ensina o caminho do iPhone (câmera → **+** → app Senhas). A decidir: o app do EnvGuard sem pareamento dizer onde fica o código do setup (muda a página publicada, R40). |
+| No setup, "Escaneie o código com o app do seu celular" levou o autor a abrir o app do EnvGuard no celular, que só pareia; ele usou a câmera, e o iPhone abriu "Adicionar Código de Verificação" do app Senhas, sem dizer que isso serve (teste da rc.16). | O setup nomeia os apps autenticadores, diz que não é o app do EnvGuard e ensina o caminho do iPhone (câmera → **+** → app Senhas). Resolvido no doc 06 §40 (#32): o celular passa a ser o método recomendado do setup, e o app lê o QR sozinho. |
 | A página do celular muda com as versões; uma versão antiga do EnvGuard deixa de parear quando a página publicada muda (aprovar continua). | Mensagem diz que a página não é a desta versão; atualizar resolve. |
 
 ## Decisões do autor (20/12/2026)
@@ -214,3 +214,16 @@ O autor revisou os itens abertos um a um e aceitou as recomendações: **S** ent
 | 46 | Depois de exportar, liberar a home e voltar sozinha | S |
 | 47 | Textos com a tag real; instalador diz `envguard` | S |
 | 48 | Fila do git responde perguntas locais durante um envio | S |
+
+## Da jornada simulada do celular (22/12/2026, doc 06 §40)
+
+Feita por escrito antes das telas, como o autor pediu depois do achado do app autenticador: da instalação à primeira aprovação, no Windows e no iPhone.
+
+| Onde | Atrito | Decisão |
+|---|---|---|
+| Pareamento, primeira vez | Instalar o app na tela de início leva minutos; o código vencia em 5 e a pessoa voltava a um QR morto. | O QR se renova sozinho enquanto a página espera; um código já lido vale até o fim dos seus 5 minutos. |
+| iPhone, depois de instalar | O Safari e o app não dividem dados: a pessoa precisa ler o QR de novo, agora pelo app, e não sabia disso. | A página do Safari diz "abra pelo ícone e toque em Ler o QR; o QR continua na tela do computador". |
+| App sem pareamento | Abria em "Nenhum pedido agora", e a câmera não aparecia no iPhone. | Abre em "Parear com o computador" com **Ler o QR**; leitor embutido no iPhone. |
+| Celular como único método | Sem aviso (modo foco, avisos desligados), a página não tinha outra saída. | **Mandar de novo** e o pedido buscado pelo app ao abrir. |
+| Celular perdido | Com o celular como único método, sobrava só a chave de recuperação. | O Início sugere a passkey deste computador como reserva; remover o único celular é recusado. |
+| Retransmissor | Criar o worker na Cloudflare é o passo que mais pesa. | Aceito nas versões de teste; antes da versão final, um retransmissor comum a todos (decisão do autor, doc 06 §40.4). |

@@ -93,3 +93,25 @@ func TestReadErr(t *testing.T) {
 		t.Errorf("outro erro: %q", got)
 	}
 }
+
+// T243 (doc 06 §40.3): "app do celular" is only the EnvGuard app of the
+// phone. The authenticator app is always "app autenticador", never "o app do
+// seu celular" (the author opened the EnvGuard app to read the code of the
+// setup, in the test of the rc.16).
+func TestT243AuthenticatorIsNotThePhoneApp(t *testing.T) {
+	bad := regexp.MustCompile(`(?i)app do seu celular|app do celular`)
+	for _, p := range []string{
+		"../homepage/homepage.html", "../release/approve.html", "../release/phone_pair.html",
+		"../setup/setup.html", "../phone/web/index.html", "../../docs/manual/README.md",
+	} {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if strings.Contains(strings.ToLower(line), "autenticador") && bad.MatchString(line) && !strings.Contains(line, "Não é o app do EnvGuard") && !strings.Contains(line, "não é o app do EnvGuard") {
+				t.Errorf("%s:%d: o app autenticador chamado de app do celular: %s", p, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}

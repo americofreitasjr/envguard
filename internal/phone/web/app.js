@@ -1,5 +1,6 @@
-// App do EnvGuard no celular (doc 06 §39.5). Página estática, sem
-// biblioteca: pareia com o computador (passkey deste celular e inscrição de
+// App do EnvGuard no celular (doc 06 §39.5 e §40). Página estática; a única
+// biblioteca é o leitor de QR (jsqr.js, para o iPhone, que não lê QR pela
+// página). Pareia com o computador (passkey deste celular e inscrição de
 // avisos, entregues pelo retransmissor da pessoa) e aprova os pedidos que
 // chegam como aviso, assinando o hash do pedido com a passkey. O computador
 // confere a assinatura; nada que esta página diga aprova sem ela.
@@ -8,7 +9,7 @@
   var CACHE = "envguard-pedidos";
   var WORKER = "envguard-retransmissor";
   var $ = function (id) { return document.getElementById(id); };
-  var telas = ["instalar", "ler", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
+  var telas = ["instalar", "ler", "camera-tela", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
   function mostrar(id) { telas.forEach(function (t) { $(t).hidden = t !== id; }); }
   var instalado = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
@@ -149,6 +150,7 @@
       authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
       attestation: "none", timeout: 120000 } }).then(function (c) {
       registro = regJSON(c);
+      $("passo-chave").className = "feito";
       $("parear-botao").textContent = "Ligar os avisos";
     });
   }
@@ -171,8 +173,11 @@
       mostrar("esperando");
       return esperar(relayAtual, oferta.t + "-ok", 5 * 60 * 1000);
     }).then(function () {
+      $("passo-avisos").className = "feito";
+      return topicoDe(registro.rawId);
+    }).then(function (topico) {
       var lista = lerJSON("envguard.pareados", []).filter(function (p) { return p.computador !== oferta.c; });
-      lista.push({ computador: oferta.c, relay: relayAtual });
+      lista.push({ computador: oferta.c, relay: relayAtual, topico: topico });
       gravarJSON("envguard.pareados", lista);
       $("pronto-computador").textContent = oferta.c;
       mostrar("pronto");
@@ -186,6 +191,36 @@
   }
 
   // ---- pedidos
+  // O tópico deste celular no retransmissor (doc 06 §40.3): o computador
+  // deixa ali cada pedido, além do aviso; o app busca ao abrir. Vem do ID da
+  // passkey, como no computador (phone.PhoneTopic).
+  function topicoDe(rawId) {
+    return crypto.subtle.digest("SHA-256", dec(rawId)).then(function (h) {
+      var b = new Uint8Array(h).slice(0, 16), s = "c-";
+      for (var i = 0; i < b.length; i++) s += ("0" + b[i].toString(16)).slice(-2);
+      return s;
+    });
+  }
+  function valido(p) {
+    return p && p.v === 1 && typeof p.t === "string" && topicoOk(p.t) && typeof p.r === "string" &&
+      p.r.indexOf("https://") === 0 && typeof p.ch === "string" && Array.isArray(p.k) && typeof p.x === "number";
+  }
+  // buscar traz os pedidos deixados nos tópicos deste celular para a mesma
+  // lista que o aviso preenche.
+  function buscar() {
+    if (!("caches" in window)) return Promise.resolve();
+    var lista = lerJSON("envguard.pareados", []).filter(function (p) { return p.topico && topicoOk(p.topico); });
+    return Promise.all(lista.map(function (p) {
+      return pegar(p.relay, p.topico).then(function (m) {
+        var x = null;
+        try { x = m ? JSON.parse(m) : null; } catch (_) { x = null; }
+        if (!valido(x) || x.r !== p.relay) return;
+        return caches.open(CACHE).then(function (c) {
+          return c.put(new Request("pedido/" + x.t), new Response(JSON.stringify(x), { headers: { "content-type": "application/json" } }));
+        });
+      }, function () {});
+    }));
+  }
   var atual = null;
   function pedidos() {
     if (!("caches" in window)) return Promise.resolve([]);
@@ -211,7 +246,7 @@
   }
   function atualizar() {
     if (!instalado) return;
-    pedidos().then(function (l) {
+    buscar().then(pedidos).then(function (l) {
       if (atual && l.some(function (p) { return p.t === atual.t; }) && !$("pedido").hidden) return;
       if (l.length === 1) return mostrarPedido(l[0]);
       if (l.length > 1) {
@@ -253,27 +288,65 @@
     }).then(function () { $("aprovar").disabled = $("negar").disabled = false; });
   }
 
-  // ---- câmera (onde o navegador lê QR: BarcodeDetector)
-  function lerQR() {
-    var video = $("video");
-    var det = new window.BarcodeDetector({ formats: ["qr_code"] });
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(function (stream) {
-      video.srcObject = stream; video.hidden = false; video.play();
-      var parar = function () { stream.getTracks().forEach(function (t) { t.stop(); }); video.hidden = true; };
-      (function vez() {
-        det.detect(video).then(function (cs) {
-          var achou = cs.map(function (c) { return lerLink(c.rawValue); }).filter(Boolean)[0];
-          if (achou) { parar(); preencher(achou); return continuar(); }
-          if (!video.hidden) requestAnimationFrame(vez);
-        }, function () { if (!video.hidden) setTimeout(vez, 300); });
-      })();
-    }, function () { $("ler-erro").textContent = "Sem acesso à câmera. Digite o código."; });
+  // ---- câmera dentro do app (doc 06 §40.2): BarcodeDetector onde houver;
+  // no iPhone, o leitor embutido (jsqr.js) olha cada quadro do vídeo.
+  var fluxo = null;
+  function pararCamera() {
+    if (fluxo) fluxo.getTracks().forEach(function (t) { t.stop(); });
+    fluxo = null;
+    $("video").srcObject = null;
   }
+  function semCamera(msg) {
+    pararCamera();
+    mostrar("ler");
+    $("manual").hidden = false;
+    $("ler-erro").textContent = msg;
+  }
+  function lerQR() {
+    $("ler-erro").textContent = "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return semCamera("Este navegador não abre a câmera. Digite o código.");
+    var video = $("video"), det = null, tela = document.createElement("canvas"), ctx = tela.getContext("2d", { willReadFrequently: true });
+    if ("BarcodeDetector" in window) { try { det = new window.BarcodeDetector({ formats: ["qr_code"] }); } catch (_) { det = null; } }
+    mostrar("camera-tela");
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(function (s) {
+      fluxo = s;
+      video.srcObject = s;
+      video.play();
+      var achou = function (texto) {
+        var x = lerLink(texto);
+        if (!x) return false;
+        pararCamera(); preencher(x); mostrar("ler"); continuar();
+        return true;
+      };
+      (function vez() {
+        if (!fluxo) return;
+        if (video.readyState < 2 || !video.videoWidth) { setTimeout(vez, 150); return; }
+        if (det) {
+          det.detect(video).then(function (cs) {
+            if (cs.some(function (c) { return achou(c.rawValue); })) return;
+            setTimeout(vez, 150);
+          }, function () { det = null; setTimeout(vez, 150); });
+          return;
+        }
+        var w = Math.min(video.videoWidth, 640), h = Math.round(video.videoHeight * w / video.videoWidth);
+        tela.width = w; tela.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        var q = window.jsQR ? window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" }) : null;
+        if (q && achou(q.data)) return;
+        setTimeout(vez, 200);
+      })();
+    }, function (e) {
+      semCamera(e && e.name === "NotAllowedError" ? "Sem acesso à câmera. Permita em Ajustes → EnvGuard, ou digite o código." : "Não deu para abrir a câmera. Digite o código.");
+    });
+  }
+  // lerLink só aceita o endereço desta página com o retransmissor e o
+  // código depois do # (T238): um QR qualquer não pareia.
   function lerLink(s) {
-    var i = (s || "").indexOf("#");
-    if (i < 0) return null;
+    s = s || "";
+    var aqui = location.origin + location.pathname, i = s.indexOf("#");
+    if (i < 0 || s.slice(0, i) !== aqui) return null;
     var q = new URLSearchParams(s.slice(i + 1)), r = q.get("r"), c = q.get("c");
-    return r && c ? { r: r, c: c } : null;
+    return r && c && relayCompleto(r) ? { r: r, c: c } : null;
   }
   function preencher(x) { $("campo-relay").value = relayCurto(x.r); $("campo-codigo").value = x.c; }
 
@@ -290,23 +363,24 @@
   $("parear-botao").addEventListener("click", parear);
   $("aprovar").addEventListener("click", function () { responder(true); });
   $("negar").addEventListener("click", function () { responder(false); });
-  $("outro").addEventListener("click", function () { mostrar("ler"); });
-  if ("BarcodeDetector" in window && navigator.mediaDevices) {
-    $("camera").hidden = false;
-    $("camera").addEventListener("click", lerQR);
-  }
+  $("outro").addEventListener("click", lerQR);
+  $("camera").addEventListener("click", lerQR);
+  $("camera-cancelar").addEventListener("click", function () { pararCamera(); mostrar("ler"); });
+  $("digitar").addEventListener("click", function () { $("manual").hidden = false; $("digitar").hidden = true; $("campo-codigo").focus(); });
   if (!instalado) {
     var x = doQR || lerJSON("envguard.pareando", null);
     $("instalar-codigo").textContent = x ? relayCurto(x.r) + "  " + x.c : "";
-    $("instalar-codigo").hidden = !x;
+    $("instalar-alt").hidden = !x;
     mostrar("instalar");
     return;
   }
   var guardado = lerJSON("envguard.pareando", null);
-  if (guardado) preencher(guardado);
+  if (guardado) { preencher(guardado); $("manual").hidden = false; }
   else { var ult = lerJSON("envguard.pareados", []).slice(-1)[0]; if (ult) $("campo-relay").value = relayCurto(ult.relay); }
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", atualizar);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) atualizar(); });
-  mostrar(guardado ? "ler" : "vazio");
-  atualizar();
+  mostrar(guardado || !lerJSON("envguard.pareados", []).length ? "ler" : "vazio");
+  // No Android, o app instalado lê o que o navegador guardou do QR: segue
+  // direto para o pareamento, sem pedir para ler de novo.
+  if (guardado) continuar(); else atualizar();
 })();

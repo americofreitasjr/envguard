@@ -61,7 +61,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <div><h1>{{.Error}}</h1><p class="sub">{{.Notice}}</p></div>
 {{else}}
 <div class="head"><svg width="28" height="28" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>EnvGuard
-<span class="step">{{if eq .State "choose" "totp" "accounts"}}Passo 1 de 3{{else if eq .State "vault"}}Passo 2 de 3{{else if eq .State "recovery"}}Passo 3 de 3{{end}}</span></div>
+<span class="step">{{if eq .State "choose" "totp" "accounts" "celular" "celular-qr"}}Passo 1 de 3{{else if eq .State "vault"}}Passo 2 de 3{{else if eq .State "recovery"}}Passo 3 de 3{{end}}</span></div>
 {{if .Notice}}<div class="note ok">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="note err">{{.Error}}</div>{{end}}
 
@@ -70,9 +70,12 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <form method="post" action="{{.Base}}/choose" id="choose">
 <input type="hidden" name="csrf" value="{{.Csrf}}">
 <div style="display:flex;flex-direction:column;gap:12px">
-<label class="opt"><input type="radio" name="method" value="totp" checked>
-<span><b>App autenticador</b><span class="badge">Recomendado</span>
-<p>Código de 6 dígitos do celular (Google Authenticator, Microsoft Authenticator, 1Password). Funciona sem conta Google, e um agente com acesso ao navegador não consegue aprovar.</p></span></label>
+{{if .PhoneOK}}<label class="opt"><input type="radio" name="method" value="celular" checked>
+<span><b>Celular</b><span class="badge">Recomendado</span>
+<p>O pedido chega como aviso no celular; você aprova com o rosto ou a digital. Nada para digitar, e um agente com acesso ao navegador não consegue aprovar.</p></span></label>{{end}}
+<label class="opt"><input type="radio" name="method" value="totp"{{if not .PhoneOK}} checked{{end}}>
+<span><b>App autenticador</b>{{if not .PhoneOK}}<span class="badge">Recomendado</span>{{end}}
+<p>Código de 6 dígitos de um app como Google Authenticator, Microsoft Authenticator ou Senhas do iPhone. Funciona sem conta Google, e um agente com acesso ao navegador não consegue aprovar.</p></span></label>
 <label class="opt{{if not .GoogleOK}} off{{end}}"><input type="radio" name="method" value="google"{{if not .GoogleOK}} disabled{{end}}>
 <span><b>Login Google do EnvGuard</b>
 <p>Um clique. O login só confirma quem aprova e não acessa mais nada da sua conta.{{if not .GoogleOK}} {{.GoogleReason}}{{end}}</p></span></label>
@@ -84,6 +87,38 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <span class="grow"></span><button class="btn primary" type="submit" form="choose">Continuar</button>
 </div>
 
+{{else if eq .State "celular"}}
+<div><h1>Aprovar pelo celular</h1><p class="sub">A resposta do celular volta por um <b>retransmissor</b> seu: um worker gratuito na sua conta da Cloudflare, que guarda cada mensagem por 5 minutos e apaga ao entregar. Ele nunca vê um segredo e não consegue aprovar nada.</p></div>
+<form method="post" action="{{.Base}}/celular" id="celular" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<details{{if not .Relay}} open{{end}}><summary>Criar o retransmissor (uma vez, uns 3 minutos)</summary>
+<ol style="font-size:13px;padding-left:18px">
+<li>Entre em <code>dash.cloudflare.com</code> (a conta gratuita basta) e abra <b>Workers</b> → <b>Criar</b> → <b>Começar com Hello World</b>.</li>
+<li>Dê o nome <code>envguard-retransmissor</code>, crie e clique em <b>Editar código</b>.</li>
+<li>Apague o código de exemplo, cole o código abaixo e clique em <b>Implantar</b>.</li>
+<li>Em <b>Configurações</b> → <b>Associações</b>, adicione um <b>KV namespace</b> com o nome de variável <code>RELAY</code>.</li>
+<li>Copie o subdomínio do endereço (<code>envguard-retransmissor.<b>seu-subdominio</b>.workers.dev</code>) e cole abaixo.</li>
+</ol>
+<details><summary>Código do retransmissor</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">{{.RelayGuide}}</pre></details></details>
+<label class="lbl" for="retransmissor">Retransmissor</label>
+<input id="retransmissor" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="seu-subdominio" value="{{.Relay}}"{{if not .Relay}} autofocus{{end}}>
+</form>
+<div class="foot">
+<form method="post" action="{{.Base}}/back"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
+<span class="grow"></span><button class="btn primary" type="submit" form="celular">Continuar</button>
+</div>
+{{else if eq .State "celular-qr"}}
+<div class="card-celular" data-eg="parear-celular" data-estado="{{.Base}}/celular/estado" data-retransmissor="{{.Relay}}" data-seguir="1" style="display:flex;flex-direction:column;gap:16px">
+<div><h1>Aponte o celular para o QR</h1></div>
+<div class="enroll">{{.QR}}
+<ol><li>Aponte a câmera do celular para o QR.</li><li>Sem o app: o celular ensina a instalar. Depois, abra o EnvGuard pelo ícone e toque em <b>Ler o QR</b>. Este QR continua aqui.</li><li>Com o app: toque em <b>Ler o QR</b>, depois em <b>Parear</b> e em <b>Ligar os avisos</b>.</li></ol></div>
+<div class="note" id="espera"><span>Esperando o celular. O QR se renova sozinho; esta página segue quando o celular parear.</span></div>
+<div class="note">Sem câmera? No app, toque em <b>Digitar o código</b>: <b id="codigo">{{.Relay}} {{.Code}}</b></div>
+<noscript><div class="note err">Depois de parear no celular, recarregue esta página.</div></noscript>
+</div>
+<div class="foot">
+<form method="post" action="{{.Base}}/back"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
+<span class="grow"></span>
+</div>
 {{else if eq .State "totp"}}
 <div><h1>Cadastrar o app autenticador</h1><p class="sub">Use um app autenticador: Google Authenticator, Microsoft Authenticator ou o app Senhas do iPhone. Não é o app do EnvGuard no celular.</p></div>
 <div class="enroll">{{.QR}}
