@@ -2,6 +2,28 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.16 — 22/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Aprovar pelo celular.** Em Configuração → Como aprovar → Celular, você pareia o celular com um QR e um código. Depois disso, o pedido chega como aviso no app do EnvGuard no celular, e você aprova com o rosto ou a digital. O app é uma página instalada na tela de início, sem loja. A resposta volta por um retransmissor gratuito na sua conta da Cloudflare, e a Configuração ensina a criar. A página de aprovação do computador continua abrindo em todo pedido (doc 06 §39.5).
+* **Janela própria do EnvGuard.** O EnvGuard abre numa janela própria, o programa `envguard-janela`, instalado junto, em vez de uma janela do Edge ou do Chrome. O login do Google abre no navegador. No Linux, a janela precisa da WebKitGTK; sem ela, o EnvGuard continua usando o navegador e explica por quê (doc 06 §39.2).
+* **WSL usa a janela do Windows.** Com o EnvGuard aberto no Windows, as páginas do WSL abrem numa janela dele, "EnvGuard · WSL", por um pedido assinado (doc 06 §39.3).
+* **Aprovação com um botão.** A página de aprovação mostra só o método padrão, com **Usar outro método** para os outros. O padrão é escolhido em Configuração → Como aprovar (doc 06 §39.4).
+* **`envguard app`.** É o novo comando para abrir o EnvGuard. "home" saiu dos textos (doc 06 §39.1).
+* **O terminal confirma a aprovação.** Depois de aprovar um `run`, o terminal mostra o que vai rodar e com quantas variáveis.
+
+#### Correções
+* **Desinstalar não corrompe mais o `~/.bashrc`.** O arquivo agora é gravado com cópia antes e troca atômica.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.15. Para testar, prefira a instalação de teste.
+* `envguard home` não existe mais: use `envguard app`. Os atalhos se refazem sozinhos.
+* No WSL, atualize também a instalação do WSL: cada lado tem a sua.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.16
+
 ## v0.5.0-rc.15 — 21/12/2026
 
 ### O que mudou
