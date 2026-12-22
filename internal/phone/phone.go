@@ -61,6 +61,9 @@ func NormalizeRelay(s string) (string, error) {
 	}
 	if !strings.Contains(s, "/") && !strings.Contains(s, ".") {
 		s = "https://" + RelayWorkerName + "." + strings.ToLower(s) + ".workers.dev"
+	} else if !strings.Contains(s, "://") {
+		// The address as the Cloudflare shows it, without https:// (rc.17).
+		s = "https://" + s
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {

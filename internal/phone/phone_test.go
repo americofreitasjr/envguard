@@ -202,6 +202,7 @@ func TestRelayAddress(t *testing.T) {
 		"ana-silva": "https://envguard-retransmissor.ana-silva.workers.dev",
 		"https://envguard-retransmissor.ana.workers.dev/": "https://envguard-retransmissor.ana.workers.dev",
 		"https://relay.exemplo.com.br":                    "https://relay.exemplo.com.br",
+		"envguard-s13-relay.ana.workers.dev":              "https://envguard-s13-relay.ana.workers.dev",
 	} {
 		if got, err := NormalizeRelay(in); err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)

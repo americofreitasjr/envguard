@@ -36,6 +36,7 @@
     s = (s || "").trim();
     if (!s) return "";
     if (s.indexOf("/") < 0 && s.indexOf(".") < 0) s = "https://" + WORKER + "." + s.toLowerCase() + ".workers.dev";
+    else if (s.indexOf("://") < 0) s = "https://" + s;
     if (!/^https:\/\/[^\/@?#]+(\/[^?#]*)?$/.test(s)) return "";
     return s.replace(/\/+$/, "");
   }
