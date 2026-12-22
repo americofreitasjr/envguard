@@ -23,6 +23,23 @@ func phoneQuestion(req *request.Request) (op, project string) {
 	case "export", "export_all":
 		return "Exportar os segredos?", projectName(req)
 	}
+	if s := req.SSH; s != nil && s.Server != "" {
+		switch req.Op {
+		case "ssh":
+			if s.Command == "" {
+				return "Conectar por SSH, sessão aberta?", s.Server + " como " + s.User
+			}
+			return "Rodar por SSH: " + shortCommand(s.Command) + "?", s.Server + " como " + s.User
+		case "ssh-test":
+			return "Testar a conexão SSH?", s.Server
+		case "ssh-install":
+			return "Instalar a chave SSH " + s.Key + "?", s.Server
+		case "ssh-remove-old":
+			return "Tirar a chave SSH " + s.OldKey + "?", s.Server
+		case "ssh-host":
+			return "Aceitar a nova identificação?", s.Server
+		}
+	}
 	s := subject(req)
 	return strings.TrimSuffix(s, ".") + "?", ""
 }
@@ -60,3 +77,13 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 // resendKey carries, in the context of the phone's question, the channel of
 // "Mandar de novo" of the approval page (doc 06 §40.3).
 type resendKey struct{}
+
+// shortCommand is a command as the phone shows it; the computer's page has
+// it whole. What is cut says so: never a harmless beginning alone.
+func shortCommand(c string) string {
+	c = visible(c)
+	if r := []rune(c); len(r) > 120 {
+		return string(r[:120]) + "… (corte: veja inteiro no computador)"
+	}
+	return c
+}

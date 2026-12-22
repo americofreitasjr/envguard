@@ -164,7 +164,7 @@ func TestVaultRunResolution(t *testing.T) {
 		t.Fatal("sem aviso de duas versões")
 	}
 	mustRun(t, app, 0, "check") // aviso, não erro (doc 05 §4)
-	if !strings.Contains(app.Stdout.(interface{ String() string }).String(), "Projetos → Mover para o cofre") {
+	if !strings.Contains(app.Stdout.(interface{ String() string }).String(), "Segredos → Projetos → Mover para o cofre") {
 		t.Fatal("check não sugere vault move")
 	}
 }

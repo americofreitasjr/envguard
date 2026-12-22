@@ -658,5 +658,8 @@ func (a *App) pathLabel(file string) string {
 	if !ok {
 		return ""
 	}
+	if _, k := a.sshKeyOfFile(file); k != nil {
+		return "chave SSH " + k.Name
+	}
 	return a.vaultLabel(rel)
 }

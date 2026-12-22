@@ -232,7 +232,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 		return 1
 	}
 	if keys := enc.PlainKeys(); len(keys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger\n", *file, strings.Join(keys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Projetos → Proteger\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
 	recips, err := envfile.ParseRecipients(enc.Recipients)
@@ -285,6 +285,9 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 		kvs, err := enc.DecryptAll(id)
 		if err != nil {
 			return "", nil, err
+		}
+		if hasSSHKey(kvs) {
+			return "", nil, &release.DenyError{Reason: sshNotEnv}
 		}
 		values := make(map[string]string, len(kvs))
 		for _, kv := range kvs {

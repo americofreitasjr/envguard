@@ -18,5 +18,6 @@ internal/phone      75
 internal/registry   85
 internal/release    82
 internal/request    91
+internal/sshkeys    78
 internal/totp       92
 internal/vault      75

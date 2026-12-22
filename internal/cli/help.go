@@ -21,6 +21,7 @@ Uso:
   envguard run [tag] -- <cmd>  pede aprovação e roda o comando com os segredos
   envguard init                abre "Proteger um projeto" no EnvGuard, para a pasta atual
   envguard edit [tag]          abre o editor visual dos valores, após aprovação
+  envguard ssh [servidor]      conecta num servidor com uma chave do cofre
 
 Repositório e CI:
   check         confere se nenhum segredo em texto puro vai para o git
@@ -39,6 +40,7 @@ Exemplos:
   envguard run -- npm run start:dev
   envguard run -f .env.test.enc -- npm test
 
+eg é um atalho de envguard, quando o instalador achou o nome livre.
 Detalhes de um comando: envguard help <comando>
 Documentação: https://github.com/americofreitasjr/envguard#readme
 `
@@ -59,7 +61,7 @@ funcionam, com aviso, e saem numa próxima versão: configure pela página.
   envguard init
 
 Abre "Proteger um projeto" no EnvGuard, para a pasta atual: lá você confere o que
-vai mudar e confirma. A tag (dev, prd...) se dá depois, em Projetos → Trocar
+vai mudar e confirma. A tag (dev, prd...) se dá depois, em Segredos → Projetos → Trocar
 tag, ou ao enviar arquivos pelo EnvGuard. Os valores vão cifrados para o
 cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
 do EnvGuard vai para o repositório do projeto. Com o EnvGuard já aberto, ele
@@ -94,7 +96,7 @@ Git. Se você aprovar, decifra os valores só na memória e roda o comando com
 eles no ambiente. Cada execução pede aprovação de novo.
 
 A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
-nome dele. Sem tag, usa o arquivo padrão do projeto (EnvGuard: Projetos → Usar
+nome dele. Sem tag, usa o arquivo padrão do projeto (EnvGuard: Segredos → Projetos → Usar
 como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f sempre vencem o
 padrão. Numa subpasta do projeto, vale o mesmo que na pasta do projeto. A tag
 de cada arquivo aparece e se troca no EnvGuard (Projetos).
@@ -118,6 +120,22 @@ o .env.enc.
 
 Opções:
   -f <arquivo>     arquivo cifrado pelo nome
+`,
+	"ssh": `Uso:
+  envguard ssh
+  envguard ssh <servidor>
+  envguard ssh <servidor> -- <comando> [argumentos...]
+
+Conecta num servidor cadastrado em EnvGuard → Segredos → Chaves SSH. Cada
+conexão pede a sua aprovação, que mostra o servidor, a chave e o comando. A
+chave fica no cofre: não vira arquivo nem passa pelo programa que pediu. Sem
+servidor, mostra os nomes cadastrados. A saída é a do ssh, com o mesmo código.
+
+Precisa do OpenSSH 8.9 ou mais novo. Ainda não serve para git, scp e rsync.
+
+Exemplos:
+  envguard ssh servidor-prod
+  envguard ssh servidor-prod -- docker ps
 `,
 	"recipients": `Uso:
   envguard recipients list [-f <arquivo.env.enc>]

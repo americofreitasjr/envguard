@@ -117,6 +117,14 @@ func nonZero(t *testing.T, typ reflect.Type, salt string) reflect.Value {
 	}
 	v := reflect.New(typ).Elem()
 	switch typ.Kind() {
+	case reflect.Pointer:
+		// Every field of the struct: TestHashCoversSSH checks one by one.
+		v = reflect.New(typ.Elem())
+		for i := 0; i < typ.Elem().NumField(); i++ {
+			v.Elem().Field(i).Set(nonZero(t, typ.Elem().Field(i).Type, salt))
+		}
+	case reflect.Int:
+		v.SetInt(int64(1000 + len(salt)))
 	case reflect.String:
 		v.SetString("canario-" + salt)
 	case reflect.Bool:
@@ -252,5 +260,19 @@ func TestAuditFields(t *testing.T) {
 	}
 	if g["request_hash"] != plain.Hash() {
 		t.Fatal("request_hash do pedido simples")
+	}
+}
+
+// TestHashCoversSSH: every detail of an SSH request enters the hash (doc 06
+// §41.5, T251): address, port, user, identity, key, command.
+func TestHashCoversSSH(t *testing.T) {
+	typ := reflect.TypeOf(SSH{})
+	base := (&Request{SSH: &SSH{}}).Hash()
+	for i := 0; i < typ.NumField(); i++ {
+		s := &SSH{}
+		reflect.ValueOf(s).Elem().Field(i).Set(nonZero(t, typ.Field(i).Type, "a"))
+		if (&Request{SSH: s}).Hash() == base {
+			t.Errorf("campo SSH.%s não muda o hash", typ.Field(i).Name)
+		}
 	}
 }

@@ -80,6 +80,12 @@ var opNames = map[string]string{
 	"phone-remove":       "remoção de celular",
 	"update":             "atualização",
 	"uninstall":          "desinstalação",
+	"ssh":                "conexão SSH",
+	"ssh-test":           "teste de conexão SSH",
+	"ssh-install":        "instalação de chave SSH",
+	"ssh-remove-old":     "retirada de chave SSH do servidor",
+	"ssh-host":           "nova identificação de servidor",
+	"ssh-delete":         "exclusão de chave SSH",
 }
 
 // opName is the operation's name for the title ("Aprovar edição") and the

@@ -73,6 +73,33 @@ try {
   }
   $target = Join-Path $dir "$cmd.exe"
   $wtarget = Join-Path $dir "$wcmd.exe"
+  # ---- secao 42: atalho eg (doc 06, secao 42) ----
+  # O mesmo comando com um nome curto: eg.exe (eg-rc.exe na instalacao de teste),
+  # copia do envguard.exe. So se o nome estiver livre; um eg de outro programa
+  # fica como esta. E do EnvGuard o que tem o mesmo conteudo do envguard.exe
+  # instalado antes, comparado antes da troca.
+  $atalho = if ($cmd -eq 'envguard') { 'eg' } else { 'eg-rc' }
+  $starget = Join-Path $dir "$atalho.exe"
+  $sown = $false
+  if (Test-Path -LiteralPath $starget) {
+    $sown = (Test-Path -LiteralPath $target) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $starget).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $target).Hash)
+    $sfree = $sown
+  } else {
+    $sfree = -not (Get-Command $atalho -ErrorAction SilentlyContinue)
+  }
+  if ($sfree) {
+    try {
+      Copy-Item -Force -LiteralPath (Join-Path $tmp $bin) -Destination (Join-Path $tmp 'atalho.exe')
+      Install-Bin (Join-Path $tmp 'atalho.exe') $starget
+      Unblock-File $starget
+      Write-Host "Atalho: $atalho faz o mesmo que $cmd."
+    } catch {
+      Write-Host "Aviso: nao foi possivel criar o atalho $atalho. Use $cmd."
+    }
+  } else {
+    Write-Host "O atalho $atalho nao foi criado: ja existe outro comando com esse nome. Use $cmd."
+  }
+  # ---- fim da secao 42 ----
   Install-Bin (Join-Path $tmp $bin) $target
   Unblock-File $target
   Write-Host "Instalado em $target"

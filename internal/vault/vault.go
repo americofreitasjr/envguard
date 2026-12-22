@@ -687,7 +687,7 @@ func isVaultTree(names []string) bool {
 		}
 		if !strings.Contains(n, "/") {
 			switch n {
-			case "LEIA-ME.txt", "projetos.json", "computadores.json", "ligacoes.json":
+			case "LEIA-ME.txt", "projetos.json", "computadores.json", "ligacoes.json", SSHFile:
 				marker = true
 			case ".gitattributes":
 			default:
@@ -947,6 +947,61 @@ func (r *Repo) blob(ctx context.Context, rev, path string) []byte {
 // RegistryFile is the project registry (doc 06 §24), kept here to merge it.
 const RegistryFile = "projetos.json"
 
+// SSHFile lists the SSH keys and servers (doc 06 §41), merged by item: each
+// one carries its own signatures.
+const SSHFile = "ssh.json"
+
+// mergeSSH merges ssh.json item by item, as mergeNames does: what only the
+// remote changed comes in; what this computer changed stays. A key or a
+// server is never made of parts of two versions, which nobody signed.
+func mergeSSH(base, ours, theirs []byte) []byte {
+	parse := func(b []byte) map[string]json.RawMessage {
+		m := map[string]json.RawMessage{}
+		_ = json.Unmarshal(b, &m)
+		return m
+	}
+	b, o, t := parse(base), parse(ours), parse(theirs)
+	if len(o) == 0 {
+		return theirs
+	}
+	if len(t) == 0 {
+		return ours
+	}
+	for _, part := range []string{"chaves", "servidores"} {
+		bi, oi, ti := parse(b[part]), parse(o[part]), parse(t[part])
+		ids := map[string]bool{}
+		for id := range bi {
+			ids[id] = true
+		}
+		for id := range ti {
+			ids[id] = true
+		}
+		same := func(x, y json.RawMessage) bool {
+			var a, b bytes.Buffer
+			return json.Compact(&a, x) == nil && json.Compact(&b, y) == nil && bytes.Equal(a.Bytes(), b.Bytes())
+		}
+		for id := range ids {
+			bv, inB := bi[id]
+			tv, inT := ti[id]
+			ov, inO := oi[id]
+			if inB == inT && (!inB || same(bv, tv)) || inB != inO || inB && !same(bv, ov) {
+				continue // the remote did not change it, or this computer did
+			}
+			if inT {
+				oi[id] = tv
+			} else {
+				delete(oi, id)
+			}
+		}
+		o[part], _ = json.Marshal(oi)
+	}
+	data, err := json.MarshalIndent(o, "", "  ")
+	if err != nil {
+		return ours
+	}
+	return append(data, '\n')
+}
+
 func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer string) (registryDropped bool, err error) {
 	oursChanged, err := r.changedFiles(ctx, base, ours)
 	if err != nil {
@@ -987,6 +1042,10 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 		}
 		if f == NamesFile {
 			writes = append(writes, write{f, mergeNames(b, o, t)})
+			continue
+		}
+		if f == SSHFile {
+			writes = append(writes, write{f, mergeSSH(b, o, t)})
 			continue
 		}
 		merged, c := MergeEncPrefer(b, o, t, prefer)
@@ -1033,6 +1092,18 @@ func (r *Repo) mergeByVariable(ctx context.Context, base, ours, theirs, prefer s
 		return false, fmt.Errorf("commit da sincronização: %w", err)
 	}
 	return registryDropped, nil
+}
+
+// GitAddress is the address git really uses for the vault's repository, after
+// the person's url.*.insteadOf, and whether git runs an ssh command of its
+// own (core.sshCommand, GIT_SSH_COMMAND, GIT_SSH).
+func (r *Repo) GitAddress(ctx context.Context) (address string, ownSSH bool) {
+	address = r.Remote
+	if out, err := git(ctx, r.Dir, nil, "ls-remote", "--get-url", r.Remote); err == nil && out != "" {
+		address = out
+	}
+	out, err := git(ctx, r.Dir, nil, "config", "--get", "core.sshCommand")
+	return address, err == nil && out != "" || os.Getenv("GIT_SSH_COMMAND") != "" || os.Getenv("GIT_SSH") != ""
 }
 
 // ---------------------------------------------------------------- git

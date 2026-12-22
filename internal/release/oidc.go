@@ -56,6 +56,8 @@ type approveData struct {
 	DirtyFiles     []string
 	EncUncommitted bool
 	ChangedVars    []string
+	// SSH shows the server, the key and the command (doc 06 §41.5).
+	SSH *request.SSH
 	// SystemVars: the file replaces these variables of the system (doc 06 §37).
 	SystemVars      []string
 	PlainEnvPresent bool
@@ -178,8 +180,12 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 	if d.Project == "" && req.Vault != "" {
 		d.Project = projectName(req)
 	}
+	if req.SSH != nil {
+		// The page shows the server and the key by name, not their files.
+		d.SSH, d.Files, d.File = req.SSH, nil, ""
+	}
 	setAuthWords(&d, req)
-	if req.File != "" && len(req.Files) == 0 {
+	if req.File != "" && len(req.Files) == 0 && req.SSH == nil {
 		d.FileName = filepath.Base(req.File)
 	}
 	if strings.HasPrefix(req.Op, "recipients-") && len(req.Argv) >= 3 && len(req.Argv[2]) > 8 {
@@ -226,6 +232,11 @@ func projectName(req *request.Request) string {
 
 // subject is the line under "Foi você que pediu isto?".
 func subject(req *request.Request) string {
+	if s := req.SSH; s != nil {
+		if t := sshSubject(req.Op, s); t != "" {
+			return t
+		}
+	}
 	name := projectName(req)
 	switch {
 	case req.Op == "export" && req.File != "":
@@ -764,4 +775,23 @@ func UninstallRevokeKey(req *request.Request) string {
 		return ""
 	}
 	return req.Argv[3]
+}
+
+// sshSubject says what an SSH request does (doc 06 §41.5).
+func sshSubject(op string, s *request.SSH) string {
+	switch op {
+	case "ssh":
+		return "Conectar em " + s.Server + " como " + s.User
+	case "ssh-test":
+		return "Testar a conexão com " + s.Server + " como " + s.User
+	case "ssh-install":
+		return "Instalar a chave " + s.Key + " em " + s.Server
+	case "ssh-remove-old":
+		return "Tirar a chave antiga (" + s.OldKey + ") de " + s.Server
+	case "ssh-host":
+		return "Aceitar a nova identificação de " + s.Server
+	case "ssh-delete":
+		return "Excluir a chave SSH " + s.Key
+	}
+	return ""
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/sshkeys"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -79,7 +80,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			return "", fmt.Errorf("interpretar %s: %w", p, err)
 		}
 		if keys := enc.PlainKeys(); len(keys) > 0 {
-			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger", p, strings.Join(keys, ", "))
+			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Projetos → Proteger", p, strings.Join(keys, ", "))
 		}
 		abs = append(abs, p)
 		parsed[p] = enc
@@ -95,7 +96,10 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	if op == opExport {
 		// A vault file is named by its project, not by the vault folder
 		// (achado 60 da bateria de QA).
-		if name, ok := a.organizeName(abs[0]); ok {
+		if id, k := a.sshKeyOfFile(abs[0]); k != nil {
+			req.SetProjectWith("", "", sshkeys.EncFile(id), g)
+			req.Project = "chave SSH " + k.Name
+		} else if name, ok := a.organizeName(abs[0]); ok {
 			req.SetProjectWith("", "", projects.OrganizeDir+"/"+name, g)
 			req.Project = organizeLabel
 		} else if vf, ok := a.vaultFileOf(abs[0]); ok {
@@ -146,6 +150,9 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			kvs, err := parsed[p].DecryptAll(id)
 			if err != nil {
 				return "", nil, fmt.Errorf("decifrar %s: %w", p, err)
+			}
+			for i := range kvs {
+				kvs[i].Value = sshkeys.Unmark(kvs[i].Value) // the key itself (doc 06 §41.2)
 			}
 			items = append(items, export.Item{ZipPath: a.zipPath(p), Source: p, Values: kvs})
 			for _, kv := range kvs {

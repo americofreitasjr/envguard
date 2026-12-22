@@ -2217,7 +2217,7 @@ Aprovado pelo autor e implementado em 22/12/2026.
 
 ## 41. Chaves SSH: conectar com aprovação, sem a chave em arquivo (issue #33)
 
-> Status: **aprovado pelo autor em 22/12/2026** (decisões 91–100 no §41.9). Nada implementado; começa depois do teste do celular (§40). Spike S14: concluído no Linux; Windows e macOS pendentes.
+> Status: **aprovado pelo autor em 22/12/2026** (decisões 91–100 no §41.9). **Implementado em 22/12/2026** (notas no §41.10). Spike S14 concluído no Linux, no Windows e no macOS.
 
 **Problema.** Quem acessa vários computadores remotos tem vários pares de chaves em `~/.ssh`. Qualquer programa do usuário, inclusive um agente de código, lê e copia a chave privada.
 
@@ -2306,3 +2306,27 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 - **98.** `golang.org/x/crypto` como dependência direta (§41.8). Recomendado: **sim**.
 - **99.** Criar a chave no EnvGuard é a opção principal; trazer uma existente é a alternativa (§41.2). Pedido do autor.
 - **100.** **Instalar no servidor** usa a chave antiga, testa a nova e só então oferece tirar a antiga (§41.2.1). Recomendado: **sim**.
+
+### 41.10 Notas de implementação (22/12/2026)
+
+- **Pacotes:** `internal/sshkeys` (chaves, `ssh.json`, agente, conexão), `internal/cli/ssh.go` e `sshhome.go` (comando e ações), `internal/homepage/ssh.go` e `ssh.html` (telas).
+- **Trazer uma chave** lista só as da pasta `.ssh`. Uma chave guardada em outra pasta precisa ser copiada para lá.
+- **Sem aprovação:** criar e trazer uma chave, cadastrar, editar e remover um servidor, porque nada é revelado nem usado. **Com aprovação completa:** conectar, testar, instalar, tirar a antiga, aceitar outra identificação, exportar e excluir a chave.
+- **Editar um servidor** não aceita outra identificação para o mesmo endereço: isso só passa pela aprovação.
+- **"Conectou" e a troca em andamento** saem da auditoria deste computador; não há estado novo. Se a auditoria for apagada, é preciso testar de novo antes de apagar o arquivo.
+- **Uma chave SSH nunca vai para `run` nem para `edit`**, mesmo que o arquivo cifrado seja copiado para um projeto: o valor leva uma marca. A exportação entrega a chave sem a marca, na variável `SSH_PRIVATE_KEY`.
+- **Uma aprovação negada** termina com o código 3, como no `run`; os outros são os do `ssh`.
+- **União no cofre:** `ssh.json` é unido chave a chave e servidor a servidor. Se os dois lados mudaram o mesmo item, fica o deste computador, inteiro.
+- **Apagar o arquivo:** na dúvida sobre o git do cofre (por exemplo, `core.sshCommand` próprio), é recusado.
+- **Comando comprido** aparece cortado no celular, com o aviso de vê-lo inteiro no computador.
+
+## 42. Atalho `eg` no terminal (issue #34)
+
+> Status: **pedido pelo autor e implementado em 22/12/2026.**
+
+- **O que é:** `eg` faz o mesmo que `envguard`. Na instalação de teste, `eg-rc` faz o mesmo que `envguard-rc`.
+- **Só com o nome livre:** se já houver um comando `eg`, na pasta da instalação ou no PATH, o instalador não cria o atalho, não mexe no outro e avisa. O instalador não vê apelidos (`alias`) do terminal; um apelido `eg` continua valendo no lugar do atalho.
+- **Linux, WSL e macOS:** um link ao lado do `envguard`, que segue as atualizações. **Windows:** `eg.exe`, cópia do `envguard.exe`, trocada junto na atualização.
+- **Desinstalar** tira só o atalho do EnvGuard: o link para ele ou a cópia com o mesmo conteúdo.
+- **Fora desta etapa:** Homebrew e Scoop.
+- Teste T256 no doc 03.

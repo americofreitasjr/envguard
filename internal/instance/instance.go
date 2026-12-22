@@ -17,6 +17,13 @@ const TestName = "envguard-rc"
 // Windows (doc 06 §27.6): envguardw-rc.exe, next to envguard-rc.exe.
 const WindowTestName = "envguardw-rc"
 
+// ShortName and ShortTestName are the short commands the installer makes when
+// the name is free (doc 06 §42): eg, and eg-rc for the test installation.
+const (
+	ShortName     = "eg"
+	ShortTestName = "eg-rc"
+)
+
 var test = detect()
 
 func detect() bool {
@@ -33,7 +40,7 @@ func isTestExe(exe string) bool {
 		base = base[i+1:]
 	}
 	base = strings.TrimSuffix(base, ".exe")
-	return base == TestName || base == WindowTestName
+	return base == TestName || base == WindowTestName || base == ShortTestName
 }
 
 // Test reports whether this is the test installation.
@@ -79,9 +86,9 @@ func Executables(exe string) (cli, window string, ok bool) {
 	name := strings.TrimSuffix(base, filepath.Ext(base))
 	ext := base[len(name):]
 	switch strings.ToLower(name) {
-	case "envguard", "envguardw":
+	case "envguard", "envguardw", ShortName:
 		return dir + "envguard" + ext, dir + "envguardw" + ext, true
-	case TestName, WindowTestName:
+	case TestName, WindowTestName, ShortTestName:
 		return dir + TestName + ext, dir + WindowTestName + ext, true
 	}
 	return exe, "", false
@@ -112,4 +119,22 @@ func Ports() (windows, wsl int) {
 		return 47615, 47616
 	}
 	return 47613, 47614
+}
+
+// Shortcut is the short command next to cli, an executable of this
+// installation: eg or eg-rc, with the same extension. "" when cli has a name
+// of its own.
+func Shortcut(cli string) string {
+	c, _, ok := Executables(cli)
+	if !ok {
+		return ""
+	}
+	i := strings.LastIndexAny(c, `/\`)
+	base := c[i+1:]
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+	short := ShortName
+	if strings.EqualFold(name, TestName) {
+		short = ShortTestName
+	}
+	return c[:i+1] + short + base[len(name):]
 }

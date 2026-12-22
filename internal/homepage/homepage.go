@@ -40,13 +40,17 @@ import (
 //go:embed homepage.html
 var pageHTML string
 
+//go:embed ssh.html
+var sshHTML string
+
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	"join":     strings.Join,
 	"egScript": webui.Script,
 	"egStyle":  webui.Style,
 	// cmd is this installation's command (envguard or envguard-rc, §23).
-	"cmd": instance.Command,
-}).Parse(pageHTML + logpage.Fragments))
+	"cmd":    instance.Command,
+	"sshRow": sshRow,
+}).Parse(pageHTML + logpage.Fragments + sshHTML))
 
 // Status is the device state shown on the page. It never carries secrets.
 type Status struct {
@@ -255,6 +259,8 @@ type VaultConflict struct{ File, What string }
 type LinkCandidate struct{ Path, Note string }
 
 type Server struct {
+	// SSH are the SSH keys (doc 06 §41); nil hides the tab.
+	SSH       *SSHActions
 	AuditPath string
 	// Git answers what the index asks git; the home passes the answers of
 	// its git queue, so that no page runs git (doc 06 §25.8, revisão de
@@ -497,7 +503,7 @@ type Server struct {
 }
 
 // homePages are the pages of the home (GET).
-var homePages = []string{"", "/projetos", "/cofre", "/auditoria", "/configuracao", "/desinstalar"}
+var homePages = []string{"", "/projetos", "/ssh", "/cofre", "/auditoria", "/configuracao", "/desinstalar"}
 
 // uninstallForm is what was typed in "Remover tudo", kept after an error.
 type uninstallForm struct {
@@ -536,6 +542,10 @@ type checkItem struct {
 }
 
 type pageData struct {
+	// SSH is Segredos → Chaves SSH (doc 06 §41); SSHOpen, its open modal.
+	SSH      *SSHView
+	SSHOpen  *sshReopen
+	HasSSH   bool
 	Audit    any // logpage data for the Auditoria page
 	Page     string
 	Title    string
@@ -812,6 +822,7 @@ func (s *Server) Run(ctx context.Context) error {
 			_ = pageTmpl.Execute(w, d)
 		})
 	}
+	s.sshRoutes(mux, host, base)
 	mux.HandleFunc(base+"/projetos/ligar-todas", s.action(host, base, "/projetos", s.linkAll))
 
 	mux.HandleFunc(base+"/cofre/sincronizar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
@@ -1791,6 +1802,7 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		status := http.StatusBadRequest
 		d.Error = err.Error()
 		s.refill(&d, r)
+		s.sshRefill(&d, r)
 		// A failed "Ligar" or "Trocar tag" reopens its modal with what was typed.
 		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
 			s.fillOrganize(&d, r, err)
@@ -1959,9 +1971,10 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		CanExport:       s.Export != nil && st.Configured,
 		CanUninstall:    s.UninstallRun != nil && st.Configured,
 		CanEdit:         s.Edit != nil && st.Configured,
+		HasSSH:          s.SSH != nil && st.Configured,
 		Nav: []nav{
 			{"inicio", "Início", base},
-			{"projetos", "Projetos", base + "/projetos"},
+			{"projetos", "Segredos", base + "/projetos"},
 			{"cofre", "Cofre", base + "/cofre"},
 			{"auditoria", "Auditoria", base + "/auditoria"},
 			{"configuracao", "Configuração", base + "/configuracao"},
@@ -2073,6 +2086,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		for _, it := range d.Checklist {
 			if !it.Done {
 				d.Pending++
+			}
+		}
+	case sshPage:
+		d.Page, d.Title = "ssh", "Chaves SSH"
+		if s.SSH != nil && st.Configured {
+			v := s.SSH.View()
+			d.SSH = &v
+			if r != nil {
+				s.sshModal(&d, r)
 			}
 		}
 	case "/projetos":

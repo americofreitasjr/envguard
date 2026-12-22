@@ -150,6 +150,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
   .app > aside .where { padding:0 0 4px; }
 }
 {{template "audit-css"}}
+{{template "ssh-css"}}
 </style>
 </head>
 <body data-eg="gravando modal atual">
@@ -157,7 +158,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
 {{if .Install}}<div class="where" title="Esta instalação do EnvGuard">{{.Install}}</div>{{end}}
-{{range .Nav}}<a href="{{.URL}}"{{if eq .Key $.Page}} class="on"{{end}}>{{.Label}}</a>{{end}}
+{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (eq $.Page "ssh"))}} class="on"{{end}}>{{.Label}}</a>{{end}}
 <div class="foot">{{if .InWindow}}Fechar esta janela fecha o EnvGuard{{else if .NoTerminal}}127.0.0.1 · encerra às {{.Expires}}{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal fecha o EnvGuard{{end}}{{if .Nav}}<form method="post" action="{{.Base}}/encerrar" style="margin-top:6px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Fechar o EnvGuard</button></form>{{end}}</div>
 </aside>
 <main>
@@ -179,8 +180,10 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
 
+{{else if eq .Page "ssh"}}{{template "ssh-pagina" .}}
 {{else if eq .Page "projetos"}}
-<div class="pagehead"><div class="grow"><h1>Projetos</h1>
+{{if .HasSSH}}<h1 style="margin-bottom:12px">Segredos</h1>{{template "segredos-abas" .}}{{end}}
+<div class="pagehead"><div class="grow">{{if not .HasSSH}}<h1>Segredos</h1>{{end}}
 <p class="sub">Cada projeto tem um nome, as pastas em cada computador e os arquivos por tag. O registro fica no cofre, igual em todos os computadores. Só nomes e estados, nunca valores.</p></div>
 {{if .Unlinked}}<a class="btn" href="{{.Base}}/projetos?ligar=todas">Ligar todas</a>{{end}}{{if .CanDelete}}<a class="btn" href="#excluir">Excluir…</a>{{end}}{{if .CanExport}}<a class="btn" href="#exportar">Exportar…</a>{{end}}{{if .CanProtect}}<a class="btn primary" href="#proteger">Proteger um projeto</a>{{end}}</div>
 <form class="bar" method="get" action="{{.Base}}/projetos" data-eg="gravando">

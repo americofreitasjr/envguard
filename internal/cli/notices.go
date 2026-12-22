@@ -73,6 +73,9 @@ func noticeOf(req *request.Request) notify.Notice {
 	if req.Op == "run" && len(req.Argv) > 0 {
 		n.Op = "run · " + strings.Join(req.Argv, " ")
 	}
+	if s := req.SSH; s != nil {
+		n.Project, n.File, n.Op = s.Server, "", "ssh · "+s.User
+	}
 	return n
 }
 

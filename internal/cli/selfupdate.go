@@ -158,6 +158,7 @@ func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err err
 			for i, n := range names {
 				targets[i] = update.Target{Path: paths[i], Data: files[n]}
 			}
+			targets = withShortcut(targets)
 			olds, err := update.InstallAll(targets)
 			if err != nil {
 				return nil, err
@@ -176,6 +177,22 @@ func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err err
 		refreshWSLRegistration(paths[0], stderr)
 	}
 	return rel.Version, exe, "", nil
+}
+
+// withShortcut keeps eg.exe at the version of envguard.exe (doc 06 §42): on
+// Windows the short command is a copy. Elsewhere it is a link, and follows by
+// itself. Only EnvGuard's own copy, compared before the swap.
+func withShortcut(targets []update.Target) []update.Target {
+	for _, t := range targets {
+		cli, _, ok := instance.Executables(t.Path)
+		if !ok || cli != t.Path || strings.ToLower(filepath.Ext(cli)) != ".exe" {
+			continue
+		}
+		if s := ownShortcut(cli); s != "" {
+			return append(targets, update.Target{Path: s, Data: t.Data})
+		}
+	}
+	return targets
 }
 
 // updateTargets are the release files to download and where each goes. On

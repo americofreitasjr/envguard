@@ -138,6 +138,9 @@ func IsEncName(name string) bool {
 	return name == ".env.enc" || (strings.HasPrefix(name, ".env.") && strings.HasSuffix(name, ".enc") && len(name) > len(".env.enc"))
 }
 
+// sshDir is the vault's folder of SSH keys (sshkeys.Dir): not a project.
+const sshDir = "ssh"
+
 type seen struct {
 	op   string
 	time time.Time
@@ -159,8 +162,10 @@ func Build(opt Options) ([]Project, []string) {
 		if !strings.HasSuffix(filepath.Base(p), ".enc") {
 			return
 		}
-		if opt.VaultDir != "" && strings.HasPrefix(p, filepath.Join(opt.VaultDir, OrganizeDir)+string(filepath.Separator)) {
-			return
+		for _, dir := range []string{OrganizeDir, sshDir} {
+			if opt.VaultDir != "" && strings.HasPrefix(p, filepath.Join(opt.VaultDir, dir)+string(filepath.Separator)) {
+				return
+			}
 		}
 		s := paths[p]
 		if s == nil {

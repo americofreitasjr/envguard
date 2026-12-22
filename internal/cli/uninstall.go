@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -29,6 +30,9 @@ import (
 // hookScript is the pre-commit hook. Without envguard on the PATH (after
 // uninstalling) it warns and lets the commit go on (doc 06 §11).
 const hookScript = "#!/bin/sh\n# envguard-hook\nif command -v envguard >/dev/null 2>&1; then exec envguard check; fi\necho \"aviso: envguard não encontrado; o check do EnvGuard foi pulado\" >&2\n"
+
+// egRun finds a script that calls EnvGuard, by either name.
+var egRun = regexp.MustCompile(`\b(envguard|eg)(-rc)? run\b`)
 
 const hookMarker = "# envguard-hook"
 
@@ -152,7 +156,7 @@ func (u *homeUninstall) cleanups(roots []string) []homepage.Cleanup {
 				c.Hook = true
 			}
 		}
-		if b, err := os.ReadFile(filepath.Join(d, "package.json")); err == nil && bytes.Contains(b, []byte("envguard run")) {
+		if b, err := os.ReadFile(filepath.Join(d, "package.json")); err == nil && egRun.Match(b) {
 			c.Scripts = true
 		}
 		if c.Hook || c.Scripts {
@@ -621,7 +625,41 @@ func programFiles(exe string) []string {
 	if j := appwindow.WindowProgramFor(cli); fileExists(j) {
 		out = append(out, j)
 	}
+	if s := ownShortcut(cli); s != "" {
+		out = append(out, s)
+	}
 	return out
+}
+
+// ownShortcut is the short command (eg) next to cli, only when it is
+// EnvGuard's: a link to cli or, on Windows, a copy with the same content
+// (doc 06 §42). Another program called eg is never touched.
+func ownShortcut(cli string) string {
+	p := instance.Shortcut(cli)
+	if p == "" {
+		return ""
+	}
+	if target, err := os.Readlink(p); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(p), target)
+		}
+		if filepath.Clean(target) == filepath.Clean(cli) || sameFile(target, cli) {
+			return p
+		}
+		return ""
+	}
+	if strings.ToLower(filepath.Ext(cli)) != ".exe" {
+		return ""
+	}
+	a, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	b, err := os.ReadFile(cli)
+	if err != nil || !bytes.Equal(a, b) {
+		return ""
+	}
+	return p
 }
 
 func oldExecutable(exe string) string {

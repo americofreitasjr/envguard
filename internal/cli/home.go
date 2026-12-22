@@ -309,6 +309,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		VaultGrant:       hv.grant,
 		VaultRevoke:      hv.revoke,
 		VaultRemove:      hv.removeEntry,
+		SSH:              a.sshActions(),
 		VaultLink:        sure.homeVault().link,
 		VaultMove:        hv.moveInGit,
 		LinkCandidates:   hv.linkCandidates,

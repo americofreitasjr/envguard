@@ -30,6 +30,8 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - [17. Linha de comando](#17-linha-de-comando)
 - [18. O que não foi coberto](#18-o-que-não-foi-coberto)
 - [19. Achados do teste](#19-achados-do-teste)
+- [20. Chaves SSH](#20-chaves-ssh)
+- [21. Atalho eg](#21-atalho-eg)
 
 ## Como este manual foi feito
 
@@ -39,6 +41,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - **Caminhos de exemplo.** O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
 - **Janela própria.** As telas mostram o conteúdo da janela própria do EnvGuard (doc 06 §18), sem a moldura da janela.
 - **Telas.** Todas foram refeitas em 19/12/2026 com o visual único (doc 06 §27), menos duas que dependem de um ambiente que o teste não tinha e continuam **da versão anterior**: [Usar o mesmo cofre do Windows](#windows-com-wsl) (só no WSL com o Windows) e [Seus projetos no novo formato](#5-projetos-tags-nomes-e-a-organizar) (só ao atualizar de uma versão anterior à v0.5.0). A tela [Aprovação sem código](#15-configuração) (112) também é da versão anterior: o texto do intervalo passou a usar as palavras do método deste computador.
+- **Mudanças de 22/12/2026.** O menu **Projetos** passou a **Segredos**, com as abas **Projetos** e **Chaves SSH**. As telas anteriores a essa data ainda mostram o menu antigo.
 - **Mudanças de 20/12/2026.** Os textos e as telas deste manual descrevem a v0.5.0-rc.11 (doc 06 §29–§35: aprovar na mesma janela, setup que segue para o EnvGuard, Projetos recolhidos, Cofre enxuto, exportar um arquivo, desinstalar num pedido só, segundo computador). As telas foram refeitas em 20/12/2026; a única que continua da versão anterior está marcada **tela ainda não refeita**, com o que mudou nela.
 - **"Pedido por".** Nas aprovações de `run`, "pedido por sh node sh" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
 
@@ -64,10 +67,10 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 |---|---|---|---|
 | UC-01 | Configurar o primeiro computador | navegador (setup) | código do app ao cadastrar |
 | UC-02 | Ver o que falta para ficar seguro | Início | não |
-| UC-03 | Proteger um projeto que tem `.env` | Projetos → Proteger | não |
-| UC-04 | Proteger um projeto só com `.env.example` | Projetos → Proteger | não |
+| UC-03 | Proteger um projeto que tem `.env` | Segredos → Projetos → Proteger | não |
+| UC-04 | Proteger um projeto só com `.env.example` | Segredos → Projetos → Proteger | não |
 | UC-05 | Proteger pelo terminal | `envguard init` | não |
-| UC-06 | Enviar um ou vários `.env` (ou um arquivo exportado) pelo navegador | Projetos → Enviar arquivos ou Adicionar arquivo… | não |
+| UC-06 | Enviar um ou vários `.env` (ou um arquivo exportado) pelo navegador | Segredos → Projetos → Enviar arquivos ou Adicionar arquivo… | não |
 | UC-07 | Ligar um arquivo de "A organizar" a um projeto | Projetos | não |
 | UC-08 | Trocar a tag de um arquivo | Projetos | não |
 | UC-38 | Renomear um arquivo | Projetos | não |
@@ -77,16 +80,16 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-12 | Negar um pedido / errar o código | aprovação | — |
 | UC-13 | Aprovar só com o clique, dentro do intervalo | Configuração + `run` | clique |
 | UC-14 | Editar valores no editor visual | `envguard edit` ou Editar | sim |
-| UC-15 | Exportar (cifrado com senha ou texto puro) | Projetos → Exportar… (no topo, no projeto ou no arquivo) | sim, completa |
-| UC-16 | Excluir um ou vários arquivos | Projetos → Excluir | sim, completa |
+| UC-15 | Exportar (cifrado com senha ou texto puro) | Segredos → Projetos → Exportar… (no topo, no projeto ou no arquivo) | sim, completa |
+| UC-16 | Excluir um ou vários arquivos | Segredos → Projetos → Excluir | sim, completa |
 | UC-17 | Conectar, criar ou trocar o repositório privado | setup, Cofre ou Configuração → Repositório do cofre | sim (menos no setup) |
 | UC-18 | Sincronizar | Cofre | não |
 | UC-19 | Configurar outro computador e dar acesso | setup + Cofre | sim (dar acesso) |
-| UC-20 | Ligar as pastas dos projetos neste computador | Projetos → Ligar todas ou Escolher a pasta | não |
+| UC-20 | Ligar as pastas dos projetos neste computador | Segredos → Projetos → Ligar todas ou Escolher a pasta | não |
 | UC-21 | Resolver um conflito | Cofre | não |
 | UC-22 | Recuperar o cofre num computador novo | setup | sim |
 | UC-23 | Tirar o acesso de um computador | Cofre | sim |
-| UC-24 | Remover um projeto do cofre | Projetos → Remover do cofre… | sim |
+| UC-24 | Remover um projeto do cofre | Segredos → Projetos → Remover do cofre… | sim |
 | UC-25 | Mudar o intervalo sem novo código | Configuração | sim |
 | UC-26 | Criar outra chave de recuperação | Configuração | sim |
 | UC-27 | Verificar atualização | Configuração | não |
@@ -94,13 +97,18 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
 | UC-30 | Windows com WSL: instalar e configurar os dois lados | instaladores + setup do WSL + Cofre do Windows | sim (dar acesso) |
 | UC-31 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
-| UC-32 | Usar um arquivo como padrão do projeto | Projetos → Usar como padrão | não |
+| UC-32 | Usar um arquivo como padrão do projeto | Segredos → Projetos → Usar como padrão | não |
 | UC-33 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
 | UC-34 | Aprovar com passkey: cadastrar, aprovar, escolher o método padrão e remover | Início / Configuração → Como aprovar + aprovação | código do app ou login para cadastrar e remover |
-| UC-35 | Passar os projetos para o novo formato (registro no cofre) | Projetos → Seus projetos no novo formato | não |
+| UC-35 | Passar os projetos para o novo formato (registro no cofre) | Segredos → Projetos → Seus projetos no novo formato | não |
 | UC-36 | Escolher uma pasta no seletor; adicionar, remover, renomear e juntar projetos | Projetos e Cofre | não |
 | UC-37 | Desinstalar | Configuração → Desinstalar | sim (um pedido só, também para tirar o acesso) |
 | UC-39 | Aprovar pelo celular: criar o retransmissor, parear, aprovar e remover | Setup (passo 1) ou Configuração → Como aprovar → Celular + app do EnvGuard no celular | no setup, nada; depois, o método já configurado para parear e remover |
+| UC-40 | Criar uma chave SSH | Segredos → Chaves SSH | não |
+| UC-41 | Trazer uma chave SSH que já uso | Segredos → Chaves SSH | não |
+| UC-42 | Adicionar um servidor | Segredos → Chaves SSH | não |
+| UC-43 | Instalar a chave no servidor e tirar a antiga | Segredos → Chaves SSH | sim, completa |
+| UC-44 | Conectar num servidor | `envguard ssh` | sim, completa |
 
 ---
 
@@ -152,7 +160,7 @@ No fim, a página resume o método, o nome, onde está a chave de recuperação 
 
 ![Início com pendentes](img/10-home-inicio.png)
 
-Logo depois do setup, o Início sugere **Aprovar mais rápido com a passkey deste computador**, com **Cadastrar** e **Agora não** (UC-34). O menu lateral leva a **Projetos**, **Cofre**, **Auditoria** e **Configuração**, e mostra abaixo da marca o nome deste computador.
+Logo depois do setup, o Início sugere **Aprovar mais rápido com a passkey deste computador**, com **Cadastrar** e **Agora não** (UC-34). O menu lateral leva a **Segredos** (com as abas **Projetos** e **Chaves SSH**), **Cofre**, **Auditoria** e **Configuração**, e mostra abaixo da marca o nome deste computador.
 
 **Abrir e fechar o EnvGuard.** Na janela própria do EnvGuard, o EnvGuard fecha quando você fecha a janela (antes, ele espera terminar o que estiver gravando), e o rodapé do menu diz "Fechar esta janela fecha o EnvGuard", e o botão **Fechar o EnvGuard** fecha de qualquer lugar. No WSL, no Linux e no macOS, `envguard` abre a janela e devolve o terminal na hora, dizendo onde o EnvGuard escreve o registro e como fechar:
 
@@ -336,13 +344,13 @@ API ouvindo na porta 3000 banco: configurado
 
 ```
 $ envguard run -- npm start
-erro: este projeto não tem .env.enc nem arquivo padrão; escolha pela tag: envguard run <tag> (tags: dev, hml, prd), ou marque um padrão no EnvGuard: Projetos → Usar como padrão
+erro: este projeto não tem .env.enc nem arquivo padrão; escolha pela tag: envguard run <tag> (tags: dev, hml, prd), ou marque um padrão no EnvGuard: Segredos → Projetos → Usar como padrão
 
 $ envguard run qa -- npm start
 erro: nenhum arquivo deste projeto tem a tag qa; este projeto tem: dev, hml, prd
 ```
 
-Num projeto sem nenhuma tag, a segunda mensagem termina com "dê a tag no EnvGuard: Projetos → Trocar tag". `envguard run -f .env.test.enc -- npm test` escolhe pelo nome do arquivo; um nome que não existe cita o projeto e os arquivos dele. Um comando que não existe não chega a pedir aprovação: "erro: comando não encontrado: X; nada foi pedido".
+Num projeto sem nenhuma tag, a segunda mensagem termina com "dê a tag no EnvGuard: Segredos → Projetos → Trocar tag". `envguard run -f .env.test.enc -- npm test` escolhe pelo nome do arquivo; um nome que não existe cita o projeto e os arquivos dele. Um comando que não existe não chega a pedir aprovação: "erro: comando não encontrado: X; nada foi pedido".
 
 **Fora de um projeto.** Na pasta pessoal: "erro: esta é a sua pasta pessoal, não a pasta de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>" (na raiz, "esta é a raiz do sistema"). Numa pasta sem nada: "erro: .env.enc não existe nesta pasta. Para proteger o projeto, crie o .env com as variáveis e rode envguard init". Numa pasta com `.env` (ou só `.env.example`) ainda não protegido: "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre o EnvGuard em Proteger) e rode de novo." O EnvGuard só confere se o arquivo existe; não lê o `.env`.
 
@@ -847,3 +855,44 @@ Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigid
 | B8 · corrigido | Excluir vários | O contador "Marcados:" ficou vazio com três arquivos marcados no teste sem interface. |
 | B9 · corrigido | Cofre do computador novo, antes de receber acesso | Se o primeiro computador conectou o repositório e o segundo foi configurado sem que o EnvGuard do primeiro fosse reaberta, o repositório ainda não registra a chave de recuperação: o computador novo a mostra como "Sem nome", com **Tirar acesso**. Some depois que o primeiro computador reabre o EnvGuard ou dá acesso. |
 | B10 · corrigido | Auditoria | Depois de um pedido com lista de arquivos (excluir, dar ou tirar acesso), a página mostra "Auditoria inválida: linha N: hash não confere (evento alterado)". O pedido grava os arquivos com o novo campo do nome do projeto, e a conferência da cadeia, ao ler a linha de novo, monta o evento com os campos em outra ordem. Nada foi alterado de fato. |
+
+## 20. Chaves SSH
+
+**Segredos → Chaves SSH** guarda no cofre as chaves que você usa para entrar em outros computadores. A chave privada nunca aparece na tela, e cada conexão pede a sua aprovação. Precisa do OpenSSH 8.9 ou mais novo.
+
+![Chaves SSH](img/180-ssh-lista.png)
+
+**UC-40 · Criar uma chave.** **Criar uma chave**, dê um nome e confirme. Ela nasce cifrada no cofre e não vira arquivo.
+
+![Criar uma chave](img/181-ssh-criar.png)
+
+**UC-41 · Trazer uma chave que já uso.** Escolha uma da pasta `.ssh` e informe a senha dela, se tiver. O arquivo continua lá, com o selo **Ainda em arquivo**. Depois de um teste que conectou, aparece **Apagar o arquivo…**. Sem o arquivo, o git, o scp e o VS Code deixam de achar a chave. O EnvGuard recusa apagar a chave que o repositório do cofre usa.
+
+**UC-42 · Adicionar um servidor.** Em **Adicionar servidor**, preencha nome, endereço, porta e usuário, ou clique numa sugestão do seu `~/.ssh/config`. A tela seguinte mostra a identificação do servidor: se este computador ainda não o conhece, compare com a que o provedor informa.
+
+![Conferir o servidor](img/182-ssh-conferir.png)
+
+**UC-43 · Levar a chave nova ao servidor.** **Instalar no servidor…** entra com a chave que você usa hoje e inclui a nova. Depois, **Testar a conexão**. Com o teste certo, aparece **Tirar a chave antiga deste servidor…**. Cada passo pede uma aprovação. Se você entra com senha, ou se o servidor é Windows, copie a chave pública e inclua lá à mão.
+
+![Instalar no servidor](img/183-ssh-instalar.png)
+
+**UC-44 · Conectar.** No terminal:
+
+```bash
+envguard ssh servidor-prod
+envguard ssh servidor-prod -- docker ps
+```
+
+A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é aberta, e quem pediu pode rodar qualquer coisa até ela fechar. `envguard ssh` sozinho lista os servidores.
+
+![Aprovar uma conexão](img/184-ssh-aprovar.png)
+
+**Se a identificação do servidor mudar**, a conexão para antes da aprovação. Use **Conferir a identificação** e aceite só se você sabe por que mudou, por exemplo, porque o servidor foi reinstalado.
+
+**Em outro computador**, as chaves e os servidores vêm com o cofre. A primeira aprovação avisa que o servidor foi cadastrado em outro computador.
+
+**Ainda não funciona com** git, scp, rsync, VS Code e servidor intermediário.
+
+## 21. Atalho eg
+
+`eg` faz o mesmo que `envguard` (`eg run dev -- npm start`). O instalador só o cria se o nome estiver livre e avisa quando não está. Na instalação de teste, o atalho é `eg-rc`. Desinstalar tira só o atalho do EnvGuard. Homebrew e Scoop ainda não criam o atalho.

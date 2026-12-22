@@ -121,15 +121,15 @@ func (a *App) resolveTag(tag string) (encTarget, error) {
 	case len(hits) == 1:
 		return hit, nil
 	case len(hits) > 1:
-		return encTarget{}, fmt.Errorf("mais de um arquivo tem a tag %s (%s); troque a tag de um deles no EnvGuard: Projetos → Trocar tag", tag, strings.Join(hits, ", "))
+		return encTarget{}, fmt.Errorf("mais de um arquivo tem a tag %s (%s); troque a tag de um deles no EnvGuard: Segredos → Projetos → Trocar tag", tag, strings.Join(hits, ", "))
 	}
 	if tags := tagList(files); len(tags) > 0 {
 		return encTarget{}, fmt.Errorf("nenhum arquivo deste projeto tem a tag %s; este projeto tem: %s", tag, strings.Join(tags, ", "))
 	}
 	if len(files) > 0 {
-		return encTarget{}, fmt.Errorf("nenhum arquivo deste projeto tem a tag %s; dê a tag no EnvGuard: Projetos → Trocar tag", tag)
+		return encTarget{}, fmt.Errorf("nenhum arquivo deste projeto tem a tag %s; dê a tag no EnvGuard: Segredos → Projetos → Trocar tag", tag)
 	}
-	return encTarget{}, fmt.Errorf("esta pasta não tem arquivos protegidos; proteja no EnvGuard: Projetos → Proteger")
+	return encTarget{}, fmt.Errorf("esta pasta não tem arquivos protegidos; proteja no EnvGuard: Segredos → Projetos → Proteger")
 }
 
 // tagOwner returns the name of another file of dir's project that already has
@@ -156,9 +156,9 @@ func (a *App) noDefaultHint(cmd string) string {
 		return ""
 	}
 	if tags := tagList(files); len(tags) > 0 {
-		return fmt.Sprintf("este projeto não tem .env.enc nem arquivo padrão; escolha pela tag: envguard %s <tag> (tags: %s), ou marque um padrão no EnvGuard: Projetos → Usar como padrão", cmd, strings.Join(tags, ", "))
+		return fmt.Sprintf("este projeto não tem .env.enc nem arquivo padrão; escolha pela tag: envguard %s <tag> (tags: %s), ou marque um padrão no EnvGuard: Segredos → Projetos → Usar como padrão", cmd, strings.Join(tags, ", "))
 	}
-	return fmt.Sprintf("este projeto não tem .env.enc nem arquivo padrão; marque um padrão no EnvGuard: Projetos → Usar como padrão, ou escolha o arquivo: envguard %s -f <arquivo>", cmd)
+	return fmt.Sprintf("este projeto não tem .env.enc nem arquivo padrão; marque um padrão no EnvGuard: Segredos → Projetos → Usar como padrão, ou escolha o arquivo: envguard %s -f <arquivo>", cmd)
 }
 
 // looksLikeTag tells a tag from a file name in "edit <arg>": names have a dot

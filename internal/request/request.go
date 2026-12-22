@@ -10,12 +10,14 @@ import (
 	"encoding/json"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -68,6 +70,32 @@ type Request struct {
 	// system's, as PATH or NODE_OPTIONS (doc 06 §37): the command gets the
 	// file's value, not the terminal's, and the page says so.
 	SystemVars []string `json:"system_vars,omitempty"`
+	// SSH is what an SSH request does (doc 06 §41.5).
+	SSH *SSH `json:"ssh,omitempty"`
+}
+
+// SSH are the details of a request that uses or changes an SSH key: all of it
+// is in the hash the person approves.
+type SSH struct {
+	Server string `json:"server,omitempty"`
+	User   string `json:"user,omitempty"`
+	Addr   string `json:"addr,omitempty"`
+	Port   int    `json:"port,omitempty"`
+	// HostKey is the server's identity (SHA256:…); NewHostKey, the one to
+	// accept in its place.
+	HostKey    string `json:"host_key,omitempty"`
+	NewHostKey string `json:"new_host_key,omitempty"`
+	Key        string `json:"key,omitempty"`    // the key's name
+	KeyFP      string `json:"key_fp,omitempty"` // SHA256:…
+	OldKey     string `json:"old_key,omitempty"`
+	OldKeyFP   string `json:"old_key_fp,omitempty"`
+	// Command is the exact command; empty in "ssh" is an open session.
+	Command string `json:"command,omitempty"`
+	// From is the computer that recorded the server, when it was another one
+	// and this is its first use here (R45).
+	From string `json:"from,omitempty"`
+	// Servers stop connecting when the key is deleted.
+	Servers []string `json:"servers,omitempty"`
 }
 
 // systemVars change how programs are found or loaded: a file that sets them
@@ -510,6 +538,16 @@ func (r *Request) AuditFields() map[string]any {
 	}
 	if len(r.SystemVars) > 0 {
 		f["system_vars"] = r.SystemVars
+	}
+	if s := r.SSH; s != nil {
+		for k, v := range map[string]string{"server": s.Server, "ssh_user": s.User, "ssh_key": s.Key, "host_key": s.HostKey, "new_host_key": s.NewHostKey, "old_key": s.OldKey} {
+			if v != "" {
+				f[k] = v
+			}
+		}
+		if s.Addr != "" {
+			f["address"] = net.JoinHostPort(s.Addr, strconv.Itoa(s.Port))
+		}
 	}
 	return f
 }

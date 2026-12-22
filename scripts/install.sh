@@ -61,6 +61,23 @@ mv "$tmp/$bin" "$dir/$cmd"
 echo "Instalado em $dir/$cmd"
 "$dir/$cmd" version
 
+# ---- seção 42: atalho eg (doc 06 §42) ----
+# O mesmo comando com um nome curto: eg (eg-rc na instalação de teste). Só se o
+# nome estiver livre; um eg de outro programa fica como está. O link segue as
+# atualizações, e o Desinstalar tira só o do EnvGuard.
+atalho=eg
+[ "$cmd" = envguard ] || atalho=eg-rc
+if [ "$(readlink "$dir/$atalho" 2>/dev/null || :)" = "$cmd" ]; then
+  echo "Atalho: $atalho faz o mesmo que $cmd."
+elif [ -e "$dir/$atalho" ] || [ -L "$dir/$atalho" ] || command -v "$atalho" >/dev/null 2>&1; then
+  echo "O atalho $atalho não foi criado: já existe outro comando com esse nome. Use $cmd."
+elif ln -s "$cmd" "$dir/$atalho" 2>/dev/null; then
+  echo "Atalho: $atalho faz o mesmo que $cmd."
+else
+  echo "Aviso: não foi possível criar o atalho $atalho. Use $cmd."
+fi
+# ---- fim da seção 42 ----
+
 # ---- doc 06 §39.2: a janela do EnvGuard ----
 # Programa à parte (envguard-janela), ao lado do envguard. Sem ele, o EnvGuard
 # abre no Edge/Chrome ou no navegador padrão; por isso, uma falha aqui só avisa.

@@ -16,6 +16,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/sshkeys"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -127,6 +128,9 @@ func (a *App) vaultEntries(reg *registry.Registry, known map[string][]string) ma
 	out := map[string]int{}
 	for _, f := range files {
 		dir := path.Dir(f)
+		if sshkeys.InDir(f) {
+			continue // the SSH keys have their own tab
+		}
 		if dir == projects.OrganizeDir || strings.HasPrefix(dir, projects.OrganizeDir+"/") || dir == "." {
 			continue
 		}

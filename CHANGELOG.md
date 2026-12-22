@@ -2,6 +2,26 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.18 — ainda não publicada
+
+### O que mudou
+
+#### Novidades
+* **Chaves SSH no cofre.** Em Segredos → Chaves SSH, você cria uma chave que nunca vira arquivo ou traz uma que já usa. `envguard ssh servidor` conecta depois da sua aprovação, no computador ou no celular, que mostra o servidor, a chave e o comando. O EnvGuard também instala a chave nova no servidor e, depois do teste, tira a antiga (doc 06 §41).
+* **Menu Segredos.** Projetos virou Segredos, com as abas Projetos e Chaves SSH.
+* **Atalho `eg`.** O instalador cria `eg` como nome curto de `envguard`, se o nome estiver livre. Na instalação de teste, é `eg-rc` (doc 06 §42).
+
+#### Correções
+* O instalador do Windows não para mais quando o EnvGuard está aberto.
+* O endereço do retransmissor do celular é aceito sem `https://`, e o erro diz quando o worker não é o do EnvGuard.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.17. Para testar, prefira a instalação de teste.
+* `envguard ssh` precisa do OpenSSH 8.9 ou mais novo e ainda não serve para git, scp e VS Code.
+* No WSL, atualize também a instalação do WSL: cada lado tem a sua.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.18
+
 ## v0.5.0-rc.17 — 22/12/2026
 
 ### O que mudou

@@ -154,7 +154,7 @@ var retired = map[string]string{
 	"recovery":   "Configuração → Recuperação",
 	"vault":      "Cofre",
 	"log":        "Auditoria",
-	"encrypt":    "Projetos → Proteger",
+	"encrypt":    "Segredos → Projetos → Proteger",
 }
 
 type stringList []string
@@ -319,7 +319,7 @@ func (a *App) Main(args []string) int {
 		return 0
 	}
 	switch args[0] {
-	case "run", "edit", "init":
+	case "run", "edit", "init", "ssh":
 		if a.setupStillOpen() {
 			return 1
 		}
@@ -355,6 +355,8 @@ func (a *App) Main(args []string) int {
 		return a.cmdEncrypt(args[1:])
 	case "run":
 		return a.cmdRun(args[1:])
+	case "ssh":
+		return a.cmdSSH(args[1:])
 	case "check":
 		return a.cmdCheck(args[1:])
 	case "hook":
@@ -606,7 +608,7 @@ func (a *App) cmdInit(args []string) int {
 
 	target := arquivo + ".enc"
 	if _, err := os.Stat(a.at(target)); err == nil {
-		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use o EnvGuard: Projetos → Proteger (para levá-lo ao cofre: Projetos → Mover para o cofre)\n", target)
+		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use o EnvGuard: Segredos → Projetos → Proteger (para levá-lo ao cofre: Segredos → Projetos → Mover para o cofre)\n", target)
 		return 1
 	}
 	// Doc 05: by default the file goes to the vault, at the project's entry.
@@ -671,7 +673,7 @@ func (a *App) cmdInit(args []string) int {
 			if other := a.tagOwner(a.cwd(), t, filepath.Base(target)); other == "" {
 				tag = t
 			} else {
-				fmt.Fprintf(stderr, "aviso: a tag %s já é de %s; %s fica sem tag (troque no EnvGuard: Projetos → Trocar tag)\n", t, other, filepath.Base(target))
+				fmt.Fprintf(stderr, "aviso: a tag %s já é de %s; %s fica sem tag (troque no EnvGuard: Segredos → Projetos → Trocar tag)\n", t, other, filepath.Base(target))
 			}
 		}
 	}
@@ -984,7 +986,7 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 
@@ -1064,7 +1066,7 @@ func (a *App) cmdRun(args []string) int {
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
 		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": "valores sem cifra", "keys": plainKeys})
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Projetos → Proteger\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 	id, err := dev.AgeIdentity()
@@ -1077,6 +1079,12 @@ func (a *App) cmdRun(args []string) int {
 	if err != nil {
 		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
 		fmt.Fprintf(stderr, "erro ao decifrar valores: %v\n", err)
+		return 1
+	}
+
+	if hasSSHKey(kvs) {
+		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": sshNotEnv})
+		fmt.Fprintln(stderr, "erro: "+sshNotEnv)
 		return 1
 	}
 
@@ -1757,6 +1765,8 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "pasta retirada: " + folder
 		}
 		return ""
+	case "ssh":
+		return sshSummary(ev.Fields)
 	case "recovery_created":
 		return "chave de recuperação nova"
 	case "exited":
@@ -1821,10 +1831,21 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
 		"phone-add": "parear um celular", "phone-remove": "remover um celular",
+		"ssh": "conectar por SSH", "ssh-test": "testar a conexão", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar a chave antiga",
+		"ssh-host": "aceitar a nova identificação", "ssh-delete": "excluir a chave SSH",
 	}
 	s := labels[op]
 	if s == "" {
 		s = op
+	}
+	if strings.HasPrefix(op, "ssh") {
+		if n, _ := f["server"].(string); n != "" {
+			return s + " · " + n
+		}
+		if n, _ := f["ssh_key"].(string); n != "" {
+			return s + " · " + n
+		}
+		return s
 	}
 	if argv, ok := f["argv"].([]any); op == "config" && ok && len(argv) >= 2 && argv[0] == "vault" && argv[1] == "remote" {
 		return connectVaultLabel

@@ -102,6 +102,9 @@ O EnvGuard garante que **nenhum processo recebe os segredos pelo EnvGuard sem qu
 | `envguard init` | Abre "Proteger um projeto" no EnvGuard, para a pasta atual |
 | `envguard run [tag] -- <cmd>` | Pede aprovação e roda o comando com os segredos (do arquivo com a tag, como `dev`; sem tag, do arquivo marcado como padrão da pasta em Projetos, senão do `.env.enc`) |
 | `envguard edit [tag]` | Editor visual dos valores, após aprovação |
+| `envguard ssh [servidor] [-- <cmd>]` | Conecta num servidor com uma chave SSH do cofre, depois da sua aprovação; sem servidor, lista os cadastrados |
+
+`eg` é um atalho de `envguard`, criado pelo instalador quando o nome está livre.
 | `envguard check` / `hook` | Usados pelo git (pre-commit) e pela CI |
 
 O resto (cofre, outros computadores, recuperação, auditoria, exportação, atualização, desinstalação) fica no EnvGuard.

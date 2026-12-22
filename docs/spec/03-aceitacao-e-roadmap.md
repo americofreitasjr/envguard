@@ -329,18 +329,19 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T241 | A tela do QR troca o código antes de vencer; um código lido vale até o fim dos seus 5 minutos (doc 06 §40.3) | implementado (22/12/2026) |
 | T242 | O pedido fica no tópico do celular, é apagado ao ser lido e aparece no app sem aviso (doc 06 §40.3, R43) | implementado (22/12/2026) |
 | T243 | Nenhum texto chama o app autenticador de "app do celular" (doc 06 §40.3) | implementado (22/12/2026) |
-| T244 | Criar e trazer chaves (OpenSSH e PEM, com e sem senha) grava só a versão cifrada; a privada e a senha não aparecem em tela, saída, log, auditoria ou arquivo temporário (doc 06 §41.2) | aprovado, não implementado (22/12/2026) |
-| T245 | `envguard ssh` conecta a um servidor de teste; negado ou vencido, nenhuma assinatura acontece e o `ssh` não inicia (doc 06 §41.4) | aprovado, não implementado (22/12/2026) |
-| T246 | O agente recusa servidor, sessão, usuário ou chave diferentes do aprovado, segunda assinatura, prazo vencido e pedido sem `session-bind` (doc 06 §41.4, R44) | aprovado, não implementado (22/12/2026) |
-| T247 | O agente recusa outro processo do mesmo usuário e fecha depois do login, inclusive com Ctrl+C (doc 06 §41.4, R44) | aprovado, não implementado (22/12/2026) |
-| T248 | Um `~/.ssh/config` hostil (`ProxyCommand`, `LocalCommand`, `Match exec`) não executa nada, nem na sugestão nem na conexão (doc 06 §41.3, §41.4) | aprovado, não implementado (22/12/2026) |
-| T249 | Identificação diferente da salva para antes da aprovação; aceitar a nova pede aprovação (doc 06 §41.3, R45) | aprovado, não implementado (22/12/2026) |
-| T250 | `ssh.json` alterado ou sem assinatura não conecta; servidor gravado por outro computador é destacado na primeira aprovação (doc 06 §41.3, R45) | aprovado, não implementado (22/12/2026) |
-| T251 | A aprovação e o celular mostram servidor, usuário e comando exato ou sessão aberta; a janela sem reautenticação não vale (doc 06 §41.5, R46) | aprovado, não implementado (22/12/2026) |
-| T252 | O arquivo original só é apagado a pedido e depois de um teste que deu certo; é recusado se o git do cofre usa a chave (doc 06 §41.2, §41.7, R47) | aprovado, não implementado (22/12/2026) |
-| T253 | As chaves SSH acompanham dar e tirar acesso, recuperação, exportação e sincronização (doc 06 §41.2) | aprovado, não implementado (22/12/2026) |
-| T254 | **Instalar no servidor** acrescenta só a chave nova, sem repetir nem mudar outras linhas; nome de chave hostil não altera o comando remoto (doc 06 §41.2.1, R48) | aprovado, não implementado (22/12/2026) |
-| T255 | Se o teste da chave nova falha, a antiga não é removida; tirar a antiga pede outra aprovação, entra com a nova e apaga só aquela linha (doc 06 §41.2.1, R48) | aprovado, não implementado (22/12/2026) |
+| T244 | Criar e trazer chaves (OpenSSH e PEM, com e sem senha) grava só a versão cifrada; a privada e a senha não aparecem em tela, saída, log, auditoria ou arquivo temporário (doc 06 §41.2) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T245 | `envguard ssh` conecta a um servidor de teste; negado ou vencido, nenhuma assinatura acontece e o `ssh` não inicia (doc 06 §41.4) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T246 | O agente recusa servidor, sessão, usuário ou chave diferentes do aprovado, segunda assinatura, prazo vencido e pedido sem `session-bind` (doc 06 §41.4, R44) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T247 | O agente recusa outro processo do mesmo usuário e fecha depois do login, inclusive com Ctrl+C (doc 06 §41.4, R44) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T248 | Um `~/.ssh/config` hostil (`ProxyCommand`, `LocalCommand`, `Match exec`) não executa nada, nem na sugestão nem na conexão (doc 06 §41.3, §41.4) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T249 | Identificação diferente da salva para antes da aprovação; aceitar a nova pede aprovação (doc 06 §41.3, R45) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T250 | `ssh.json` alterado ou sem assinatura não conecta; servidor gravado por outro computador é destacado na primeira aprovação (doc 06 §41.3, R45) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T251 | A aprovação e o celular mostram servidor, usuário e comando exato ou sessão aberta; a janela sem reautenticação não vale (doc 06 §41.5, R46) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T252 | O arquivo original só é apagado a pedido e depois de um teste que deu certo; é recusado se o git do cofre usa a chave (doc 06 §41.2, §41.7, R47) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T253 | As chaves SSH acompanham dar e tirar acesso, recuperação, exportação e sincronização (doc 06 §41.2) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T254 | **Instalar no servidor** acrescenta só a chave nova, sem repetir nem mudar outras linhas; nome de chave hostil não altera o comando remoto (doc 06 §41.2.1, R48) | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
+| T255 | Se o teste da chave nova falha, a antiga não é removida; tirar a antiga pede outra aprovação, entra com a nova e apaga só aquela linha (doc 06 §41.2.1, R48) | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
+| T256 | O atalho `eg` só é criado com o nome livre; o `eg` de outro programa não é trocado nem apagado; atualizar e desinstalar seguem só o do EnvGuard (doc 06 §42) | implementado (22/12/2026), passa no Linux e no Windows |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

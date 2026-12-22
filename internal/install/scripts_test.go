@@ -229,7 +229,115 @@ func TestInstallPs1ReplacesRunningProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(src)
-	if strings.Contains(s, "Move-Item -Force (Join-Path $tmp") || strings.Count(s, "Install-Bin (Join-Path $tmp") != 3 || !strings.Contains(s, "'.old.exe'") {
+	if strings.Contains(s, "Move-Item -Force (Join-Path $tmp") || strings.Count(s, "Install-Bin (Join-Path $tmp") != 4 || !strings.Contains(s, "'.old.exe'") {
 		t.Fatal("install.ps1 deveria instalar cada programa pelo Install-Bin, que renomeia o que está em uso")
+	}
+}
+
+// T256 (install.sh, doc 06 §42): the short command eg is a link made only
+// when the name is free; another program's eg stays as it is, in the folder
+// or elsewhere on the PATH; installing again keeps EnvGuard's own; the test
+// installation uses eg-rc.
+func TestT256InstallShShortcut(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, j := strings.Index(string(src), "# ---- seção 42"), strings.Index(string(src), "# ---- fim da seção 42 ----")
+	if i < 0 || j < i {
+		t.Fatal("install.sh sem o bloco da seção 42")
+	}
+	run := func(dir, cmd, path string) string {
+		t.Helper()
+		c := exec.Command("sh", "-c", "set -eu\ncmd="+cmd+"\ndir='"+dir+"'\n"+string(src[i:j]))
+		c.Env = []string{"PATH=" + path + "/usr/bin:/bin"}
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	link := func(p string) string { s, _ := os.Readlink(p); return s }
+
+	dir := t.TempDir()
+	for range 2 { // the second time, it is already there
+		if out := run(dir, "envguard", dir+":"); !strings.Contains(out, "eg faz o mesmo que envguard") || link(filepath.Join(dir, "eg")) != "envguard" {
+			t.Fatalf("atalho livre: %q", out)
+		}
+	}
+	if out := run(dir, "envguard-rc", ""); !strings.Contains(out, "eg-rc faz o mesmo") || link(filepath.Join(dir, "eg-rc")) != "envguard-rc" || link(filepath.Join(dir, "eg")) != "envguard" {
+		t.Fatalf("instalação de teste: %q", out)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "eg"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out := run(other, "envguard", ""); !strings.Contains(out, "não foi criado") {
+		t.Fatalf("eg de outro programa na pasta: %q", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(other, "eg")); string(b) != "#!/bin/sh\n" {
+		t.Fatal("o eg de outro programa mudou")
+	}
+	clean := t.TempDir()
+	if out := run(clean, "envguard", other+":"); !strings.Contains(out, "não foi criado") {
+		t.Fatalf("eg em outra pasta do PATH: %q", out)
+	}
+	if _, err := os.Lstat(filepath.Join(clean, "eg")); err == nil {
+		t.Fatal("criou eg com o nome em uso")
+	}
+}
+
+// T256 (install.ps1): the same rules on Windows, where eg.exe is a copy.
+// Runs the real block with Windows PowerShell.
+func TestT256InstallPs1Shortcut(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("PowerShell do Windows")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.ps1"))
+	if err != nil {
+		t.Skip("sem o código-fonte ao lado do teste")
+	}
+	s := string(src)
+	f, g := strings.Index(s, "  function Install-Bin"), strings.Index(s, "  $target = Join-Path $dir")
+	i, j := strings.Index(s, "  # ---- secao 42"), strings.Index(s, "  # ---- fim da secao 42")
+	if f < 0 || g < f || i < 0 || j < i {
+		t.Fatal("install.ps1 sem o bloco da secao 42")
+	}
+	run := func(dir, content, path string) string {
+		t.Helper()
+		tmp := t.TempDir()
+		if err := os.WriteFile(filepath.Join(tmp, "novo.exe"), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		script := "$ErrorActionPreference='Stop'\n$tmp='" + tmp + "'\n$dir='" + dir + "'\n$bin='novo.exe'\n$cmd='envguard'\n$env:Path='" + path + ";'+$env:SystemRoot+'\\System32'\n" +
+			s[f:g] + "  $target = Join-Path $dir \"$cmd.exe\"\n" + s[i:j] + "  Install-Bin (Join-Path $tmp $bin) $target\n"
+		file := filepath.Join(tmp, "bloco.ps1")
+		if err := os.WriteFile(file, []byte(script), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	read := func(p string) string { b, _ := os.ReadFile(p); return string(b) }
+	dir := t.TempDir()
+	for _, v := range []string{"v1", "v2"} { // the second one updates its own copy
+		if out := run(dir, v, dir); read(filepath.Join(dir, "eg.exe")) != v || read(filepath.Join(dir, "envguard.exe")) != v {
+			t.Fatalf("%s: %s", v, out)
+		}
+	}
+	other := t.TempDir()
+	_ = os.WriteFile(filepath.Join(other, "eg.exe"), []byte("outro"), 0o755)
+	if out := run(other, "v1", ""); read(filepath.Join(other, "eg.exe")) != "outro" || !strings.Contains(out, "nao foi criado") {
+		t.Fatalf("eg de outro programa na pasta: %s", out)
+	}
+	clean := t.TempDir()
+	if out := run(clean, "v1", other); read(filepath.Join(clean, "eg.exe")) != "" || !strings.Contains(out, "nao foi criado") {
+		t.Fatalf("eg em outra pasta do PATH: %s", out)
 	}
 }

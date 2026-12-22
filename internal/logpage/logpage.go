@@ -106,6 +106,7 @@ var typeLabels = map[string]string{
 	"uninstalled":      "desinstalado",
 	"original_removed": "original apagado",
 	"reverted":         "desfeito",
+	"ssh":              "chave SSH",
 }
 
 // fieldLabels names the audit fields in the details (achado A9 do manual);
@@ -137,6 +138,9 @@ var fieldLabels = map[string]string{
 	// achado novo 35
 	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",
 	"passkey_kind": "tipo da passkey",
+	// chaves SSH (doc 06 §41)
+	"server": "servidor", "server_id": "servidor (identificador)", "ssh_user": "usuário no servidor", "address": "endereço", "ssh_key": "chave SSH", "key_id": "chave (identificador)", "public": "chave pública",
+	"host_key": "identificação do servidor", "new_host_key": "identificação nova", "old_key": "chave antiga", "old_public": "chave pública antiga", "ok": "deu certo", "servers": "servidores", "login": "login",
 }
 
 // projectOnlyFields are the fields of a request that describe the command
@@ -158,6 +162,7 @@ var opLabels = map[string]string{
 	"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "projects": "gravar as pastas de novo",
+	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",
 }
 
 // keyValueLabels names, by field, values written in English (achado novo 35).
@@ -174,6 +179,8 @@ var actionLabels = map[string]string{
 	"link": "ligar pasta", "recover": "recuperar o computador", "recovery": "nova chave de recuperação",
 	"migrate": "migrar projetos", "rename": "renomear", "join": "juntar projetos", "add_folder": "pasta adicionada",
 	"remove_folder": "pasta removida", "resign": "gravar de novo",
+	"ssh_created": "chave criada", "ssh_brought": "chave trazida", "ssh_deleted": "chave excluída", "ssh_file_deleted": "arquivo da chave apagado", "ssh_server": "servidor cadastrado", "ssh_server_removed": "servidor removido",
+	"ssh_tested": "conexão testada", "ssh_installed": "chave instalada no servidor", "ssh_old_removed": "chave antiga tirada do servidor", "ssh_host": "nova identificação aceita",
 }
 
 // valueLabels names other values written in English.
@@ -398,7 +405,7 @@ func (s *Server) row(ev audit.Event) row {
 	// only for run and edit: for the operations of the home they are the
 	// internal arguments (achado do teste da rc.14).
 	op, _ := ev.Fields["op"].(string)
-	homeOp := op != "" && op != "run" && op != "edit"
+	homeOp := op != "" && op != "run" && op != "edit" && op != "ssh"
 	for _, k := range keys {
 		if homeOp && projectOnlyFields[k] {
 			continue

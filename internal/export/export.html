@@ -54,7 +54,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 </section>
 <section>
 <div class="label">FORMATO</div>
-<label class="opt"><input type="radio" name="formato" value="cifrado"{{if not .Plain}} checked{{end}}><div><b>Cifrado com senha (recomendado)</b><span>Nada fica legível no disco. Para usar, envie o arquivo pelo EnvGuard (Projetos → Enviar arquivos) e digite a senha; quem não usa o EnvGuard abre com <code>age -d</code>.</span></div></label>
+<label class="opt"><input type="radio" name="formato" value="cifrado"{{if not .Plain}} checked{{end}}><div><b>Cifrado com senha (recomendado)</b><span>Nada fica legível no disco. Para usar, envie o arquivo pelo EnvGuard (Segredos → Projetos → Enviar arquivos) e digite a senha; quem não usa o EnvGuard abre com <code>age -d</code>.</span></div></label>
 <div class="fields">
 <label>Senha<input type="password" name="senha" minlength="{{.Min}}" autocomplete="new-password"{{if .Generated}} value="{{.Generated}}"{{end}}{{if and (not .Plain) (not .Generated)}} autofocus{{end}}></label>
 <label>Repita a senha<input type="password" name="senha2" minlength="{{.Min}}" autocomplete="new-password"{{if .Generated}} value="{{.Generated}}"{{end}}></label>
