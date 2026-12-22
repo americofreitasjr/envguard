@@ -15,7 +15,13 @@ cgo=1
 case "$os" in
   windows) cgo=0; ldflags="$ldflags -H windowsgui" ;;
   linux) tags="$tags,webkit2_41" ;;
-  darwin) ;;
+  darwin)
+    # O runner do macOS é ARM: para o Intel (amd64), o clang precisa da
+    # arquitetura certa, senão o link mistura as duas.
+    case "$arch" in
+      amd64) export CC="clang -arch x86_64" CGO_CFLAGS="-arch x86_64" CGO_LDFLAGS="-arch x86_64" ;;
+      arm64) export CC="clang -arch arm64" ;;
+    esac ;;
   *) echo "sistema não suportado: $os" >&2; exit 2 ;;
 esac
 case "$out" in /*) ;; *) out="$(pwd)/$out" ;; esac

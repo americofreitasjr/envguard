@@ -121,14 +121,16 @@ func TestOpenWindowProgramFirst(t *testing.T) {
 	start := func(p string, args []string, _ func()) error { started = append([]string{p}, args...); return nil }
 	fallback := func(string) error { return nil }
 
-	s := fake("linux", false, "/opt/eg/envguard-janela", "google-chrome")
+	// The paths of this system: on Windows, filepath writes them with "\".
+	prog := filepath.Join("/opt", "eg", "envguard-janela")
+	s := fake("linux", false, prog, "google-chrome")
 	s.home = func() (string, error) { return home, nil }
-	s.exe = func() (string, error) { return "/opt/eg/envguard", nil }
+	s.exe = func() (string, error) { return filepath.Join("/opt", "eg", "envguard"), nil }
 	var warn bytes.Buffer
 	if err := s.open("http://127.0.0.1:4317/?t=a", Options{Warn: &warn}, start, fallback); err != nil {
 		t.Fatal(err)
 	}
-	if len(started) < 3 || started[0] != "/opt/eg/envguard-janela" || started[1] != "--url" || !strings.Contains(started[2], "janela=1") || warn.Len() != 0 || FellBack() {
+	if len(started) < 3 || started[0] != prog || started[1] != "--url" || !strings.Contains(started[2], "janela=1") || warn.Len() != 0 || FellBack() {
 		t.Fatalf("janela: %q aviso=%q", started, warn.String())
 	}
 	if b, ok := s.findAll(); !ok || b.Name != WindowName {
@@ -152,7 +154,7 @@ func TestOpenWindowProgramFirst(t *testing.T) {
 	}
 
 	started = nil
-	w := fake("linux", true, "/opt/eg/envguard-janela", wslEdge)
+	w := fake("linux", true, prog, wslEdge)
 	w.exe = s.exe
 	dir := t.TempDir()
 	w.toUnix = func(string) (string, error) { return filepath.Join(dir, "navegador"), nil }
