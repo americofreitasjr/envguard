@@ -323,6 +323,12 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T235 | Só a assinatura do pedido aberto aprova; outro pedido, outra origem ou resposta sem assinatura não aprovam; "Não fui eu" nega; sem resposta, expira e nada é liberado (doc 06 §39.5, R41) | `TestT235Ask`, `TestT235PhoneAsk`, `TestPhonePairAndApprove` |
 | T236 | A página do computador mostra o celular como método, segue a decisão dele e só chama o celular quando ele é o método mostrado ou escolhido (doc 06 §39.5) | `TestT236PhoneOnApprovalPage`, `TestT236PhoneOnlyWhenChosen` |
 | T237 | O pareamento confere que a página do celular publicada é a desta versão; o app do celular segue as regras das páginas locais (doc 06 §39.5, R40) | `TestT237PageIntegrity`, `TestPhoneAppRules` |
+| T238 | O app do celular só aceita QR com o endereço da página e extrai retransmissor e código; o leitor de QR entra na conferência da página (doc 06 §40.2) | proposta |
+| T239 | Setup com Celular pareia sem aprovação prévia, grava o método `celular` e segue para o passo 2 (doc 06 §40.3) | proposta |
+| T240 | Com o método `celular`, `run` e mudanças de configuração são aprovados pelo celular; a página tem **Mandar de novo** (doc 06 §40.3) | proposta |
+| T241 | A tela do QR troca o código antes de vencer; um código lido vale até o fim dos seus 5 minutos (doc 06 §40.3) | proposta |
+| T242 | O pedido fica no tópico do celular, é apagado ao ser lido e aparece no app sem aviso (doc 06 §40.3, R43) | proposta |
+| T243 | Nenhum texto chama o app autenticador de "app do celular" (doc 06 §40.3) | proposta |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

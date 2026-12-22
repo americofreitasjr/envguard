@@ -2133,3 +2133,71 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 ### 39.9 Telas
 
 Página `#27 · App EnvGuard: janela própria, aprovação simples e celular` no Figma (desenhada em 21/12/2026): app com a janela própria; página de aprovação com um botão; "Usar outro método"; Configuração → Como aprovar (padrão e celular, com QR); tela do pedido no celular; telas do primeiro pareamento no celular.
+
+## 40. Celular sem atrito: o app lê o QR e o celular entra no setup (issue #32)
+
+Achado do autor no teste da rc.16: o setup dizia "Escaneie o código com o app do seu celular" (o app autenticador); ele abriu o app do EnvGuard no celular, que só pareava, e usou a câmera do iPhone, que abriu o app Senhas. Pedido: o app do celular oferece **Ler o QR** e resolve o resto, sem curva de aprendizado; o celular pode ser o método já no setup.
+
+### 40.1 Jornada simulada (pessoa nova, Windows e iPhone)
+
+Feita por escrito antes das telas, procurando o que a pessoa faria por instinto, nomes que colidem, prazos que vencem no meio e becos sem saída. Cada atrito achado vira uma regra das seções seguintes (entre colchetes).
+
+1. Instala no Windows; o setup abre na janela do EnvGuard. "Como você vai aprovar": **Celular** (recomendado), **App autenticador**, **Login Google**. Escolhe Celular.
+2. O setup pede o retransmissor. *Atrito:* nas versões de teste, criar o worker na Cloudflare. Aceito nas RCs; some na versão final com o retransmissor comum (decisão 88) [§40.4].
+3. O setup mostra o QR: "Aponte a câmera do celular". A pessoa ainda não tem o app: a câmera do iPhone abre o Safari na página do EnvGuard, que ensina a instalar. *Atrito:* depois de instalar, ela precisa ler o QR de novo, agora pelo app (o Safari e o app não dividem dados no iPhone). A página do Safari diz isso com clareza: "Abra o EnvGuard pelo ícone novo e toque em **Ler o QR**. O QR continua na tela do computador." [§40.2]
+4. Instalar e voltar leva minutos. *Atrito:* o código vencia em 5 minutos e a pessoa voltaria a um QR morto. O computador troca o QR sozinho antes de vencer, enquanto espera, sem a pessoa fazer nada [§40.3].
+5. Abre o app pelo ícone: a tela inicial tem um botão só, **Ler o QR**. A câmera abre dentro do app; ao ler, vai direto para "Parear com NOTE-ANA?". *Atrito evitado:* nada de digitar retransmissor ou código; "Digitar o código" fica como link pequeno, para câmera negada [§40.2].
+6. **Parear** pede Face ID; em seguida, **Ligar os avisos** pede a permissão de avisos (o iPhone exige um toque para cada uma). A tela mostra os dois passos com marca de feito, para não parecer que travou [§40.2].
+7. O computador diz "Celular pareado" e segue para o passo 2 do setup, sem clique.
+8. Primeiro `envguard run`: chega o aviso; tocar abre o app no pedido; **Aprovar** com Face ID; o terminal segue. *Atrito:* se o aviso não chegar (modo foco, avisos desligados), com o celular como único método não há "outro método" na página. Regras: a página do computador tem **Mandar de novo**; abrir o app pelo ícone mostra o pedido mesmo sem aviso, porque o computador também o deixa no retransmissor, num tópico do celular [§40.3].
+9. Segundo computador (ou o WSL): o app já pareado mostra "Nenhum pedido agora" com **Parear outro computador**, que abre a câmera direto.
+10. Celular perdido, sendo o único método: a chave de recuperação abre os segredos; o Início sugere, logo depois do setup, cadastrar também a passkey deste computador como reserva [§40.3].
+11. *Colisão de nomes:* "app do celular" passa a ser só o app do EnvGuard; o código de 6 dígitos é sempre "app autenticador", com exemplos (Google Authenticator, Microsoft Authenticator, Senhas do iPhone) [§40.3].
+
+### 40.2 O app do celular lê o QR
+
+- **Tela inicial sem pareamento:** o logo, "Parear com o computador", um botão **Ler o QR** e, embaixo, o link **Digitar o código**.
+- **Ler o QR:** a câmera abre em tela cheia dentro do app, com uma moldura e **Cancelar**. O leitor de QR é uma biblioteca em JavaScript embutida na página (jsQR, Apache-2.0), também no iPhone, onde a página não tem leitor próprio; onde houver `BarcodeDetector`, ele é usado primeiro. O QR traz o endereço da página com o retransmissor e o código depois do `#`; o app só aceita QR desse endereço.
+- **Câmera negada:** "Sem acesso à câmera. Permita em Ajustes → EnvGuard, ou digite o código." e os campos aparecem.
+- **Pareamento:** "Parear com NOTE-ANA?" com dois passos numerados, **1 · Criar a chave (Face ID)** e **2 · Ligar os avisos**; cada um fica com marca de feito; o botão muda de "Parear" para "Ligar os avisos".
+- **Safari (antes de instalar):** "Instale o EnvGuard na tela de início" com os passos do iPhone e do Android e, no fim, "Depois, abra o EnvGuard pelo ícone novo e toque em **Ler o QR**. O QR continua na tela do computador." O código digitável aparece menor, como alternativa.
+
+### 40.3 O celular no setup e o que muda no computador
+
+- **Setup, passo 1:** três opções, nesta ordem: **Celular** (Recomendado: "O pedido chega como aviso no celular; você aprova com o rosto ou a digital."), **App autenticador** ("Código de 6 dígitos de um app como Google Authenticator, Microsoft Authenticator ou Senhas do iPhone.") e **Login Google**.
+- **Celular no setup:** campo **Retransmissor** (com o mesmo passo a passo da Configuração, recolhido) e **Continuar**; depois, a tela do QR, igual à da Configuração, que espera o celular e segue sozinha. O setup é a primeira configuração, então o pareamento não pede aprovação (como o cadastro do código no setup de hoje).
+- **Método "celular":** o arquivo do computador guarda o método `celular`. A aprovação é a página com o celular; mudanças de configuração, que sempre autenticam, aceitam o celular (é uma passkey com verificação do usuário). Sem passkey e sem outro celular, a página não tem "Usar outro método"; tem **Mandar de novo**.
+- **QR que não vence:** enquanto a tela do QR estiver aberta, o computador gera outro código um pouco antes de o atual vencer e troca o QR na tela; o código lido e ainda não respondido continua valendo até o fim dos 5 minutos dele.
+- **Pedido sem aviso:** além do aviso, o computador deixa o pedido no retransmissor, num tópico de cada celular (derivado do ID da passkey dele, sem dado da pessoa); o app, ao abrir, busca nesse tópico. O pedido continua só com operação, projeto, ambiente e computador.
+- **Reserva:** com o celular como único método, o Início mostra "Se perder o celular, só a chave de recuperação abre os segredos. Cadastre também a passkey deste computador." com **Cadastrar** (aprovado pelo celular).
+- **Textos:** "app do celular" deixa de ser usado para o app autenticador em todo o produto; `TestNoJargonInUserText` passa a conferir.
+
+### 40.4 Retransmissor
+
+Decisão do autor (22/12/2026): nas versões de teste, cada pessoa usa o seu retransmissor, criado na Cloudflare pelo passo a passo; antes da versão final, o EnvGuard passa a usar um retransmissor comum a todos os usuários, e o campo some do setup e da Configuração (fica em "Avançado", para quem quiser o próprio). Revisa "sem servidor" só para o retransmissor, que não guarda valor nem aprova (R41). Especificado à parte, antes da saída do beta.
+
+### 40.5 Riscos (doc 01)
+
+- **R40** passa a incluir o leitor de QR embutido: é um arquivo da página como os outros e entra na conferência do pareamento.
+- **R42 · Celular como único método.** Perder o celular, ou o retransmissor fora do ar, impede aprovar. Mitigação: chave de recuperação obrigatória no setup; sugestão de reserva (passkey deste computador ou outro celular); **Mandar de novo** e o pedido buscado pelo app quando o aviso falha. Residual: sem reserva, celular perdido exige a chave de recuperação.
+- **R43 · Pedido no tópico do celular.** Quem souber o tópico lê operação, projeto, ambiente e nome do computador (nunca valores) por até 5 minutos. Mitigação: tópico derivado do ID da passkey (que só o computador e o celular conhecem), mensagem apagada ao ser lida.
+
+### 40.6 Testes (doc 03)
+
+- **T238:** o app só aceita QR com o endereço da página e extrai retransmissor e código; o leitor está entre os arquivos conferidos no pareamento.
+- **T239:** o setup com Celular pareia sem aprovação prévia, grava o método `celular` e segue para o passo 2; sem o celular, o setup não avança.
+- **T240:** com o método `celular`, `run` e mudanças de configuração são aprovados pelo celular; a página tem **Mandar de novo** e não tem "Usar outro método" sem outra opção.
+- **T241:** a tela do QR troca o código antes de vencer; um código lido continua valendo até o fim dos seus 5 minutos.
+- **T242:** o pedido fica no tópico do celular e é apagado ao ser lido; o app mostra pedido aberto sem aviso.
+- **T243:** nenhum texto chama o app autenticador de "app do celular".
+
+### 40.7 Decisões
+
+- **87.** O app do celular lê o QR com um leitor embutido (jsQR), e Ler o QR é o botão principal. Recomendado: **sim**.
+- **88.** Retransmissor comum a todos antes da versão final; nas RCs, o de cada pessoa (§40.4). **Decidido pelo autor em 22/12/2026.**
+- **89.** Celular como método do setup, recomendado, com o código e o Google como opções (§40.3). Recomendado: **sim**.
+- **90.** O computador deixa o pedido também no tópico do celular, para o app achar sem aviso (§40.3). Recomendado: **sim**.
+
+### 40.8 Telas
+
+Página `#32 · Celular sem atrito: o app lê o QR e o celular entra no setup` no Figma.
