@@ -31,6 +31,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # O GitHub às vezes não acha máquina macOS em 15 minutos ("not acquired").
+    # Por enquanto, o teste do macOS não segura o release: a falha aparece no
+    # job, e as janelas do macOS continuam obrigatórias.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
