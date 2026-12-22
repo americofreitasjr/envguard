@@ -145,6 +145,7 @@ Itens que a bateria achou e que pedem decisão do autor antes de mudar.
 | Atrito | O que muda |
 |---|---|
 | Depois de aprovar um `run`, o terminal não diz nada; só a negação aparece. | Linha "EnvGuard: aprovado. Rodando … com N variáveis de …" (issue #31, T218). |
+| A página de aprovação mostra todos os métodos de uma vez (passkey com Windows Hello, código do app autenticador, e o celular viria a seguir), além dos detalhes do pedido: muita leitura para uma confirmação. | Padrão de mercado: só o método padrão, escolhido na Configuração, com um botão. "Usar outro método" leva a uma tela com os métodos disponíveis. Detalhes do pedido continuam recolhidos. Entra no refinamento da leva Wails + celular (decisão do autor, 21/12/2026). |
 | No teste da aprovação pelo celular (S13), o autor aprovou sem conferir o código de conferência. | O celular mostra operação, projeto e computador, ou pede que se toque no código certo entre três (a decidir no S13). |
 | Com a ligação do WSL com o Windows caída, `envguard` diz que abriu a janela, mas nada abre. | Avisar que não abriu, mostrar o endereço e sugerir `wsl --shutdown` (a decidir). |
 
