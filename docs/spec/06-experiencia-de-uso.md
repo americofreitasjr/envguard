@@ -2037,7 +2037,7 @@ O teste da rc.14 em ambiente isolado (três áreas, dados fictícios) achou trê
 
 ## 39. App EnvGuard: janela própria nos três sistemas, aprovação simples e celular (issues #27 e #19)
 
-Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de duas impressões do autor. **Para aprovar.** Revisa três decisões do doc `02`: "sem app desktop", "sem servidor" e "aprovação na página local". Riscos novos R39–R41 no doc 01; testes T219–T236 no doc 03.
+Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de duas impressões do autor. **Aprovada pelo autor em 21/12/2026 (decisões 80–85).** Revisa três decisões do doc `02`: "sem app desktop", "sem servidor" e "aprovação na página local". Riscos novos R39–R41 no doc 01; testes T219–T236 no doc 03.
 
 ### 39.1 Não existe mais "home": existe o app
 
@@ -2096,7 +2096,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 - **T231–T233 (§39.4):** a página mostra só o método padrão; "Usar outro método" lista os configurados; padrão indisponível abre na lista.
 - **T234–T236 (§39.5):** pareamento só com aprovação; assinatura de outro pedido é recusada; sem resposta, o pedido expira e nada é liberado.
 
-### 39.8 Decisões (para aprovar)
+### 39.8 Decisões (aprovadas em 21/12/2026)
 
 - **80.** "home" sai dos textos; o EnvGuard é um app; o comando vira `envguard app` e `envguard home` sai de vez, sem aviso, por ser beta (§39.1, decisão do autor). Recomendado: **sim**.
 - **81.** Janela própria com Wails nos três sistemas, sem ponte com o Go (§39.2). Aprovado pelo autor no S13; falta aprovar os detalhes.
