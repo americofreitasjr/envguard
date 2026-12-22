@@ -117,6 +117,34 @@ O que o caminho ensinou:
 
 O Wails resolve pouco que o modo app de hoje não resolva, a um custo alto. O celular tem o ganho que nada mais tem (um agente no computador não alcança o celular), mas depende do B2. Se o B2 passar, a recomendação provável é investir no celular e deixar o Wails; se não passar, nenhum dos dois agora.
 
+## Recomendação (21/12/2026)
+
+A hipótese de partida errou na metade. A dúvida B2 passou: a passkey funciona no app da Tela de Início. E o Wails resolve uma falha real que o modo app de hoje não resolve: com a ligação WSL→Windows caída, o `envguard` do WSL não abre nada e diz que abriu. Recomendo os dois, em ordem, e **as duas decisões são do autor**, porque reabrem decisões do doc `02`.
+
+### 1. App desktop no Windows com Wails (#27): sim, primeiro
+
+- **O que é:** um app no Windows (o `envguardw.exe` passa a ser Wails, sem console). Ele abre a home do Windows e a do WSL, cada uma na sua janela, e as páginas de aprovação.
+- **WSL:** o `envguard` do WSL para de abrir janela no Windows. Ele avisa o app do Windows pela rede local (porta fixa de controle, com chave e assinatura como no `home --fechar`) ou, se o app não está aberto, mostra o endereço no terminal. É o caminho que o P1b provou e não depende da ligação WSL→Windows.
+- **Linux e macOS:** continuam com a janela do navegador (modo app). O Wails exige CGO e WebKit nesses sistemas, e o ganho lá é pequeno. Revisar depois.
+- **Segurança:** as páginas continuam servidas em `127.0.0.1` com token, e a página não enxerga nada do Wails (P1). O programa nunca expõe funções do Go à página. Falta confirmar que o Wails ignora mensagens de `chrome.webview.postMessage` vindas de outra origem.
+- **Decisão que muda:** "sem app desktop" (doc `02`). A dependência nova é `github.com/wailsapp/wails/v2`, só no build do Windows.
+- **Custo:** 2 a 3 RCs. Precisa de spec (doc 06), Figma, testes e o teste do autor com a ligação WSL→Windows caída.
+
+### 2. Aprovar pelo celular (#19): sim, depois, como opção
+
+- **O que é:** um quarto método de aprovação, opcional. O aviso chega no celular, e a pessoa aprova com Face ID numa passkey do celular, que assina o hash do pedido.
+- **Retransmissor:** é obrigatório, porque nenhum serviço público aceitou pedidos do navegador. Para não haver servidor do EnvGuard, cada pessoa publica o seu (um worker gratuito na conta dela, criado pela home com um passo a passo). O retransmissor vê só a inscrição de aviso e assinaturas. Ele não consegue aprovar nada, mas pode atrasar ou perder uma aprovação: nesse caso, o pedido expira e nada é liberado.
+- **Página do celular:** servida pelo GitHub Pages do projeto. Ela vira código que aprova, então uma página adulterada é um risco novo e precisa de R novo e mitigação (versão fixada e conferida, ou a página gerada pela instalação).
+- **Pareamento:** por QR mostrado na home (desafio aleatório), não por código de 6 caracteres.
+- **Tela do pedido:** mostra operação, projeto e computador. O autor aprovou sem conferir o código, então comparar um código não protege. A alternativa é tocar no código certo entre três.
+- **Decisões que mudam:** "sem servidor" e "aprovação na página local" (doc 01 §10, doc 02). A dependência nova é `github.com/SherClockHolmes/webpush-go`.
+- **Custo:** alto, 3 RCs ou mais, depois do item 1.
+
+### O que fica para fechar o spike
+
+- Decisão do autor nos dois itens acima.
+- Depois da decisão, apagar o repositório público `envguard-s13` e o worker `envguard-s13-relay`, que só existem para o teste.
+
 ## Fontes
 
 - WebKit, [Web Push for Web Apps on iOS and iPadOS](https://webkit.org/?p=13878).
