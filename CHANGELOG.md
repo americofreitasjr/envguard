@@ -2,6 +2,28 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.17 — 22/12/2026
+
+### O que mudou
+
+#### Novidades
+* **O celular lê o QR sozinho.** O app do EnvGuard no celular abre em "Parear com o computador", com **Ler o QR**. A câmera abre dentro do app, também no iPhone, e o pareamento mostra dois passos: criar a chave e ligar os avisos (doc 06 §40.2).
+* **Celular já no setup.** Na primeira configuração, o Celular vem primeiro, como recomendado: você pareia o celular e não precisa de app autenticador. O app autenticador e o login Google continuam como opções (doc 06 §40.3).
+* **O QR não vence mais.** Enquanto a página espera, o QR se renova sozinho, e dá tempo de instalar o app com calma.
+* **Mandar de novo.** Se o aviso não chegar, a página de aprovação manda de novo. Abrir o app pelo ícone também mostra o pedido, mesmo sem aviso.
+* **Reserva para o celular.** Quando o celular é o único jeito de aprovar, o Início sugere cadastrar a passkey deste computador, e o EnvGuard não deixa remover o último celular.
+
+#### Correções
+* **O setup explica qual app usar.** O texto do app autenticador cita exemplos e avisa que não é o app do EnvGuard no celular.
+* **A janela do macOS volta a compilar.** Os arquivos da janela do macOS faltaram na rc.16.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.16. Para testar, prefira a instalação de teste.
+* Quem já pareou um celular na rc.16 deve abrir o app do celular uma vez para pegar a versão nova.
+* No WSL, atualize também a instalação do WSL: cada lado tem a sua.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.17
+
 ## v0.5.0-rc.16 — 22/12/2026
 
 ### O que mudou
