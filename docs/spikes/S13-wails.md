@@ -55,6 +55,20 @@ Se o passo 2 falhar no iPhone, a proposta do celular cai como está, e o relató
 - **P1:** `s13-wails.exe` compilado daqui com `GOOS=windows CGO_ENABLED=0` (Wails v2.17.4): **15 MB**, contra 16 MB do `envguard.exe` sozinho, porque o protótipo leva só parte do EnvGuard. A compilação para Linux falhou sem `pkg-config` e `webkit2gtk`, o que confirma o A4: no Linux e no macOS o Wails exige CGO e o WebKit instalado na máquina que compila. A janela abre a página de aprovação real (`internal/release`), servida em `127.0.0.1`, e mostra no rodapé o código de teste e os objetos que o Wails põe na página.
 - **P2:** página em `https://americofreitasjr.github.io/envguard-s13/` (repositório público de teste `envguard-s13`, a apagar no fim) e o programa `s13phone` (`parear` e `pedir`). O Web Push usa a `SherClockHolmes/webpush-go` v1.4.0; a passkey é conferida com o `go-webauthn` que já usamos. No pareamento, o desafio da passkey é o hash do código de 6 caracteres e o tópico do ntfy vem do código: aceitável só no protótipo (num produto, o desafio viria do computador por QR).
 
+## Resultado do P1 (21/12/2026, Windows 11 do autor)
+
+| Pergunta | Resultado |
+|---|---|
+| A página de aprovação abre na janela do Wails? | **Sim.** A página real (`internal/release`), servida em `127.0.0.1`, abre com o visual de sempre, sem barra de navegador. |
+| Aprovar funciona? | **Sim.** Código do app autenticador fictício digitado, Autorizar, e o programa recebeu "aprovado (totp)". |
+| O programa fala com a página? | **Sim, num sentido.** `WindowExecJS` e `WindowSetTitle` funcionam em `127.0.0.1` (a faixa de teste e o alerta apareceram). |
+| A página vê objetos do Wails? | **Não:** nada de `go`, `runtime` ou `wails` na página de `127.0.0.1`. Só `chrome.webview`, do WebView2, existe. Bom para a segurança: a página não ganha poderes. Falta confirmar que o Wails ignora mensagens de `chrome.webview.postMessage` vindas de outra origem. |
+| Fechar a janela encerra o programa? | **Sim.** O processo some. |
+| A página fecha sozinha depois de aprovar? | **Não.** Ela diz "Esta janela fecha em instantes", mas o `window.close()` não fecha a janela do Wails. No produto, o programa fecha ou troca de tela pelo lado do Go. |
+| Tamanho | 15 MB, sem CGO, compilado no WSL. |
+
+Falha encontrada no caminho, que pesa a favor do Wails: com a ligação do WSL com o Windows caída (21/12/2026), o `envguard` do WSL não abre nada no Windows e diz que abriu. Um app do Windows que se liga à home do WSL pela rede local (`127.0.0.1`, com a rede espelhada) não depende dessa ligação. Esse é o próximo teste do P1.
+
 ## O que o protótipo precisa do autor
 
 - **P1:** baixar o módulo Go do Wails (proxy do Go) para o protótipo; rodar o `.exe` no Windows.
