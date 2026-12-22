@@ -227,3 +227,13 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 | Celular como único método | Sem aviso (modo foco, avisos desligados), a página não tinha outra saída. | **Mandar de novo** e o pedido buscado pelo app ao abrir. |
 | Celular perdido | Com o celular como único método, sobrava só a chave de recuperação. | O Início sugere a passkey deste computador como reserva; remover o único celular é recusado. |
 | Retransmissor | Criar o worker na Cloudflare é o passo que mais pesa. | Aceito nas versões de teste; antes da versão final, um retransmissor comum a todos (decisão do autor, doc 06 §40.4). |
+
+## Do teste da rc.17 no Windows (22/12/2026)
+
+| Onde | Atrito | Decisão |
+|---|---|---|
+| Instalador do Windows | Com um `envguardw.exe` rodando em segundo plano (o `--fechar` dizia que o EnvGuard não estava aberto), o `install.ps1` parava em "Não é possível criar um arquivo já existente". | Corrigido: o instalador renomeia o programa em uso para `.old.exe`. A investigar: qual processo ficou rodando sem o `--fechar` ver. |
+| Setup, retransmissor | O endereço como a Cloudflare mostra, sem `https://`, era recusado; o worker do spike respondia 404 e a tela dizia "não respondeu". | Corrigido: aceita sem `https://`, e o 404 diz que o worker não é o retransmissor do EnvGuard. |
+| Cloudflare | Worker publicado pelo wrangler não deixa editar o código pelo painel; "Bindings" não fica em Settings no painel atual. | A corrigir no passo a passo do retransmissor. |
+| Duas instalações | O autor não sabia qual instalação (principal, de teste, WSL) tinha aberto o setup; o comando passado instalou a RC na principal. | A pensar: mostrar o nome da instalação e a versão no cabeçalho de toda página; nas instruções de teste, sempre o `install-rc`. |
+| Desinstalar | No fim da desinstalação, a janela não fecha sozinha. | A corrigir. |
