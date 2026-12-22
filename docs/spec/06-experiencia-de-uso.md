@@ -2214,3 +2214,84 @@ Aprovado pelo autor e implementado em 22/12/2026.
 - **Celular como método:** `keystore.MethodPhone = "celular"`. O setup grava `Method: celular`, o celular, o retransmissor, o `PasskeyUser` e o padrão `celular`, sem segredo de código. `baseReleaser` com esse método é a aprovação só pelo celular (sem as passkeys do computador), e vale para as mudanças de configuração e para cadastrar a passkey de reserva. Remover o único celular é recusado antes de pedir aprovação. Parear outro celular é aprovado pelos celulares já pareados.
 - **Setup:** o CSP da página do setup ganhou `connect-src 'self'`, para o script perguntar `…/celular/estado`; com erro no pareamento, a página volta ao passo do retransmissor com o motivo. Antes de parear, o setup confere a página publicada (R40), como a Configuração.
 - **Ainda não feito:** as telas do manual e do Figma do Produto; os testes com iPhone, Android e a Cloudflare de verdade, com o autor.
+
+## 41. Chaves SSH: conectar com aprovação, sem a chave em arquivo (issue #33)
+
+> Status: **proposta de 22/12/2026, para aprovar** (decisões 91–98 no §41.9). Nada implementado. Spike S14: concluído no Linux; Windows e macOS pendentes.
+
+**Problema.** Quem acessa vários computadores remotos tem vários pares de chaves em `~/.ssh`. Qualquer programa do usuário, inclusive um agente de código, lê e copia a chave privada.
+
+**Objetivo (autor).** Uma maneira simples de usar essas chaves sem deixá-las expostas em pasta.
+
+### 41.1 Jornada simulada (pessoa com três servidores)
+
+1. Abre **Segredos → Chaves SSH**. Vazia: "Guarde aqui as chaves que você usa para acessar outros computadores." com **Adicionar chave**.
+2. Escolhe **Trazer uma que já uso**. O EnvGuard lista as chaves de `~/.ssh` pelo nome. *Atrito evitado:* não precisa saber o caminho nem o formato. Se a chave tem senha, ela é pedida ali.
+3. Informa o servidor. *Atrito:* o endereço já está no `~/.ssh/config`. O EnvGuard sugere os servidores que usam aquela chave, e a pessoa só confere [§41.3].
+4. O EnvGuard mostra a identificação do servidor. *Atrito:* ninguém confere uma impressão digital de cabeça. Se o computador já conhece o servidor, a tela diz isso e não pede nada [§41.3].
+5. **Testar a conexão** pede uma aprovação e termina em "Conectou".
+6. O arquivo continua em `~/.ssh`. *Atrito:* apagar sozinho quebraria o `git` ou o `scp` que usam a mesma chave. O EnvGuard mostra o aviso e oferece **Apagar o arquivo**, sem fazer por conta própria [§41.2].
+7. No dia a dia: `envguard ssh servidor-prod`, aprova no celular, e a conexão abre. Sem nome, o comando lista os servidores.
+8. Segundo computador: as chaves e os servidores vêm com o cofre. Na primeira conexão, a aprovação avisa que o servidor foi cadastrado em outro computador [§41.3].
+9. O servidor foi reinstalado e a identificação mudou: a conexão para antes da aprovação e a tela explica o que conferir [§41.3].
+
+### 41.2 As chaves
+
+- **Criar uma nova** (Ed25519) ou **trazer uma que já existe**, no formato OpenSSH ou PEM, com ou sem senha: Ed25519, ECDSA e RSA de 2048 bits ou mais. Chaves de aparelho físico (`sk-`) ficam fora: já não expõem a parte privada.
+- **No cofre:** cada chave é um arquivo `ssh/<id>.env.enc`, no mesmo formato cifrado dos projetos. O acesso por computador, a recuperação, a sincronização e a troca de acessos continuam os de hoje. O nome e a chave pública ficam legíveis; a privada, nunca. A senha original é usada uma vez e não é guardada.
+- **Nunca sai:** nenhuma tela mostra ou copia a chave privada. **Copiar a chave pública** é livre. Exportar a privada segue as regras do doc 01 §10.8: senha por padrão e autenticação completa.
+- **O arquivo original não é apagado sozinho.** Depois de um teste de conexão que deu certo, aparece **Apagar o arquivo**, com o aviso: "O git, o scp e o VS Code deixam de achar esta chave." Enquanto o arquivo existir, a chave leva o selo **Ainda em arquivo**.
+- **Chave trazida pode ter sido copiada antes.** A tela diz isso uma vez e sugere criar outra e trocar no servidor.
+- **Excluir** pede aprovação e lista os servidores que deixam de conectar.
+
+### 41.3 Os servidores
+
+- **Servidor:** nome, endereço, porta, usuário, chave e identificação (a chave pública do próprio servidor). Uma chave serve a vários servidores.
+- **Onde fica:** `ssh.json` no cofre, com a assinatura do computador que gravou, como no §24.3. Um servidor sem assinatura válida não conecta. Um gravado por outro computador é destacado na primeira aprovação neste.
+- **Sugestões do `~/.ssh/config`:** só leitura de `Host`, `HostName`, `Port`, `User` e `IdentityFile`. Nada é executado e nada mais é aproveitado.
+- **Identificação:** o EnvGuard se conecta sem autenticar, lê a chave do servidor e a compara com o `known_hosts`. Igual: "Este computador já conhece este servidor." Desconhecida: mostra a impressão digital e pede para conferir. Diferente: não deixa salvar.
+- **Mudou depois:** a conexão é recusada. Aceitar a nova identificação pede aprovação.
+
+### 41.4 `envguard ssh`
+
+- `envguard ssh <servidor>` abre a sessão. `envguard ssh <servidor> -- <comando>` roda um comando. Sem servidor, lista os nomes.
+- **Ordem:** o EnvGuard pede a aprovação, abre um agente SSH próprio, inicia o `ssh` do sistema, assina uma vez, apaga a chave da memória e fecha o agente. A aprovação vem antes do `ssh` porque o servidor derruba um login demorado.
+- **O agente só assina se tudo bater com o aprovado:** a identificação do servidor (`session-bind@openssh.com`, conferida pelo agente), a sessão, o usuário e a chave; uma vez, em até 60 segundos, para o processo do `ssh` que ele iniciou.
+- **O `ssh` roda isolado:** `-F none`, só o agente do EnvGuard, só a identificação salva, sem repasse de agente e sem reaproveitar conexão. O `~/.ssh/config` não vale aqui, porque pode mandar executar comandos.
+- **Requisito:** OpenSSH 8.9 ou mais novo. Se o `ssh` não informar o servidor ao agente, nada é assinado, e a mensagem diz para atualizar o OpenSSH.
+- **Sem serviço ligado:** o agente existe só durante o login e não fica em `SSH_AUTH_SOCK`.
+- **A janela sem reautenticação** (doc 01 §10.7) não vale para `ssh`.
+- **Auditoria:** nome do servidor, nome da chave e resultado. O comando remoto segue a regra do `run`.
+
+### 41.5 Aprovação
+
+- **Título:** "Conectar em servidor-prod como deploy". **Detalhes:** endereço e porta, chave, identificação e "Sessão aberta" ou o comando exato.
+- Em sessão aberta: "Quem pediu poderá rodar qualquer comando neste servidor até a conexão fechar."
+- O celular mostra o servidor no lugar do projeto e "Conectar por SSH" no lugar da operação.
+
+### 41.6 Telas
+
+- **Menu:** **Projetos** passa a **Segredos**, com as abas **Projetos** e **Chaves SSH**. "Cofre" já é a página do repositório, e "arquivos" confundiria com o `.env`.
+- **Chaves SSH:** uma lista por chave, com os servidores dentro, o comando pronto para copiar e **Testar a conexão**.
+- Página `#33 · Chaves SSH: conectar com aprovação` no Figma.
+
+### 41.7 Fora da primeira etapa
+
+`git`, `scp`, `sftp`, `rsync` e VS Code; servidor intermediário (`ProxyJump`); túneis; certificados SSH; outros arquivos (`.pem`, kubeconfig). O `git`, o `scp` e o VS Code são a segunda etapa provável: precisam de um agente que atenda pedidos de programas que o EnvGuard não iniciou.
+
+**A chave do repositório do cofre:** o git do cofre usa as credenciais do próprio git (doc 05 §5). Por isso **Apagar o arquivo** é recusado para uma chave que o git usa para acessar o cofre: sem ela, o cofre não sincroniza e um segundo computador não consegue baixá-lo.
+
+### 41.8 Riscos e testes
+
+Riscos R44–R47 no doc 01; testes T244–T253 no doc 03. Dependência: `golang.org/x/crypto` (`ssh`, `ssh/agent`, `ssh/knownhosts`) passa de indireta a direta. É mantida pela equipe do Go e evita escrever o protocolo e a criptografia à mão.
+
+### 41.9 Decisões (para aprovar)
+
+- **91.** O EnvGuard assina e nunca entrega a chave privada ao `ssh` (§41.4). Recomendado: **sim**.
+- **92.** Primeira etapa só com `envguard ssh`; `git`, `scp` e VS Code depois (§41.7). Recomendado: **sim**.
+- **93.** Menu **Segredos**, com as abas **Projetos** e **Chaves SSH** (§41.6). Recomendado: **sim**.
+- **94.** Uma aprovação vale uma conexão, sem a janela sem reautenticação (§41.4). Recomendado: **sim**.
+- **95.** O arquivo original só é apagado quando a pessoa pede, depois de testar (§41.2). Recomendado: **sim**.
+- **96.** O `~/.ssh/config` só sugere servidores; o `ssh` roda sem ele (§41.3, §41.4). Recomendado: **sim**.
+- **97.** Exigir OpenSSH 8.9 ou mais novo, sem modo reduzido (§41.4). Recomendado: **sim**, depois de conferir o Windows no S14.
+- **98.** `golang.org/x/crypto` como dependência direta (§41.8). Recomendado: **sim**.

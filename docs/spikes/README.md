@@ -9,3 +9,4 @@ Experimentos curtos que respondem a uma pergunta antes de uma decisão. A lista 
 | S11 | Bandeja do Windows com avisos de aprovação | Concluído em 17/12/2026 | [S11-bandeja.md](S11-bandeja.md) |
 | S12 | O setup do WSL usa o EnvGuard do Windows pelo interop | Concluído em 17/12/2026: funciona; a opção fica visível | [S12-wsl-windows.md](S12-wsl-windows.md) |
 | S13 | Onde aprovar: app desktop com Wails (issue #27) e aprovação pelo celular (issue #19) | Em andamento desde 21/12/2026: pesquisa feita, protótipos pendentes | [S13-wails.md](S13-wails.md) |
+| S14 | Agente SSH de uso único, com destino conferido (issue #33) | Linux concluído em 22/12/2026: funciona; Windows e macOS pendentes | [S14-agente-ssh.md](S14-agente-ssh.md) |
