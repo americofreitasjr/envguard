@@ -237,3 +237,4 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 | Cloudflare | Worker publicado pelo wrangler não deixa editar o código pelo painel; "Bindings" não fica em Settings no painel atual. | A corrigir no passo a passo do retransmissor. |
 | Duas instalações | O autor não sabia qual instalação (principal, de teste, WSL) tinha aberto o setup; o comando passado instalou a RC na principal. | A pensar: mostrar o nome da instalação e a versão no cabeçalho de toda página; nas instruções de teste, sempre o `install-rc`. |
 | Desinstalar | No fim da desinstalação, a janela não fecha sozinha. | A corrigir. |
+| Desinstalar | Uma instalação ainda não configurada não pode ser desinstalada pela janela; foi preciso apagar à mão. | A corrigir: Desinstalar disponível também antes do setup. |
