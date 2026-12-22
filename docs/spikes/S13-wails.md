@@ -130,7 +130,7 @@ A hipótese de partida errou na metade. A dúvida B2 passou: a passkey funciona 
 - **Decisão que muda:** "sem app desktop" (doc `02`). A dependência nova é `github.com/wailsapp/wails/v2`, só no build do Windows.
 - **Custo:** 3 a 4 RCs, com os três sistemas. Precisa de spec (doc 06), Figma, testes, a mudança no release (build por sistema) e o teste do autor com a ligação WSL→Windows caída.
 
-### 2. Aprovar pelo celular (#19): sim, depois, como opção
+### 2. Aprovar pelo celular (#19): sim, como opção, na mesma leva do Wails (decisão do autor, 21/12/2026)
 
 - **O que é:** um quarto método de aprovação, opcional. O aviso chega no celular, e a pessoa aprova com Face ID numa passkey do celular, que assina o hash do pedido.
 - **Retransmissor:** é obrigatório, porque nenhum serviço público aceitou pedidos do navegador. Para não haver servidor do EnvGuard, cada pessoa publica o seu (um worker gratuito na conta dela, criado pela home com um passo a passo). O retransmissor vê só a inscrição de aviso e assinaturas. Ele não consegue aprovar nada, mas pode atrasar ou perder uma aprovação: nesse caso, o pedido expira e nada é liberado.
@@ -138,7 +138,7 @@ A hipótese de partida errou na metade. A dúvida B2 passou: a passkey funciona 
 - **Pareamento:** por QR mostrado na home (desafio aleatório), não por código de 6 caracteres.
 - **Tela do pedido:** mostra operação, projeto e computador. O autor aprovou sem conferir o código, então comparar um código não protege. A alternativa é tocar no código certo entre três.
 - **Decisões que mudam:** "sem servidor" e "aprovação na página local" (doc 01 §10, doc 02). A dependência nova é `github.com/SherClockHolmes/webpush-go`.
-- **Custo:** alto, 3 RCs ou mais, depois do item 1.
+- **Custo:** alto, 3 RCs ou mais. Entra na mesma leva do Wails, implementado depois dele dentro da leva.
 
 ### O que fica para fechar o spike
 
