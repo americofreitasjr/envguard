@@ -3,6 +3,7 @@ package install
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -97,5 +98,30 @@ func TestOtherSideOnlyFromWSL(t *testing.T) {
 	}
 	if exe := WindowsExe(); exe != "" && !strings.HasSuffix(exe, "/"+instance.Command()+".exe") {
 		t.Errorf("WindowsExe = %q", exe)
+	}
+}
+
+// WindowsExe takes only a regular file: a folder with the name of the
+// program, or nothing, is no installation. (Tested apart from /mnt/c, so
+// the result does not depend on the computer that runs the tests.)
+func TestFirstFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "a", "envguard.exe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	glob := filepath.Join(dir, "*", "envguard.exe")
+	if got := firstFile(glob); got != "" {
+		t.Fatalf("pasta com o nome do programa: %q", got)
+	}
+	exe := filepath.Join(dir, "b", "envguard.exe")
+	_ = os.MkdirAll(filepath.Dir(exe), 0o755)
+	if err := os.WriteFile(exe, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstFile(glob); got != exe {
+		t.Fatalf("arquivo: %q", got)
+	}
+	if firstFile(filepath.Join(dir, "nada", "*.exe")) != "" {
+		t.Fatal("sem nada, vazio")
 	}
 }

@@ -113,8 +113,11 @@ func (i Info) OtherSide() bool {
 
 // WindowsExe is the path, seen from the WSL, of the Windows envguard.exe of
 // this computer, or "" when there is none. Only names are checked.
-func WindowsExe() string {
-	matches, _ := filepath.Glob(WindowsExeGlob())
+func WindowsExe() string { return firstFile(WindowsExeGlob()) }
+
+// firstFile is the first regular file that matches glob, or "".
+func firstFile(glob string) string {
+	matches, _ := filepath.Glob(glob)
 	for _, m := range matches {
 		if fi, err := os.Stat(m); err == nil && fi.Mode().IsRegular() {
 			return m
