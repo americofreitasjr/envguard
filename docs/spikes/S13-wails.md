@@ -125,10 +125,10 @@ A hipótese de partida errou na metade. A dúvida B2 passou: a passkey funciona 
 
 - **O que é:** um app no Windows (o `envguardw.exe` passa a ser Wails, sem console). Ele abre a home do Windows e a do WSL, cada uma na sua janela, e as páginas de aprovação.
 - **WSL:** o `envguard` do WSL para de abrir janela no Windows. Ele avisa o app do Windows pela rede local (porta fixa de controle, com chave e assinatura como no `home --fechar`) ou, se o app não está aberto, mostra o endereço no terminal. É o caminho que o P1b provou e não depende da ligação WSL→Windows.
-- **Linux e macOS:** continuam com a janela do navegador (modo app). O Wails exige CGO e WebKit nesses sistemas, e o ganho lá é pequeno. Revisar depois.
+- **Linux e macOS:** também com Wails (decisão do autor, 21/12/2026: "nos 3"). O build passa a ser um por sistema, com CGO, nas máquinas da CI (Windows pode seguir sem CGO). No Linux, a pessoa precisa da `webkit2gtk` instalada (o instalador confere e avisa); no WSL, a janela própria do WSL depende do WSLg, mas o caminho principal continua o app do Windows.
 - **Segurança:** as páginas continuam servidas em `127.0.0.1` com token, e a página não enxerga nada do Wails (P1). O programa nunca expõe funções do Go à página. Falta confirmar que o Wails ignora mensagens de `chrome.webview.postMessage` vindas de outra origem.
 - **Decisão que muda:** "sem app desktop" (doc `02`). A dependência nova é `github.com/wailsapp/wails/v2`, só no build do Windows.
-- **Custo:** 2 a 3 RCs. Precisa de spec (doc 06), Figma, testes e o teste do autor com a ligação WSL→Windows caída.
+- **Custo:** 3 a 4 RCs, com os três sistemas. Precisa de spec (doc 06), Figma, testes, a mudança no release (build por sistema) e o teste do autor com a ligação WSL→Windows caída.
 
 ### 2. Aprovar pelo celular (#19): sim, depois, como opção
 

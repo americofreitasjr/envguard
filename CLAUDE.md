@@ -16,7 +16,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 
 - Princípio de segurança: fronteira de controle e observação, alvo A2+A3 (`01` §0, D2).
 - Liberação: OIDC pelo navegador (Google), página local em `127.0.0.1`, `nonce = hash(pedido)`, chave local (`01` §10, opção 2). Segundo método: app autenticador TOTP (`01` §10.6), que fecha o X5.
-- Arquitetura: um único binário de CLI, sem app desktop, daemon, servidor ou banco (`02`). Exceção no Windows: `envguardw.exe`, o mesmo código sem console, para o atalho e os avisos (doc 06 §27.6, 19/12/2026).
+- Arquitetura: um único binário de CLI, sem app desktop, daemon, servidor ou banco (`02`). Exceção no Windows: `envguardw.exe`, o mesmo código sem console, para o atalho e os avisos (doc 06 §27.6, 19/12/2026). Revisão aprovada pelo autor em 21/12/2026 (spike S13, issue #27): app desktop com Wails nos três sistemas (Windows, Linux, macOS), no lugar da janela do navegador; a especificar no doc 06 antes de implementar.
 - Stack: Go, `filippo.io/age`, `golang.org/x/oauth2`, `github.com/coreos/go-oidc/v3`, `golang.org/x/sys`, `rsc.io/qr` (QR do app autenticador, `01` §10.6). Nenhuma outra dependência sem justificativa.
 - Plataformas: Windows e WSL2 no MVP; macOS com o mesmo binário (chave em arquivo `0600`).
 - Formato: cifra por valor, recipients no cabeçalho; o `.env` em texto puro é removido após o `init`/`encrypt` e nunca versionado (`04`).
