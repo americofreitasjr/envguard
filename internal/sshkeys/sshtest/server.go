@@ -164,8 +164,19 @@ func (s *Server) run(command string, ch ssh.Channel) int {
 	}
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir, cmd.Env = s.Home, []string{"HOME=" + s.Home, "PATH=" + os.Getenv("PATH")}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
-	if err := cmd.Run(); err != nil {
+	cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
+	// As sshd: the end of the command ends the session, even if the client
+	// never closes its input (the ssh of Windows). With cmd.Stdin, Wait would
+	// wait for it forever.
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return 127
+	}
+	if err := cmd.Start(); err != nil {
+		return 127
+	}
+	go func() { _, _ = io.Copy(in, ch); _ = in.Close() }()
+	if err := cmd.Wait(); err != nil {
 		var e *exec.ExitError
 		if errors.As(err, &e) {
 			return e.ExitCode()

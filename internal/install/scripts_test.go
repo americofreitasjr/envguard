@@ -318,7 +318,15 @@ func TestT256InstallPs1Shortcut(t *testing.T) {
 		if err := os.WriteFile(file, []byte(script), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		out, err := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file).CombinedOutput()
+		c := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file)
+		// Started from pwsh (as in the CI), Windows PowerShell would inherit
+		// the modules folder of the other and not find Get-FileHash.
+		for _, e := range os.Environ() {
+			if !strings.HasPrefix(strings.ToUpper(e), "PSMODULEPATH=") {
+				c.Env = append(c.Env, e)
+			}
+		}
+		out, err := c.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
