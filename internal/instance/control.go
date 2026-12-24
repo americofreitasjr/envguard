@@ -36,19 +36,49 @@ import (
 // before the home can neither learn the key nor pretend the home closed.
 // The file lives while the home is open and is removed when it closes.
 
-// closing counts the servers of the control port that still have to remove
-// their key files.
-var closing sync.WaitGroup
+// closing has one channel for each server of the control port that still has
+// to remove its key file, closed when it did. Not a WaitGroup: a home may
+// start while another waits.
+var closing struct {
+	sync.Mutex
+	open map[chan struct{}]bool
+}
+
+// closingStart notes a server; the function returned ends it.
+func closingStart() func() {
+	c := make(chan struct{})
+	closing.Lock()
+	defer closing.Unlock()
+	if closing.open == nil {
+		closing.open = map[chan struct{}]bool{}
+	}
+	closing.open[c] = true
+	return func() {
+		closing.Lock()
+		delete(closing.open, c)
+		closing.Unlock()
+		close(c)
+	}
+}
 
 // WaitClosed waits, for at most d, until the key files of the control ports
-// are gone: a process that ends before leaves the WSL asking for a window of
-// an app that closed.
+// open now are gone: a process that ends before leaves the WSL asking for a
+// window of an app that closed.
 func WaitClosed(d time.Duration) {
-	done := make(chan struct{})
-	go func() { closing.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(d):
+	closing.Lock()
+	var waits []chan struct{}
+	for c := range closing.open {
+		waits = append(waits, c)
+	}
+	closing.Unlock()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	for _, c := range waits {
+		select {
+		case <-c:
+		case <-t.C:
+			return
+		}
 	}
 }
 
@@ -160,9 +190,9 @@ func ServeClose(ctx context.Context, port int, install, keyFile string, closeHom
 	}
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(l) }()
-	closing.Add(1)
+	closed := closingStart()
 	go func() {
-		defer closing.Done()
+		defer closed()
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -253,9 +283,9 @@ func WSLWindow(keyFile string, open func(install, page string) error) Extra {
 			return fmt.Errorf("o WSL não vai conseguir abrir janelas neste EnvGuard: %w", err)
 		}
 		written := hex.EncodeToString(key)
-		closing.Add(1)
+		closed := closingStart()
 		go func() {
-			defer closing.Done()
+			defer closed()
 			<-ctx.Done()
 			if b, err := os.ReadFile(keyFile); err == nil && bytes.Equal(bytes.TrimSpace(b), []byte(written)) {
 				_ = os.Remove(keyFile)
