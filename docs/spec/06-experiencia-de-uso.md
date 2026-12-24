@@ -2426,3 +2426,59 @@ No teste da rc.20 com o iPhone, o celular ficou em "Esperando o computador" e o 
 - **Aberto:** com o celular como único método, sem a passkey antiga e sem a chave de recuperação marcada, um celular novo não tem quem o aprove.
 
 **Testes:** T275 e T276, no doc 03.
+
+## 46. Perdi o celular: voltar a aprovar com a chave de recuperação (issue #40)
+
+> Status: **proposta de 24/12/2026, à espera da aprovação do autor**. Vem do teste da rc.21. Nada foi implementado.
+
+**Problema.** Com o celular como único método, quem perde a chave que está nele não aprova mais nada: nem um segredo, nem outro celular, nem a desinstalação. O §45 só ajuda quem ainda tem a chave. No teste, o app criou uma segunda chave para o mesmo computador, e o iPhone apagou a primeira, porque as duas tinham o mesmo usuário (limite do §45.1).
+
+### 46.1 Perdi o celular
+
+Aparece só quando os celulares são o único jeito de aprovar: em **Configuração → Como aprovar → Celular** e na página que espera o celular. Quem tem código, login ou passkey no computador já consegue remover e parear.
+
+1. **Explicação:** o que é preciso (o celular novo e a chave de recuperação) e o que não muda (projetos, segredos, repositório e retransmissor).
+2. **Ler o QR** com o celular. Nada é salvo ainda.
+3. **Colar a chave de recuperação**, com o nome do celular novo na tela.
+4. **Pronto:** o celular aprova. Os celulares antigos saem. A página sugere cadastrar uma reserva.
+
+**O que acontece por baixo.** O EnvGuard cria uma chave nova para este computador. Com a chave de recuperação, abre cada arquivo do cofre, inclui a chave nova e tira a antiga. A configuração continua, com a chave nova e só o celular novo.
+
+**Por que é seguro.** A chave antiga do computador não é usada como prova. Quem não tem a chave de recuperação termina com uma chave nova que não abre nada, então um agente não ganha acesso por aqui: ele só consegue estragar a configuração, o que já podia fazer apagando o arquivo. Por isso esta tela não depende da marca `recovery_trusted` do §45 e funciona nas instalações anteriores.
+
+**Regras.**
+
+- A chave precisa abrir **todos** os arquivos do cofre e das chaves SSH. Se algum não abrir, nada muda e a tela diz quais.
+- **Ordem à prova de queda:** primeiro os arquivos passam a abrir com as duas chaves; depois a configuração troca; por último a chave antiga sai. Interrompido no meio, o EnvGuard abre com a configuração antiga ou com a nova, nunca sem acesso, e termina a troca ao abrir de novo.
+- A cópia da configuração antiga existe só durante a troca e é apagada no fim.
+- Os projetos e as pastas deste computador (`projetos.json`) são assinados de novo com a chave nova, só se a assinatura antiga conferir.
+- O envio ao repositório vai pela fila, como sempre. A troca não espera a rede.
+- **WSL:** a chave que assina a configuração do WSL também muda. O WSL aparece como **pendente**, e **Dar acesso** religa com uma aprovação no celular novo.
+- A chave de recuperação colada segue o R38: bytes em memória, conferida e apagada, fora da tela, da auditoria e do disco. Três erros encerram.
+- A auditoria registra o pedido, o método `recuperacao`, o celular novo e os que saíram. Não abre o tempo sem novo código.
+
+### 46.2 Chave nova não apaga a antiga
+
+Cada pareamento usa um usuário próprio e aleatório na passkey, guardado com o celular. O iPhone deixa de trocar uma chave pela outra. A oferta do QR leva os usuários já pareados, para o app reconhecer a chave certa; eles não revelam o tópico dos pedidos. Celulares já pareados continuam com o usuário antigo.
+
+### 46.3 Nome com data
+
+A chave no celular passa a se chamar "EnvGuard · NOTE-ANA · 24/12/2026 17:11". No app, escolher uma chave de outra instalação diz que nada mudou e pede para tentar outra. As chaves antigas são apagadas pela pessoa no app Senhas; o fim do **Perdi o celular** ensina quais, sem tocar nas de outros computadores.
+
+### 46.4 Risco e testes
+
+**Risco R53 (a incluir no doc 01) · Troca da chave do computador sem o método configurado.** Um programa abre a tela para trocar o celular. Mitigação: sem a chave de recuperação, a chave nova não abre nenhum arquivo; a tela mostra o nome do celular. **Residual:** quem tem a chave de recuperação já abre o cofre; um programa pode estragar a configuração, o que não expõe valores.
+
+- **T277** Com a chave certa, o cofre abre com a chave nova, a antiga não abre mais, e o celular novo aprova; projetos e repositório continuam.
+- **T278** Chave errada, chave de um computador ou chave que não abre todos os arquivos: nada muda.
+- **T279** Interrupção em cada ponto da troca: o EnvGuard abre e termina.
+- **T280** A opção não aparece com código, login ou passkey no computador.
+- **T281** Dois pareamentos no mesmo celular têm usuários diferentes; o celular antigo ainda aprova.
+- **T282** O nome da chave tem o computador e a data.
+- **T283** O WSL fica pendente e volta com **Dar acesso**.
+
+### 46.5 Decisões para o autor
+
+109. Trocar a chave deste computador no lugar, em vez de refazer a configuração: recomendado **sim**.
+110. Os celulares antigos saem na mesma troca: recomendado **sim**, porque foram perdidos.
+111. Manter a mesma chave de recuperação e só sugerir criar outra no fim: recomendado **sim**; ela foi colada neste computador, não em um estranho.
