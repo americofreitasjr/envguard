@@ -29,12 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # O GitHub às vezes não acha máquina macOS em 15 minutos ("not acquired").
-    # Por enquanto, o teste do macOS não segura o release: a falha aparece no
-    # job, e as janelas do macOS continuam obrigatórias.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # O teste do macOS roda no CI do main: aqui ele só esperava na fila por uma
+    # máquina (até 15 minutos) e já não segurava o release.
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,8 +55,8 @@ jobs:
         include:
           - { runner: ubuntu-22.04, os: linux, arch: amd64 }
           - { runner: ubuntu-22.04-arm, os: linux, arch: arm64 }
-          - { runner: macos-latest, os: darwin, arch: arm64 }
-          - { runner: macos-latest, os: darwin, arch: amd64 }
+          # Uma máquina só para as duas arquiteturas: menos espera na fila.
+          - { runner: macos-latest, os: darwin, arch: arm64 amd64 }
     runs-on: ${{ matrix.runner }}
     continue-on-error: true
     steps:
@@ -74,10 +72,13 @@ jobs:
       - name: Compilar a janela
         env:
           TAG: ${{ github.ref_name }}
-        run: sh scripts/build-janela.sh ${{ matrix.os }} ${{ matrix.arch }} "dist/envguard-janela-${{ matrix.os }}-${{ matrix.arch }}" "${TAG#v}"
+        run: |
+          for arch in ${{ matrix.arch }}; do
+            sh scripts/build-janela.sh ${{ matrix.os }} "$arch" "dist/envguard-janela-${{ matrix.os }}-$arch" "${TAG#v}"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: janela-${{ matrix.os }}-${{ matrix.arch }}
+          name: janela-${{ matrix.runner }}
           path: dist/envguard-janela-*
           retention-days: 1
 
