@@ -239,3 +239,11 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 | Desinstalar | No fim da desinstalação, a janela não fecha sozinha. | A corrigir. |
 | Desinstalar | Uma instalação ainda não configurada não pode ser desinstalada pela janela; foi preciso apagar à mão. | A corrigir: Desinstalar disponível também antes do setup. |
 | Desinstalar, Windows | Depois de "Remover tudo" nas duas instalações, ficaram o `envguardw.exe` e o `envguard-janela.exe` (em uso) e, em `%LOCALAPPDATA%`, o `home.log` e as pastas `janela`, `janela-wsl` e `navegador`. Sem chave nem cofre. | A corrigir: remover os programas em uso com a troca para `.old`, e a limpeza depois de fechar a janela, que não aconteceu. |
+
+## Do teste da rc.18 no Windows com o iPhone (24/12/2026)
+
+| Onde | Atrito | Decisão |
+|---|---|---|
+| Setup, celular | **Problema 1 (grave).** A configuração expirou depois de o celular já estar pareado. O celular ficou parado em "Celular pareado", o computador perdeu o pareamento e, ao abrir de novo, tudo começava do zero. O autor precisou apagar o ícone do iPhone e refazer tudo. Causa: o setup tem um prazo único de 10 minutos, que não recomeça a cada passo, e só grava no fim. | A corrigir: o prazo conta da última ação, e não do começo; avisar antes de expirar; ao abrir de novo, o celular oferece ler outro QR sem reinstalar o ícone. Guardar o pareamento antes do fim do setup precisa de decisão (estado novo). |
+| Setup, retransmissor | Com o endereço errado, a tela diz só "O retransmissor não respondeu", sem mostrar o endereço que tentou. | A corrigir: mostrar o endereço tentado e a diferença entre nome que não existe e falta de resposta. |
+| Setup, cofre | Quem recomeça do zero não consegue usar o repositório do cofre antigo: o setup pede um vazio, e o GitHub não deixa apagar o ramo principal. Só excluindo e criando de novo. | A pensar: o setup oferecer "Começar um cofre novo neste repositório", com confirmação do que se perde. |
