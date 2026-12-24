@@ -2330,3 +2330,44 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 - **Desinstalar** tira só o atalho do EnvGuard: o link para ele ou a cópia com o mesmo conteúdo.
 - **Fora desta etapa:** Homebrew e Scoop.
 - Teste T256 no doc 03.
+
+## 43. Aprovar só pelo celular (issue #35)
+
+> Status: **pedido pelo autor no teste da rc.18 e aprovado para implementar em 24/12/2026**, com as decisões 101 a 103 como recomendadas.
+
+**Problema.** Com o celular como método, cada pedido do terminal abre também uma janela no computador.
+
+- **Caminho feliz:** o terminal diz "pedido enviado ao celular (iPhone da Ana)" e mostra o endereço da página; nenhuma janela abre. Aprovado no celular, o comando segue.
+- **A janela abre sozinha** quando o aviso não sai para nenhum celular, ou quando ninguém responde em 20 segundos. Nela continuam **Mandar de novo**, a passkey de reserva e **Negar**.
+- **O celular passa a mostrar o que só a janela mostrava.** Sem a janela, aprovar sem ver o comando seria aprovar às cegas: o aviso cifrado leva também o comando e a pasta, e a tela do pedido os mostra. Um comando cortado diz que foi cortado.
+- **O retransmissor não recebe o comando.** A cópia do pedido deixada no tópico do celular (§40.3) é legível por quem opera o retransmissor; ela vai sem comando e sem pasta, e o app diz "Veja o comando na janela do computador", com **Aprovar** disponível só depois de a pessoa marcar que conferiu lá.
+- **Continua abrindo a janela:** pedidos que começam na janela do EnvGuard (já é a mesma janela) e métodos que não são o celular.
+- **Garantias:** a decisão continua sendo a assinatura do celular sobre o hash do pedido inteiro; a janela nunca foi o que aprova.
+
+**Decisões:** 101. Sem janela no caminho feliz: **sim**. 102. Abrir depois de 20 s sem resposta: **sim**. 103. Comando no aviso cifrado, nunca no retransmissor: **sim**.
+
+**Risco R49 · Aprovar sem ver o comando.** Mitigação: comando e pasta no celular; sem eles, conferência na janela. Residual: quem aprova sem ler (como R28).
+
+**Testes:** **T257** caminho feliz não abre janela; sem envio ou sem resposta, abre uma vez. **T258** o aviso leva comando e pasta; o tópico do retransmissor não leva. **T259** o app só libera Aprovar sem o comando depois da conferência.
+
+## 44. WSL como anexo do Windows (issue #36)
+
+> Status: **pedido pelo autor no teste da rc.18 e aprovado para implementar em 24/12/2026**, com as decisões 104 a 108 como recomendadas. Revisa a experiência do §20 e do §35: o setup separado do WSL fica como alternativa.
+
+**Problema.** Windows e WSL do mesmo computador pediam duas instalações, dois setups, dois pareamentos e um "Dar acesso".
+
+- **Uma pergunta.** No fim do setup do Windows e em **Configuração → WSL**: "Usar também no WSL?", com as distribuições encontradas (menos as do Docker).
+- **Uma aprovação.** A pessoa confere e aprova uma vez, pelo método de sempre. O EnvGuard do Windows instala a mesma versão no WSL, cria lá a chave, dá o acesso ao cofre e leva a configuração.
+- **Sempre do Windows para o WSL**, por `wsl.exe`. O caminho inverso (interop) travou nos testes S12 e da rc.18 e não é usado.
+- **Cada lado com a própria chave.** A chave do WSL nasce no WSL e não sai de lá; volta só a pública. A chave de recuperação é uma só, a do cofre.
+- **O que vai para o WSL**, pela entrada padrão do processo, nunca em arquivo nem em argumento: o método, os celulares pareados e o retransmissor, a configuração do login, o endereço do cofre e a chave pública de recuperação. **O segredo do app autenticador não vai**: num arquivo do WSL, ele aprovaria também no Windows. Com esse método, a tela pede para parear o celular antes.
+- **Mudanças seguem juntas.** Remover ou parear um celular no Windows atualiza o WSL. Se o WSL não responder, a Configuração mostra a pendência e **Tentar de novo**: um celular perdido não pode continuar valendo lá em silêncio.
+- **Atualizar e desinstalar** no Windows cuidam dos dois lados; o que não der certo no WSL é dito.
+- **Cofre:** o WSL usa o repositório privado com o git dele. Sem repositório, ou se o git do WSL não tiver acesso, a tela diz antes da aprovação.
+- **Falha no meio:** o acesso só é dado depois que a chave do WSL existe; repetir retoma de onde parou, sem duplicar o computador na lista.
+
+**Decisões:** 104. O Windows conduz tudo: **sim**. 105. Chave própria em cada lado: **sim**. 106. Segredo do autenticador não é copiado: **sim**. 107. Mudanças de celular propagadas, com pendência visível: **sim**. 108. Setup separado do WSL continua para quem só usa o WSL: **sim**.
+
+**Risco R50 · WSL comprometido recebe a configuração.** Ele já podia pedir aprovações; ganha as chaves de aviso, que não aprovam, e o acesso ao cofre que a pessoa aprovou. Mitigação: chave própria, que pode ser tirada; nenhum segredo que aprove é copiado. **Risco R51 · Celular removido que ainda vale no WSL.** Mitigação: propagação e pendência visível. Residual: enquanto o WSL não responder.
+
+**Testes:** **T260** a configuração enviada não tem chave privada do computador nem segredo do autenticador, e vai só pela entrada padrão. **T261** uma aprovação dá o acesso e configura; negar não muda nada. **T262** repetir depois de falhar não duplica o acesso. **T263** remover um celular chega ao WSL ou fica pendente e visível. **T264** distribuições do Docker ficam de fora; sem WSL, nada aparece.
