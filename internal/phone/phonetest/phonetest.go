@@ -111,7 +111,8 @@ const (
 
 // Notice is what the phone shows.
 type Notice struct {
-	Op, Project, Env, Computer string
+	Op, Project, Env, Computer, Command, Folder string
+	Partial                                     bool
 }
 
 // Sender delivers the notice to this phone, which answers it at once;
@@ -131,7 +132,7 @@ func (p *Phone) Sender(seen chan<- Notice) phone.Sender {
 		str := func(k string) string { s, _ := raw[k].(string); return s }
 		n.Op, n.Project, n.Env, n.Computer, n.Challenge, n.Topic = str("o"), str("p"), str("e"), str("c"), str("ch"), str("t")
 		if seen != nil {
-			seen <- Notice{Op: n.Op, Project: n.Project, Env: n.Env, Computer: n.Computer}
+			seen <- Notice{Op: n.Op, Project: n.Project, Env: n.Env, Computer: n.Computer, Command: str("m"), Folder: str("d"), Partial: raw["f"] == true}
 		}
 		ch, err := base64.RawURLEncoding.DecodeString(n.Challenge)
 		if err != nil {

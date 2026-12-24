@@ -46,13 +46,17 @@ const (
 
 // WindowOptions is the command line of the window program.
 type WindowOptions struct {
-	URL     string
-	Title   string
-	Dir     string // data folder of the window (pid files, WebView2 data)
-	Width   int
-	Height  int
-	Host    string // host:port the window belongs to (from URL)
-	Port    int
+	URL    string
+	Title  string
+	Dir    string // data folder of the window (pid files, WebView2 data)
+	Width  int
+	Height int
+	Host   string // host:port the window belongs to (from URL)
+	Port   int
+	// Stay is the fixed port of the installation (0: none): the window of
+	// the app goes from the setup to the home, and to the home of a new
+	// version, on other ports; it stays while this one answers (doc 06 §39.2).
+	Stay    int
 	Instead string // set when the page is not local: open it in the browser
 }
 
@@ -85,6 +89,7 @@ func ParseWindowArgs(args []string) (WindowOptions, error) {
 	fs.StringVar(&o.URL, "url", "", "")
 	fs.StringVar(&o.Title, "titulo", "EnvGuard", "")
 	fs.StringVar(&o.Dir, "pasta", "", "")
+	fs.IntVar(&o.Stay, "fica", 0, "")
 	size := fs.String("tamanho", WindowSize, "")
 	if err := fs.Parse(args); err != nil {
 		return o, err
@@ -98,6 +103,9 @@ func ParseWindowArgs(args []string) (WindowOptions, error) {
 	if !ok || o.Width < 300 || o.Height < 300 || o.Width > 10000 || o.Height > 10000 {
 		return o, errors.New("tamanho inválido: " + *size)
 	}
+	if o.Stay < 0 || o.Stay > 65535 {
+		return o, errors.New("porta inválida")
+	}
 	host, port, local := LocalPage(o.URL)
 	if !local {
 		return o, ErrNotLocal
@@ -107,8 +115,12 @@ func ParseWindowArgs(args []string) (WindowOptions, error) {
 }
 
 // WindowArgs is the command line of the window program for url.
-func WindowArgs(url, title, dir string) []string {
-	return []string{"--url", MarkWindow(url), "--titulo", title, "--pasta", dir, "--tamanho", WindowSize}
+func WindowArgs(url, title, dir string, stay int) []string {
+	args := []string{"--url", MarkWindow(url), "--titulo", title, "--pasta", dir, "--tamanho", WindowSize}
+	if stay > 0 {
+		args = append(args, "--fica", strconv.Itoa(stay))
+	}
+	return args
 }
 
 // MarkWindow adds ?janela=1 to url (see WindowParam).
@@ -223,19 +235,28 @@ type ServerWatch struct {
 	Wait func(time.Duration) bool // false: stop watching
 	Poll time.Duration            // between looks
 	Seen time.Duration            // give up if the server never answers
-	now  func() time.Time
+	// Misses is how many looks in a row without an answer close the window.
+	Misses int
+	now    func() time.Time
 }
 
-// NewServerWatch watches host (host:port) by TCP.
-func NewServerWatch(host string, stop <-chan struct{}) ServerWatch {
+// NewServerWatch watches host (host:port) by TCP; with stay, the window also
+// stays while the fixed port of the installation answers, and waits a little
+// more, for a new version to take that port.
+func NewServerWatch(host string, stay int, stop <-chan struct{}) ServerWatch {
+	hosts, misses := []string{host}, 2
+	if stay > 0 {
+		hosts, misses = append(hosts, net.JoinHostPort("127.0.0.1", strconv.Itoa(stay))), 5
+	}
 	return ServerWatch{
 		Up: func() bool {
-			c, err := net.DialTimeout("tcp", host, time.Second)
-			if err != nil {
-				return false
+			for _, h := range hosts {
+				if c, err := net.DialTimeout("tcp", h, time.Second); err == nil {
+					_ = c.Close()
+					return true
+				}
 			}
-			_ = c.Close()
-			return true
+			return false
 		},
 		Wait: func(d time.Duration) bool {
 			t := time.NewTimer(d)
@@ -247,12 +268,13 @@ func NewServerWatch(host string, stop <-chan struct{}) ServerWatch {
 				return false
 			}
 		},
-		Poll: time.Second,
-		Seen: 30 * time.Second,
+		Poll:   time.Second,
+		Seen:   30 * time.Second,
+		Misses: misses,
 	}
 }
 
-// Run returns true when the server answered and then stopped answering two
+// Run returns true when the server answered and then stopped answering Misses
 // looks in a row (the window must close), false when stopped or when the
 // server never answered within Seen.
 func (w ServerWatch) Run() bool {
@@ -265,7 +287,7 @@ func (w ServerWatch) Run() bool {
 		if w.Up() {
 			seen, misses = true, 0
 		} else if seen {
-			if misses++; misses >= 2 {
+			if misses++; misses >= max(w.Misses, 2) {
 				return true
 			}
 		} else if now().Sub(start) >= w.Seen {
@@ -277,17 +299,12 @@ func (w ServerWatch) Run() bool {
 	}
 }
 
-// WSLNoAnswer is what the terminal of the WSL says when the Windows app is
-// open but does not show the page within 3 s (doc 06 §39.3), followed by the
-// address.
-const WSLNoAnswer = "o EnvGuard do Windows não respondeu. Abra o EnvGuard no Windows, ou abra este endereço no navegador: "
-
 type askResult int
 
 const (
 	askNone     askResult = iota // no Windows app open: the window of §18
 	askOpened                    // the Windows app showed the page
-	askNoAnswer                  // open, but did not answer
+	askNoAnswer                  // its key is there, but it did not answer (closed or stuck)
 )
 
 // wslKeyFile is the key file of the window of the WSL, as this program sees
@@ -328,9 +345,14 @@ func (s system) askWindowsApp(page string) askResult {
 	if err != nil || !s.exists(file) {
 		return askNone
 	}
+	// The Windows app may be on its reserve port (instance.PickPort): the
+	// WSL cannot know which, so it asks both.
 	win, _ := instance.Ports()
-	if s.askWSL(instance.ControlPort(win), "wsl:"+s.getenv("WSL_DISTRO_NAME"), file, page, 3*time.Second) {
-		return askOpened
+	alt, _ := instance.AltPorts()
+	for _, p := range []int{win, alt} {
+		if s.askWSL(instance.ControlPort(p), "wsl:"+s.getenv("WSL_DISTRO_NAME"), file, page, 3*time.Second) {
+			return askOpened
+		}
 	}
 	return askNoAnswer
 }

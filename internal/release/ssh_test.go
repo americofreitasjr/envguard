@@ -21,7 +21,7 @@ func TestT251SSHApprovalPages(t *testing.T) {
 		want     []string
 		phone    string
 	}{
-		{"aprovar-comando", "ssh", func(s *request.SSH) { s.Command = "docker ps <x>" }, []string{"Conectar em servidor-prod como deploy", "COMANDO NO SERVIDOR", "docker ps &lt;x&gt;", "deploy@10.0.0.5, porta 2222", "SHA256:Servidor", "SHA256:Chave"}, "Rodar por SSH: docker ps <x>?"},
+		{"aprovar-comando", "ssh", func(s *request.SSH) { s.Command = "docker ps <x>" }, []string{"Conectar em servidor-prod como deploy", "COMANDO NO SERVIDOR", "docker ps &lt;x&gt;", "deploy@10.0.0.5, porta 2222", "SHA256:Servidor", "SHA256:Chave"}, "Rodar um comando por SSH?"},
 		{"aprovar-aberta", "ssh", func(s *request.SSH) { s.From = "NOTE-ANA" }, []string{"SESSÃO ABERTA", "qualquer comando neste servidor", "cadastrado em outro computador (NOTE-ANA)"}, "Conectar por SSH, sessão aberta?"},
 		{"aprovar-teste", "ssh-test", nil, []string{"Testar a conexão com servidor-prod"}, "Testar a conexão SSH?"},
 		{"aprovar-instalar", "ssh-install", func(s *request.SSH) { s.OldKey, s.OldKeyFP = "id_rsa", "SHA256:Velha" }, []string{"Instalar a chave Trabalho em servidor-prod", "Chave a instalar", "Entra com", "id_rsa"}, "Instalar a chave SSH Trabalho?"},
@@ -61,7 +61,7 @@ func TestT251SSHApprovalPages(t *testing.T) {
 			t.Errorf("%s: celular %q", c.name, q)
 		}
 	}
-	if got := shortCommand("true; " + strings.Repeat("x", 200) + "; rm -rf /"); !strings.Contains(got, "corte: veja inteiro no computador") {
+	if got, cut := shortCommand("true; " + strings.Repeat("x", 2000) + "; rm -rf /"); !cut || !strings.Contains(got, "corte: veja inteiro no computador") {
 		t.Errorf("comando comprido cortado sem aviso: %q", got)
 	}
 }

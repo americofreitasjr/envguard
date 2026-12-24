@@ -16,10 +16,19 @@ import (
 // Request is what the phone shows (doc 06 §39.5): the operation, the
 // project, the environment and the computer. Never a value.
 type Request struct {
-	Op        string // "Liberar os segredos?"
-	Project   string
-	Env       string
-	Computer  string
+	Op       string // "Liberar os segredos?"
+	Project  string
+	Env      string
+	Computer string
+	// Command and Folder go only in the notice, encrypted to the phone. The
+	// copy left in the relay says there is one to see on the computer (doc
+	// 06 §43, R49). Partial: what the phone shows is not everything.
+	Command string
+	Folder  string
+	Partial bool
+	// NoNotice, if set, is called when no phone could be sent the notice: only
+	// the copy in the relay is there, and nobody was called.
+	NoNotice  func()
 	Challenge []byte // the request hash: the phone signs exactly this
 	Expires   time.Time
 }
@@ -32,6 +41,9 @@ type notice struct {
 	Project   string   `json:"p"`
 	Env       string   `json:"e,omitempty"`
 	Computer  string   `json:"c"`
+	Command   string   `json:"m,omitempty"`
+	Folder    string   `json:"d,omitempty"`
+	Partial   bool     `json:"f,omitempty"`
 	Challenge string   `json:"ch"`
 	Topic     string   `json:"t"`
 	Relay     string   `json:"r"`
@@ -88,7 +100,7 @@ func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay
 	if err != nil {
 		return Decision{}, err
 	}
-	n := notice{V: 1, ID: topic[2:14], Op: r.Op, Project: r.Project, Env: r.Env, Computer: r.Computer,
+	n := notice{V: 1, ID: topic[2:14], Op: r.Op, Project: r.Project, Env: r.Env, Computer: r.Computer, Command: r.Command, Folder: r.Folder, Partial: r.Partial,
 		Challenge: b64(r.Challenge), Topic: topic, Relay: relay.Base, Expires: r.Expires.Unix()}
 	for _, p := range cfg.Phones {
 		n.Creds = append(n.Creds, b64(p.Passkey.ID))
@@ -97,18 +109,27 @@ func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay
 	if err != nil {
 		return Decision{}, err
 	}
+	n.Command, n.Folder, n.Partial = "", "", n.Partial || n.Command != ""
+	left, err := json.Marshal(n)
+	if err != nil {
+		return Decision{}, err
+	}
 	// deliver sends the notice to every phone and leaves the request in each
 	// phone's topic, for the app to find without the notice (doc 06 §40.3).
 	deliver := func() int {
-		sent := 0
+		sent, pushed := 0, false
 		for _, p := range cfg.Phones {
 			var sub webpush.Subscription
 			if json.Unmarshal(p.Subscription, &sub) == nil && send(ctx, payload, &sub, p) == nil {
 				sent++
+				pushed = true
 			}
-			if relay.Leave(ctx, PhoneTopic(p), string(payload)) == nil {
+			if relay.Leave(ctx, PhoneTopic(p), string(left)) == nil {
 				sent++
 			}
+		}
+		if !pushed && r.NoNotice != nil {
+			r.NoNotice()
 		}
 		return sent
 	}

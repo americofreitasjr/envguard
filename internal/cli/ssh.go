@@ -13,6 +13,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -304,17 +305,22 @@ func (a *App) cmdSSH(args []string) int {
 			break
 		}
 	}
+	cmd := instance.Command()
 	switch {
+	case len(args) > 0 && strings.HasPrefix(args[0], "-"):
+		fmt.Fprintf(stderr, "erro: opção desconhecida; uso: %s ssh <servidor> [comando]\n", cmd)
+		return 2
+	case len(args) > 1 && !open:
+		fmt.Fprintf(stderr, "erro: uso: %s ssh <servidor> -- <comando>\n", cmd)
+		return 2
 	case len(args) > 1:
-		fmt.Fprintf(stderr, "erro: para rodar um comando no servidor, use: envguard ssh %s -- %s\n", args[0], strings.Join(args[1:], " "))
-		return 2
-	case len(args) == 1 && strings.HasPrefix(args[0], "-"):
-		fmt.Fprintln(stderr, "erro: opção desconhecida; uso: envguard ssh <servidor> [-- <comando>]")
-		return 2
+		// As in ssh: what follows the server is the command. The approval
+		// shows it exactly.
+		name, command, open = args[0], args[1:], false
 	case len(args) == 1:
 		name = args[0]
 	case !open:
-		fmt.Fprintln(stderr, "erro: falta o nome do servidor; uso: envguard ssh <servidor> [-- <comando>]")
+		fmt.Fprintf(stderr, "erro: falta o nome do servidor; uso: %s ssh <servidor> [comando]\n", cmd)
 		return 2
 	}
 	if !open && strings.TrimSpace(sshkeys.CommandLine(command)) == "" {
@@ -335,7 +341,7 @@ func (a *App) cmdSSH(args []string) int {
 	}
 	id, err := st.FindServer(name)
 	if err == nil && id == "" {
-		err = fmt.Errorf("não há um servidor com o nome %s; veja os nomes com envguard ssh ou cadastre em %s", name, sshWhere)
+		err = fmt.Errorf("não há um servidor com o nome %s; veja os nomes com %s ssh ou cadastre em %s", name, cmd, sshWhere)
 	}
 	var v *sshServer
 	if err == nil {
@@ -420,6 +426,8 @@ func (a *App) cmdSSH(args []string) int {
 	}
 	_ = log.Append("exited", req.ID, fields)
 	if code != 255 {
+		// The connection worked: it counts as Testar a conexão.
+		_ = a.sshAudit(req.ID, "ssh_tested", map[string]any{"server": v.Server.Name, "server_id": v.ID, "ssh_key": v.Key.Name, "key_id": v.Server.Key, "public": v.Key.Public, "ok": true})
 		a.sshAdopt(dev, v)
 	}
 	return code
@@ -430,14 +438,14 @@ func (a *App) sshList(st *sshkeys.Store, me registry.Signer) int {
 	out := a.stdout()
 	ids := st.ServerIDs("")
 	if len(ids) == 0 {
-		fmt.Fprintf(out, "Nenhum servidor cadastrado. Cadastre em %s (envguard).\n", sshWhere)
+		fmt.Fprintf(out, "Nenhum servidor cadastrado. Cadastre em %s (%s).\n", sshWhere, instance.Command())
 		return 0
 	}
 	width := 0
 	for _, id := range ids {
 		width = max(width, len(st.Servers[id].Name))
 	}
-	fmt.Fprintln(out, "Servidores (envguard ssh <servidor>):")
+	fmt.Fprintf(out, "Servidores (%s ssh <servidor>):\n", instance.Command())
 	for _, id := range ids {
 		v := st.Servers[id]
 		note := ""

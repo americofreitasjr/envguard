@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/homepage"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/sshkeys"
@@ -415,7 +416,7 @@ func (a *App) sshTest(id string) int {
 		}
 		if !swap {
 			a.sshAdopt(dev, v)
-			return "Conectou em " + v.Server.Name + " como " + v.Server.User + ". No terminal: envguard ssh " + v.Server.Name, nil
+			return "Conectou em " + v.Server.Name + " como " + v.Server.User + ". No terminal: " + instance.Command() + " ssh " + v.Server.Name, nil
 		}
 		err = a.sshUpdate(dev, "ssh: chave do servidor", nil, func(st *sshkeys.Store, me registry.Signer) error {
 			cur, err := a.sshResolve(st, me, id)

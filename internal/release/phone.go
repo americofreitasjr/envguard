@@ -3,7 +3,9 @@ package release
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,7 +31,7 @@ func phoneQuestion(req *request.Request) (op, project string) {
 			if s.Command == "" {
 				return "Conectar por SSH, sessão aberta?", s.Server + " como " + s.User
 			}
-			return "Rodar por SSH: " + shortCommand(s.Command) + "?", s.Server + " como " + s.User
+			return "Rodar um comando por SSH?", s.Server + " como " + s.User
 		case "ssh-test":
 			return "Testar a conexão SSH?", s.Server
 		case "ssh-install":
@@ -57,11 +59,14 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 			return nil, err
 		}
 		op, project := phoneQuestion(req)
+		command, partial := phoneCommand(req)
 		pctx, cancel := context.WithDeadline(ctx, expires)
 		defer cancel()
 		again, _ := ctx.Value(resendKey{}).(<-chan struct{})
+		noNotice, _ := ctx.Value(noNoticeKey{}).(func())
 		d, err := phone.Ask(pctx, cfg, phone.Request{
 			Op: op, Project: project, Env: req.Tag, Computer: Machine(),
+			Command: command, Folder: req.Cwd, Partial: partial, NoNotice: noNotice,
 			Challenge: challenge, Expires: expires,
 		}, send, phone.RelayOf(cfg, client), poll, again)
 		if err != nil {
@@ -78,12 +83,49 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 // "Mandar de novo" of the approval page (doc 06 §40.3).
 type resendKey struct{}
 
-// shortCommand is a command as the phone shows it; the computer's page has
-// it whole. What is cut says so: never a harmless beginning alone.
-func shortCommand(c string) string {
-	c = visible(c)
-	if r := []rune(c); len(r) > 120 {
-		return string(r[:120]) + "… (corte: veja inteiro no computador)"
+// noNoticeKey carries what to do when no phone was sent the notice.
+type noNoticeKey struct{}
+
+// phoneCommand is the command the phone shows (doc 06 §43): the person may
+// approve without the page of the computer. partial says there is more to see
+// there.
+func phoneCommand(req *request.Request) (command string, partial bool) {
+	switch {
+	case req.Op == "run":
+		command = strings.Join(req.Argv, " ")
+	case req.Op == "ssh" && req.SSH != nil:
+		command = req.SSH.Command
 	}
-	return c
+	command, cut := shortCommand(command)
+	return command, cut || needsPage(req)
+}
+
+// needsPage tells whether the page of the computer has a warning the phone
+// does not show: that request is out of the happy path.
+func needsPage(req *request.Request) bool {
+	return len(req.SystemVars) > 0 || len(req.ChangedVars) > 0 || req.DefaultWas != "" || req.EncUncommitted || req.Twin != "" ||
+		req.SSH != nil && (req.SSH.From != "" || req.SSH.NewHostKey != "")
+}
+
+// quiet tells whether req may be asked only on the phone: a command of the
+// terminal with nothing else to show on the computer.
+func quiet(req *request.Request) bool {
+	return (req.Op == "run" || req.Op == "ssh") && !needsPage(req)
+}
+
+// phoneCommandMax is the size of the command in the notice, as JSON: the
+// services take at most about 4 KB in all.
+const phoneCommandMax = 1200
+
+// shortCommand is a command as the phone shows it. What is cut says so:
+// never a harmless beginning alone.
+func shortCommand(c string) (string, bool) {
+	c = visible(c)
+	size := func(s string) int { b, _ := json.Marshal(s); return len(b) }
+	if size(c) <= phoneCommandMax {
+		return c, false
+	}
+	r := []rune(c)
+	n := sort.Search(len(r), func(i int) bool { return size(string(r[:i+1])) > phoneCommandMax })
+	return string(r[:n]) + "… (corte: veja inteiro no computador)", true
 }

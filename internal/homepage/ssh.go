@@ -31,6 +31,23 @@ func (v SSHView) Servers() int {
 	return n
 }
 
+// ServersWithout are the usable servers of the other keys: where the key id
+// can be installed.
+func (v SSHView) ServersWithout(id string) []SSHServer {
+	var out []SSHServer
+	for _, k := range v.Keys {
+		if k.ID == id || k.Bad || k.NoAccess {
+			continue
+		}
+		for _, s := range k.Servers {
+			if !s.Bad {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
 // SSHKey is one key.
 type SSHKey struct {
 	ID, Name, Type, Public, Fingerprint string
@@ -133,6 +150,8 @@ type sshReopen struct {
 	Error string
 	KeyIn *SSHKey
 	Srv   *SSHServer
+	// NewKey is the key to install (the one of ?chave=, or typed before).
+	NewKey string
 }
 
 func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
@@ -266,6 +285,9 @@ func (s *Server) sshOpen(d *pageData, re *sshReopen) {
 	if (re.Modal == "servidor" || re.Modal == "conferir") && re.KeyIn == nil || re.Modal == "instalar" && re.Srv == nil {
 		return
 	}
+	if re.Modal == "instalar" && re.NewKey == "" {
+		re.NewKey = re.Srv.Key
+	}
 	d.SSHOpen = re
 }
 
@@ -286,7 +308,7 @@ func (s *Server) sshRefill(d *pageData, r *http.Request) {
 	case "/servidor/conferir", "/servidor/salvar":
 		re.Modal = "servidor"
 	case "/instalar":
-		re.Modal = "instalar"
+		re.Modal, re.NewKey = "instalar", strings.TrimSpace(r.PostFormValue("nova"))
 	default:
 		return
 	}
@@ -322,7 +344,7 @@ func (s *Server) sshModal(d *pageData, r *http.Request) {
 			}
 		}
 	case q.Get("instalar") != "":
-		s.sshOpen(d, &sshReopen{Modal: "instalar", Form: SSHForm{ID: q.Get("instalar")}})
+		s.sshOpen(d, &sshReopen{Modal: "instalar", Form: SSHForm{ID: q.Get("instalar")}, NewKey: q.Get("chave")})
 	}
 }
 

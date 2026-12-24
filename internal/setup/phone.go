@@ -2,8 +2,10 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +69,7 @@ type phonePairing struct {
 	cancel context.CancelFunc
 	mu     sync.Mutex
 	st     phoneState
+	err    error // why the pairing ended without a phone
 }
 
 func (p *phonePairing) snapshot() phoneState {
@@ -75,7 +78,27 @@ func (p *phonePairing) snapshot() phoneState {
 	return p.st
 }
 
+func (p *phonePairing) failure() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.err
+}
+
 func (p *phonePairing) stop() { p.cancel() }
+
+// relayError says which address was tried and what happened there: a typing
+// mistake is seen at once.
+func relayError(relay string, err error) error {
+	host := strings.TrimPrefix(relay, "https://")
+	var dns *net.DNSError
+	switch {
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return fmt.Errorf("O endereço %s não existe. Confira se foi digitado certo.", host)
+	case err != nil && strings.Contains(err.Error(), "respondeu "):
+		return fmt.Errorf("O retransmissor %s respondeu com erro (%s). Confira o worker na Cloudflare e tente de novo.", host, err.Error()[strings.LastIndex(err.Error(), "respondeu ")+len("respondeu "):])
+	}
+	return fmt.Errorf("O retransmissor %s não respondeu. Confira a conexão e o endereço e tente de novo.", host)
+}
 
 // startPhone checks the published page of the phone (R40) and starts the
 // pairing; it returns once the first QR exists. saved is called (from
@@ -122,6 +145,7 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 		p.mu.Lock()
 		p.st.Waiting = false
 		if err != nil {
+			p.err = err
 			p.st.Error = "O celular não pareou a tempo. Volte e tente de novo."
 			if pctx.Err() == nil {
 				p.st.Error = "Não foi possível parear: " + err.Error()
@@ -140,7 +164,7 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 			// worker of the spike, in the test of the rc.17).
 			return nil, fmt.Errorf("Esse worker respondeu, mas não é o retransmissor do EnvGuard. Abra o worker na Cloudflare, troque o código pelo do passo a passo e implante.")
 		}
-		return nil, fmt.Errorf("O retransmissor não respondeu. Confira o endereço e se o worker está publicado.")
+		return nil, relayError(relay, p.failure())
 	}
 	return p, nil
 }

@@ -27,7 +27,7 @@
 {{else}}{{with .SSH}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if and (not .Keys) (not .Error)}}<div class="card" style="max-width:720px"><h2>Guarde aqui as chaves que você usa para acessar outros computadores.</h2>
-<p>Crie uma chave nova, que nunca passa por um arquivo, ou traga uma que você já usa. Depois, no terminal: <code>envguard ssh nome-do-servidor</code>.</p>
+<p>Crie uma chave nova, que nunca passa por um arquivo, ou traga uma que você já usa. Depois, no terminal: <code>{{cmd}} ssh nome-do-servidor</code>.</p>
 <div class="actions" style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn primary" href="{{$.Base}}/ssh?nova">Criar uma chave</a><a class="btn" href="{{$.Base}}/ssh?trazer">Trazer uma que já uso</a></div></div>{{end}}
 
 {{range $k := .Keys}}<section class="sshk" id="chave-{{$k.ID}}">
@@ -36,9 +36,9 @@
 {{if $k.Bad}}<div class="err-msg" style="margin:0">Os dados desta chave foram alterados fora do EnvGuard. Ela não conecta. Exclua e guarde de novo.</div>{{end}}
 {{if $k.NoAccess}}<div class="warnbox">Este computador ainda não abre esta chave. No computador que a guardou, use Cofre → Dar acesso a outro computador.</div>{{end}}
 {{if $k.File}}<div class="warnbox">O arquivo <code>{{$k.File}}</code> continua na pasta .ssh, e qualquer programa seu pode copiá-lo. {{if $k.CanDelete}}<a href="#arquivo-{{$k.ID}}">Apagar o arquivo…</a>{{else}}{{$k.WhyNot}}{{end}}</div>{{end}}
-{{range $v := $k.Servers}}{{template "ssh-servidor" (sshRow $ $v)}}{{else}}{{if not $k.Bad}}<div class="srv"><span class="note" style="margin:0">Nenhum servidor ainda. Adicione o servidor onde esta chave entra.</span></div>{{end}}{{end}}
+{{range $v := $k.Servers}}{{template "ssh-servidor" (sshRow $ $v)}}{{else}}{{if not $k.Bad}}<div class="srv"><span class="note" style="margin:0">Nenhum servidor ainda. {{with $.SSH.ServersWithout $k.ID}}Instale num servidor que você já usa, ou adicione outro:</span>{{range .}}<a class="btn" href="{{$.Base}}/ssh?instalar={{.ID}}&amp;chave={{$k.ID}}">Instalar em {{.Name}}…</a>{{end}}{{else}}Adicione o servidor onde esta chave entra.</span>{{end}}</div>{{end}}{{end}}
 <div class="atos"><button class="linkbtn" type="button" hidden data-eg="copiar" data-copia="{{$k.Public}}">Copiar a chave pública</button><a href="#publica-{{$k.ID}}">Ver a chave pública</a>{{if $.CanExport}}{{if not (or $k.Bad $k.NoAccess)}}<a href="#exportar-{{$k.ID}}">Exportar…</a>{{end}}{{end}}<a class="danger-link" href="#excluir-{{$k.ID}}">Excluir…</a></div>
-{{if $k.Brought}}<p class="note" style="margin:0">Esta chave já esteve num arquivo e pode ter sido copiada antes. Para trocar por uma nova: crie uma chave e, em cada servidor, use Instalar outra chave.</p>{{end}}
+{{if $k.Brought}}<p class="note" style="margin:0">Esta chave já esteve num arquivo e pode ter sido copiada antes. Para trocar por uma nova: crie uma chave e, em cada servidor, use Instalar no servidor.</p>{{end}}
 </section>{{end}}
 
 {{if .Lost}}<section class="sshk"><div class="topo"><h2>Servidores sem chave</h2></div>{{range .Lost}}<div class="srv"><div class="quem"><div class="name">{{.Name}}</div><div class="path">{{.Where}}</div></div><a class="btn" href="#remover-{{.ID}}">Remover</a></div>{{end}}</section>{{end}}
@@ -58,7 +58,7 @@
 <div class="top"><div><h2 id="exportar-t-{{$k.ID}}">Exportar a chave {{$k.Name}}</h2><p>Entrega a chave privada para baixar. Pede {{$.AuthAsk}}; depois, você escolhe o formato, com senha por padrão.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{$.Base}}/ssh/exportar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="chave" value="{{$k.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Exportar</button></form></div></div>{{end}}
 {{if and $k.File $k.CanDelete}}<div class="modal" id="arquivo-{{$k.ID}}" role="dialog" aria-labelledby="arquivo-t-{{$k.ID}}"><div class="box">
-<div class="top"><div><h2 id="arquivo-t-{{$k.ID}}">Apagar o arquivo {{$k.File}}</h2><p>A chave continua no cofre e no <code>envguard ssh</code>.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="arquivo-t-{{$k.ID}}">Apagar o arquivo {{$k.File}}</h2><p>A chave continua no cofre e no <code>{{cmd}} ssh</code>.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <div class="warnbox"><b>O git, o scp e o VS Code deixam de achar esta chave.</b>{{if $k.Servers}} Ela ainda é usada em: {{range $i, $v := $k.Servers}}{{if $i}}, {{end}}{{$v.Name}}{{end}}. Pelo EnvGuard, eles continuam conectando.{{end}}</div>
 <form method="post" action="{{$.Base}}/ssh/apagar-arquivo" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="chave" value="{{$k.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Apagar o arquivo</button></form></div></div>{{end}}
 {{end}}
@@ -67,12 +67,12 @@
 {{end}}
 
 {{define "ssh-servidor"}}{{with .Srv}}<div class="srv"><div class="quem"><div class="name">{{.Name}}{{if .Tested}} <span class="tag ok">Conectou</span>{{end}}</div><div class="path">{{.Where}}</div></div>
-{{if .Bad}}<span class="tag bad">Alterado fora do EnvGuard: não conecta</span>{{else}}<pre>envguard ssh {{.Name}}</pre>
+{{if .Bad}}<span class="tag bad">Alterado fora do EnvGuard: não conecta</span>{{else}}<pre>{{cmd}} ssh {{.Name}}</pre>
 {{if .NewID}}<form method="post" action="{{$.D.Base}}/ssh/testar"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn primary" type="submit">Testar a chave {{.NewName}}</button></form>
-{{else}}<form method="post" action="{{$.D.Base}}/ssh/testar"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn{{if not .Tested}} primary{{end}}" type="submit">Testar a conexão</button></form>{{end}}{{end}}
+{{else}}<form method="post" action="{{$.D.Base}}/ssh/testar"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn{{if not .Tested}} primary{{end}}" type="submit">Testar a conexão</button></form>{{end}}<a class="btn" href="{{$.D.Base}}/ssh?instalar={{.ID}}">Instalar no servidor…</a>{{end}}
 <div class="mais">{{if .From}}<span class="tag warn">Cadastrado em {{.From}}: confira na primeira aprovação</span>{{end}}
 {{if .OldName}}<a class="danger-link" href="#antiga-{{.ID}}">Tirar a chave antiga deste servidor…</a>{{end}}
-{{if not .Bad}}<a href="{{$.D.Base}}/ssh?instalar={{.ID}}">{{if .Tested}}Instalar outra chave…{{else}}Instalar no servidor…{{end}}</a><a href="{{$.D.Base}}/ssh?editar={{.ID}}">Editar</a><form method="post" action="{{$.D.Base}}/ssh/servidor/identificacao"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="linkbtn" type="submit">Conferir a identificação</button></form>{{end}}<a href="#remover-{{.ID}}">Remover</a></div></div>
+{{if not .Bad}}<a href="{{$.D.Base}}/ssh?editar={{.ID}}">Editar</a><form method="post" action="{{$.D.Base}}/ssh/servidor/identificacao"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="linkbtn" type="submit">Conferir a identificação</button></form>{{end}}<a href="#remover-{{.ID}}">Remover</a></div></div>
 {{end}}{{end}}
 
 {{define "ssh-remover"}}{{with .Srv}}<div class="modal" id="remover-{{.ID}}" role="dialog" aria-labelledby="remover-t-{{.ID}}"><div class="box">
@@ -129,7 +129,7 @@
 <div class="top"><div><h2 id="ssh-instalar-t">Instalar no servidor {{.Srv.Name}}</h2><p>O EnvGuard entra com a chave que você usa hoje e inclui a nova. Nada é removido. Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{$.Base}}/ssh" aria-label="Fechar">✕</a></div>
 {{if .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 <form method="post" action="{{$.Base}}/ssh/instalar" class="sshform"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.Srv.ID}}">
-<label class="field">Chave a instalar<select name="nova">{{range $.SSH.Keys}}{{if not .Bad}}<option value="{{.ID}}"{{if eq .ID $o.Srv.Key}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></label>
+<label class="field">Chave a instalar<select name="nova">{{range $.SSH.Keys}}{{if not .Bad}}<option value="{{.ID}}"{{if eq .ID $o.NewKey}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></label>
 <label class="field">Chave com que você entra hoje<select name="antiga" required><option value="">Escolha…</option>{{if $.SSH.Local}}<optgroup label="Na pasta .ssh">{{range $.SSH.Local}}{{$v := printf "arquivo:%s" .Name}}<option value="{{$v}}"{{if eq $v $o.Old}} selected{{end}}>{{.Name}}{{if .Encrypted}} (tem senha){{end}}</option>{{end}}</optgroup>{{end}}<optgroup label="No cofre">{{range $.SSH.Keys}}{{if not (or .Bad .NoAccess)}}{{$v := printf "cofre:%s" .ID}}<option value="{{$v}}"{{if eq $v $o.Old}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}</optgroup></select></label>
 <label class="field">Senha dessa chave, se tiver<input type="password" name="senha" autocomplete="off" data-eg="limpar-campo"></label>
 <p class="note" style="margin:0">Entra com senha, ou o servidor é Windows? Copie a chave pública e inclua lá à mão.</p>

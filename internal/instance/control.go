@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,22 @@ import (
 // the key, and the answer is signed too, so a program that takes the port
 // before the home can neither learn the key nor pretend the home closed.
 // The file lives while the home is open and is removed when it closes.
+
+// closing counts the servers of the control port that still have to remove
+// their key files.
+var closing sync.WaitGroup
+
+// WaitClosed waits, for at most d, until the key files of the control ports
+// are gone: a process that ends before leaves the WSL asking for a window of
+// an app that closed.
+func WaitClosed(d time.Duration) {
+	done := make(chan struct{})
+	go func() { closing.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
+}
 
 // controlOffset puts the control port above the home ports (47613–47616).
 const controlOffset = 100
@@ -143,7 +160,9 @@ func ServeClose(ctx context.Context, port int, install, keyFile string, closeHom
 	}
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(l) }()
+	closing.Add(1)
 	go func() {
+		defer closing.Done()
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -234,7 +253,9 @@ func WSLWindow(keyFile string, open func(install, page string) error) Extra {
 			return fmt.Errorf("o WSL não vai conseguir abrir janelas neste EnvGuard: %w", err)
 		}
 		written := hex.EncodeToString(key)
+		closing.Add(1)
 		go func() {
+			defer closing.Done()
 			<-ctx.Done()
 			if b, err := os.ReadFile(keyFile); err == nil && bytes.Equal(bytes.TrimSpace(b), []byte(written)) {
 				_ = os.Remove(keyFile)

@@ -78,6 +78,10 @@ type Passkey struct {
 	Back func(approvalURL string) string
 	// Phone asks the paired phones (doc 06 §39.5); nil without phones.
 	Phone PhoneAsker
+	// Quiet > 0: a command of the terminal is asked on the phone alone, and
+	// the page opens only after Quiet without an answer, or when the notice
+	// was not sent (doc 06 §43).
+	Quiet time.Duration
 }
 
 // PhoneAsker sends the request to the paired phones and waits until ctx
@@ -154,6 +158,9 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			return o.Phone(ctx, req, time.Now().Add(time.Duration(timeoutOr(o.Config.TimeoutSec))*time.Second))
 		}
 		la.remoteNow = o.Config.DefaultMethod == keystore.DefaultPhone || len(o.Config.Passkeys) == 0
+		if la.remoteNow && o.Continue == nil && quiet(req) {
+			la.quiet, la.phones = o.Quiet, phoneNames(o.Config.Phones)
+		}
 	}
 	g, err := la.run(ctx, req)
 	if errors.Is(err, errUseLogin) && o.Login != nil {

@@ -64,6 +64,9 @@ type Options struct {
 	Warn io.Writer
 	// Title of the window program; empty: the name of the installation.
 	Title string
+	// Stay is the fixed port of the installation, for the window of the app
+	// (setup and home), which outlives the server of its first page.
+	Stay int
 }
 
 // Browser is a browser that can open an application window.
@@ -227,17 +230,10 @@ func (s system) open(url string, o Options, start startFunc, fallback func(strin
 		return fallback(url)
 	}
 	// On the WSL, the window is the Windows app's (doc 06 §39.3): when it is
-	// open, it shows the page; when it is open but does not answer, the
-	// terminal gives the address and never says it opened.
-	switch s.askWindowsApp(url) {
-	case askOpened:
+	// open, it shows the page; when it does not answer (it may have closed
+	// without removing its key), the page opens as without it, below.
+	if s.askWindowsApp(url) == askOpened {
 		fellBack.Store(false)
-		return nil
-	case askNoAnswer:
-		fellBack.Store(true)
-		if o.Warn != nil {
-			fmt.Fprintln(o.Warn, "EnvGuard: "+WSLNoAnswer+url)
-		}
 		return nil
 	}
 	// The window program first (doc 06 §39.2); not on the WSL.
@@ -249,7 +245,7 @@ func (s system) open(url string, o Options, start startFunc, fallback func(strin
 			if title == "" {
 				title = instance.Display()
 			}
-			if err := start(p, WindowArgs(url, title, dir), func() { _ = fallBack() }); err == nil {
+			if err := start(p, WindowArgs(url, title, dir, o.Stay), func() { _ = fallBack() }); err == nil {
 				fellBack.Store(false)
 				return nil
 			}

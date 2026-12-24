@@ -229,6 +229,10 @@ func TestT245SSHConnects(t *testing.T) {
 		s.KeyFP != sshkeys.Fingerprint(st.Keys[key].Public) || s.HostKey != sshkeys.Fingerprint(st.Servers[id].HostKey) || s.Command != "echo canario-ssh" || s.From != "" {
 		t.Fatalf("pedido: %+v", s)
 	}
+	// A connection that worked counts as the test.
+	if v := r.app.sshView(); len(v.Keys) != 1 || len(v.Keys[0].Servers) != 1 || !v.Keys[0].Servers[0].Tested {
+		t.Fatalf("depois de conectar, o servidor ainda aparece sem teste: %+v", v.Keys)
+	}
 	mustRun(t, r.app, 7, "ssh", "prod") // open session; the server ends with 7
 	if s := r.reqs[len(r.reqs)-1].SSH; s.Command != "" {
 		t.Fatalf("sessão aberta com comando: %+v", s)
@@ -237,7 +241,13 @@ func TestT245SSHConnects(t *testing.T) {
 		t.Fatal("chave na saída")
 	}
 	mustRun(t, r.app, 1, "ssh", "nao-existe")
-	mustRun(t, r.app, 2, "ssh", "prod", "ls")
+	// Without "--", what follows the server is the command, as in ssh, and
+	// the approval shows it (§41, atritos da rc.18).
+	mustRun(t, r.app, 0, "ssh", "prod", "echo", "canario-sem-traco")
+	if s := r.reqs[len(r.reqs)-1].SSH; s.Command != "echo canario-sem-traco" {
+		t.Fatalf("sem --: %+v", s)
+	}
+	mustRun(t, r.app, 2, "ssh", "prod", "extra", "--", "ls")
 }
 
 // T249: a server whose identity changed fails before the approval; the new

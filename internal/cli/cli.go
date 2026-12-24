@@ -75,8 +75,10 @@ type App struct {
 	PhonePage string
 	// PhonePoll is how often the relay is asked (0 => 2 s).
 	PhonePoll time.Duration
-	Exec      func(argv, env []string) (int, error)
-	Getwd     func() (string, error)
+	// PhoneQuiet replaces, in tests, the wait for the phone alone.
+	PhoneQuiet time.Duration
+	Exec       func(argv, env []string) (int, error)
+	Getwd      func() (string, error)
 	// OpenBrowser and Now are used by the setup page; nil means the defaults.
 	OpenBrowser func(url string) error
 	Now         func() time.Time

@@ -56,7 +56,7 @@ func (a *App) setupWeb(detached bool) int {
 // setupWebHere is the setup served by this process, then its home.
 func (a *App) setupWebHere(path string, detached bool) int {
 	stderr, stdout := a.stderr(), a.stdout()
-	open := a.openPage
+	open := a.openAppPage
 	inst := install.Current()
 	// The fixed port is held from here to the end of the home (doc 06
 	// §29.7): the setup and then the home answer on it, never free between
@@ -85,6 +85,7 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		SinglePort:   single,
 		Fixed:        ho.fixed,
 		Next:         ho.next,
+		Ended:        ho.gone,
 		// The phone as the method, first and recommended (doc 06 §40.3).
 		Phone:         &setup.PhoneSetup{HTTP: a.PhoneHTTP, Page: a.PhonePage, Computer: inst.Name(), Poll: a.PhonePoll},
 		Install:       inst.ID,

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/request"
@@ -59,6 +60,10 @@ type localApproval struct {
 	// page shows its method (?metodo=celular), so the phone is not called
 	// for a request the person approves on the computer.
 	remoteNow bool
+	// quiet > 0, with remoteNow: no page and no notice on the computer until
+	// quiet passes or the remote fails; phones is who was asked.
+	quiet  time.Duration
+	phones string
 }
 
 // retry is a failed approve that says why: free spends no attempt; wait is
@@ -128,12 +133,15 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	// byRemote: the decision came from the phone; the outcome waits until
 	// the page took it from …/estado (or 3 s), so the server is still up
 	// when the page asks.
+	// With no page open (doc 06 §43), there is nobody to wait for.
 	byRemote := false
+	var opened atomic.Bool
+	opened.Store(o.quiet <= 0)
 	delivered := make(chan struct{})
 	var deliverOnce sync.Once
 	finish := func(oc releaseOutcome) {
 		decided = true
-		if !byRemote {
+		if !byRemote || !opened.Load() {
 			outcomeCh <- oc
 			return
 		}
@@ -197,6 +205,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		writeNotFound(w)
 	})
 	mux.HandleFunc(pathBase, func(w http.ResponseWriter, r *http.Request) {
+		opened.Store(true)
 		setHeaders(w)
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -361,6 +370,10 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		})
 	}
 	var remoteOnce sync.Once
+	remoteFailed := make(chan struct{})
+	var failOnce sync.Once
+	failRemote := func() { failOnce.Do(func() { close(remoteFailed) }) }
+	rctx = context.WithValue(rctx, noNoticeKey{}, failRemote)
 	startRemote = func() {
 		if o.remote == nil {
 			return
@@ -369,6 +382,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			go func() {
 				g, err := o.remote(rctx)
 				if err != nil {
+					failRemote()
 					return
 				}
 				mu.Lock()
@@ -400,16 +414,45 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		cancel()
 	}()
 
-	fmt.Fprintf(out, "EnvGuard: aprove ou negue no navegador: %s\n", approvalURL)
-	stopNotice := startNotice(ctx, o.Notify, approvalURL)
-	defer stopNotice()
 	openBrowser := o.OpenBrowser
 	if openBrowser == nil {
 		openBrowser = DefaultOpenBrowser
 	}
-	if err := openBrowser(approvalURL); err != nil {
-		fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
+	show := func() {
+		opened.Store(true)
+		if err := openBrowser(approvalURL); err != nil {
+			fmt.Fprintf(out, "Aviso: não foi possível abrir o navegador: %v\n", err)
+		}
 	}
+	if o.quiet > 0 {
+		// Only the phone (doc 06 §43): the page is served, and opens by
+		// itself when something leaves the happy path.
+		fmt.Fprintf(out, "EnvGuard: aprove no celular (%s). Para ver no computador: %s\n", o.phones, approvalURL)
+		qctx, qcancel := context.WithCancel(ctx)
+		shown := make(chan struct{})
+		defer func() { qcancel(); <-shown }()
+		go func() {
+			defer close(shown)
+			t := time.NewTimer(o.quiet)
+			defer t.Stop()
+			select {
+			case <-qctx.Done():
+				return
+			case <-remoteFailed:
+				fmt.Fprintln(out, "EnvGuard: o aviso não chegou ao celular; abrindo no computador.")
+			case <-t.C:
+				fmt.Fprintln(out, "EnvGuard: ainda sem resposta do celular; abrindo também no computador.")
+			}
+			if qctx.Err() == nil {
+				show()
+			}
+		}()
+		return waitOutcome(ctx, outcomeCh, time.Duration(timeoutSec)*time.Second)
+	}
+	fmt.Fprintf(out, "EnvGuard: aprove ou negue no navegador: %s\n", approvalURL)
+	stopNotice := startNotice(ctx, o.Notify, approvalURL)
+	defer stopNotice()
+	show()
 	return waitOutcome(ctx, outcomeCh, time.Duration(timeoutSec)*time.Second)
 }
 

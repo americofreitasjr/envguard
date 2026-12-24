@@ -133,7 +133,7 @@ func TestSetupRunsApartFromTerminal(t *testing.T) {
 	if code := app.Main([]string{"setup"}); code != 0 {
 		t.Fatalf("código %d: %s", code, out.String())
 	}
-	if strings.Join(gotArgs, " ") != "setup --janela" || !strings.Contains(out.String(), "EnvGuard: a configuração abriu na janela do EnvGuard.") {
+	if strings.Join(gotArgs, " ") != "setup --janela" || !strings.Contains(out.String(), "a configuração está abrindo na janela do EnvGuard. Se não aparecer") || strings.Contains(out.String(), "abriu") {
 		t.Fatalf("argumentos %q, saída %q", gotArgs, out.String())
 	}
 	if _, err := os.Stat(app.DevicePath); !os.IsNotExist(err) {

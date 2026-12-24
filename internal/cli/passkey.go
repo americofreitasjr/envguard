@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -36,12 +37,25 @@ func (a *App) baseReleaser(cfg keystore.Config, cont release.Continuation, local
 		// computer here, as for the code and the login.
 		cfg.Passkeys = nil
 		return &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now,
-			Phone: release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll)}
+			Phone: release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll), Quiet: a.phoneQuiet()}
 	}
 	if cfg.Method == keystore.MethodTOTP {
 		return &release.TOTP{Config: cfg, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now, Localhost: localhost}
 	}
 	return &release.OIDC{Config: cfg, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now, ContinueOnLocalhost: localhost}
+}
+
+// phoneQuiet is how long a command of the terminal waits for the phone alone
+// before the page opens on the computer (doc 06 §43); 0 inside the window of
+// the app, where the approval already has its place.
+func (a *App) phoneQuiet() time.Duration {
+	if a.lend != nil {
+		return 0
+	}
+	if a.OpenBrowser != nil { // tests
+		return a.PhoneQuiet
+	}
+	return 20 * time.Second
 }
 
 // passkeyReleaser is the approval with a passkey, the method configured
@@ -53,6 +67,7 @@ func (a *App) passkeyReleaser(cfg keystore.Config, cont release.Continuation) re
 	p := &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now}
 	if len(cfg.Phones) > 0 {
 		p.Phone = release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll)
+		p.Quiet = a.phoneQuiet()
 	}
 	if cfg.Method == keystore.MethodOIDC {
 		p.Login = a.baseReleaser(cfg, cont, false)

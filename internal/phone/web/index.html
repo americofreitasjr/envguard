@@ -77,6 +77,7 @@
     <div class="selo ok">✓</div>
     <h1>Celular pareado</h1>
     <p>Os próximos pedidos de <b id="pronto-computador"></b> chegam aqui como aviso.</p>
+    <button class="btn link" id="outro-qr" type="button">Ler outro QR</button>
   </section>
 
   <!-- O pedido: tela de autenticação, só o essencial. -->
@@ -85,6 +86,9 @@
     <h1 id="pedido-op">Liberar os segredos?</h1>
     <p class="projeto" id="pedido-projeto"></p>
     <p class="linha" id="pedido-linha"></p>
+    <p class="comando" id="pedido-comando" hidden></p>
+    <p class="nota" id="pedido-pasta" hidden></p>
+    <label class="conferir" id="pedido-conferir" hidden><input type="checkbox" id="pedido-vi"> Há mais para ver na página do computador. Já conferi lá.</label>
     <button class="btn primario grande" id="aprovar" type="button">🔒 Aprovar</button>
     <button class="btn link" id="negar" type="button">Não fui eu</button>
     <p class="erro" id="pedido-erro" role="alert"></p>

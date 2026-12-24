@@ -178,7 +178,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	open := a.openPage
+	open := a.openAppPage
 	a.send = newGitQueue(a)
 	defer func() {
 		// Closing the home waits for the round in progress and runs a final
@@ -428,6 +428,10 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
+	ctlMu.Lock()
+	cancelControl()
+	ctlMu.Unlock()
+	instance.WaitClosed(2 * time.Second)
 	select {
 	case why := <-closedWhy:
 		fmt.Fprintln(stderr, why)

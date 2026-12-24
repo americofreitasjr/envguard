@@ -19,7 +19,8 @@ self.addEventListener("push", (e) => {
   let p = null;
   try { p = e.data ? e.data.json() : null; } catch (_) { p = null; }
   if (!valid(p)) return;
-  const body = (p.o || "Liberar os segredos?") + " " + (p.p || "") + (p.c ? " · " + p.c : "");
+  const cmd = p.m ? " · " + (p.m.length > 80 ? p.m.slice(0, 80) + "…" : p.m) : "";
+  const body = (p.o || "Liberar os segredos?") + " " + (p.p || "") + cmd + (p.c ? " · " + p.c : "");
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.put(new Request("pedido/" + p.t), new Response(JSON.stringify(p), { headers: { "content-type": "application/json" } }));
@@ -33,7 +34,11 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (open.length) { open[0].postMessage({ pedido: true }); return open[0].focus(); }
+    // Uma janela antiga pode não aceitar o foco: aí o app abre de novo.
+    for (const w of open) {
+      w.postMessage({ pedido: true });
+      try { if (await w.focus()) return; } catch (_) { /* tenta a próxima */ }
+    }
     return self.clients.openWindow("./");
   })());
 });

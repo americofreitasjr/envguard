@@ -42,11 +42,14 @@
   }
   function topicoOk(t) { return /^[a-z0-9-]{8,80}$/.test(t); }
   function pegar(relay, topico) {
-    return fetch(relay + "/t/" + topico, { cache: "no-store", credentials: "omit" }).then(function (r) {
+    // Com prazo: ao voltar do fundo, o celular às vezes deixa o pedido de
+    // rede parado para sempre.
+    var ctl = new AbortController(), prazo = setTimeout(function () { ctl.abort(); }, 8000);
+    return fetch(relay + "/t/" + topico, { cache: "no-store", credentials: "omit", signal: ctl.signal }).then(function (r) {
       if (r.status === 200) return r.text();
       if (r.status === 204) return "";
       throw new Error("o retransmissor respondeu " + r.status);
-    });
+    }).then(function (m) { clearTimeout(prazo); return m; }, function (e) { clearTimeout(prazo); throw e; });
   }
   function deixar(relay, topico, corpo) {
     return fetch(relay + "/t/" + topico, { method: "POST", body: corpo, headers: { "content-type": "text/plain" }, credentials: "omit" }).then(function (r) {
@@ -217,19 +220,26 @@
         try { x = m ? JSON.parse(m) : null; } catch (_) { x = null; }
         if (!valido(x) || x.r !== p.relay) return;
         return caches.open(CACHE).then(function (c) {
-          return c.put(new Request("pedido/" + x.t), new Response(JSON.stringify(x), { headers: { "content-type": "application/json" } }));
+          // O do aviso é o completo (com o comando): a cópia não o troca.
+          return c.match("pedido/" + x.t).then(function (r) {
+            if (r) return;
+            return c.put(new Request("pedido/" + x.t), new Response(JSON.stringify(x), { headers: { "content-type": "application/json" } }));
+          });
         });
       }, function () {});
     }));
   }
   var atual = null;
+  // Respondidos nesta abertura: a cópia do retransmissor pode chegar depois
+  // da resposta e não volta à tela.
+  var respondidos = {};
   function pedidos() {
     if (!("caches" in window)) return Promise.resolve([]);
     return caches.open(CACHE).then(function (c) {
       return c.keys().then(function (ks) {
         return Promise.all(ks.map(function (k) {
           return c.match(k).then(function (r) { return r.json(); }).then(function (p) {
-            if (!p || p.x * 1000 < Date.now()) { c.delete(k); return null; }
+            if (!p || p.x * 1000 < Date.now() || respondidos[p.t]) { c.delete(k); return null; }
             return p;
           }, function () { c.delete(k); return null; });
         }));
@@ -242,13 +252,36 @@
     $("pedido-op").textContent = p.o || "Liberar os segredos?";
     $("pedido-projeto").textContent = p.p || "";
     $("pedido-linha").textContent = [p.e, p.c].filter(Boolean).join(" · ");
+    $("pedido-comando").textContent = p.m || "";
+    $("pedido-comando").hidden = !p.m;
+    $("pedido-pasta").textContent = p.d ? "Na pasta " + p.d : "";
+    $("pedido-pasta").hidden = !p.d;
+    // O que falta aqui está no computador: só aprova quem diz que viu lá.
+    $("pedido-conferir").hidden = !p.f;
+    $("pedido-vi").checked = false;
+    $("aprovar").disabled = !!p.f;
     $("pedido-erro").textContent = "";
     mostrar("pedido");
   }
+  var respondendo = false, buscando = false;
+  function ocupado() { return ["parear", "esperando", "camera-tela"].some(function (t) { return !$(t).hidden; }); }
+  // atualizar mostra na hora o que já está no celular (o aviso guardou) e só
+  // depois pergunta ao retransmissor.
   function atualizar() {
     if (!instalado) return;
-    buscar().then(pedidos).then(function (l) {
-      if (atual && l.some(function (p) { return p.t === atual.t; }) && !$("pedido").hidden) return;
+    pedidos().then(desenhar).then(function () {
+      if (buscando) return;
+      buscando = true;
+      return buscar().then(pedidos).then(desenhar).then(function () { buscando = false; }, function () { buscando = false; });
+    }, function () {});
+  }
+  function desenhar(l) {
+      if (respondendo || ocupado()) return;
+      var mesmo = atual && !$("pedido").hidden ? l.filter(function (p) { return p.t === atual.t; })[0] : null;
+      if (mesmo) {
+        if (mesmo.m && !atual.m) mostrarPedido(mesmo);
+        return;
+      }
       if (l.length === 1) return mostrarPedido(l[0]);
       if (l.length > 1) {
         var ul = $("lista-itens");
@@ -262,13 +295,13 @@
         });
         return mostrar("lista");
       }
-      if (!$("feito").hidden || !$("pronto").hidden || !$("parear").hidden || !$("esperando").hidden) return;
+      if (!$("feito").hidden || !$("pronto").hidden || !$("ler").hidden) return;
       mostrar(lerJSON("envguard.pareados", []).length ? "vazio" : "ler");
-    });
   }
   function responder(aprovar) {
     var p = atual;
-    if (!p) return;
+    if (!p || respondendo || (aprovar && p.f && !$("pedido-vi").checked)) return;
+    respondendo = true;
     $("aprovar").disabled = $("negar").disabled = true;
     $("pedido-erro").textContent = "";
     var corpo = aprovar ? navigator.credentials.get({ publicKey: {
@@ -276,6 +309,7 @@
       allowCredentials: p.k.map(function (id) { return { type: "public-key", id: dec(id) }; }) } }).then(function (c) { return JSON.stringify(getJSON(c)); })
       : Promise.resolve('{"negar":true}');
     corpo.then(function (c) { return deixar(p.r, p.t, c); }).then(function () {
+      respondidos[p.t] = true;
       return esquecer(p);
     }).then(function () {
       atual = null;
@@ -286,7 +320,11 @@
       mostrar("feito");
     }).catch(function (e) {
       $("pedido-erro").textContent = (e && e.name === "NotAllowedError") ? "Cancelado. Toque de novo para aprovar." : "Não deu para responder: " + (e.message || e);
-    }).then(function () { $("aprovar").disabled = $("negar").disabled = false; });
+    }).then(function () {
+      respondendo = false;
+      $("negar").disabled = false;
+      $("aprovar").disabled = !!(atual && atual.f && !$("pedido-vi").checked);
+    });
   }
 
   // ---- câmera dentro do app (doc 06 §40.2): BarcodeDetector onde houver;
@@ -365,6 +403,8 @@
   $("aprovar").addEventListener("click", function () { responder(true); });
   $("negar").addEventListener("click", function () { responder(false); });
   $("outro").addEventListener("click", lerQR);
+  $("outro-qr").addEventListener("click", lerQR);
+  $("pedido-vi").addEventListener("change", function () { $("aprovar").disabled = respondendo || !$("pedido-vi").checked; });
   $("camera").addEventListener("click", lerQR);
   $("camera-cancelar").addEventListener("click", function () { pararCamera(); mostrar("ler"); });
   $("digitar").addEventListener("click", function () { $("manual").hidden = false; $("digitar").hidden = true; $("campo-codigo").focus(); });
@@ -379,7 +419,12 @@
   if (guardado) { preencher(guardado); $("manual").hidden = false; }
   else { var ult = lerJSON("envguard.pareados", []).slice(-1)[0]; if (ult) $("campo-relay").value = relayCurto(ult.relay); }
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", atualizar);
+  // O iPhone nem sempre avisa que o app voltou: ouve os três sinais e, com o
+  // app na tela, olha de novo a cada poucos segundos.
   document.addEventListener("visibilitychange", function () { if (!document.hidden) atualizar(); });
+  window.addEventListener("pageshow", atualizar);
+  window.addEventListener("focus", atualizar);
+  setInterval(function () { if (!document.hidden) atualizar(); }, 4000);
   mostrar(guardado || !lerJSON("envguard.pareados", []).length ? "ler" : "vazio");
   // No Android, o app instalado lê o que o navegador guardou do QR: segue
   // direto para o pareamento, sem pedir para ler de novo.

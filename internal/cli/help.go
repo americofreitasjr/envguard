@@ -124,7 +124,7 @@ Opções:
 	"ssh": `Uso:
   envguard ssh
   envguard ssh <servidor>
-  envguard ssh <servidor> -- <comando> [argumentos...]
+  envguard ssh <servidor> [--] <comando> [argumentos...]
 
 Conecta num servidor cadastrado em EnvGuard → Segredos → Chaves SSH. Cada
 conexão pede a sua aprovação, que mostra o servidor, a chave e o comando. A
@@ -135,7 +135,7 @@ Precisa do OpenSSH 8.9 ou mais novo. Ainda não serve para git, scp e rsync.
 
 Exemplos:
   envguard ssh servidor-prod
-  envguard ssh servidor-prod -- docker ps
+  envguard ssh servidor-prod docker ps
 `,
 	"recipients": `Uso:
   envguard recipients list [-f <arquivo.env.enc>]

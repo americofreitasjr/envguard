@@ -17,7 +17,14 @@ import (
 
 // openPage opens url in the EnvGuard window, or in the default browser when
 // the user chose it in Configuração → Janela. App.OpenBrowser replaces it.
-func (a *App) openPage(url string) error {
+func (a *App) openPage(url string) error { return a.openPageStay(url, 0) }
+
+// openAppPage opens the window of the app (setup and home): it stays open
+// while the fixed port of the installation answers, whatever server its page
+// is on (doc 06 §39.2).
+func (a *App) openAppPage(url string) error { return a.openPageStay(url, a.homePort()) }
+
+func (a *App) openPageStay(url string, stay int) error {
 	// An action started on the home: its approval goes to the home's window
 	// (doc 06 §27.3), unless the home stopped waiting for it.
 	if a.lend != nil && a.lend.win.Open(url) {
@@ -26,7 +33,7 @@ func (a *App) openPage(url string) error {
 	if a.OpenBrowser != nil {
 		return a.OpenBrowser(url)
 	}
-	o := appwindow.Options{Warn: a.stderr()}
+	o := appwindow.Options{Warn: a.stderr(), Stay: stay}
 	if dev := a.loadDeviceQuiet(); dev != nil {
 		o.DefaultBrowser = dev.Config.DefaultBrowser
 	}

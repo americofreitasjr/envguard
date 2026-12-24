@@ -3,6 +3,7 @@ package appwindow
 import (
 	"bytes"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/americofreitasjr/envguard/internal/instance"
 )
 
 // T222: the window opens only the pages of the EnvGuard on this computer.
@@ -53,7 +56,10 @@ func TestWindowMark(t *testing.T) {
 	if !strings.Contains(u, "janela=1") || !strings.Contains(u, "t=abc") {
 		t.Fatal(u)
 	}
-	args := WindowArgs("http://127.0.0.1:1/", "EnvGuard", "/d")
+	args := WindowArgs("http://127.0.0.1:1/", "EnvGuard", "/d", 47613)
+	if o, err := ParseWindowArgs(args); err != nil || o.Stay != 47613 {
+		t.Fatalf("--fica: %+v %v", o, err)
+	}
 	if args[0] != "--url" || !strings.Contains(args[1], "janela=1") || args[3] != "EnvGuard" || args[5] != "/d" {
 		t.Fatalf("%q", args)
 	}
@@ -235,6 +241,31 @@ func TestT226ServerWatch(t *testing.T) {
 	}
 }
 
+// T265 (doc 06 §29.7): the window of the setup stays when its first server
+// ends, while the fixed port answers, and closes when that one ends too.
+func TestT265WindowStaysWithFixedPort(t *testing.T) {
+	first, _ := net.Listen("tcp", "127.0.0.1:0")
+	fixed, _ := net.Listen("tcp", "127.0.0.1:0")
+	w := NewServerWatch(first.Addr().String(), fixed.Addr().(*net.TCPAddr).Port, nil)
+	first.Close()
+	if !w.Up() {
+		t.Fatal("a janela fecharia ao passar do setup para o EnvGuard")
+	}
+	fixed.Close()
+	for i := 0; w.Up() && i < 50; i++ { // the system may take a moment to free it
+		time.Sleep(20 * time.Millisecond)
+	}
+	if w.Up() || w.Misses <= 2 {
+		t.Fatalf("sem servidor: misses=%d", w.Misses)
+	}
+	// An approval window follows only its own server.
+	other, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer other.Close()
+	if NewServerWatch(first.Addr().String(), 0, nil).Up() {
+		t.Fatal("a janela da aprovação não fecharia")
+	}
+}
+
 // T224: the window program exposes no Go function to the page (no Wails
 // binding) and opens only what ParseWindowArgs accepts (doc 06 §39.2).
 func TestT224WindowProgramHasNoBridge(t *testing.T) {
@@ -253,9 +284,9 @@ func TestT224WindowProgramHasNoBridge(t *testing.T) {
 	}
 }
 
-// T230: on the WSL, with the Windows app open, the page goes to it; when it
-// does not answer, the terminal gives the address and nothing claims it
-// opened; with the Windows app closed (no key), the window of §18.
+// T230: on the WSL, with the Windows app open, on its port or on the reserve
+// one, the page goes to it; when it does not answer (it closed without
+// removing its key) or is closed (no key), the window of §18.
 func TestT230WSLAsksWindowsApp(t *testing.T) {
 	t.Setenv(ProfileEnv, "")
 	dir := t.TempDir()
@@ -264,6 +295,9 @@ func TestT230WSLAsksWindowsApp(t *testing.T) {
 	start := func(p string, args []string, _ func()) error { started = append([]string{p}, args...); return nil }
 	var defaulted string
 	fallback := func(u string) error { defaulted = u; return nil }
+	win, _ := instance.Ports()
+	alt, _ := instance.AltPorts()
+	answers := instance.ControlPort(win)
 	mk := func(answer bool, asked *string) system {
 		s := fake("linux", true, wslEdge, key)
 		s.getenv = func(k string) string { return map[string]string{"WSL_DISTRO_NAME": "Ubuntu"}[k] }
@@ -275,7 +309,7 @@ func TestT230WSLAsksWindowsApp(t *testing.T) {
 		}
 		s.askWSL = func(port int, install, file, page string, _ time.Duration) bool {
 			*asked = install + " " + file + " " + page
-			return answer
+			return answer && port == answers
 		}
 		return s
 	}
@@ -291,8 +325,12 @@ func TestT230WSLAsksWindowsApp(t *testing.T) {
 	if err := mk(false, &asked).open("http://127.0.0.1:47614/?t=b", Options{Warn: &warn}, start, fallback); err != nil {
 		t.Fatal(err)
 	}
-	if started != nil || defaulted != "" || !strings.Contains(warn.String(), WSLNoAnswer+"http://127.0.0.1:47614/?t=b") || !FellBack() {
-		t.Fatalf("sem resposta: iniciou=%q padrão=%q aviso=%q", started, defaulted, warn.String())
+	if len(started) == 0 || started[0] != wslEdge || defaulted != "" {
+		t.Fatalf("sem resposta, abre a janela do navegador: iniciou=%q padrão=%q aviso=%q", started, defaulted, warn.String())
+	}
+	started, asked, answers = nil, "", instance.ControlPort(alt)
+	if err := mk(true, &asked).open("http://127.0.0.1:47614/?t=c", Options{Warn: &warn}, start, fallback); err != nil || asked == "" || started != nil {
+		t.Fatalf("app do Windows na porta reserva: %v pedido=%q iniciou=%q", err, asked, started)
 	}
 	asked, warn = "", bytes.Buffer{}
 	s := mk(true, &asked)

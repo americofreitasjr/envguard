@@ -89,7 +89,7 @@ func main() {
 		OnStartup: func(ctx context.Context) {
 			wctx = ctx
 			go func() {
-				if appwindow.NewServerWatch(o.Host, stop).Run() {
+				if appwindow.NewServerWatch(o.Host, o.Stay, stop).Run() {
 					runtime.Quit(ctx)
 				}
 			}()

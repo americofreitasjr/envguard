@@ -142,7 +142,11 @@ type Server struct {
 	OpenBrowser  func(url string) error
 	Out          io.Writer
 	Now          func() time.Time
-	Timeout      time.Duration // whole session; default 10 minutes
+	Timeout      time.Duration // since the last action on the page; default 20 minutes
+	// Ended, with Next, is closed when the home of the process ends: until
+	// then this server keeps answering, because the window watches the port it
+	// first opened (T265).
+	Ended <-chan struct{}
 	// Account is the label shown in the authenticator app: the
 	// installation's name, "DEV-2024 · WSL (Ubuntu)" (doc 06 §30.3).
 	Account string
@@ -286,6 +290,7 @@ type pageData struct {
 
 type session struct {
 	mu       sync.Mutex
+	touched  time.Time // last action on the page: the time limit counts from it
 	state    state
 	emails   []string
 	secret   string
@@ -329,7 +334,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	}
 	timeout := s.Timeout
 	if timeout <= 0 {
-		timeout = 10 * time.Minute
+		timeout = 20 * time.Minute
 	}
 	client := s.HTTPClient
 	if client == nil {
@@ -417,7 +422,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	}
 	csp := "default-src 'none'; script-src " + webui.Source() + "; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'"
 
-	sess := &session{state: stChoose, secret: secret}
+	sess := &session{state: stChoose, secret: secret, touched: time.Now()}
 	doneCh := make(chan error, 1)
 	finish := func(err error) {
 		if !sess.finished {
@@ -505,6 +510,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		appwindow.NoteWindow(w, r)
 		sess.mu.Lock()
 		defer sess.mu.Unlock()
+		sess.touched = time.Now()
 		render(w)
 		if sess.state == stDone {
 			finish(nil)
@@ -544,6 +550,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				w.WriteHeader(http.StatusConflict)
 				return
 			}
+			sess.touched = time.Now()
 			fn(w, r, sec)
 		})
 	}
@@ -816,6 +823,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			if sess.state != stPhoneQR {
 				return errors.New("a configuração mudou")
 			}
+			sess.touched = time.Now()
 			cfg := keystore.Config{Method: keystore.MethodPhone, Phones: []keystore.Phone{ph}, PhoneRelay: relay,
 				PasskeyUser: userID, DefaultMethod: keystore.DefaultPhone, ReauthWindowSec: sess.reauth}
 			sess.phone = nil
@@ -976,10 +984,15 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		ctx, cancel := context.WithTimeout(r.Context(), followWait)
 		next := s.Next(ctx)
 		cancel()
-		select {
-		case followed <- struct{}{}:
-		default:
+		if r.Context().Err() != nil {
+			return // this request was replaced by another; that one goes on
 		}
+		defer func() {
+			select {
+			case followed <- struct{}{}:
+			default:
+			}
+		}()
 		if next == "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = pageTmpl.Execute(w, pageData{State: "simple", Error: "O EnvGuard não abriu", Notice: "Este computador está configurado. Abra o EnvGuard pelo atalho EnvGuard ou, num terminal, com envguard."})
@@ -1010,6 +1023,9 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			case <-followed:
 			case <-time.After(followWait):
 			}
+			if s.Ended != nil {
+				<-s.Ended
+			}
 			stop()
 		}()
 	}()
@@ -1036,12 +1052,26 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	var runErr error
-	select {
-	case runErr = <-doneCh:
-	case <-ctx.Done():
-		runErr = ctx.Err()
-	case <-timer.C:
-		runErr = ErrExpired
+wait:
+	for {
+		select {
+		case runErr = <-doneCh:
+			break wait
+		case <-ctx.Done():
+			runErr = ctx.Err()
+			break wait
+		case <-timer.C:
+			// The limit counts from the last action, not from the start: a
+			// setup in progress never loses the phone just paired (T266).
+			sess.mu.Lock()
+			left := timeout - time.Since(sess.touched)
+			sess.mu.Unlock()
+			if left <= 0 {
+				runErr = ErrExpired
+				break wait
+			}
+			timer.Reset(left)
+		}
 	}
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
