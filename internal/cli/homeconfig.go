@@ -90,6 +90,9 @@ func (a *App) newRecoveryKey() (string, error) {
 		}
 	}
 	dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = pub, path
+	if len(files) > 0 {
+		dev.Config.RecoveryTrusted = pub // approved above
+	}
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
 	}

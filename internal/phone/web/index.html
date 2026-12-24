@@ -35,7 +35,7 @@
     <h1>Parear com o computador</h1>
     <p>Aponte para o QR que aparece no computador, no setup ou em <b>Configuração → Como aprovar</b>.</p>
     <button class="btn primario grande" id="camera" type="button">Ler o QR</button>
-    <p class="nota">A câmera abre aqui dentro do app.</p>
+    <p class="nota">Apagou o ícone e instalou de novo? Leia o QR: a sua chave continua neste celular.</p>
     <button class="btn link" id="digitar" type="button">Digitar o código</button>
     <div id="manual" class="manual" hidden>
     <label>Retransmissor<input id="campo-relay" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="seu-subdominio"></label>
@@ -53,30 +53,41 @@
     <button class="btn link claro" id="camera-cancelar" type="button">Cancelar</button>
   </section>
 
+  <!-- O computador já tem celulares: é um deles (doc 06 §45)? -->
+  <section id="mesmo" hidden>
+    <div class="selo"><img src="icone-512.png" alt="" width="64" height="64"></div>
+    <h1>Este celular já aprovava no <span id="mesmo-computador"></span>?</h1>
+    <p>Já pareado lá: <b id="mesmo-nomes"></b></p>
+    <button class="btn primario grande" id="mesmo-sim" type="button">Sim, é este</button>
+    <button class="btn link" id="mesmo-nao" type="button">Não, é outro celular</button>
+  </section>
+
   <!-- Pareamento: o computador e o botão Parear. -->
   <section id="parear" hidden>
     <div class="selo"><img src="icone-512.png" alt="" width="64" height="64"></div>
     <h1>Parear com <span id="parear-computador"></span>?</h1>
-    <p>Este celular vai poder aprovar os pedidos do EnvGuard desse computador, com Face ID ou digital.</p>
-    <label>Nome deste celular<input id="campo-nome" maxlength="40" placeholder="iPhone da Ana"></label>
+    <p id="parear-texto">Este celular vai poder aprovar os pedidos do EnvGuard desse computador, com Face ID ou digital.</p>
+    <label id="campo-nome-linha">Nome deste celular<input id="campo-nome" maxlength="40" placeholder="iPhone da Ana"></label>
     <ol class="passos dois">
-      <li id="passo-chave">Criar a chave (Face ID ou digital)</li>
-      <li id="passo-avisos">Ligar os avisos</li>
+      <li id="passo-1">Criar a chave (Face ID ou digital)</li>
+      <li id="passo-2">Ligar os avisos</li>
     </ol>
     <button class="btn primario" id="parear-botao" type="button">Parear</button>
+    <button class="btn link" id="parear-outro" type="button" hidden>É outro celular</button>
     <p class="erro" id="parear-erro" role="alert"></p>
   </section>
 
   <section id="esperando" hidden>
     <div class="girando" aria-hidden="true"></div>
     <h1>Esperando o computador</h1>
-    <p>Confira no computador e aprove o pareamento por lá.</p>
+    <p id="esperando-texto">Agora confirme no computador que é você.</p>
   </section>
 
   <section id="pronto" hidden>
     <div class="selo ok">✓</div>
     <h1>Celular pareado</h1>
     <p>Os próximos pedidos de <b id="pronto-computador"></b> chegam aqui como aviso.</p>
+    <p class="nota">Não apague o ícone do EnvGuard: sem ele, os avisos param até você ler o QR de novo.</p>
     <button class="btn link" id="outro-qr" type="button">Ler outro QR</button>
   </section>
 

@@ -515,6 +515,9 @@ func (s *Server) openView(ctx context.Context) *opView {
 		}
 	} else if page != "" {
 		v.URL = page
+		if d := h.win.deadline(); !isApproval && !d.IsZero() {
+			v.State, until = "esperando o celular", d // the QR page (doc 06 §45)
+		}
 	}
 	if !until.IsZero() {
 		v.Until = until.Format("15:04")

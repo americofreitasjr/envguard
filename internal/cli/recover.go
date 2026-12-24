@@ -156,6 +156,7 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	if newRec != "" {
 		dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = newRec, newPath
 	}
+	dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient // approved above
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1

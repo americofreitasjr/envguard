@@ -89,6 +89,11 @@ type Config struct {
 	TimeoutSec           int  `json:"timeout_sec"`
 	// RecoveryRecipient is the public key of the offline recovery identity, added by init.
 	RecoveryRecipient string `json:"recovery_recipient,omitempty"`
+	// RecoveryTrusted is RecoveryRecipient when it was made in the setup or
+	// changed with an approval (doc 06 §45, R52). Only then may the recovery
+	// key pair a new phone: "recovery create --force", and the key taken from
+	// the vault, change RecoveryRecipient without an approval.
+	RecoveryTrusted string `json:"recovery_trusted,omitempty"`
 	// RecoveryFile is where this computer wrote the current recovery key
 	// (doc 06 §33.5): a path, not a secret. The home checks it by the public
 	// key derived from the secret key inside, never by its name.

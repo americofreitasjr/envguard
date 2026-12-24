@@ -19,8 +19,8 @@ const CodeLife = 5 * time.Minute
 // already read and not yet answered keeps being waited for until the end of
 // its own 5 minutes. The first phone that checks is saved, once; Pair ends
 // when ctx ends.
-func Pair(ctx context.Context, relay Relay, computer string, userID []byte, now func() time.Time,
-	poll, renew time.Duration, show func(*Pairing), save func(keystore.Phone) error) (keystore.Phone, error) {
+func Pair(ctx context.Context, relay Relay, computer string, userID []byte, known []keystore.Phone, now func() time.Time,
+	poll, renew time.Duration, show func(*Pairing), save func(*Paired) error) (keystore.Phone, error) {
 	if now == nil {
 		now = time.Now
 	}
@@ -35,13 +35,13 @@ func Pair(ctx context.Context, relay Relay, computer string, userID []byte, now 
 	}
 	found := make(chan result, 1)
 	var once sync.Once
-	saveOnce := func(ph keystore.Phone) error {
+	saveOnce := func(pd *Paired) error {
 		err := errAlready
-		once.Do(func() { err = save(ph) })
+		once.Do(func() { err = save(pd) })
 		return err
 	}
 	start := func() error {
-		p, err := StartPairing(ctx, relay, computer, userID, now)
+		p, err := StartPairing(ctx, relay, computer, userID, known, now)
 		if err != nil {
 			return err
 		}

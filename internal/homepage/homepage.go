@@ -1132,7 +1132,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if relay == "" {
 			return "", fmt.Errorf("informe o retransmissor")
 		}
-		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela: primeiro "+authAsk(Status{TOTP: s.status().TOTP})+", depois o QR para o celular.", opKind{what: "parear um celular"}, func(win *Window) (string, error) {
+		return s.lend(r.Context(), w, base, "/configuracao", "O QR para o celular abriu numa nova janela.", opKind{what: "parear um celular"}, func(win *Window) (string, error) {
 			return s.PhoneAdd(win, relay)
 		})
 	}))

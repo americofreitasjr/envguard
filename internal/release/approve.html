@@ -111,6 +111,13 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{else if .Main.IsPhone}}<div class="phone" id="celular" data-estado="/a/{{.PathID}}/estado"><div class="spin" aria-hidden="true"></div><div><b>Aviso enviado para {{.Phones}}</b><span>{{if .Resent}}Mandei de novo. {{end}}Toque no aviso e confirme com o rosto ou a digital. Sem aviso? Abra o EnvGuard no celular: o pedido aparece lá. Esta página segue sozinha.</span></div></div>
 <form method="post" action="/a/{{.PathID}}/reenviar" class="resend"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Mandar de novo para o celular</button></form>
 <noscript><div class="warnbox">Depois de aprovar no celular, recarregue esta página.</div></noscript>
+{{else if .Main.IsRecovery}}<form method="post" action="/a/{{.PathID}}/approve" id="approve" data-decide>
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+<div class="code"><label for="recuperacao">Chave de recuperação</label>
+<textarea id="recuperacao" name="recuperacao" rows="3" required autofocus autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AGE-SECRET-KEY-1…" style="width:100%;font-family:ui-monospace,Menlo,monospace"></textarea>
+<div class="sub"><span id="tentativas">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}</span>. O EnvGuard confere e esquece a chave.</div></div>
+<button class="btn primary main" type="submit">Confirmar com a chave</button>
+</form>
 {{else if .Main.IsLogin}}<form method="post" action="/a/{{.PathID}}/login" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary main" type="submit">{{.Main.Label}}</button></form>
 {{end}}
 {{if and (not .List) (gt (len .Methods) 1)}}<a class="link other" data-outro href="/a/{{.PathID}}?metodo=lista">Usar outro método</a>{{end}}

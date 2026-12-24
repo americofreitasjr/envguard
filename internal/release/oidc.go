@@ -84,6 +84,8 @@ type approveData struct {
 	Passkeys     []passkeyButton
 	PasskeyCode  bool
 	PasskeyLogin bool
+	// Recovery adds the recovery key to the methods (doc 06 §45).
+	Recovery bool
 	// Phones names the paired phones (doc 06 §39.5), for the phone method;
 	// PhoneStatus is where the page asks whether the phone answered.
 	Phones      string
@@ -295,6 +297,9 @@ func subject(req *request.Request) string {
 	case "passkey-remove":
 		return "Remover uma passkey deste computador"
 	case "phone-add":
+		if len(req.Argv) > 3 {
+			return "Aprovar o celular " + visible(req.Argv[3]) + ", que acabou de ler o QR"
+		}
 		return "Parear um celular para aprovar os pedidos deste computador"
 	case "phone-remove":
 		return "Remover um celular que aprova os pedidos deste computador"

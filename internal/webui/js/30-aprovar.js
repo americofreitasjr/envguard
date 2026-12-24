@@ -58,6 +58,8 @@ EG.comportamento("aprovar", function (card) {
       e.textContent = d.mensagem; e.hidden = false;
       if (n) { n.textContent = d.tentativas + (d.tentativas === 1 ? " tentativa restante" : " tentativas restantes"); }
       if (c) { c.value = ""; c.focus(); }
+      var rec = document.getElementById("recuperacao");
+      if (rec) { rec.value = ""; rec.focus(); }
       sent = false;
       lock(false);
       // Já usado (doc 06 §29.6): conta até o próximo e limpa o

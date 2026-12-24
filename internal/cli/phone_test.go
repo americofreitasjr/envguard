@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
@@ -21,40 +24,48 @@ import (
 
 var pairCodeRE = regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`)
 
-// pairByPage plays the person: the code on the approval page, then the
-// phone with the code of the QR page, until the page says it paired.
+// pairByPage plays the person: the phone reads the QR page, which opens
+// first (doc 06 §45), and the code approves the page that follows.
 func pairByPage(t *testing.T, ph *phonetest.Phone, code string) func(string) error {
+	return pairPages(t, ph.Pair, func(u, _, csrf string) {
+		httpBody(noFollow().PostForm(u+"/approve", url.Values{"csrf": {csrf}, "code": {code}}))
+	})
+}
+
+// pairPages answers the QR page with read and the approval with approve
+// (nil: no approval may open).
+func pairPages(t *testing.T, read func(code string) error, approve func(u, page, csrf string)) func(string) error {
 	return func(u string) error {
 		go func() {
 			c := noFollow()
 			page, _ := httpBody(c.Get(u))
-			m := csrfRE.FindStringSubmatch(page)
-			if m == nil {
-				t.Errorf("página sem csrf: %s", page)
-				return
-			}
-			_, resp := httpBody(c.PostForm(u+"/approve", url.Values{"csrf": {m[1]}, "code": {code}}))
-			pu, _ := url.Parse(u)
-			origin := "http://" + pu.Host
-			next := resp.Header.Get("Location")
-			qr, _ := httpBody(c.Get(origin + next))
-			k := pairCodeRE.FindStringSubmatch(qr)
-			if k == nil || !strings.Contains(qr, `<svg class="qr"`) {
-				t.Errorf("página do QR: %s", qr)
-				return
-			}
-			if err := ph.Pair(k[1]); err != nil {
-				t.Error(err)
-				return
-			}
-			for i := 0; i < 400; i++ {
-				st, _ := httpBody(c.Get(origin + strings.TrimSuffix(next, "/") + "/estado"))
-				if strings.Contains(st, `"pareado"`) {
+			if strings.Contains(u, "/p/") {
+				k := pairCodeRE.FindStringSubmatch(page)
+				if k == nil || !strings.Contains(page, `<svg class="qr"`) {
+					t.Errorf("página do QR: %s", page)
 					return
 				}
-				time.Sleep(20 * time.Millisecond)
+				if err := read(k[1]); err != nil {
+					t.Error(err)
+				}
+				for i := 0; i < 400; i++ {
+					if st, _ := httpBody(c.Get(u + "/estado")); strings.Contains(st, `"pareado"`) {
+						return
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				t.Error("a página não disse que o celular respondeu")
+				return
 			}
-			t.Error("a página não disse que o celular pareou")
+			if approve == nil {
+				t.Errorf("aprovação inesperada: %s", page)
+				return
+			}
+			csrf := "" // the phone may have answered before the page loaded
+			if m := csrfRE.FindStringSubmatch(page); m != nil {
+				csrf = m[1]
+			}
+			approve(u, page, csrf)
 		}()
 		return nil
 	}
@@ -72,7 +83,7 @@ func TestPhonePairAndApprove(t *testing.T) {
 
 	code, _ := totp.Code(pkSecret, pkNow)
 	app.OpenBrowser = pairByPage(t, ph, code)
-	if err := app.addPhone(relay.URL()); err != nil {
+	if _, err := app.addPhone(relay.URL()); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := keystore.Load(app.devicePath())
@@ -142,7 +153,7 @@ func TestT240PhoneOnlyMethod(t *testing.T) {
 	app.PhoneHTTP, app.PhonePage, app.PhonePoll = relay.Client(), "-", 20*time.Millisecond
 	code, _ := totp.Code(pkSecret, pkNow)
 	app.OpenBrowser = pairByPage(t, ph, code)
-	if err := app.addPhone(relay.URL()); err != nil {
+	if _, err := app.addPhone(relay.URL()); err != nil {
 		t.Fatal(err)
 	}
 	// As the setup leaves it: the phone alone, no code.
@@ -201,5 +212,146 @@ func TestT240PhoneOnlyMethod(t *testing.T) {
 	}
 	if err := app.removePhone(passkeyID(cfg.Phones[0].Passkey.ID)); err == nil || !strings.Contains(err.Error(), "único") {
 		t.Fatalf("remover o único celular: %v", err)
+	}
+}
+
+// phoneOnly is an App whose only method is ph, already paired.
+func phoneOnly(t *testing.T, relay *phonetest.Relay, ph *phonetest.Phone) *App {
+	t.Helper()
+	app := passkeyApp(t, keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: pkSecret, TimeoutSec: 20})
+	app.PhoneHTTP, app.PhonePage, app.PhonePoll = relay.Client(), "-", 20*time.Millisecond
+	code, _ := totp.Code(pkSecret, pkNow)
+	app.OpenBrowser = pairByPage(t, ph, code)
+	if _, err := app.addPhone(relay.URL()); err != nil {
+		t.Fatal(err)
+	}
+	setConfig(t, app, func(c *keystore.Config) {
+		c.Method, c.TOTPSecret, c.DefaultMethod = keystore.MethodPhone, "", keystore.DefaultPhone
+	})
+	return app
+}
+
+func setConfig(t *testing.T, app *App, change func(*keystore.Config)) keystore.Config {
+	t.Helper()
+	d, err := keystore.Load(app.devicePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if change != nil {
+		change(&d.Config)
+		if err := keystore.Update(app.devicePath(), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d.Config
+}
+
+// T271 (doc 06 §45): with the phone as the only method and its app
+// installed again, reading the QR is enough: no approval, no second phone,
+// the same passkey, the new address of notices.
+func TestT271SamePhoneAgain(t *testing.T) {
+	relay := phonetest.NewRelay()
+	defer relay.Close()
+	ph := phonetest.New(relay, "iPhone da Ana")
+	app := phoneOnly(t, relay, ph)
+	before := setConfig(t, app, nil).Phones[0]
+	app.PhoneSend = func(context.Context, []byte, *webpush.Subscription, keystore.Phone) error {
+		t.Error("não há o que perguntar ao celular que perdeu os avisos")
+		return nil
+	}
+	app.OpenBrowser = pairPages(t, ph.Relink, nil)
+	msg, err := app.addPhone(relay.URL())
+	if err != nil || !strings.Contains(msg, "iPhone da Ana voltou a receber") {
+		t.Fatalf("%q %v", msg, err)
+	}
+	cfg := setConfig(t, app, nil)
+	if len(cfg.Phones) != 1 || string(cfg.Phones[0].Passkey.ID) != string(before.Passkey.ID) || !strings.Contains(string(cfg.Phones[0].Subscription), "-de-novo") {
+		t.Fatalf("%+v", cfg.Phones)
+	}
+	events, _ := audit.ReadAll(app.auditPath())
+	last := events[len(events)-1]
+	if last.Type != "config" || last.Fields["phone_relinked"] != "iPhone da Ana" {
+		t.Fatalf("auditoria: %+v", last)
+	}
+
+	// Removed while the QR was open: it does not come back.
+	setConfig(t, app, func(c *keystore.Config) { c.Phones[0].Passkey.ID = []byte("outro") })
+	if err := app.relinkPhone(before, cfg.PasskeyUser, relay.URL()); err == nil {
+		t.Fatal("um celular removido não pode voltar sozinho")
+	}
+}
+
+// T273 (doc 06 §45, R52): a new phone is saved only after the approval: the
+// recovery key of the setup, or the old phone. Refused, nothing is saved.
+// A recovery key that changed without an approval ("recovery create
+// --force") is not offered.
+func TestT273NewPhoneNeedsProof(t *testing.T) {
+	relay := phonetest.NewRelay()
+	defer relay.Close()
+	old, neu := phonetest.New(relay, "iPhone da Ana"), phonetest.New(relay, "Pixel")
+	app := phoneOnly(t, relay, old)
+	dev, _ := keystore.Load(app.devicePath())
+	file := filepath.Join(t.TempDir(), "recuperacao-envguard.txt")
+	if _, err := app.writeRecovery(dev, file); err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.PhoneSend = func(context.Context, []byte, *webpush.Subscription, keystore.Phone) error { return nil } // the old phone is lost
+
+	app.OpenBrowser = pairPages(t, neu.Pair, func(u, _, csrf string) {
+		if list, _ := httpBody(noFollow().Get(u + "?metodo=lista")); strings.Contains(list, "Chave de recuperação") {
+			t.Error("uma chave trocada sem aprovação não pode aprovar um celular")
+		}
+		httpBody(noFollow().PostForm(u+"/deny", url.Values{"csrf": {csrf}}))
+	})
+	if _, err := app.addPhone(relay.URL()); err == nil {
+		t.Fatal("negado deveria falhar")
+	}
+	if n := len(setConfig(t, app, nil).Phones); n != 1 {
+		t.Fatalf("um celular negado foi salvo (%d)", n)
+	}
+
+	setConfig(t, app, func(c *keystore.Config) { c.RecoveryTrusted = c.RecoveryRecipient })
+	app.OpenBrowser = pairPages(t, neu.Pair, func(u, _, csrf string) {
+		list, _ := httpBody(noFollow().Get(u + "?metodo=lista"))
+		if !strings.Contains(list, "Chave de recuperação") || !strings.Contains(list, "Aprovar o celular Pixel") {
+			t.Errorf("lista: %s", list)
+		}
+		other, _ := age.GenerateX25519Identity()
+		if p, _ := httpBody(noFollow().PostForm(u+"/approve", url.Values{"csrf": {csrf}, "recuperacao": {other.String()}})); !strings.Contains(p, "Esta não é a chave de recuperação") {
+			t.Errorf("outra chave: %s", p)
+		}
+		httpBody(noFollow().PostForm(u+"/approve", url.Values{"csrf": {csrf}, "recuperacao": {string(key)}}))
+	})
+	if msg, err := app.addPhone(relay.URL()); err != nil || !strings.Contains(msg, "Pixel") {
+		t.Fatalf("%q %v", msg, err)
+	}
+	if ps := setConfig(t, app, nil).Phones; len(ps) != 2 || ps[1].Name != "Pixel" {
+		t.Fatalf("%+v", ps)
+	}
+	raw, _ := os.ReadFile(app.auditPath())
+	if !strings.Contains(string(raw), `"recuperacao"`) || strings.Contains(string(raw), "AGE-SECRET-KEY") {
+		t.Fatalf("auditoria: %s", raw)
+	}
+
+	// The old phone, working, approves the new one.
+	app.PhoneSend = old.Sender(nil)
+	third := phonetest.New(relay, "Galaxy")
+	app.OpenBrowser = pairPages(t, third.Pair, func(u, _, _ string) {
+		for i := 0; i < 400; i++ {
+			if st, _ := httpBody(noFollow().Get(u + "/estado")); strings.Contains(st, `"decisao"`) || strings.HasPrefix(st, "erro") {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+	if _, err := app.addPhone(relay.URL()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(setConfig(t, app, nil).Phones); n != 3 {
+		t.Fatalf("celulares: %d", n)
 	}
 }

@@ -134,6 +134,7 @@ var fieldLabels = map[string]string{
 	"app_window": "janela própria", "previous_app_window": "janela própria (antes)", "app_window_cleared": "janela limpa",
 	"approval_notice": "avisos de aprovação", "approval_notice_windows": "avisos do Windows",
 	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey padrão", "default_method": "padrão na aprovação",
+	"phone_added": "celular pareado", "phone_relinked": "celular religado", "phone_removed": "celular removido",
 	"passkey_name": "nome da passkey", "keys": "chaves", "status": "estado",
 	// achado novo 35
 	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",
@@ -168,7 +169,7 @@ var opLabels = map[string]string{
 // keyValueLabels names, by field, values written in English (achado novo 35).
 var keyValueLabels = map[string]map[string]string{
 	"op":           opLabels,
-	"method":       {"totp": "app autenticador", "oidc": "login Google", "passkey": "passkey", "confirm": "clique, sem novo código", "windows": "aprovado no Windows"},
+	"method":       {"totp": "app autenticador", "oidc": "login Google", "passkey": "passkey", "confirm": "clique, sem novo código", "windows": "aprovado no Windows", "recuperacao": "chave de recuperação"},
 	"prefer":       {"ours": "os valores daqui", "theirs": "os do outro computador"},
 	"passkey_kind": {"computador": "este computador", "celular": "celular", "chave": "chave física"},
 }

@@ -2,6 +2,24 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.20 — 24/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Parear mostra o QR na hora.** A confirmação de que é você vem depois, e só para um celular novo, com o nome dele na tela (doc 06 §45).
+* **Perdeu o celular que aprovava?** A chave de recuperação também confirma o celular novo.
+
+#### Correções
+* Quem apagou o ícone do EnvGuard no celular não fica mais preso: basta ler o QR e confirmar com o rosto ou a digital. O computador reconhece o mesmo celular.
+* No app do celular, **Cancelar** da câmera volta para a tela de antes.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.19. Para testar, prefira a instalação de teste.
+* Em instalações anteriores, a opção da chave de recuperação ao parear só aparece depois de trocar essa chave na Configuração.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.20
+
 ## v0.5.0-rc.19 — 24/12/2026
 
 ### O que mudou

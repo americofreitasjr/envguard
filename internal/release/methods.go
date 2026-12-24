@@ -13,6 +13,7 @@ const (
 	methodCode          = keystore.DefaultCode
 	methodLogin         = keystore.DefaultLogin
 	methodPhone         = keystore.DefaultPhone
+	methodRecovery      = "chave-recuperacao"
 )
 
 // approvalMethod is one way to approve on the page: a kind of passkey, the
@@ -30,6 +31,9 @@ func (m approvalMethod) IsPasskey() bool { return m.Passkey != "" }
 func (m approvalMethod) IsCode() bool    { return m.Key == methodCode }
 func (m approvalMethod) IsLogin() bool   { return m.Key == methodLogin }
 func (m approvalMethod) IsPhone() bool   { return m.Key == methodPhone }
+
+// IsRecovery: the recovery key, only to pair a new phone (doc 06 §45).
+func (m approvalMethod) IsRecovery() bool { return m.Key == methodRecovery }
 
 // methodHint and methodName say each kind of passkey in the list.
 func passkeyMethod(b passkeyButton) approvalMethod {
@@ -68,6 +72,9 @@ func chooseMethod(d *approveData, cfg keystore.Config) {
 	}
 	if d.PasskeyLogin {
 		all = append(all, approvalMethod{Key: methodLogin, Label: "Entrar com o Google", Name: "Login com o Google", Hint: "Entre com a conta Google deste computador."})
+	}
+	if d.Recovery {
+		all = append(all, approvalMethod{Key: methodRecovery, Label: "Usar a chave de recuperação", Name: "Chave de recuperação", Hint: "Para quando você não tem mais o celular antigo. Cole a chave que você guardou."})
 	}
 	if len(all) == 0 {
 		return

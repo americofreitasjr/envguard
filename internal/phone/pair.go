@@ -3,6 +3,7 @@ package phone
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -51,11 +52,18 @@ type Offer struct {
 	UserID    string `json:"u"`  // base64url, user handle of the passkey
 	Computer  string `json:"c"`
 	Expires   int64  `json:"x"`
+	// Phones are the names of the phones already paired: the app asks
+	// whether it is one of them (doc 06 §45). Only names: the IDs of the
+	// passkeys stay out, since each one says where that phone's requests are.
+	Phones []string `json:"n,omitempty"`
 }
 
 // Answer is what the phone leaves in Offer.Topic.
 type pairAnswer struct {
+	// Reg is a new passkey; Get, in its place, is the signature of the
+	// passkey the phone already had (doc 06 §45).
 	Reg   json.RawMessage `json:"reg"`
+	Get   json.RawMessage `json:"get"`
 	Sub   json.RawMessage `json:"sub"`
 	Name  string          `json:"n"`
 	VAPID struct {
@@ -71,11 +79,35 @@ type Pairing struct {
 	offer     Offer
 	challenge []byte
 	userID    []byte
+	known     []keystore.Phone
 	now       func() time.Time
 }
 
+// Paired is the answer of a phone, checked.
+type Paired struct {
+	Phone keystore.Phone
+	// Again: it is a phone already paired, which signed with its passkey;
+	// Phone is that one with its new address for notices (doc 06 §45).
+	Again bool
+	// Later, set by save, leaves the answer to the phone for whoever calls
+	// Answer: a new phone still needs an approval.
+	Later  bool
+	answer func(ok bool)
+}
+
+// Answer tells the phone whether it is paired.
+func (p *Paired) Answer(ok bool) {
+	if p.answer != nil {
+		p.answer(ok)
+	}
+}
+
+// answerTime bounds the last message to the phone, apart from the deadline
+// of the pairing, which may have just passed.
+const answerTime = 10 * time.Second
+
 // StartPairing leaves the offer in the relay and returns the pairing.
-func StartPairing(ctx context.Context, relay Relay, computer string, userID []byte, now func() time.Time) (*Pairing, error) {
+func StartPairing(ctx context.Context, relay Relay, computer string, userID []byte, known []keystore.Phone, now func() time.Time) (*Pairing, error) {
 	if now == nil {
 		now = time.Now
 	}
@@ -91,8 +123,11 @@ func StartPairing(ctx context.Context, relay Relay, computer string, userID []by
 	if _, err := rand.Read(ch); err != nil {
 		return nil, err
 	}
-	p := &Pairing{Relay: relay, Code: code, challenge: ch, userID: userID, now: now}
+	p := &Pairing{Relay: relay, Code: code, challenge: ch, userID: userID, known: known, now: now}
 	p.offer = Offer{V: 1, Topic: topic, Challenge: b64(ch), UserID: b64(userID), Computer: computer, Expires: now().Add(5 * time.Minute).Unix()}
+	for _, k := range known {
+		p.offer.Phones = append(p.offer.Phones, k.Name)
+	}
 	b, _ := json.Marshal(p.offer)
 	if err := relay.Leave(ctx, codeTopic(code), string(b)); err != nil {
 		return nil, err
@@ -107,43 +142,76 @@ func (p *Pairing) Link() string {
 }
 
 // Wait waits for the answer of the phone and checks it. The phone is told
-// "pareado" only after Save succeeded.
-func (p *Pairing) Wait(ctx context.Context, poll time.Duration, save func(keystore.Phone) error) (keystore.Phone, error) {
+// "pareado" only after save succeeded, or by Answer when save set Later.
+func (p *Pairing) Wait(ctx context.Context, poll time.Duration, save func(*Paired) error) (keystore.Phone, error) {
 	for {
 		msg, err := p.Relay.Wait(ctx, p.offer.Topic, poll)
 		if err != nil {
 			return keystore.Phone{}, err
 		}
-		ph, err := p.check(msg)
+		pd, err := p.check(msg)
 		if err != nil {
 			continue // not the phone's answer: keep waiting until the deadline
 		}
-		if err := save(ph); err != nil {
+		pd.answer = func(ok bool) {
+			actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerTime)
+			defer cancel()
+			b, _ := json.Marshal(map[string]bool{"ok": ok})
+			_ = p.Relay.Leave(actx, p.offer.Topic+"-ok", string(b))
+		}
+		if err := save(pd); err != nil {
+			if err != errAlready {
+				pd.Answer(false)
+			}
 			return keystore.Phone{}, err
 		}
-		_ = p.Relay.Leave(ctx, p.offer.Topic+"-ok", `{"ok":true}`)
-		return ph, nil
+		if !pd.Later {
+			pd.Answer(true)
+		}
+		return pd.Phone, nil
 	}
 }
 
-func (p *Pairing) check(msg string) (keystore.Phone, error) {
+// relinkChallenge is what a phone already paired signs to receive the notices
+// again (doc 06 §45). It is made from the challenge of the pairing, never
+// that challenge itself: a QR made by another program cannot turn the
+// signature into the approval of a request, whose challenge is its hash. It
+// also covers the relay and the address of the notices, so nobody on the way
+// changes them.
+func relinkChallenge(challenge, relay string, sub webpush.Subscription, vapidPublic string) []byte {
+	h := sha256.Sum256([]byte(strings.Join([]string{"envguard-religar-1", challenge, relay, sub.Endpoint, sub.Keys.P256dh, sub.Keys.Auth, vapidPublic}, "\n")))
+	return h[:]
+}
+
+func (p *Pairing) check(msg string) (*Paired, error) {
 	var a pairAnswer
-	if err := decode(msg, &a); err != nil || len(a.Reg) == 0 || len(a.Sub) == 0 {
-		return keystore.Phone{}, ErrRejected
+	if err := decode(msg, &a); err != nil || (len(a.Reg) == 0) == (len(a.Get) == 0) || len(a.Sub) == 0 {
+		return nil, ErrRejected
 	}
 	var sub webpush.Subscription
 	if err := json.Unmarshal(a.Sub, &sub); err != nil || !strings.HasPrefix(sub.Endpoint, "https://") || sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
-		return keystore.Phone{}, ErrRejected
+		return nil, ErrRejected
 	}
 	if !validVAPID(a.VAPID.Public, 65) || !validVAPID(a.VAPID.Private, 32) {
-		return keystore.Phone{}, ErrRejected
+		return nil, ErrRejected
+	}
+	if len(a.Get) > 0 {
+		if len(p.known) == 0 {
+			return nil, ErrRejected
+		}
+		ph, err := Verify(a.Get, p.userID, p.known, relinkChallenge(p.offer.Challenge, p.Relay.Base, sub, a.VAPID.Public))
+		if err != nil {
+			return nil, err
+		}
+		ph.Subscription, ph.VAPIDPublic, ph.VAPIDPrivate = a.Sub, a.VAPID.Public, a.VAPID.Private
+		return &Paired{Phone: ph, Again: true}, nil
 	}
 	name := cleanName(a.Name)
 	pk, err := register(a.Reg, p.userID, p.challenge, name, p.now())
 	if err != nil {
-		return keystore.Phone{}, err
+		return nil, err
 	}
-	return keystore.Phone{Name: name, Passkey: pk, Subscription: a.Sub, VAPIDPublic: a.VAPID.Public, VAPIDPrivate: a.VAPID.Private, Created: pk.Created}, nil
+	return &Paired{Phone: keystore.Phone{Name: name, Passkey: pk, Subscription: a.Sub, VAPIDPublic: a.VAPID.Public, VAPIDPrivate: a.VAPID.Private, Created: pk.Created}}, nil
 }
 
 // validVAPID: base64url (no padding) of n bytes.

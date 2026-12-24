@@ -5,6 +5,7 @@ package phonetest
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -98,6 +99,30 @@ func (p *Phone) Pair(code string) error {
 	ans, _ := json.Marshal(map[string]any{
 		"reg": json.RawMessage(reg), "n": p.Name,
 		"sub": map[string]any{"endpoint": "https://push.example/" + p.Name, "keys": map[string]string{"p256dh": "x", "auth": "y"}},
+		"vk":  map[string]string{"pub": vapidPub, "priv": vapidPriv},
+	})
+	return p.Relay.relay().Leave(ctx, o.Topic, string(ans))
+}
+
+// Relink takes the offer of code and answers as the same phone with the app
+// installed again: it signs with the passkey it has, for a new address of
+// notices (doc 06 §45).
+func (p *Phone) Relink(code string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	m, err := p.Relay.relay().Wait(ctx, "p-"+strings.ToLower(strings.ReplaceAll(code, "-", "")), 10*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	var o phone.Offer
+	if err := json.Unmarshal([]byte(m), &o); err != nil {
+		return err
+	}
+	end := "https://push.example/" + p.Name + "-de-novo"
+	h := sha256.Sum256([]byte("envguard-religar-1\n" + o.Challenge + "\n" + p.Relay.URL() + "\n" + end + "\nx\ny\n" + vapidPub))
+	ans, _ := json.Marshal(map[string]any{
+		"get": json.RawMessage(p.Auth.Sign(h[:], phone.RPID, phone.Origin)),
+		"sub": map[string]any{"endpoint": end, "keys": map[string]string{"p256dh": "x", "auth": "y"}},
 		"vk":  map[string]string{"pub": vapidPub, "priv": vapidPriv},
 	})
 	return p.Relay.relay().Leave(ctx, o.Topic, string(ans))

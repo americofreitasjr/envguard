@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"github.com/americofreitasjr/envguard/internal/formkey"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -100,7 +101,7 @@ func TestReadFormKeeping(t *testing.T) {
 	body := url.Values{"csrf": {"abc"}, "cofre": {"perdi"}, "recuperacao": {"# public key: x\n" + id.String() + "\n"}}.Encode()
 	r, _ := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	sec, err := readFormKeeping(r, "recuperacao")
+	sec, err := formkey.Read(r, "recuperacao")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -140,8 +140,8 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 	}
 	go func() {
 		defer cancel()
-		ph, err := phone.Pair(pctx, phone.Relay{Base: relay, HTTP: ps.HTTP}, computer, userID, now, poll, ps.Renew, show,
-			func(ph keystore.Phone) error { return saved(ph, userID) })
+		ph, err := phone.Pair(pctx, phone.Relay{Base: relay, HTTP: ps.HTTP}, computer, userID, nil, now, poll, ps.Renew, show,
+			func(pd *phone.Paired) error { return saved(pd.Phone, userID) })
 		p.mu.Lock()
 		p.st.Waiting = false
 		if err != nil {

@@ -33,9 +33,22 @@ EG.comportamento("parear-celular", function (card) {
       .then(function (s) {
         if (s.esperando) { novoQR(s); setTimeout(vez, 1500); return; }
         if (card.hasAttribute("data-seguir")) { location.replace(s.volta || location.href); return; }
+        // Na janela do EnvGuard, segue para lá: o resultado, ou a aprovação
+        // que um celular novo ainda pede (doc 06 §45).
+        if (s.volta) { location.replace(s.volta); return; }
+        if (s.confirmar) { fim("Falta confirmar que é você", "Aprove " + s.pareado + " na janela que abriu."); return; }
         if (s.pareado) { fim("Celular pareado", s.pareado + " já pode aprovar os pedidos deste computador.", s.volta); return; }
         fim("Celular não pareado", s.erro || "Tente de novo na Configuração.", s.volta);
       }, function () { if (espera) { espera.lastChild.textContent = "O EnvGuard não responde mais. Veja na Configuração se o celular pareou."; } });
+  }
+  // Cancelar: por fetch, para seguir na mesma janela até o EnvGuard.
+  var cancelar = document.getElementById("cancelar"), volta = card.getAttribute("data-volta") || "";
+  if (cancelar && volta) {
+    cancelar.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var ir = function () { location.replace(volta); };
+      fetch(cancelar.action, { method: "POST", body: new URLSearchParams(new FormData(cancelar)), headers: { "X-EnvGuard": "fetch" }, credentials: "same-origin" }).then(ir, ir);
+    });
   }
   setTimeout(vez, 1500);
 });

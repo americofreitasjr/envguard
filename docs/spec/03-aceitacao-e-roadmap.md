@@ -354,6 +354,12 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T266 | O prazo da configuração conta da última ação (issue #37) | implementado (24/12/2026) |
 | T267 | O erro do retransmissor diz o endereço tentado e a causa (issue #37) | implementado (24/12/2026) |
 | T268 | O app do celular mostra logo o pedido guardado, busca de novo ao voltar e não repete um pedido respondido (issue #37) | implementado (24/12/2026) |
+| T269 | Parear mostra o QR sem aprovação antes; a página diz quando falta confirmar; Cancelar encerra e nada é salvo (doc 06 §45) | implementado (24/12/2026) |
+| T270 | O mesmo celular religa com a passkey que tem; desafio cru, outro endereço, outra passkey ou nenhum celular pareado são recusados; a oferta não leva IDs (R52) (doc 06 §45) | implementado (24/12/2026) |
+| T271 | Com o celular como único método e o app reinstalado, ler o QR basta: sem aprovação, sem segundo celular; um celular removido não volta (doc 06 §45) | implementado (24/12/2026) |
+| T272 | A chave de recuperação aparece só para parear; errada três vezes, nega; nunca volta na página (doc 06 §45) | implementado (24/12/2026) |
+| T273 | Um celular novo só é salvo com aprovação; a chave de recuperação trocada sem aprovação não vale (R52) (doc 06 §45) | implementado (24/12/2026) |
+| T274 | O app pergunta se é o mesmo celular, assina o mesmo resumo que o computador confere, mostra a recusa, e Cancelar da câmera volta à tela de antes (doc 06 §45) | implementado (24/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

@@ -9,7 +9,7 @@
   var CACHE = "envguard-pedidos";
   var WORKER = "envguard-retransmissor";
   var $ = function (id) { return document.getElementById(id); };
-  var telas = ["instalar", "ler", "camera-tela", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
+  var telas = ["instalar", "ler", "camera-tela", "mesmo", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
   function mostrar(id) { telas.forEach(function (t) { $(t).hidden = t !== id; }); }
   var instalado = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
@@ -113,7 +113,7 @@
     s = (s || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
     return s.length === 8 ? s.slice(0, 4) + "-" + s.slice(4) : "";
   }
-  function continuar() {
+  function continuar(sozinho) {
     var relay = relayCompleto($("campo-relay").value), codigo = normalCodigo($("campo-codigo").value);
     $("ler-erro").textContent = "";
     if (!relay) { $("ler-erro").textContent = "Confira o retransmissor."; return; }
@@ -126,24 +126,55 @@
       }
       oferta = o; relayAtual = relay; registro = null;
       localStorage.removeItem("envguard.pareando");
-      $("parear-computador").textContent = o.c;
-      $("parear-botao").textContent = "Parear";
-      mostrar("parear");
+      var nomes = Array.isArray(o.n) ? o.n.filter(function (n) { return typeof n === "string" && n; }) : [];
+      if (!nomes.length) { preparar(false); return; }
+      $("mesmo-computador").textContent = o.c;
+      $("mesmo-nomes").textContent = nomes.join(", ");
+      mostrar("mesmo");
     }).catch(function (e) {
+      // Um QR antigo, guardado, não tira da tela quem já está pareado.
+      if (sozinho && lerJSON("envguard.pareados", []).length) {
+        localStorage.removeItem("envguard.pareando");
+        mostrar("vazio"); atualizar();
+        return;
+      }
       $("ler-erro").textContent = e.message || "Não deu para ler o código.";
     }).then(function () { $("continuar").disabled = false; });
   }
 
-  // Dois toques: a passkey (Face ID ou digital) e depois a permissão dos
-  // avisos; o iPhone pede um toque da pessoa para cada um.
+  // Dois toques, porque o iPhone pede um toque da pessoa para cada um.
+  // Celular novo: cria a passkey e liga os avisos. O mesmo celular, com o app
+  // reinstalado (doc 06 §45): liga os avisos e assina com a passkey que já
+  // tem; o computador reconhece e só troca o endereço dos avisos.
+  var mesmo = false, inscricao = null;
+  function preparar(eOMesmo) {
+    mesmo = eOMesmo; registro = null; inscricao = null;
+    $("parear-computador").textContent = oferta.c;
+    $("parear-texto").textContent = mesmo ? "A chave deste celular continua nele. Falta só ligar os avisos de novo."
+      : "Este celular vai poder aprovar os pedidos do EnvGuard desse computador, com Face ID ou digital.";
+    $("campo-nome-linha").hidden = mesmo;
+    $("passo-1").textContent = mesmo ? "Ligar os avisos" : "Criar a chave (Face ID ou digital)";
+    $("passo-2").textContent = mesmo ? "Confirmar com Face ID ou digital" : "Ligar os avisos";
+    $("passo-1").className = $("passo-2").className = "";
+    $("parear-botao").textContent = mesmo ? "Ligar os avisos" : "Parear";
+    $("parear-outro").hidden = !mesmo;
+    $("parear-erro").textContent = "";
+    mostrar("parear");
+  }
   function parear() {
     var botao = $("parear-botao");
     $("parear-erro").textContent = "";
     botao.disabled = true;
-    var passo = registro ? ligarAvisos() : criarPasskey();
+    var passo = mesmo ? (inscricao ? confirmar() : inscrever().then(function () { feito1("Confirmar"); }))
+      : (registro ? inscrever().then(function () { return entregar({ reg: registro, n: $("campo-nome").value || "" }, registro.rawId); }) : criarPasskey());
     passo.catch(function (e) {
-      $("parear-erro").textContent = (e && e.name === "NotAllowedError") ? "Cancelado. Toque de novo para tentar." : (e.message || "Não deu para parear.");
+      var cancelou = e && e.name === "NotAllowedError";
+      $("parear-erro").textContent = cancelou ? (mesmo ? "Cancelado, ou a chave não está neste celular. Toque para tentar de novo." : "Cancelado. Toque de novo para tentar.") : (e.message || "Não deu para parear.");
     }).then(function () { botao.disabled = false; });
+  }
+  function feito1(proximo) {
+    $("passo-1").className = "feito";
+    $("parear-botao").textContent = proximo;
   }
   function criarPasskey() {
     var nome = "EnvGuard · " + oferta.c;
@@ -154,11 +185,12 @@
       authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
       attestation: "none", timeout: 120000 } }).then(function (c) {
       registro = regJSON(c);
-      $("passo-chave").className = "feito";
-      $("parear-botao").textContent = "Ligar os avisos";
+      feito1("Ligar os avisos");
     });
   }
-  function ligarAvisos() {
+  // inscrever liga os avisos e, para o mesmo celular, já deixa pronto o que
+  // ele vai assinar: o iPhone quer a passkey logo depois do toque.
+  function inscrever() {
     return Notification.requestPermission().then(function (p) {
       if (p !== "granted") throw new Error("Sem os avisos, os pedidos não chegam. Permita os avisos do EnvGuard nos Ajustes.");
       return Promise.all([chavesAviso(), navigator.serviceWorker.ready]);
@@ -170,26 +202,53 @@
         var antes = s ? s.unsubscribe() : Promise.resolve();
         return antes.then(function () { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dec(v.pub) }); });
       }).then(function (s) {
-        var corpo = JSON.stringify({ reg: registro, sub: s.toJSON(), n: $("campo-nome").value || "", vk: v });
-        return deixar(relayAtual, oferta.t, corpo);
+        var sub = s.toJSON();
+        return desafioReligar(oferta.ch, relayAtual, sub, v.pub).then(function (d) { inscricao = { sub: sub, vk: v, desafio: d }; });
       });
-    }).then(function () {
+    });
+  }
+  // O que o mesmo celular assina: um resumo só para isto, com o endereço dos
+  // avisos (como phone.relinkChallenge). Nunca o desafio cru: um QR de outro
+  // programa não vira a aprovação de um pedido.
+  function desafioReligar(ch, relay, sub, pub) {
+    var partes = ["envguard-religar-1", ch, relay, sub.endpoint, sub.keys.p256dh, sub.keys.auth, pub];
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(partes.join("\n")));
+  }
+  // confirmar deixa o celular mostrar as chaves do EnvGuard que tem: a oferta
+  // não diz quais são as pareadas.
+  function confirmar() {
+    return navigator.credentials.get({ publicKey: {
+      challenge: inscricao.desafio, rpId: location.hostname, userVerification: "required", timeout: 120000 } }).then(function (c) {
+      var g = getJSON(c);
+      if (g.response.userHandle && g.response.userHandle !== oferta.u) {
+        throw new Error("Essa chave é de outro computador. Toque de novo e escolha a de " + oferta.c + ".");
+      }
+      return entregar({ get: g }, g.rawId);
+    });
+  }
+  // entregar leva a resposta ao computador e espera ele confirmar.
+  function entregar(corpo, rawId) {
+    corpo.sub = inscricao.sub; corpo.vk = inscricao.vk;
+    return deixar(relayAtual, oferta.t, JSON.stringify(corpo)).then(function () {
+      $("esperando-texto").textContent = mesmo ? "Um instante." : "Agora confirme no computador que é você.";
       mostrar("esperando");
-      return esperar(relayAtual, oferta.t + "-ok", 5 * 60 * 1000);
-    }).then(function () {
-      $("passo-avisos").className = "feito";
-      return topicoDe(registro.rawId);
+      return esperar(relayAtual, oferta.t + "-ok", 5 * 60 * 1000).catch(function () {
+        throw new Error("O computador não confirmou a tempo. Clique em Parear no computador e leia o QR de novo.");
+      });
+    }).then(function (m) {
+      var r = {};
+      try { r = JSON.parse(m); } catch (_) { r = {}; }
+      if (r.ok !== true) throw new Error("O computador não confirmou este celular. Clique em Parear no computador e leia o QR de novo.");
+      $("passo-2").className = "feito";
+      return topicoDe(rawId);
     }).then(function (topico) {
       var lista = lerJSON("envguard.pareados", []).filter(function (p) { return p.computador !== oferta.c; });
       lista.push({ computador: oferta.c, relay: relayAtual, topico: topico });
       gravarJSON("envguard.pareados", lista);
       $("pronto-computador").textContent = oferta.c;
       mostrar("pronto");
-    }, function (e) {
-      if (!$("esperando").hidden) {
-        mostrar("parear");
-        throw new Error("O computador não confirmou a tempo. Peça um novo código no computador.");
-      }
+    }).catch(function (e) {
+      if (!$("esperando").hidden) mostrar("parear");
       throw e;
     });
   }
@@ -264,7 +323,7 @@
     mostrar("pedido");
   }
   var respondendo = false, buscando = false;
-  function ocupado() { return ["parear", "esperando", "camera-tela"].some(function (t) { return !$(t).hidden; }); }
+  function ocupado() { return ["mesmo", "parear", "esperando", "camera-tela"].some(function (t) { return !$(t).hidden; }); }
   // atualizar mostra na hora o que já está no celular (o aviso guardou) e só
   // depois pergunta ao retransmissor.
   function atualizar() {
@@ -329,7 +388,7 @@
 
   // ---- câmera dentro do app (doc 06 §40.2): BarcodeDetector onde houver;
   // no iPhone, o leitor embutido (jsqr.js) olha cada quadro do vídeo.
-  var fluxo = null;
+  var fluxo = null, antesDaCamera = "ler";
   function pararCamera() {
     if (fluxo) fluxo.getTracks().forEach(function (t) { t.stop(); });
     fluxo = null;
@@ -342,6 +401,7 @@
     $("ler-erro").textContent = msg;
   }
   function lerQR() {
+    antesDaCamera = telas.filter(function (t) { return !$(t).hidden && t !== "camera-tela"; })[0] || "ler";
     $("ler-erro").textContent = "";
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return semCamera("Este navegador não abre a câmera. Digite o código.");
     var video = $("video"), det = null, tela = document.createElement("canvas"), ctx = tela.getContext("2d", { willReadFrequently: true });
@@ -354,7 +414,7 @@
       var achou = function (texto) {
         var x = lerLink(texto);
         if (!x) return false;
-        pararCamera(); preencher(x); mostrar("ler"); continuar();
+        pararCamera(); preencher(x); mostrar("ler"); continuar(false);
         return true;
       };
       (function vez() {
@@ -398,7 +458,10 @@
     gravarJSON("envguard.pareando", doQR);
     history.replaceState(null, "", location.pathname);
   }
-  $("continuar").addEventListener("click", continuar);
+  $("continuar").addEventListener("click", function () { continuar(false); });
+  $("mesmo-sim").addEventListener("click", function () { preparar(true); });
+  $("mesmo-nao").addEventListener("click", function () { preparar(false); });
+  $("parear-outro").addEventListener("click", function () { preparar(false); });
   $("parear-botao").addEventListener("click", parear);
   $("aprovar").addEventListener("click", function () { responder(true); });
   $("negar").addEventListener("click", function () { responder(false); });
@@ -406,7 +469,7 @@
   $("outro-qr").addEventListener("click", lerQR);
   $("pedido-vi").addEventListener("change", function () { $("aprovar").disabled = respondendo || !$("pedido-vi").checked; });
   $("camera").addEventListener("click", lerQR);
-  $("camera-cancelar").addEventListener("click", function () { pararCamera(); mostrar("ler"); });
+  $("camera-cancelar").addEventListener("click", function () { pararCamera(); mostrar(antesDaCamera); atualizar(); });
   $("digitar").addEventListener("click", function () { $("manual").hidden = false; $("digitar").hidden = true; $("campo-codigo").focus(); });
   if (!instalado) {
     var x = doQR || lerJSON("envguard.pareando", null);
@@ -428,5 +491,5 @@
   mostrar(guardado || !lerJSON("envguard.pareados", []).length ? "ler" : "vazio");
   // No Android, o app instalado lê o que o navegador guardou do QR: segue
   // direto para o pareamento, sem pedir para ler de novo.
-  if (guardado) continuar(); else atualizar();
+  if (guardado) continuar(true); else atualizar();
 })();

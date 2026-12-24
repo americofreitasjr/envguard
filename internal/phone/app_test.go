@@ -30,7 +30,7 @@ func TestT268PhoneAppBehavior(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, node, filepath.Join("testdata", "app_test.js"), dir).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, node, filepath.Join("testdata", "app_test.js"), dir, relinkVector).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/formkey"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"io"
 	"net"
@@ -51,6 +52,9 @@ type localApproval struct {
 	maxAttempts int
 	retryMsg    string
 	denyReason  string
+	// secret is a field of the approve form read as bytes, never as a string
+	// (the recovery key, doc 06 §45); verify takes it with pastedKey.
+	secret string
 	// remote, if set, decides in the background while the page waits (the
 	// phone, doc 06 §39.5): a grant approves, (nil, nil) denies, an error
 	// leaves the decision to the page. The page asks …/estado and follows
@@ -189,7 +193,14 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return false
 		}
-		if err := r.ParseForm(); err != nil {
+		if o.secret != "" {
+			pasted, err := formkey.Read(r, o.secret)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return false
+			}
+			*r = *r.WithContext(context.WithValue(r.Context(), pastedCtx{}, pasted))
+		} else if err := r.ParseForm(); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return false
 		}
@@ -462,5 +473,22 @@ func wantAfter(r *http.Request) string {
 	if r.PostFormValue("code") != "" {
 		return methodCode
 	}
+	if len(pastedKey(r)) > 0 && r.PostFormValue("passkey") == "" {
+		return methodRecovery
+	}
 	return ""
+}
+
+// pastedCtx carries the secret field of the form.
+type pastedCtx struct{}
+
+func pastedKey(r *http.Request) []byte {
+	b, _ := r.Context().Value(pastedCtx{}).([]byte)
+	return b
+}
+
+func wipeKey(b []byte) {
+	for i := range b {
+		b[i] = 0
+	}
 }

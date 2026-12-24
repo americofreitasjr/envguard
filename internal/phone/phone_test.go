@@ -97,7 +97,7 @@ func phoneSide(t *testing.T, r *fakeRelay, a *passkeytest.Authenticator, code, o
 func pair(t *testing.T, r *fakeRelay, a *passkeytest.Authenticator, origin string) (keystore.Phone, error, *Pairing) {
 	t.Helper()
 	userID := []byte("usuario-do-computador")
-	p, err := StartPairing(context.Background(), r.relay(), "NOTE-ANA · Windows", userID, func() time.Time { return time.Unix(1_800_000_000, 0) })
+	p, err := StartPairing(context.Background(), r.relay(), "NOTE-ANA · Windows", userID, nil, func() time.Time { return time.Unix(1_800_000_000, 0) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func pair(t *testing.T, r *fakeRelay, a *passkeytest.Authenticator, origin strin
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var saved keystore.Phone
-	ph, err := p.Wait(ctx, 5*time.Millisecond, func(ph keystore.Phone) error { saved = ph; return nil })
+	ph, err := p.Wait(ctx, 5*time.Millisecond, func(pd *Paired) error { saved = pd.Phone; return nil })
 	if err == nil && saved.Name != ph.Name {
 		t.Fatal("Save não recebeu o celular")
 	}

@@ -32,6 +32,7 @@ import (
 	"rsc.io/qr"
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/formkey"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/totp"
@@ -534,7 +535,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				}
 			} else {
 				var err error
-				if sec, err = readFormKeeping(r, secret); err != nil {
+				if sec, err = formkey.Read(r, secret); err != nil {
 					w.WriteHeader(http.StatusBadRequest)
 					return
 				}

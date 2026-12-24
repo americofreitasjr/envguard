@@ -1704,6 +1704,8 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "passkey"
 		case release.MethodConfirm:
 			return "clique, sem novo código"
+		case release.MethodRecovery:
+			return "chave de recuperação"
 		}
 		return fmt.Sprint(ev.Fields["email"])
 	case "config":

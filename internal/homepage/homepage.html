@@ -638,7 +638,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <form method="post" action="{{$.Base}}/config/passkey/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover</button></form>
 </div></div>{{end}}{{end}}
 {{if .CanPhone}}<div class="modal" id="celular-parear" role="dialog" aria-labelledby="celular-t"><div class="box">
-<div class="top"><div><h2 id="celular-t">Parear um celular</h2><p>Pede {{$.MethodAsk}} antes. Depois, o EnvGuard mostra um QR para o celular.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="celular-t">Parear um celular</h2><p>O EnvGuard mostra um QR para ler no celular.{{if .Status.Phones}} Um celular que já aprovava aqui volta a receber os pedidos só com isso.{{end}} Um celular novo pede depois {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/config/celular/parear" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <p style="margin:0">A resposta do celular volta por um <b>retransmissor</b> seu: um worker gratuito na sua conta da Cloudflare, que guarda cada mensagem por 5 minutos e apaga ao entregar. O EnvGuard não tem servidor.</p>
 {{if not .Status.PhoneRelay}}<ol class="note" style="margin:0;padding-left:18px">

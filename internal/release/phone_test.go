@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/passkey/passkeytest"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/phone/phonetest"
 	"github.com/americofreitasjr/envguard/internal/request"
 )
@@ -138,53 +141,178 @@ func TestT236PhoneOnlyWhenChosen(t *testing.T) {
 	}
 }
 
-// T234 at the level of the page: the QR page shows the code of the relay,
-// the phone pairs, the page says so and the phone is saved; a relay that
-// does not answer stops the continuation with the reason.
-func TestT234PairPhonePage(t *testing.T) {
+var codeRE = regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`)
+
+// pairPage runs the QR page and plays the person: act gets the page and its
+// address.
+func pairPage(t *testing.T, pp PhonePairing, act func(page, u string)) error {
+	t.Helper()
+	acted := make(chan struct{})
+	pp.UserID, pp.Computer, pp.Out, pp.Poll = pkUser, "NOTE-ANA", &strings.Builder{}, 10*time.Millisecond
+	pp.OpenBrowser = func(u string) error {
+		go func() { defer close(acted); act(bodyString(t, mustGet(t, http.DefaultClient, u, http.StatusOK)), u) }()
+		return nil
+	}
+	err := pp.Run(context.Background())
+	<-acted
+	return err
+}
+
+func pairStatus(t *testing.T, u string) pairState {
+	t.Helper()
+	var st pairState
+	for i := 0; i < 300; i++ {
+		resp := mustGet(t, http.DefaultClient, u+"/estado", http.StatusOK)
+		_ = json.NewDecoder(resp.Body).Decode(&st)
+		drain(resp)
+		if !st.Waiting {
+			return st
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Error("a página não recebeu o resultado")
+	return st
+}
+
+// T269 (doc 06 §45) at the level of the page: the QR shows at once; the
+// phone answers and the page goes on, saying when an approval is still
+// needed; Cancelar ends it and nothing is saved; a relay that does not
+// answer says why.
+func TestT269PairPhonePage(t *testing.T) {
 	relay := phonetest.NewRelay()
 	defer relay.Close()
 	ph := phonetest.New(relay, "Pixel")
+	home := "http://127.0.0.1:47713/configuracao"
 	var saved []keystore.Phone
-	cont := PairPhone(PhonePairing{
-		Relay: relay.URL(), UserID: pkUser, Computer: "NOTE-ANA", HTTP: relay.Client(),
-		Poll: 10 * time.Millisecond, Back: func() string { return "http://127.0.0.1:47713/configuracao" },
-		Save: func(p keystore.Phone) error { saved = append(saved, p); return nil },
+	pp := PhonePairing{Relay: relay.URL(), HTTP: relay.Client(), Back: func(string) string { return home },
+		Save: func(p *phone.Paired) error { p.Later = true; saved = append(saved, p.Phone); return nil }}
+	err := pairPage(t, pp, func(page, u string) {
+		m := codeRE.FindStringSubmatch(page)
+		if m == nil || !strings.Contains(page, `data-eg="parear-celular"`) || !strings.Contains(page, `<svg class="qr"`) || strings.Contains(page, "Aprovado") {
+			t.Errorf("página do QR:\n%s", page)
+			return
+		}
+		if err := ph.Pair(m[1]); err != nil {
+			t.Error(err)
+		}
+		if st := pairStatus(t, u); st.Name != "Pixel" || !st.Confirm || st.Back != home {
+			t.Errorf("estado: %+v", st)
+		}
 	})
-	mux := http.NewServeMux()
-	mount := func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/x"+p, h) }
-	path, done, err := cont(context.Background(), &Grant{}, mount, "/e/x")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(saved) != 1 || saved[0].Passkey.Kind != keystore.PasskeyPhoneApp {
+		t.Fatalf("pareamento: %v %+v", err, saved)
 	}
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	page := bodyString(t, mustGet(t, srv.Client(), srv.URL+path, http.StatusOK))
-	m := regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`).FindStringSubmatch(page)
-	if m == nil || !strings.Contains(page, `data-eg="parear-celular"`) || !strings.Contains(page, `<svg class="qr"`) {
-		t.Fatalf("página do QR:\n%s", page)
+
+	// The same phone again: the page names it and needs nothing else.
+	pp.Phones, saved = saved, nil
+	pp.Save = func(p *phone.Paired) error { saved = append(saved, p.Phone); return nil }
+	if err := pairPage(t, pp, func(page, u string) {
+		if !strings.Contains(page, "já pareado (Pixel)") {
+			t.Errorf("página sem o celular pareado:\n%s", page)
+		}
+		if d := os.Getenv("EG_TELAS"); d != "" {
+			_ = os.WriteFile(filepath.Join(d, "parear-qr.html"), []byte(strings.ReplaceAll(page, "Pixel", "iPhone da Ana")), 0o600)
+		}
+		if err := ph.Relink(codeRE.FindStringSubmatch(page)[1]); err != nil {
+			t.Error(err)
+		}
+		if st := pairStatus(t, u); st.Name != "Pixel" || st.Confirm {
+			t.Errorf("estado: %+v", st)
+		}
+	}); err != nil || len(saved) != 1 {
+		t.Fatalf("religar: %v %+v", err, saved)
 	}
-	if err := ph.Pair(m[1]); err != nil {
-		t.Fatal(err)
-	}
-	var st struct {
-		Waiting bool   `json:"esperando"`
-		Name    string `json:"pareado"`
-		Back    string `json:"volta"`
-	}
-	for i := 0; i < 300 && st.Name == ""; i++ {
-		resp := mustGet(t, srv.Client(), srv.URL+"/e/x/estado", http.StatusOK)
-		_ = json.NewDecoder(resp.Body).Decode(&st)
-		drain(resp)
-		time.Sleep(10 * time.Millisecond)
-	}
-	if st.Name != "Pixel" || st.Back == "" || <-done != nil || len(saved) != 1 || saved[0].Passkey.Kind != keystore.PasskeyPhoneApp {
-		t.Fatalf("pareamento: %+v %+v", st, saved)
+
+	pp.Save = func(*phone.Paired) error { t.Error("nada a salvar"); return nil }
+	if err := pairPage(t, pp, func(page, u string) {
+		m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)
+		if resp, err := http.PostForm(u+"/cancelar", url.Values{"csrf": {"errado"}}); err != nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("cancelar sem o csrf: %+v %v", resp, err)
+		}
+		if resp, err := http.PostForm(u+"/cancelar", url.Values{"csrf": {m[1]}}); err != nil || resp.StatusCode != http.StatusOK {
+			t.Errorf("cancelar: %+v %v", resp, err)
+		}
+	}); !errors.Is(err, ErrPairingCanceled) {
+		t.Fatalf("cancelar: %v", err)
 	}
 
 	relay.Close()
-	if _, _, err := PairPhone(PhonePairing{Relay: relay.URL(), UserID: pkUser, HTTP: relay.Client()})(context.Background(), &Grant{}, mount, "/e/y"); err == nil || !strings.Contains(err.Error(), "retransmissor") {
+	if err := pp.Run(context.Background()); err == nil || !strings.Contains(err.Error(), "retransmissor") {
 		t.Fatalf("retransmissor fora do ar: %v", err)
+	}
+}
+
+// T272 (doc 06 §45): the recovery key is a method only where Recovery is
+// set; a wrong key counts as an attempt, the third one denies, and the right
+// one approves. The key never comes back in the page.
+func TestT272RecoveryKeyOnPage(t *testing.T) {
+	const wrong, right = "AGE-SECRET-KEY-1ERRADA", "AGE-SECRET-KEY-1CERTA"
+	ask := func(ctx context.Context, _ *request.Request, _ time.Time) (*Grant, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	run := func(recovery func([]byte) bool, act func(u, page, csrf string)) (*Grant, error) {
+		o := &Passkey{Config: keystore.Config{Method: keystore.MethodPhone, TimeoutSec: 5, Phones: []keystore.Phone{{Name: "iPhone da Ana"}}},
+			UserID: pkUser, Out: &strings.Builder{}, Phone: ask, Recovery: recovery}
+		done := make(chan struct{})
+		o.OpenBrowser = func(u string) error {
+			go func() {
+				defer close(done)
+				page := bodyString(t, mustGet(t, http.DefaultClient, u+"?metodo=lista", http.StatusOK))
+				act(u, page, regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)[1])
+			}()
+			return nil
+		}
+		g, err := o.Release(context.Background(), &request.Request{ID: "r", Op: "phone-add", Argv: []string{"celular", "parear", "https://r", "Pixel", "aa"}})
+		<-done
+		return g, err
+	}
+	post := func(u, csrf, key string) string {
+		resp, err := http.PostForm(u+"/approve", url.Values{"csrf": {csrf}, "recuperacao": {key}})
+		if err != nil {
+			t.Error(err)
+			return ""
+		}
+		b := bodyString(t, resp)
+		if strings.Contains(b, key) {
+			t.Errorf("a página repete a chave:\n%s", b)
+		}
+		return b
+	}
+	is := func(p []byte) bool { return string(p) == right }
+	g, err := run(is, func(u, page, csrf string) {
+		if d := os.Getenv("EG_TELAS"); d != "" {
+			key := bodyString(t, mustGet(t, http.DefaultClient, u+"?metodo=chave-recuperacao", http.StatusOK))
+			_ = os.WriteFile(filepath.Join(d, "parear-chave.html"), []byte(key), 0o600)
+		}
+		if !strings.Contains(page, "Chave de recuperação") || !strings.Contains(page, "Aprovar o celular Pixel") {
+			t.Errorf("lista:\n%s", page)
+		}
+		if b := post(u, csrf, wrong); !strings.Contains(b, "Esta não é a chave de recuperação") || !strings.Contains(b, `id="recuperacao"`) || !strings.Contains(b, "2 tentativas") {
+			t.Errorf("chave errada:\n%s", b)
+		}
+		post(u, csrf, right)
+	})
+	if err != nil || g.Method != MethodRecovery || g.AuditFields()["method"] != MethodRecovery {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if _, err := run(is, func(u, _, csrf string) {
+		for i := 0; i < 3; i++ {
+			post(u, csrf, wrong)
+		}
+	}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("três erradas: %v", err)
+	}
+	if g, err := run(nil, func(u, page, csrf string) {
+		if strings.Contains(page, "Chave de recuperação") {
+			t.Error("sem Recovery, a chave não é um método")
+		}
+		for i := 0; i < 3; i++ {
+			post(u, csrf, right)
+		}
+		_, _ = http.PostForm(u+"/deny", url.Values{"csrf": {csrf}})
+	}); err == nil {
+		t.Fatalf("aprovou sem Recovery: %+v", g)
 	}
 }
 
@@ -195,18 +323,12 @@ func TestT235PhoneAsk(t *testing.T) {
 	defer relay.Close()
 	ph := phonetest.New(relay, "Pixel")
 	var cfg keystore.Config
-	cont := PairPhone(PhonePairing{Relay: relay.URL(), UserID: pkUser, HTTP: relay.Client(), Poll: 10 * time.Millisecond,
-		Save: func(p keystore.Phone) error { cfg.Phones = append(cfg.Phones, p); return nil }})
-	mux := http.NewServeMux()
-	path, done, err := cont(context.Background(), &Grant{}, func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/z"+p, h) }, "/e/z")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	page := bodyString(t, mustGet(t, srv.Client(), srv.URL+path, http.StatusOK))
-	code := regexp.MustCompile(`([0-9A-Z]{4}-[0-9A-Z]{4})</span>`).FindStringSubmatch(page)[1]
-	if err := ph.Pair(code); err != nil || <-done != nil {
+	if err := pairPage(t, PhonePairing{Relay: relay.URL(), HTTP: relay.Client(),
+		Save: func(p *phone.Paired) error { cfg.Phones = append(cfg.Phones, p.Phone); return nil }}, func(page, _ string) {
+		if err := ph.Pair(codeRE.FindStringSubmatch(page)[1]); err != nil {
+			t.Error(err)
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
 	cfg.PhoneRelay, cfg.PasskeyUser = relay.URL(), pkUser

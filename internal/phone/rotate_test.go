@@ -34,7 +34,7 @@ func TestT241CodeRenews(t *testing.T) {
 		}
 	}
 	saves := 0
-	save := func(keystore.Phone) error { mu.Lock(); saves++; mu.Unlock(); return nil }
+	save := func(*Paired) error { mu.Lock(); saves++; mu.Unlock(); return nil }
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	type res struct {
@@ -43,7 +43,7 @@ func TestT241CodeRenews(t *testing.T) {
 	}
 	out := make(chan res, 1)
 	go func() {
-		ph, err := Pair(ctx, r.relay(), "NOTE-ANA", []byte("usuario"), nil, 5*time.Millisecond, 60*time.Millisecond, show, save)
+		ph, err := Pair(ctx, r.relay(), "NOTE-ANA", []byte("usuario"), nil, nil, 5*time.Millisecond, 60*time.Millisecond, show, save)
 		out <- res{ph, err}
 	}()
 	<-enough
@@ -63,8 +63,8 @@ func TestT241CodeRenews(t *testing.T) {
 	// Nothing answers: ends with the context, nothing saved.
 	short, stop := context.WithTimeout(context.Background(), 80*time.Millisecond)
 	defer stop()
-	if _, err := Pair(short, r.relay(), "NOTE-ANA", []byte("u"), nil, 5*time.Millisecond, 30*time.Millisecond, nil,
-		func(keystore.Phone) error { t.Error("nada a salvar"); return nil }); err == nil {
+	if _, err := Pair(short, r.relay(), "NOTE-ANA", []byte("u"), nil, nil, 5*time.Millisecond, 30*time.Millisecond, nil,
+		func(*Paired) error { t.Error("nada a salvar"); return nil }); err == nil {
 		t.Fatal("sem celular, o pareamento acaba sem erro")
 	}
 }

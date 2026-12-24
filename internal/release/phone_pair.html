@@ -17,16 +17,17 @@
 </style>
 </head>
 <body>
-<div class="card solo" data-eg="parear-celular" data-estado="{{.Status}}" data-retransmissor="{{.Relay}}"{{if .Back}} data-volta="{{.Back}}"{{end}}>
-<div><h1>Parear celular</h1><div class="sub">Aprovado. Agora use o celular.</div></div>
+<div class="card solo" data-eg="parear-celular" data-estado="{{.Status}}" data-retransmissor="{{.Relay}}" data-cancelar="{{.Cancel}}"{{if .Back}} data-volta="{{.Back}}"{{end}}>
+<div><h1>Parear celular</h1><div class="sub">{{if .Phones}}Vale para um celular novo ou para o já pareado ({{.Phones}}) que parou de receber os pedidos.{{else}}Depois do celular, falta confirmar aqui que é você.{{end}}</div></div>
 <div class="pair">{{.QR}}
 <ol>
 <li>Aponte a câmera do celular para o QR.</li>
 <li>Sem o app: o celular ensina a instalar. Depois, abra o EnvGuard pelo ícone e toque em <b>Ler o QR</b>. Este QR continua aqui.</li>
-<li>Com o app: toque em <b>Ler o QR</b>, depois em <b>Parear</b> e em <b>Ligar os avisos</b>.</li>
+<li>Com o app: toque em <b>Ler o QR</b> e siga os passos na tela.</li>
 </ol></div>
 <div class="wait" id="espera"><div class="spin" aria-hidden="true"></div><span>Esperando o celular. O QR se renova sozinho.</span></div>
 <div class="sub">Sem câmera? No app, toque em <b>Digitar o código</b>: <span class="codigo" id="codigo">{{.Relay}} {{.Code}}</span></div>
+<form method="post" action="{{.Cancel}}" id="cancelar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Cancelar</button></form>
 <noscript><div class="warnbox">Depois de parear no celular, recarregue esta página.</div></noscript>
 </div>
 <script>{{egScript}}</script>

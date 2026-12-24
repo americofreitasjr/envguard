@@ -31,7 +31,7 @@ func (g *Grant) AuditFields() map[string]any {
 	if !g.AuthTime.IsZero() {
 		authTime = g.AuthTime.Format(time.RFC3339)
 	}
-	if g.Method == MethodConfirm {
+	if g.Method == MethodConfirm || g.Method == MethodRecovery {
 		return map[string]any{"method": g.Method, "auth_time": authTime, "nonce": g.Nonce}
 	}
 	if g.Method == keystore.MethodPasskey {

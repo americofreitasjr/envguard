@@ -18,14 +18,15 @@ const box = {
 };
 let net = () => new Promise(() => {}), posts = [], tick;
 const window = { matchMedia: () => ({ matches: true }), navigator: {}, caches: {}, addEventListener: (e, f) => { on[e] = f; } };
+const video = () => ({ getContext: () => ({}) });
 const sw = { register() {}, addEventListener: (e, f) => { on.sw = f; } };
 const ctx = {
   window, console, Promise, Date, JSON, Uint8Array, URLSearchParams, AbortController, setTimeout, clearTimeout, atob, btoa,
   setInterval: (f) => { tick = f; }, caches: { open: async () => box }, Request: function (u) { this.url = u; }, Response: function (b) { this.body = b; },
-  crypto: { subtle: {} }, location: { hostname: "x", origin: "https://x", pathname: "/", href: "https://x/" }, history: {},
+  crypto: { subtle: globalThis.crypto.subtle }, TextEncoder, Notification: { requestPermission: async () => "granted" }, location: { hostname: "x", origin: "https://x", pathname: "/", href: "https://x/" }, history: {},
   localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => delete store[k] },
-  navigator: { serviceWorker: sw, credentials: { get: async () => ({ id: "a", rawId: new Uint8Array(1), type: "public-key", response: { clientDataJSON: new Uint8Array(1), authenticatorData: new Uint8Array(1), signature: new Uint8Array(1) } }) } },
-  document: { hidden: false, getElementById: (id) => els[id], addEventListener: (e, f) => { on[e] = f; }, createElement: () => ({ addEventListener() {}, appendChild() {} }) },
+  navigator: { serviceWorker: sw, mediaDevices: { getUserMedia: () => new Promise(() => {}) }, credentials: { get: async () => ({ id: "a", rawId: new Uint8Array(1), type: "public-key", response: { clientDataJSON: new Uint8Array(1), authenticatorData: new Uint8Array(1), signature: new Uint8Array(1) } }) } },
+  document: { hidden: false, getElementById: (id) => els[id], addEventListener: (e, f) => { on[e] = f; }, createElement: () => Object.assign(video(), { addEventListener() {}, appendChild() {} }) },
   fetch: (u, o) => { if (o.method === "POST") { posts.push(o.body); return Promise.resolve({ status: 200 }); } return net(u, o); },
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms || 30));
@@ -59,6 +60,51 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   // O aviso chega depois, com o comando: a tela completa.
   saved(req("00000002", { m: "npm test" })); on.sw(); await wait();
   check(els["pedido-comando"].textContent === "npm test" && !els.aprovar.disabled, "o aviso completa a tela");
+  // O mesmo celular, com o app reinstalado (T274): liga os avisos e assina
+  // com a chave que já tem, sem o desafio cru; o computador confirma.
+  delete store["envguard.pareados"];
+  const oferta = { v: 1, t: "r-0123456789", ch: "AAAA", u: "dXN1", c: "NOTE-ANA", x: Date.now() / 1000 + 100, n: ["iPhone da Ana"] };
+  const fila = { "/t/p-abcd2345": JSON.stringify(oferta), "/t/r-0123456789-ok": '{"ok":true}' };
+  net = async (u) => { const k = u.replace("https://r", ""), m = fila[k]; delete fila[k]; return m ? { status: 200, text: async () => m } : { status: 204 }; };
+  store["envguard.vapid"] = JSON.stringify({ pub: "PUB", priv: "PRIV" });
+  const inscrita = { options: {}, toJSON: () => ({ endpoint: "https://push.example/ana", keys: { p256dh: "x", auth: "y" } }) };
+  sw.ready = Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe: async () => inscrita } });
+  let assinou = null, criou = 0;
+  const cred = { id: "a", rawId: new Uint8Array(1), type: "public-key" };
+  ctx.navigator.credentials.get = async (o) => { assinou = o.publicKey; return Object.assign({ response: { clientDataJSON: new Uint8Array(1), authenticatorData: new Uint8Array(1), signature: new Uint8Array(1), userHandle: Buffer.from("usu") } }, cred); };
+  ctx.navigator.credentials.create = async () => { criou++; return Object.assign({ response: { clientDataJSON: new Uint8Array(1), attestationObject: new Uint8Array(1) } }, cred); };
+  posts = [];
+  els["campo-relay"].value = "https://r"; els["campo-codigo"].value = "abcd-2345";
+  els.continuar.fire("click"); await wait();
+  check(!els.mesmo.hidden && els["mesmo-nomes"].textContent === "iPhone da Ana", "pergunta se é o mesmo celular");
+  els["mesmo-sim"].fire("click");
+  check(!els.parear.hidden && els["campo-nome-linha"].hidden && els["parear-botao"].textContent === "Ligar os avisos", "passos do mesmo celular");
+  els["parear-botao"].fire("click"); await wait();
+  check(!assinou && els["parear-botao"].textContent === "Confirmar", "um toque para cada passo");
+  els["parear-botao"].fire("click"); await wait();
+  check(Buffer.from(assinou.challenge).toString("hex") === process.argv[3], "o que assina é o mesmo que o computador confere");
+  check(!assinou.allowCredentials && criou === 0, "usa a chave que já tem");
+  check(posts.length === 1 && JSON.parse(posts[0]).get && !JSON.parse(posts[0]).reg && !els.pronto.hidden, "o computador confirmou");
+  check(JSON.parse(store["envguard.pareados"])[0].computador === "NOTE-ANA", "a lista voltou");
+
+  // Outro celular: cria a chave, e a recusa do computador aparece.
+  fila["/t/p-abcd2345"] = JSON.stringify(oferta); fila["/t/r-0123456789-ok"] = '{"ok":false}';
+  posts = []; delete store["envguard.pareados"];
+  els.continuar.fire("click"); await wait();
+  els["mesmo-nao"].fire("click");
+  check(!els["campo-nome-linha"].hidden && els["parear-outro"].hidden, "passos de um celular novo");
+  els["parear-botao"].fire("click"); await wait();
+  els["parear-botao"].fire("click"); await wait();
+  check(criou === 1 && JSON.parse(posts[0]).reg && !els.parear.hidden && els["parear-erro"].textContent.includes("não confirmou") && !store["envguard.pareados"], "a recusa não parece pareado");
+
+  // Cancelar a câmera volta para a tela de antes.
+  store["envguard.pareados"] = JSON.stringify([{ computador: "NOTE-ANA", relay: "https://r", topico: "c-0123456789" }]);
+  Object.keys(cache).forEach((k) => delete cache[k]);
+  els.parear.hidden = true; els.vazio.hidden = false;
+  els.outro.fire("click"); await wait();
+  check(!els["camera-tela"].hidden, "a câmera abriu");
+  els["camera-cancelar"].fire("click"); await wait();
+  check(!els.vazio.hidden && els.ler.hidden, "cancelar a câmera volta para onde estava");
   console.log("ok");
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

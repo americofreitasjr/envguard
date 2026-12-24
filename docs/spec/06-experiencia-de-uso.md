@@ -2105,7 +2105,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
   - **App do celular:** `internal/phone/web/` (HTML, CSS, script e *service worker* sem biblioteca, CSP estrita), embutido no binário e publicado pelo workflow de Pages em `/envguard/celular/` (no `main` e nas tags `v*`; o ambiente `github-pages` precisa aceitar as tags). **R40, diferente do previsto:** em vez de "publicação só por release assinado", o computador compara, antes de parear, cada arquivo publicado com o que está no binário; diferente ou ausente, o pareamento não começa. Com isso, uma versão antiga deixa de parear quando a página publicada muda (aprovar continua funcionando).
   - **Retransmissor:** `internal/phone/relay/worker.js`, mostrado em Configuração → Como aprovar → Celular com o passo a passo da Cloudflare (nome fixo `envguard-retransmissor`, KV `RELAY`); a pessoa cola só o subdomínio. Aceita POST só da origem da página, guarda 5 minutos, até 4 KB, apaga ao entregar.
   - **Chaves dos avisos:** feitas pelo celular, uma vez, e entregues no pareamento a cada computador (ficam no arquivo do computador, junto do celular). Assim a mesma inscrição serve a vários computadores; elas só mandam avisos a esse celular e não aprovam nada.
-  - **Pareamento:** a Configuração pede o retransmissor; a aprovação usa o método já configurado (passkey do computador, código ou login, nunca um celular); depois, a página mostra o QR (`rsc.io/qr`, SVG) e o código de 8 caracteres (`<subdomínio> XXXX-XXXX`). O QR leva o endereço da página com o retransmissor e o código depois do `#` (nunca chegam ao site). O celular lê o código, cria a passkey (Face ID ou digital, verificação obrigatória), liga os avisos (dois toques: o iPhone pede um gesto para cada um) e responde; o computador confere e grava. A câmera lê o QR só onde o navegador tem `BarcodeDetector` (Android); no iPhone, digita-se o código, que a tela do Safari mostra antes de instalar.
+  - **Pareamento (a ordem mudou no §45):** a Configuração pede o retransmissor; a aprovação usa o método já configurado (passkey do computador, código ou login, nunca um celular); depois, a página mostra o QR (`rsc.io/qr`, SVG) e o código de 8 caracteres (`<subdomínio> XXXX-XXXX`). O QR leva o endereço da página com o retransmissor e o código depois do `#` (nunca chegam ao site). O celular lê o código, cria a passkey (Face ID ou digital, verificação obrigatória), liga os avisos (dois toques: o iPhone pede um gesto para cada um) e responde; o computador confere e grava. A câmera lê o QR só onde o navegador tem `BarcodeDetector` (Android); no iPhone, digita-se o código, que a tela do Safari mostra antes de instalar.
   - **Aprovação:** com celular pareado, a página de aprovação ganha o método "Celular". O aviso sai quando o celular é o método mostrado (padrão, ou sem passkey neste computador) ou quando a pessoa o escolhe em "Usar outro método"; com a passkey do computador como padrão, o celular não é chamado à toa. A página espera em `…/estado`, que passa a trazer a decisão; o servidor só encerra depois que a página leu a decisão (ou em 3 s). "Não fui eu" nega o pedido ("negado no celular"); uma resposta sem assinatura só pode negar. Aviso que não chega a nenhum celular deixa a página com os outros métodos.
   - **Auditoria:** a aprovação fica como passkey do tipo `app-celular`, com o nome do celular; o pareamento e a remoção como `config` (`phone_added`, `phone_removed`).
   - **Fora desta versão:** a tela de pedidos abertos no celular mostra os que chegaram por aviso; o computador não lista os pedidos para o celular. Testes com iPhone e Android reais e com a Cloudflare de verdade ficam com o autor.
@@ -2387,3 +2387,32 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 - **Atualizar:** ao abrir, a versão nova do Windows instala a mesma no WSL, pelo instalador daquela versão. Uma versão de desenvolvimento não instala nada lá.
 - **Desinstalar no Windows** desinstala também no WSL, do mesmo jeito (só o programa ou tudo, com ou sem tirar o acesso), com a mesma aprovação. O que ficar lá é dito.
 - **Só o repositório privado** leva o cofre de um lado ao outro; sem ele, a tela explica antes.
+
+## 45. Parear mostra o QR na hora, e o mesmo celular religa (issue #39)
+
+> Status: **desenho aprovado pelo autor e implementado em 24/12/2026**, no teste da rc.19. Falta o teste com o iPhone. Revisa o §39.5 e o §40 no ponto em que parear pedia aprovação antes do QR.
+
+**Problema.** Apagar o ícone do app no iPhone apaga a lista e a inscrição dos avisos. Para parear de novo, o EnvGuard pedia a aprovação do próprio celular, que não recebia mais nada. Com o celular como único método, a pessoa ficava presa.
+
+- **Parear mostra o QR na hora.** A página do QR não aprova nem salva nada sozinha.
+- **O mesmo celular** responde "Sim, é este", liga os avisos e assina com a passkey que já tem. O computador reconhece a passkey e troca só o endereço dos avisos. O nome, a passkey e a quantidade de celulares não mudam.
+- **Um celular novo** cria a passkey, e o computador pede a aprovação de sempre, com o nome dele: celular antigo, passkey deste computador, código ou login. Quando a aprovação usa a página de passkey ou de celular, vale também a **chave de recuperação**. Negado ou vencido, nada é salvo, e o app diz.
+- **No app:** aviso para não apagar o ícone; **Cancelar** da câmera volta para a tela de antes; um QR antigo guardado não tira da tela quem já está pareado.
+
+**Segurança.**
+
+- **O que o mesmo celular assina** é um resumo próprio (`envguard-religar-1`, o desafio, o retransmissor, o endereço dos avisos e a chave pública deles), nunca o desafio cru. Assim, um QR feito por outro programa não transforma o Face ID em aprovação de um pedido, e ninguém troca o endereço dos avisos no caminho.
+- **A oferta do QR leva os nomes** dos celulares pareados, nunca o ID das passkeys: o ID revela o tópico onde ficam os pedidos daquele celular (§40.3). O app usa a passkey que o próprio celular encontra.
+- **A aprovação de um celular novo** leva o nome e o resumo da passkey dele: vale para aquele celular, não para qualquer um que leia o QR.
+- **Chave de recuperação:** só vale a criada no setup ou trocada com aprovação (`recovery_trusted`). `recovery create --force` e a chave adotada do cofre mudam a chave sem aprovação; aceitas aqui, deixariam um agente parear o próprio celular. Ela é lida em bytes, conferida em memória e apagada; não vai para a tela, a auditoria nem o disco.
+
+**Risco R52 · Parear sem aprovação antes.** No doc 01.
+
+**Testes:** T269 a T274, no doc 03.
+
+### 45.1 Notas de implementação (24/12/2026)
+
+- `release.PhonePairing.Run` serve a página do QR; `App.addPhone` decide entre `relinkPhone` e `approvePhone`. A leitura da chave em bytes saiu do setup para `internal/formkey`.
+- O religar entra na auditoria como mudança de configuração (`phone_relinked`), não como aprovação: não abre o tempo sem novo código (UC-25).
+- **Instalações anteriores** não têm a marca `recovery_trusted`, e a chave de recuperação não aparece como opção. Trocar a chave pelo EnvGuard, com aprovação, passa a marcar.
+- **Limite conhecido:** no mesmo iPhone, escolher "É outro celular" cria uma passkey no lugar da antiga, porque o usuário da passkey é o mesmo. O celular antigo da lista deixa de aprovar e precisa ser removido.

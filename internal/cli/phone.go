@@ -2,10 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"filippo.io/age"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
@@ -13,17 +17,25 @@ import (
 	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
+	"github.com/americofreitasjr/envguard/internal/setup"
 )
 
-// addPhoneFromHome is Parear celular on Configuração (doc 06 §39.5): the
-// method configured approves in the home's window, the QR page follows in
-// it, and at the end it goes back to Configuração.
+// addPhoneFromHome is Parear celular on Configuração (doc 06 §45): the QR
+// shows at once in the home's window; a new phone then asks for an approval
+// in it, and at the end it goes back to Configuração.
 func (a *App) addPhoneFromHome(w *homepage.Window, relay string) (string, error) {
-	return a.annexAfter(a.withHomeWindow(w, "Celular pareado. Os próximos pedidos podem ser aprovados nele.", "o celular não foi pareado", func(b *App) int {
-		if err := b.addPhone(relay); err != nil {
+	return a.annexAfter(a.withHomeWindow(w, "", "o celular não foi pareado", func(b *App) int {
+		b.lend.setDeadline(time.Now().Add(release.PairingTime))
+		msg, err := b.addPhone(relay)
+		if errors.Is(err, release.ErrPairingCanceled) {
+			b.lend.setResult("Pareamento cancelado. Nada mudou.")
+			return 0
+		}
+		if err != nil {
 			fmt.Fprintf(b.stderr(), "erro: o celular não foi pareado: %v\n", err)
 			return 1
 		}
+		b.lend.setResult(msg)
 		return 0
 	}))
 }
@@ -40,18 +52,19 @@ func (a *App) removePhoneFromHome(w *homepage.Window, id string) (string, error)
 	}))
 }
 
-// addPhone pairs a phone: the method already configured approves (a
-// passkey of this computer, the code or the login: never a phone, which is
-// what is being added), then the pairing page. The relay is saved with the
-// phone.
-func (a *App) addPhone(relayIn string) error {
+// addPhone is Parear (doc 06 §45): the QR page, without an approval before
+// it. A phone already paired signs with its passkey and only changes where its
+// notices go; a new one is saved after an approval that names it, by the
+// methods of this computer or by the recovery key. It returns the sentence of
+// the result.
+func (a *App) addPhone(relayIn string) (string, error) {
 	relay, err := phone.NormalizeRelay(relayIn)
 	if err != nil {
-		return err
+		return "", err
 	}
 	dev := a.loadDevice()
 	if dev == nil {
-		return errors.New("este computador ainda não foi configurado")
+		return "", errors.New("este computador ainda não foi configurado")
 	}
 	// R40: the page that will hold the passkey is the one of this version.
 	if a.PhonePage != "-" {
@@ -60,16 +73,90 @@ func (a *App) addPhone(relayIn string) error {
 			page = phone.PageURL
 		}
 		if err := phone.CheckPage(a.baseCtx(), a.PhoneHTTP, page); err != nil {
-			return err
+			return "", err
 		}
 	}
 	userID := dev.Config.PasskeyUser
 	if len(userID) == 0 {
 		if userID, err = passkey.NewUserID(); err != nil {
-			return err
+			return "", err
 		}
 	}
-	req, err := a.pageReq(request.NewNoFile("phone-add", []string{"celular", "parear", relay}))
+	var got *phone.Paired
+	err = release.PhonePairing{
+		Relay: relay, UserID: userID, Phones: dev.Config.Phones, Computer: release.Machine(), Now: a.now,
+		Out: a.stderr(), OpenBrowser: a.openPage, Back: a.backFor, HTTP: a.PhoneHTTP, Poll: a.PhonePoll,
+		Save: func(p *phone.Paired) error {
+			got = p
+			if !p.Again {
+				p.Later = true // the approval comes after the QR page
+				return nil
+			}
+			return a.relinkPhone(p.Phone, userID, relay)
+		},
+	}.Run(a.baseCtx())
+	if err != nil {
+		return "", err
+	}
+	name := got.Phone.Name
+	if got.Again {
+		return name + " voltou a receber os pedidos deste computador.", nil
+	}
+	a.lend.setDeadline(time.Time{})
+	if err := a.approvePhone(dev.Config, got.Phone, userID, relay); err != nil {
+		got.Answer(false)
+		return "", err
+	}
+	got.Answer(true)
+	return "Celular pareado: " + name + ". Os próximos pedidos podem ser aprovados nele.", nil
+}
+
+// changePhones changes the phones of the configuration as it is now.
+func (a *App) changePhones(userID []byte, relay string, change func(c *keystore.Config) error) error {
+	cur := a.loadDeviceQuiet()
+	if cur == nil {
+		return errors.New("não foi possível abrir a configuração deste computador")
+	}
+	if len(cur.Config.PasskeyUser) == 0 {
+		cur.Config.PasskeyUser = userID
+	}
+	if !bytes.Equal(cur.Config.PasskeyUser, userID) {
+		return errors.New("a configuração deste computador mudou durante o pareamento")
+	}
+	if err := change(&cur.Config); err != nil {
+		return err
+	}
+	cur.Config.PhoneRelay = relay
+	return keystore.Update(a.devicePath(), cur)
+}
+
+// relinkPhone gives a phone already paired its new address for notices. Its
+// passkey, which is what approves, does not change; the phone just signed
+// with it, so no other approval is needed. A phone removed meanwhile stays
+// removed.
+func (a *App) relinkPhone(p keystore.Phone, userID []byte, relay string) error {
+	err := a.changePhones(userID, relay, func(c *keystore.Config) error {
+		for i := range c.Phones {
+			if bytes.Equal(c.Phones[i].Passkey.ID, p.Passkey.ID) {
+				c.Phones[i].Subscription, c.Phones[i].VAPIDPublic, c.Phones[i].VAPIDPrivate = p.Subscription, p.VAPIDPublic, p.VAPIDPrivate
+				return nil
+			}
+		}
+		return errors.New("este celular foi removido deste computador")
+	})
+	if err != nil {
+		return err
+	}
+	_ = audit.Open(a.auditPath()).Append("config", "", map[string]any{"phone_relinked": p.Name})
+	return nil
+}
+
+// approvePhone asks for the approval of a new phone, then saves it. The
+// request names the phone and carries the hash of its passkey: what is
+// approved is that phone, not whichever reads the QR.
+func (a *App) approvePhone(cfg keystore.Config, p keystore.Phone, userID []byte, relay string) error {
+	key := sha256.Sum256(p.Passkey.ID)
+	req, err := a.pageReq(request.NewNoFile("phone-add", []string{"celular", "parear", relay, p.Name, hex.EncodeToString(key[:])}))
 	if err != nil {
 		return err
 	}
@@ -77,51 +164,43 @@ func (a *App) addPhone(relayIn string) error {
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return err
 	}
-	var added *keystore.Phone
-	cont := release.PairPhone(release.PhonePairing{
-		Relay: relay, UserID: userID, Computer: release.Machine(), Now: a.now, Back: a.lend.handed, HTTP: a.PhoneHTTP, Poll: a.PhonePoll,
-		Save: func(p keystore.Phone) error {
-			cur := a.loadDeviceQuiet()
-			if cur == nil {
-				return errors.New("não foi possível abrir a configuração deste computador")
-			}
-			if len(cur.Config.PasskeyUser) == 0 {
-				cur.Config.PasskeyUser = userID
-			}
-			if !bytes.Equal(cur.Config.PasskeyUser, userID) {
-				return errors.New("a configuração deste computador mudou durante o pareamento")
-			}
-			cur.Config.Phones = append(cur.Config.Phones, p)
-			cur.Config.PhoneRelay = relay
-			if err := keystore.Update(a.devicePath(), cur); err != nil {
-				return err
-			}
-			added = &p
-			return nil
-		},
-	})
-	cfg := dev.Config
 	if cfg.Method != keystore.MethodPhone {
 		cfg.Phones = nil // with code or login, those approve configuration changes
 	}
-	approver := a.passkeyReleaser(cfg, cont)
+	approver := a.passkeyReleaser(cfg, nil)
 	if approver == nil {
-		approver = a.baseReleaser(cfg, cont, true)
+		approver = a.baseReleaser(cfg, nil, false)
+	}
+	if r, ok := approver.(*release.Passkey); ok && cfg.RecoveryTrusted != "" && cfg.RecoveryTrusted == cfg.RecoveryRecipient {
+		r.Recovery = func(pasted []byte) bool { return isRecoveryKey(pasted, cfg.RecoveryTrusted) }
 	}
 	grant, err := approver.Release(a.baseCtx(), req)
-	if grant != nil {
-		if aerr := log.Append("approved", req.ID, grant.AuditFields()); aerr != nil {
-			return aerr
-		}
-	}
-	if added != nil {
-		_ = log.Append("config", req.ID, map[string]any{"phone_added": added.Name})
-	}
 	if err != nil {
 		a.releaseFailed(log, req.ID, err)
 		return err
 	}
+	if err := log.Append("approved", req.ID, grant.AuditFields()); err != nil {
+		return err
+	}
+	if err := a.changePhones(userID, relay, func(c *keystore.Config) error {
+		c.Phones = append(c.Phones, p)
+		return nil
+	}); err != nil {
+		return err
+	}
+	_ = log.Append("config", req.ID, map[string]any{"phone_added": p.Name})
 	return nil
+}
+
+// isRecoveryKey tells whether the text pasted is the secret key of pub.
+func isRecoveryKey(pasted []byte, pub string) bool {
+	key, err := setup.ParseRecoveryKey(pasted)
+	if err != nil {
+		return false
+	}
+	defer wipeBytes(key)
+	id, err := age.ParseX25519Identity(string(key))
+	return err == nil && id.Recipient().String() == pub
 }
 
 // removePhone removes a paired phone after approval.

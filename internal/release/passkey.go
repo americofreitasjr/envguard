@@ -82,7 +82,13 @@ type Passkey struct {
 	// the page opens only after Quiet without an answer, or when the notice
 	// was not sent (doc 06 §43).
 	Quiet time.Duration
+	// Recovery, if set, also accepts the recovery key: it says whether the
+	// text pasted is that key. Only for pairing a new phone (doc 06 §45).
+	Recovery func(pasted []byte) bool
 }
+
+// MethodRecovery marks an approval by the recovery key.
+const MethodRecovery = "recuperacao"
 
 // PhoneAsker sends the request to the paired phones and waits until ctx
 // ends: a grant approves, (nil, nil) is "Não fui eu", an error leaves the
@@ -127,6 +133,7 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			}
 			d.PasskeyCode = code
 			d.PasskeyLogin = o.Login != nil
+			d.Recovery = o.Recovery != nil
 			chooseMethod(d, o.Config)
 		},
 		verify: func(r *http.Request, now time.Time) (*Grant, *retry) {
@@ -136,6 +143,13 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 					return nil, nil
 				}
 				return &Grant{Method: keystore.MethodPasskey, PasskeyKind: p.Kind, PasskeyName: p.Name, AuthTime: now}, nil
+			}
+			if pasted := pastedKey(r); len(pasted) > 0 {
+				defer wipeKey(pasted)
+				if o.Recovery == nil || !o.Recovery(pasted) {
+					return nil, nil
+				}
+				return &Grant{Method: MethodRecovery, AuthTime: now}, nil
 			}
 			if !code {
 				return nil, nil
@@ -149,9 +163,16 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			if r.PostFormValue("passkey") != "" {
 				return "A passkey não foi aceita. Tente de novo."
 			}
+			if wantAfter(r) == methodRecovery {
+				return "Esta não é a chave de recuperação deste computador."
+			}
 			return wrongCodeMsg
 		},
 		denyReason: "passkey ou código recusados (3 tentativas)",
+	}
+	if o.Recovery != nil {
+		la.secret = "recuperacao"
+		la.denyReason = "confirmação recusada (3 tentativas)"
 	}
 	if phones {
 		la.remote = func(ctx context.Context) (*Grant, error) {

@@ -171,6 +171,10 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			if _, err := a.writeRecovery(dev, p); err != nil {
 				return "", err
 			}
+			dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient
+			if err := keystore.Update(path, dev); err != nil {
+				return "", err
+			}
 			return p, nil
 		},
 	}
