@@ -29,7 +29,13 @@ const ctx = {
   document: { hidden: false, getElementById: (id) => els[id], addEventListener: (e, f) => { on[e] = f; }, createElement: () => Object.assign(video(), { addEventListener() {}, appendChild() {} }) },
   fetch: (u, o) => { if (o.method === "POST") { posts.push(o.body); return Promise.resolve({ status: 200 }); } return net(u, o); },
 };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms || 30));
+const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+// Espera também o passo do pareamento acabar (o botão volta): numa máquina
+// lenta, 30 ms não bastam.
+const wait = async (ms) => {
+  await dorme(ms || 30);
+  for (let i = 0; i < 1000 && (els["parear-botao"].disabled || els.continuar.disabled); i++) await dorme(10);
+};
 const check = (ok, msg) => { if (!ok) { console.error("FALHOU: " + msg); process.exit(1); } };
 const req = (t, more) => Object.assign({ v: 1, t: "a-" + t, r: "https://r", ch: "AA", k: ["AA"], x: Date.now() / 1000 + 100, o: "Liberar os segredos?", p: "loja-api" }, more);
 const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };

@@ -413,7 +413,10 @@ func TestT246AgentRefuses(t *testing.T) {
 	if _, err := c.SignWithFlags(pub, data, 0); err == nil {
 		t.Error("assinou duas vezes")
 	}
-	if a.key.Signer != nil {
+	a.mu.Lock() // Close runs apart
+	kept := a.key.Signer != nil
+	a.mu.Unlock()
+	if kept {
 		t.Error("a chave ficou na memória depois do login")
 	}
 	if _, err := c.Extension("outra", nil); err != agent.ErrExtensionUnsupported {
