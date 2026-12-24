@@ -1,6 +1,7 @@
 package cli
 
 import (
+	mrand "math/rand/v2"
 	"net"
 	"runtime"
 	"strconv"
@@ -143,11 +144,13 @@ func TestT121WindowWatchExpires(t *testing.T) {
 func freeHomePort(t *testing.T) int {
 	t.Helper()
 	for i := 0; i < 20; i++ {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+		// Below the ports the system gives by itself: between this check and
+		// the home, one of those may go to another test running now.
+		p := 18000 + mrand.IntN(14000)
+		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
 		if err != nil {
-			t.Fatal(err)
+			continue
 		}
-		p := l.Addr().(*net.TCPAddr).Port
 		l.Close()
 		if c := instance.ControlPort(p); c > 0 {
 			if l2, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(c)); err == nil {
