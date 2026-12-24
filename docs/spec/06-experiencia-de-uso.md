@@ -2416,3 +2416,13 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 - O religar entra na auditoria como mudança de configuração (`phone_relinked`), não como aprovação: não abre o tempo sem novo código (UC-25).
 - **Instalações anteriores** não têm a marca `recovery_trusted`, e a chave de recuperação não aparece como opção. Trocar a chave pelo EnvGuard, com aprovação, passa a marcar.
 - **Limite conhecido:** no mesmo iPhone, escolher "É outro celular" cria uma passkey no lugar da antiga, porque o usuário da passkey é o mesmo. O celular antigo da lista deixa de aprovar e precisa ser removido.
+
+### 45.2 Os dois esperando para sempre (24/12/2026, teste da rc.20)
+
+No teste da rc.20 com o iPhone, o celular ficou em "Esperando o computador" e o computador em "Esperando o celular". O computador descartava calado a resposta que não conferia. A causa no iPhone ainda não foi confirmada; o que ficava calado foi corrigido:
+
+- **Resposta recusada é dita dos dois lados.** O celular recebe o motivo (chave que o computador não conhece, assinatura que não confere, resposta que não se entende) e o que fazer; a tela do QR também diz e continua esperando. O motivo não decide nada: quem decide continua sendo a conferência. O tópico só é conhecido por quem leu o código.
+- **Resposta atrasada.** O computador ouve por mais 5 minutos depois do fim do código. Antes, quem lia o QR no fim do prazo respondia para ninguém.
+- **Aberto:** com o celular como único método, sem a passkey antiga e sem a chave de recuperação marcada, um celular novo não tem quem o aprove.
+
+**Testes:** T275 e T276, no doc 03.

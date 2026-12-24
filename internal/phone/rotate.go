@@ -13,10 +13,17 @@ import (
 // CodeLife is how long a pairing code lasts in the relay.
 const CodeLife = 5 * time.Minute
 
+// A code read in its last second is still answered: the person takes a while
+// on the phone (Face ID, permission of the notices). Tests shorten both.
+var (
+	codeWait   = CodeLife
+	answerWait = 5 * time.Minute
+)
+
 // Pair runs a pairing whose code does not expire while the screen waits
 // (doc 06 §40.3, T241): a new code is made renew before the current one
 // ends, and show is called with each new pairing (to redraw the QR). A code
-// already read and not yet answered keeps being waited for until the end of
+// already read and not yet answered keeps being waited for answerWait past
 // its own 5 minutes. The first phone that checks is saved, once; Pair ends
 // when ctx ends.
 func Pair(ctx context.Context, relay Relay, computer string, userID []byte, known []keystore.Phone, now func() time.Time,
@@ -49,7 +56,7 @@ func Pair(ctx context.Context, relay Relay, computer string, userID []byte, know
 			show(p)
 		}
 		go func() {
-			wctx, wcancel := context.WithTimeout(ctx, CodeLife)
+			wctx, wcancel := context.WithTimeout(ctx, codeWait+answerWait)
 			defer wcancel()
 			ph, err := p.Wait(wctx, poll, saveOnce)
 			if err == errAlready || (err != nil && wctx.Err() != nil) {

@@ -81,7 +81,17 @@ type Pairing struct {
 	userID    []byte
 	known     []keystore.Phone
 	now       func() time.Time
+	// Refused, if set (by show, before the wait), hears why an answer was
+	// refused: RefusedKey, RefusedSign or RefusedAnswer.
+	Refused func(why string)
 }
+
+// Why an answer of the phone was refused; the app has a text for each.
+const (
+	RefusedKey    = "chave"      // a passkey this computer does not know
+	RefusedSign   = "assinatura" // a known passkey, but the signature does not check
+	RefusedAnswer = "resposta"   // anything else
+)
 
 // Paired is the answer of a phone, checked.
 type Paired struct {
@@ -151,14 +161,17 @@ func (p *Pairing) Wait(ctx context.Context, poll time.Duration, save func(*Paire
 		}
 		pd, err := p.check(msg)
 		if err != nil {
-			continue // not the phone's answer: keep waiting until the deadline
+			// Only who read the code knows this topic: say it, or the phone
+			// and the computer wait for each other (doc 06 §45.2). The phone
+			// may answer again.
+			why := p.why(msg)
+			p.tell(ctx, map[string]any{"ok": false, "m": why})
+			if p.Refused != nil {
+				p.Refused(why)
+			}
+			continue
 		}
-		pd.answer = func(ok bool) {
-			actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerTime)
-			defer cancel()
-			b, _ := json.Marshal(map[string]bool{"ok": ok})
-			_ = p.Relay.Leave(actx, p.offer.Topic+"-ok", string(b))
-		}
+		pd.answer = func(ok bool) { p.tell(ctx, map[string]any{"ok": ok}) }
 		if err := save(pd); err != nil {
 			if err != errAlready {
 				pd.Answer(false)
@@ -170,6 +183,32 @@ func (p *Pairing) Wait(ctx context.Context, poll time.Duration, save func(*Paire
 		}
 		return pd.Phone, nil
 	}
+}
+
+// tell leaves m for the phone.
+func (p *Pairing) tell(ctx context.Context, m map[string]any) {
+	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerTime)
+	defer cancel()
+	b, _ := json.Marshal(m)
+	_ = p.Relay.Leave(actx, p.offer.Topic+"-ok", string(b))
+}
+
+// why says what is wrong with msg, which check refused. It decides nothing.
+func (p *Pairing) why(msg string) string {
+	var a struct {
+		Get struct {
+			RawID string `json:"rawId"`
+		} `json:"get"`
+	}
+	if decode(msg, &a) != nil || a.Get.RawID == "" {
+		return RefusedAnswer
+	}
+	for _, k := range p.known {
+		if b64(k.Passkey.ID) == a.Get.RawID {
+			return RefusedSign
+		}
+	}
+	return RefusedKey
 }
 
 // relinkChallenge is what a phone already paired signs to receive the notices

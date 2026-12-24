@@ -360,6 +360,8 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T272 | A chave de recuperação aparece só para parear; errada três vezes, nega; nunca volta na página (doc 06 §45) | implementado (24/12/2026) |
 | T273 | Um celular novo só é salvo com aprovação; a chave de recuperação trocada sem aprovação não vale (R52) (doc 06 §45) | implementado (24/12/2026) |
 | T274 | O app pergunta se é o mesmo celular, assina o mesmo resumo que o computador confere, mostra a recusa, e Cancelar da câmera volta à tela de antes (doc 06 §45) | implementado (24/12/2026) |
+| T275 | Resposta que não confere é recusada no celular e na tela do QR, com o motivo, e o mesmo código ainda pareia depois (doc 06 §45.2) | implementado (24/12/2026) |
+| T276 | Celular que leu o código no fim do prazo e respondeu depois ainda pareia (doc 06 §45.2) | implementado (24/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

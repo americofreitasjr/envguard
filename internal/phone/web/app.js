@@ -226,6 +226,12 @@
       return entregar({ get: g }, g.rawId);
     });
   }
+  // Por que o computador recusou a resposta (phone.Refused…, doc 06 §45.2).
+  var RECUSAS = {
+    chave: "O computador não conhece a chave que este celular usou. Se apareceu mais de uma, toque em Confirmar e escolha outra. Senão, toque em É outro celular para criar uma nova.",
+    assinatura: "O computador recebeu a resposta, mas ela não conferiu. Toque em Confirmar para tentar de novo.",
+    resposta: "O computador não entendeu a resposta. Feche o app, abra de novo e leia o QR."
+  };
   // entregar leva a resposta ao computador e espera ele confirmar.
   function entregar(corpo, rawId) {
     corpo.sub = inscricao.sub; corpo.vk = inscricao.vk;
@@ -238,6 +244,7 @@
     }).then(function (m) {
       var r = {};
       try { r = JSON.parse(m); } catch (_) { r = {}; }
+      if (r.ok !== true && r.m) throw new Error(RECUSAS[r.m] || RECUSAS.resposta);
       if (r.ok !== true) throw new Error("O computador não confirmou este celular. Clique em Parear no computador e leia o QR de novo.");
       $("passo-2").className = "feito";
       return topicoDe(rawId);

@@ -733,7 +733,7 @@ Em **Configuração → Avisos**:
 
 ![Confirmar com a chave de recuperação](img/195-parear-chave.png)
 
-- **Apagou o ícone do EnvGuard no celular?** O celular apaga junto os avisos, mas a sua chave continua nele. Clique em **Parear outro**, leia o QR, toque em **Sim, é este**, em **Ligar os avisos** e confirme com o rosto ou a digital. O computador reconhece o celular: não pede mais nada nem cria um segundo.
+- **Apagou o ícone do EnvGuard no celular?** O celular apaga junto os avisos, mas a sua chave continua nele. Clique em **Parear outro**, leia o QR, toque em **Sim, é este**, em **Ligar os avisos** e confirme com o rosto ou a digital. O computador reconhece o celular: não pede mais nada nem cria um segundo. Se a resposta não conferir, o celular e a tela do QR dizem o motivo; dá para tentar de novo com o mesmo QR.
 
 ![O app pergunta se é o mesmo celular](img/194-celular-mesmo.png)
 

@@ -87,6 +87,15 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   check(posts.length === 1 && JSON.parse(posts[0]).get && !JSON.parse(posts[0]).reg && !els.pronto.hidden, "o computador confirmou");
   check(JSON.parse(store["envguard.pareados"])[0].computador === "NOTE-ANA", "a lista voltou");
 
+  // Chave que o computador não conhece (T275): o app diz, em vez de esperar.
+  fila["/t/p-abcd2345"] = JSON.stringify(oferta); fila["/t/r-0123456789-ok"] = '{"m":"chave","ok":false}';
+  delete store["envguard.pareados"];
+  els.continuar.fire("click"); await wait();
+  els["mesmo-sim"].fire("click");
+  els["parear-botao"].fire("click"); await wait();
+  els["parear-botao"].fire("click"); await wait();
+  check(!els.parear.hidden && els["parear-erro"].textContent.includes("não conhece a chave") && !els["parear-outro"].hidden, "chave desconhecida: diz e oferece outro caminho");
+
   // Outro celular: cria a chave, e a recusa do computador aparece.
   fila["/t/p-abcd2345"] = JSON.stringify(oferta); fila["/t/r-0123456789-ok"] = '{"ok":false}';
   posts = []; delete store["envguard.pareados"];

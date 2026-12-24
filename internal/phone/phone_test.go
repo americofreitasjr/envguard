@@ -63,7 +63,9 @@ func (r *fakeRelay) relay() Relay { return Relay{Base: r.srv.URL, HTTP: r.srv.Cl
 // waitTopic waits for a message the program left (as the phone would).
 func (r *fakeRelay) waitTopic(t *testing.T, topic string) string {
 	t.Helper()
-	m, err := r.relay().Wait(context.Background(), topic, 5*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	m, err := r.relay().Wait(ctx, topic, 5*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}

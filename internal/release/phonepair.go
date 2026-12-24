@@ -88,6 +88,11 @@ func (pp PhonePairing) Run(ctx context.Context) error {
 	var shownOnce, takenOnce sync.Once
 	taken := make(chan struct{}) // the page has the result
 	show := func(p *phone.Pairing) {
+		p.Refused = func(why string) {
+			mu.Lock()
+			state.Note = pairNote(why)
+			mu.Unlock()
+		}
 		mu.Lock()
 		state.Gen++
 		state.Code = p.Code
@@ -238,7 +243,20 @@ type pairState struct {
 	// Confirm: a new phone, which still needs an approval (doc 06 §45).
 	Confirm bool   `json:"confirmar,omitempty"`
 	Error   string `json:"erro,omitempty"`
-	Back    string `json:"volta,omitempty"`
+	// Note: the phone answered and was refused; the screen keeps waiting.
+	Note string `json:"aviso,omitempty"`
+	Back string `json:"volta,omitempty"`
+}
+
+// pairNote is what the screen says of an answer refused.
+func pairNote(why string) string {
+	switch why {
+	case phone.RefusedKey:
+		return "O celular respondeu, mas com uma chave que este computador não conhece. Veja no celular o que fazer."
+	case phone.RefusedSign:
+		return "O celular respondeu, mas a confirmação não conferiu. Tente de novo no celular."
+	}
+	return "O celular mandou uma resposta que este computador não entendeu. Feche o app do celular, abra de novo e leia o QR."
 }
 
 // QRPath is a QR code as the size and the path of an SVG, so that the page
