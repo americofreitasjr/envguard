@@ -49,7 +49,17 @@ O pacote traz o mesmo binário do release, com o hash do `SHA256SUMS`. No Window
 
 ## Versões de teste
 
-Tags com hífen (por exemplo `v0.3.0-rc.1`) saem como **pré-lançamento**; o instalador padrão continua na última estável. Para testar uma, use o instalador da própria tag:
+Para instalar a versão de teste mais nova ao lado da principal, como `envguard-rc`, com cofre e chave próprios:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.ps1 | iex
+```
+
+Tags com hífen (por exemplo `v0.3.0-rc.1`) saem como **pré-lançamento**; o instalador padrão continua na última estável. Para pôr uma delas no lugar da principal, use o instalador da própria tag:
 
 ```bash
 curl -fsSL https://github.com/americofreitasjr/envguard/releases/download/v0.3.0-rc.1/install.sh | ENVGUARD_VERSION=v0.3.0-rc.1 sh

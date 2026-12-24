@@ -2,7 +2,7 @@
 # com ASCII: o PowerShell 5.1 nao le UTF-8 sem BOM. Instala a versao mais nova,
 # contando as versoes candidatas (RC), como envguard-rc, com atalho
 # "EnvGuard RC" e link envguard-rc:, separada da instalacao principal.
-#   irm https://github.com/americofreitasjr/envguard/releases/latest/download/install-rc.ps1 | iex
+#   irm https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.ps1 | iex
 # $env:ENVGUARD_VERSION (ex.: v0.5.0-rc.3) fixa uma versao.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

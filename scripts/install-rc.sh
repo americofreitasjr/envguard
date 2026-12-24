@@ -2,7 +2,7 @@
 # Instalação de teste do EnvGuard (doc 06 §23), para Linux, WSL e macOS:
 # instala a versão mais nova, contando as versões candidatas (RC), como
 # envguard-rc, separada da instalação principal (envguard).
-#   curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install-rc.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.sh | sh
 # ENVGUARD_VERSION (ex.: v0.5.0-rc.3) fixa uma versão.
 set -eu
 

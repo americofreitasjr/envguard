@@ -138,7 +138,14 @@ aprovação no navegador…</code></pre>
 <pre><code>curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh</code></pre>
 <p>Windows (PowerShell):</p>
 <pre><code>irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex</code></pre>
-<p>O script confere o hash SHA-256 do binário. Outras opções, a desinstalação e como testar uma versão de pré-lançamento estão no <a href="https://github.com/americofreitasjr/envguard#readme">README</a>.</p>
+<p>O script confere o hash SHA-256 do binário. Outras opções e a desinstalação estão no <a href="https://github.com/americofreitasjr/envguard#readme">README</a>.</p>
+<h3 id="versao-de-teste">Versão de teste</h3>
+<p>Traz antes o que ainda está em teste. Ela se instala ao lado da principal, com o nome <code>envguard-rc</code>, cofre e chave próprios: uma não mexe na outra.</p>
+<p>Linux, WSL ou macOS:</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.sh | sh</code></pre>
+<p>Windows (PowerShell):</p>
+<pre><code>irm https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.ps1 | iex</code></pre>
+<p>Depois, abra com <code>envguard-rc</code>. Se você já usa o EnvGuard em outro computador, escolha <b>Já uso o EnvGuard em outro computador</b> no passo 2.</p>
 </div>
 </section>
 
