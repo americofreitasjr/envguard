@@ -172,6 +172,7 @@ func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
 		if dev := h.device(); dev != nil {
 			h.a.setComputerName(h.a.vaultRepo(dev), pub, "")
 		}
+		h.a.forgetWSL(pub)
 		return 0
 	})
 }

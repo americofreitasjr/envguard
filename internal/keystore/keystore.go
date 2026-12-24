@@ -122,6 +122,8 @@ type Config struct {
 	PasskeyUser []byte `json:"passkey_user,omitempty"`
 	// NoPasskeyHint hides the "approve faster" suggestion of Início.
 	NoPasskeyHint bool `json:"no_passkey_hint,omitempty"`
+	// NoWSLHint hides "Usar também no WSL?" of Início (doc 06 §44).
+	NoWSLHint bool `json:"no_wsl_hint,omitempty"`
 	// Phones approve by notice (doc 06 §39.5). PhoneRelay is the relay of
 	// the person (https), the way back from the phone.
 	Phones     []Phone `json:"phones,omitempty"`
@@ -158,6 +160,29 @@ type Device struct {
 	// SignKey is the Ed25519 seed (base64) this machine signs its section of
 	// the project registry with (doc 06 §24.3). Created when first needed.
 	SignKey string `json:"sign_key,omitempty"`
+	// Annex, in the WSL, is the Windows side whose configuration it follows;
+	// WSL, on Windows, are the distributions that follow this one (doc 06 §44).
+	Annex *Annex     `json:"annex,omitempty"`
+	WSL   []WSLAnnex `json:"wsl,omitempty"`
+}
+
+// Annex is the public signing key (base64) of the Windows side and the number
+// of its last message: an older one does not count again.
+type Annex struct {
+	Key    string `json:"key"`
+	Serial int64  `json:"serial"`
+	// Recipient opens on the Windows side what is created here.
+	Recipient string `json:"recipient,omitempty"`
+}
+
+// WSLAnnex is a distribution of the WSL that uses this computer's
+// configuration: its public key and what it has now.
+type WSLAnnex struct {
+	Distro    string `json:"distro"`
+	Recipient string `json:"recipient"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Applied   string `json:"applied"` // hash of the configuration sent
 }
 
 func DefaultPath() (string, error) {

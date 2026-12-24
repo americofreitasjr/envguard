@@ -501,13 +501,13 @@ func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
 	if dev := h.device(); dev != nil && dev.Config.VaultRemote != "" && dev.Config.VaultRemote != url {
 		ok = "Repositório do cofre trocado. O repositório antigo continua com as versões cifradas que já recebeu."
 	}
-	return h.a.withHomeWindow(w, ok, "o repositório não foi conectado", func(b *App) int {
+	return h.a.annexAfter(h.a.withHomeWindow(w, ok, "o repositório não foi conectado", func(b *App) int {
 		code := b.vaultRemote(url)
 		if code != 0 {
 			fmt.Fprintln(h.a.stderr(), "EnvGuard: o repositório do cofre não foi gravado.")
 		}
 		return code
-	})
+	}))
 }
 
 // checkKey validates a public key pasted in the home.

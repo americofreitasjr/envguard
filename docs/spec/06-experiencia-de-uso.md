@@ -671,6 +671,8 @@ Depois de implementar: um caso de uso "Avisos de aprovação no Windows", com a 
 
 ## 20. Onde instalar: Windows, WSL e Linux (aprovado em 17/12/2026)
 
+> Revisado pelo §44 (24/12/2026): no mesmo computador, o Windows configura o WSL com uma aprovação. O que está aqui vale para quem configura o WSL à parte.
+
 > Status: **aprovado em 17/12/2026, com as recomendações das decisões 29 a 32; implementado em 17/12/2026** (§20.2 a §20.5 e o teste S12, [`docs/spikes/S12-wsl-windows.md`](../spikes/S12-wsl-windows.md)). O que ficou de fora está no §20.11. Telas na página "Onde instalar (doc 06 §20)" do Figma.
 
 **Problema.** Quem usa Windows com WSL não sabe se instala num lado, no outro ou nos dois, e nada no produto explica. O README lista os dois comandos sem dizer quando usar cada um; o manual trata "outro computador" como um notebook novo; a home não diz em qual instalação a pessoa está; e o setup do WSL não percebe que o Windows do mesmo computador já tem o EnvGuard. Na revisão desta seção apareceu também um defeito: as duas instalações usam a mesma porta fixa da home (47613) e, com a rede do WSL espelhada, uma pode abrir a home da outra (§20.5).
@@ -1933,6 +1935,8 @@ T197 a T200 (doc 03).
 
 ## 35. Segundo computador e WSL
 
+> Revisado pelo §44 (24/12/2026): no mesmo computador, o Windows configura o WSL com uma aprovação. O que está aqui vale para quem configura o WSL à parte.
+
 > Status: **aprovado em 20/12/2026** (decisões 78 e 79 conforme a recomendação). Issue [#26](https://github.com/americofreitasjr/envguard/issues/26). Atritos 43 e 45. Telas na página "#26 · Segundo computador e WSL" do Figma.
 
 ### 35.1 O pedido de acesso sai depois do nome
@@ -2333,7 +2337,7 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 
 ## 43. Aprovar só pelo celular (issue #35)
 
-> Status: **pedido pelo autor no teste da rc.18 e aprovado para implementar em 24/12/2026**, com as decisões 101 a 103 como recomendadas.
+> Status: **pedido pelo autor no teste da rc.18, aprovado e implementado em 24/12/2026**, com as decisões 101 a 103 como recomendadas. Falta o teste com o iPhone.
 
 **Problema.** Com o celular como método, cada pedido do terminal abre também uma janela no computador.
 
@@ -2352,11 +2356,11 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 
 ## 44. WSL como anexo do Windows (issue #36)
 
-> Status: **pedido pelo autor no teste da rc.18 e aprovado para implementar em 24/12/2026**, com as decisões 104 a 108 como recomendadas. Revisa a experiência do §20 e do §35: o setup separado do WSL fica como alternativa.
+> Status: **pedido pelo autor no teste da rc.18, aprovado e implementado em 24/12/2026**, com as decisões 104 a 108 como recomendadas. Falta o teste com o Windows e o WSL de verdade. Revisa a experiência do §20 e do §35: o setup separado do WSL fica como alternativa.
 
 **Problema.** Windows e WSL do mesmo computador pediam duas instalações, dois setups, dois pareamentos e um "Dar acesso".
 
-- **Uma pergunta.** No fim do setup do Windows e em **Configuração → WSL**: "Usar também no WSL?", com as distribuições encontradas (menos as do Docker).
+- **Uma pergunta.** No Início, onde o setup do Windows termina, e em **Configuração → WSL**: "Usar também no WSL?", com as distribuições encontradas (menos as do Docker).
 - **Uma aprovação.** A pessoa confere e aprova uma vez, pelo método de sempre. O EnvGuard do Windows instala a mesma versão no WSL, cria lá a chave, dá o acesso ao cofre e leva a configuração.
 - **Sempre do Windows para o WSL**, por `wsl.exe`. O caminho inverso (interop) travou nos testes S12 e da rc.18 e não é usado.
 - **Cada lado com a própria chave.** A chave do WSL nasce no WSL e não sai de lá; volta só a pública. A chave de recuperação é uma só, a do cofre.
@@ -2371,3 +2375,15 @@ Riscos R44–R48 no doc 01; testes T244–T255 no doc 03. Dependência: `golang.
 **Risco R50 · WSL comprometido recebe a configuração.** Ele já podia pedir aprovações; ganha as chaves de aviso, que não aprovam, e o acesso ao cofre que a pessoa aprovou. Mitigação: chave própria, que pode ser tirada; nenhum segredo que aprove é copiado. **Risco R51 · Celular removido que ainda vale no WSL.** Mitigação: propagação e pendência visível. Residual: enquanto o WSL não responder.
 
 **Testes:** **T260** a configuração enviada não tem chave privada do computador nem segredo do autenticador, e vai só pela entrada padrão. **T261** uma aprovação dá o acesso e configura; negar não muda nada. **T262** repetir depois de falhar não duplica o acesso. **T263** remover um celular chega ao WSL ou fica pendente e visível. **T264** distribuições do Docker ficam de fora; sem WSL, nada aparece.
+
+### 44.1 Notas de implementação (24/12/2026)
+
+- **Pacotes:** `internal/wslside` (só o `wsl.exe`: listar, rodar um roteiro, chamar o EnvGuard de lá) e `internal/cli/annex.go` (os dois lados). O comando interno do WSL é `envguard __anexo`.
+- **Mensagem assinada.** Cada mensagem ao WSL é assinada com a chave de assinatura do Windows (Ed25519, a mesma do `projetos.json`) e leva um número crescente. Na primeira, o WSL guarda a chave pública; depois, só ela muda a configuração de lá, e uma mensagem antiga ou alterada é recusada.
+- **WSL já configurado à parte:** a troca pede também a aprovação do método que ele já tem.
+- **Pendência sem estado próprio.** O Windows guarda, por distribuição, o resumo da última configuração enviada e a versão. Se um dos dois difere do atual, está pendente. O envio acontece logo depois da mudança e ao abrir o EnvGuard.
+- **Arquivos novos abrem nos dois lados.** O que é protegido num lado recebe também a chave do outro, enquanto ela tiver acesso ao cofre. Tirar o acesso do WSL no Cofre encerra isso.
+- **Passkeys não vão:** valem para o navegador e o endereço de cada lado. No WSL, quem aprova é o celular ou o login.
+- **Atualizar:** ao abrir, a versão nova do Windows instala a mesma no WSL, pelo instalador daquela versão. Uma versão de desenvolvimento não instala nada lá.
+- **Desinstalar no Windows** desinstala também no WSL, do mesmo jeito (só o programa ou tudo, com ou sem tirar o acesso), com a mesma aprovação. O que ficar lá é dito.
+- **Só o repositório privado** leva o cofre de um lado ao outro; sem ele, a tela explica antes.

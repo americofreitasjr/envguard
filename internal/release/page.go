@@ -78,6 +78,7 @@ var opNames = map[string]string{
 	"passkey-remove":     "remoção de passkey",
 	"phone-add":          "pareamento de celular",
 	"phone-remove":       "remoção de celular",
+	"wsl":                "uso no WSL",
 	"update":             "atualização",
 	"uninstall":          "desinstalação",
 	"ssh":                "conexão SSH",

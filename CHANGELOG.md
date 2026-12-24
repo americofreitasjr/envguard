@@ -2,6 +2,29 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.19 — ainda não publicada
+
+### O que mudou
+
+#### Novidades
+* **Aprovar só pelo celular.** Com o celular como método, o pedido do terminal vai direto para ele, sem abrir janela no computador. O celular mostra o comando e a pasta. A janela só abre se o aviso não sair ou se ninguém responder em 20 segundos (doc 06 §43).
+* **WSL configurado pelo Windows.** O EnvGuard do Windows pergunta "Usar também no WSL?". Com uma aprovação, ele instala lá, leva a configuração e os celulares e dá acesso ao cofre. Atualizar, mudar celulares e desinstalar no Windows valem também para o WSL (doc 06 §44).
+* **`envguard ssh servidor comando`** funciona sem o `--`.
+
+#### Correções
+* A configuração não expira mais no meio: o prazo conta da última ação.
+* No fim da configuração, a janela não mostra mais um erro nem se fecha.
+* Tocar no segundo aviso do celular abre o pedido.
+* No WSL, a janela abre também quando o Windows usa a porta reserva, e o terminal mostra como abrir de novo se ela não aparecer.
+* O erro do retransmissor mostra o endereço tentado e a causa.
+* Chaves SSH: **Instalar no servidor…** virou botão, a tela mostra o comando da sua instalação, e conectar pelo terminal também conta como teste.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.18. Para testar, prefira a instalação de teste.
+* No Windows com WSL, use a pergunta do Início em vez de configurar o WSL à parte. O git do WSL precisa ter acesso ao repositório do cofre.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.19
+
 ## v0.5.0-rc.18 — 22/12/2026
 
 ### O que mudou

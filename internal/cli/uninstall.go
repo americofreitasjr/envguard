@@ -99,6 +99,11 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 	dev := a.loadDeviceQuiet()
 	if dev != nil {
 		v.HasRemote = dev.Config.VaultRemote != ""
+		if a.annexOf() != nil {
+			for _, e := range dev.WSL {
+				v.Program = append(v.Program, "O EnvGuard do "+e.Distro+" (WSL), do mesmo jeito que aqui")
+			}
+		}
 	}
 	u.mu.Lock()
 	u.roots = append([]string(nil), roots...)
@@ -313,6 +318,9 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 			return fail(err)
 		}
 	}
+	// The WSL that follows this computer goes too (doc 06 §44), after the
+	// access of this side reached the repository.
+	wslNote := a.annexUninstallAll(dev, all, revoke)
 	fields := map[string]any{"mode": mode}
 	if rv != nil {
 		fields["revoked"] = true
@@ -441,6 +449,7 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 	case !all:
 		msg = "O programa foi removido. A chave deste computador, o cofre e a auditoria continuam; reinstalar continua de onde parou."
 	}
+	msg += wslNote
 	if len(failed) > 0 {
 		msg += " Não foi possível remover: " + strings.Join(failed, "; ") + "."
 	}

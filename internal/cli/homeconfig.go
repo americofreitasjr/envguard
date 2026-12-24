@@ -19,13 +19,13 @@ import (
 // home's window (doc 06 §29.2). The home writes the result from the
 // configuration; "Negado." when the approval was denied.
 func (a *App) setWindowFromHome(w *homepage.Window, sec int) (string, error) {
-	return a.withHomeWindow(w, "", "o intervalo não foi mudado", func(b *App) int {
+	return a.annexAfter(a.withHomeWindow(w, "", "o intervalo não foi mudado", func(b *App) int {
 		code := b.setReauthWindow(sec)
 		if code != 0 {
 			fmt.Fprintln(a.stderr(), "EnvGuard: o intervalo não foi mudado.")
 		}
 		return code
-	})
+	}))
 }
 
 // newRecoveryFromHome is Criar outra chave de recuperação on the home: the
@@ -45,7 +45,7 @@ func (a *App) newRecoveryFromHome(w *homepage.Window) (string, error) {
 		}
 		return "", err
 	}
-	return msg, nil
+	return a.annexAfter(msg, nil)
 }
 
 // newRecoveryKey creates a recovery key in Downloads and, with one approval,

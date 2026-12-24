@@ -201,7 +201,7 @@ if [ -n "${WSL_DISTRO_NAME:-}" ]; then
   echo
   if [ -n "$winexe" ] && [ -f "$winexe" ]; then
     echo "Este é o WSL ($WSL_DISTRO_NAME). O $nome do Windows já está instalado neste computador."
-    [ -n "${configurado:-}" ] || echo "Próximo passo, aqui no WSL: ${run:-$cmd} (oferece usar o mesmo cofre do Windows)."
+    [ -n "${configurado:-}" ] || echo "Mais simples: no Windows, abra o $nome e use Início → Usar também no WSL? (ou, aqui: ${run:-$cmd})."
   else
     echo "Este é o WSL ($WSL_DISTRO_NAME). Para projetos do Windows, instale também no Windows (no PowerShell):"
     # A dica instala o mesmo tipo e a mesma versão deste lado.

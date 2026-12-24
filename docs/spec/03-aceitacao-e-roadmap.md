@@ -342,6 +342,18 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T254 | **Instalar no servidor** acrescenta só a chave nova, sem repetir nem mudar outras linhas; nome de chave hostil não altera o comando remoto (doc 06 §41.2.1, R48) | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
 | T255 | Se o teste da chave nova falha, a antiga não é removida; tirar a antiga pede outra aprovação, entra com a nova e apaga só aquela linha (doc 06 §41.2.1, R48) | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
 | T256 | O atalho `eg` só é criado com o nome livre; o `eg` de outro programa não é trocado nem apagado; atualizar e desinstalar seguem só o do EnvGuard (doc 06 §42) | implementado (22/12/2026), passa no Linux e no Windows |
+| T257 | Com o celular como método, o caminho feliz não abre janela; sem envio ou sem resposta, abre uma vez (doc 06 §43, R49) | implementado (24/12/2026) |
+| T258 | O aviso cifrado leva o comando e a pasta; a cópia no retransmissor não leva (doc 06 §43, R49) | implementado (24/12/2026) |
+| T259 | Sem o comando, o app só libera **Aprovar** depois da conferência (doc 06 §43, R49) | implementado (24/12/2026) |
+| T260 | A configuração enviada ao WSL não tem chave privada nem segredo do autenticador, e não vai por argumento (doc 06 §44, R50) | implementado (24/12/2026) |
+| T261 | Uma aprovação configura o WSL e dá o acesso; negar não muda nada; falta de acesso ao repositório é dita antes (doc 06 §44) | implementado (24/12/2026) |
+| T262 | Repetir depois de falhar não duplica o acesso; sem a chave do WSL, nenhum acesso é dado (doc 06 §44) | implementado (24/12/2026) |
+| T263 | Remover um celular chega ao WSL ou fica pendente e visível (doc 06 §44, R51) | implementado (24/12/2026) |
+| T264 | Distribuições do Docker ficam de fora; sem WSL, nada aparece (doc 06 §44) | implementado (24/12/2026) |
+| T265 | A janela aberta na configuração acompanha o EnvGuard, que passa a responder em outra porta (issue #37) | implementado (24/12/2026) |
+| T266 | O prazo da configuração conta da última ação (issue #37) | implementado (24/12/2026) |
+| T267 | O erro do retransmissor diz o endereço tentado e a causa (issue #37) | implementado (24/12/2026) |
+| T268 | O app do celular mostra logo o pedido guardado, busca de novo ao voltar e não repete um pedido respondido (issue #37) | implementado (24/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

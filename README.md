@@ -26,10 +26,10 @@ O EnvGuard tira o `.env` do disco e mostra no navegador cada pedido de segredos,
 |---|---|
 | Só no Windows (PowerShell, VS Code do Windows) | Windows |
 | Só no WSL | WSL |
-| Nos dois | Windows **e** WSL: cada lado tem a sua instalação e a sua chave; o segundo usa o mesmo cofre do primeiro |
+| Nos dois | Windows; depois de configurar, ele pergunta "Usar também no WSL?" e instala lá com uma aprovação |
 | Linux ou Mac | nele |
 
-Usa Windows e WSL? Instale nos dois: o `npm run dev` do WSL chama o `envguard` do Linux, não o do Windows. Detalhes no [manual](docs/manual/README.md#windows-com-wsl).
+Usa Windows e WSL? O EnvGuard precisa estar nos dois: o `npm run dev` do WSL chama o `envguard` do Linux, não o do Windows. Detalhes no [manual](docs/manual/README.md#windows-com-wsl).
 
 Linux, WSL ou macOS:
 

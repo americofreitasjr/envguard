@@ -337,8 +337,14 @@ type Server struct {
 	// approval page (doc 06 §39.4); without approval, like PasskeyPreferred.
 	DefaultMethod  func(method string) (string, error)
 	PasskeyHintOff func() error
-	Update         func() UpdateView
-	UpdateCheck    func()
+	// WSL as an annex of Windows (doc 06 §44): WSLUse asks one approval in
+	// the home's window; WSLRetry sends what is pending, already approved.
+	WSL         func() WSLView
+	WSLUse      func(w *Window, distro string) (string, error)
+	WSLRetry    func() (string, error)
+	WSLHintOff  func() error
+	Update      func() UpdateView
+	UpdateCheck func()
 	// UpdateInstall asks for the code or the login in the home's window, like
 	// the other items of Configuração (doc 06 §29.2). Once the new version
 	// is serving, it calls Follow before returning: the window goes there.
@@ -644,6 +650,7 @@ type pageData struct {
 	Protected *ProtectedBox
 	Done      string
 	CanConfig bool
+	WSL       WSLView
 	// CanPasskey shows the Passkeys row and its modals (doc 06 §21.2).
 	CanPasskey bool
 	// CanPhone shows the Celular row and its modals (doc 06 §39.5);
@@ -1149,6 +1156,27 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", errNotFound
 		}
 		return s.DefaultMethod(r.PostFormValue("metodo"))
+	}))
+	mux.HandleFunc(base+"/wsl/usar", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.WSLUse == nil {
+			return "", errNotFound
+		}
+		distro := r.PostFormValue("distro")
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "usar o EnvGuard no WSL"}, func(win *Window) (string, error) {
+			return s.WSLUse(win, distro)
+		})
+	}))
+	mux.HandleFunc(base+"/wsl/tentar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
+		if s.WSLRetry == nil {
+			return "", errNotFound
+		}
+		return s.WSLRetry()
+	}))
+	mux.HandleFunc(base+"/wsl/agora-nao", s.action(host, base, "", func(r *http.Request) (string, error) {
+		if s.WSLHintOff == nil {
+			return "", errNotFound
+		}
+		return "", s.WSLHintOff()
 	}))
 	mux.HandleFunc(base+"/passkey/agora-nao", s.action(host, base, "", func(r *http.Request) (string, error) {
 		if s.PasskeyHintOff == nil {
@@ -2042,6 +2070,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	case "":
 		d.Page, d.Title = "inicio", "Início"
 		d.CanPasskey = st.Configured && st.PasskeyHint && s.PasskeyAdd != nil
+		if s.WSL != nil && st.Configured {
+			d.WSL = s.WSL()
+		}
 		list, notes, _ := s.index(st, "")
 		d.Notes = scanNotes(notes)
 		s.summarize(&d, list)
@@ -2311,6 +2342,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		d.CanPhone = st.Configured && s.PhoneAdd != nil
 		d.RelayCode = phone.RelayCode
+		if s.WSL != nil && st.Configured {
+			d.WSL = s.WSL()
+		}
 		if s.Update != nil {
 			u := s.Update()
 			u.Error = updateError(u.Error)

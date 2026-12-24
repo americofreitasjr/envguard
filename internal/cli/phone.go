@@ -19,25 +19,25 @@ import (
 // method configured approves in the home's window, the QR page follows in
 // it, and at the end it goes back to Configuração.
 func (a *App) addPhoneFromHome(w *homepage.Window, relay string) (string, error) {
-	return a.withHomeWindow(w, "Celular pareado. Os próximos pedidos podem ser aprovados nele.", "o celular não foi pareado", func(b *App) int {
+	return a.annexAfter(a.withHomeWindow(w, "Celular pareado. Os próximos pedidos podem ser aprovados nele.", "o celular não foi pareado", func(b *App) int {
 		if err := b.addPhone(relay); err != nil {
 			fmt.Fprintf(b.stderr(), "erro: o celular não foi pareado: %v\n", err)
 			return 1
 		}
 		return 0
-	})
+	}))
 }
 
 // removePhoneFromHome is Remover on a paired phone, approved in the home's
 // window.
 func (a *App) removePhoneFromHome(w *homepage.Window, id string) (string, error) {
-	return a.withHomeWindow(w, "Celular removido.", "o celular não foi removido", func(b *App) int {
+	return a.annexAfter(a.withHomeWindow(w, "Celular removido.", "o celular não foi removido", func(b *App) int {
 		if err := b.removePhone(id); err != nil {
 			fmt.Fprintf(b.stderr(), "erro: o celular não foi removido: %v\n", err)
 			return 1
 		}
 		return 0
-	})
+	}))
 }
 
 // addPhone pairs a phone: the method already configured approves (a

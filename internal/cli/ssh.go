@@ -487,7 +487,7 @@ func (a *App) sshAddKey(p *sshkeys.Private, name string, brought bool) (string, 
 		return "", errors.New("dê um nome para a chave")
 	}
 	public := p.Public()
-	data, err := p.Seal(recipientsForNew(dev))
+	data, err := p.Seal(a.besides(dev, recipientsForNew(dev)))
 	if err != nil {
 		return "", err
 	}

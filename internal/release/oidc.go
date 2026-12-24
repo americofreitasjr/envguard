@@ -192,6 +192,12 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		k := req.Argv[2]
 		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
 	}
+	if req.Op == "wsl" && len(req.Argv) > 2 {
+		d.Actions = []string{
+			"Instalar esta versão do EnvGuard no " + req.Argv[2] + " e levar a configuração: como aprovar, os celulares e o endereço do cofre.",
+			"Dar ao " + req.Argv[2] + ", com uma chave criada lá, acesso a todos os arquivos do cofre.",
+		}
+	}
 	if k := UninstallRevokeKey(req); len(k) > 8 {
 		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
 		remove := "Remover o programa deste computador; a chave, o cofre e a auditoria continuam aqui."
@@ -292,6 +298,11 @@ func subject(req *request.Request) string {
 		return "Parear um celular para aprovar os pedidos deste computador"
 	case "phone-remove":
 		return "Remover um celular que aprova os pedidos deste computador"
+	case "wsl":
+		if len(req.Argv) > 2 {
+			return "Usar o EnvGuard também no WSL (" + req.Argv[2] + ")"
+		}
+		return "Usar o EnvGuard também no WSL"
 	case "update":
 		if len(req.Argv) > 1 {
 			return "Atualizar o EnvGuard para " + req.Argv[1]

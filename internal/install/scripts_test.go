@@ -69,7 +69,7 @@ func TestInstallShWSL(t *testing.T) {
 	exe := filepath.Join(local, "Programs", "envguard", "envguard.exe")
 	_ = os.MkdirAll(filepath.Dir(exe), 0o755)
 	_ = os.WriteFile(exe, []byte("x"), 0o644)
-	if out := run("principal", "Ubuntu"); !strings.Contains(out, "já está instalado") || !strings.Contains(out, "mesmo cofre") || strings.Contains(out, "install.ps1") {
+	if out := run("principal", "Ubuntu"); !strings.Contains(out, "já está instalado") || !strings.Contains(out, "Usar também no WSL?") || strings.Contains(out, "install.ps1") {
 		t.Fatalf("WSL com o Windows instalado: %q", out)
 	}
 	// The main Windows installation does not count for the test one.
@@ -79,7 +79,7 @@ func TestInstallShWSL(t *testing.T) {
 	rc := filepath.Join(local, "Programs", "envguard-rc", "envguard-rc.exe")
 	_ = os.MkdirAll(filepath.Dir(rc), 0o755)
 	_ = os.WriteFile(rc, []byte("x"), 0o644)
-	if out := run("teste", "Ubuntu"); !strings.Contains(out, "EnvGuard RC do Windows já está instalado") || !strings.Contains(out, "envguard-rc (oferece") {
+	if out := run("teste", "Ubuntu"); !strings.Contains(out, "EnvGuard RC do Windows já está instalado") || !strings.Contains(out, "aqui: envguard-rc)") {
 		t.Fatalf("WSL de teste com o Windows de teste instalado: %q", out)
 	}
 }
@@ -98,7 +98,7 @@ func TestInstallPs1WSL(t *testing.T) {
 	}
 	s := string(src)
 	i := strings.Index(s, "# Sec. 20")
-	if i < 0 || !strings.Contains(s[i:], "-l -q") || !strings.Contains(s[i:], "LASTEXITCODE -eq 0") || !strings.Contains(s[i:], "$instalador.sh | sh") {
+	if i < 0 || !strings.Contains(s[i:], "-l -q") || !strings.Contains(s[i:], "LASTEXITCODE -eq 0") || !strings.Contains(s[i:], "instala la com uma aprovacao") || strings.Contains(s[i:], "$instalador.sh") {
 		t.Fatal("install.ps1 sem a orientação do WSL")
 	}
 }

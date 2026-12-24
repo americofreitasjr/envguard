@@ -34,6 +34,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/runner"
 	"github.com/americofreitasjr/envguard/internal/vault"
 	"github.com/americofreitasjr/envguard/internal/winmode"
+	"github.com/americofreitasjr/envguard/internal/wslside"
 )
 
 var Version = "0.1.0-dev"
@@ -95,6 +96,13 @@ type App struct {
 	// NoticeEnv and WSLState override what the Avisos section detects (tests).
 	NoticeEnv *notify.Env
 	WSLState  func() (notify.WSLState, bool)
+
+	// WSLRun reaches the WSL from Windows (doc 06 §44); nil => wsl.exe, never
+	// in tests. annex is its state. annexID and annexExe replace, in tests, the
+	// installation and the executable of the WSL side.
+	WSLRun            wslside.Runner
+	annex             *annexer
+	annexID, annexExe string
 
 	// Window is envguardw.exe (doc 06 §27.6): without a terminal, only the
 	// home, the setup page and the notice link run.
@@ -395,6 +403,8 @@ func (a *App) Main(args []string) int {
 		return a.cmdVault(args[1:])
 	case "config":
 		return a.cmdConfig(args[1:])
+	case annexCommand: // internal (doc 06 §44)
+		return a.cmdAnnex(args[1:])
 	case "__info-publica": // internal (doc 06 §20.3): not in the help
 		return a.cmdPublicInfo(args[1:])
 	case "__dar-acesso":
@@ -695,6 +705,9 @@ func (a *App) cmdInit(args []string) int {
 		base = append(base, dev.Config.RecoveryRecipient)
 	} else {
 		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie no EnvGuard: Configuração → Recuperação")
+	}
+	if !*noVault {
+		base = a.besides(dev, base)
 	}
 	recipStrs := dedupeStrings(append(base, recipients...))
 	ageRecips, err := envfile.ParseRecipients(recipStrs)
@@ -1832,7 +1845,7 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
-		"phone-add": "parear um celular", "phone-remove": "remover um celular",
+		"phone-add": "parear um celular", "phone-remove": "remover um celular", "wsl": "usar também no WSL",
 		"ssh": "conectar por SSH", "ssh-test": "testar a conexão", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar a chave antiga",
 		"ssh-host": "aceitar a nova identificação", "ssh-delete": "excluir a chave SSH",
 	}

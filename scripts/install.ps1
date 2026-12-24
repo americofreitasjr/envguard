@@ -256,13 +256,7 @@ try {
     $distros = & $wslExe -l -q 2>$null
     if ($LASTEXITCODE -eq 0 -and ((@($distros) -join '') -replace "`0", '').Trim()) {
       Write-Host ''
-      Write-Host 'Seus projetos tambem rodam no WSL? Instale la tambem (no terminal do WSL):'
-      # A dica instala o mesmo tipo e a mesma versao deste lado.
-      if ($version -eq 'latest' -or $rc) {
-        Write-Host "  curl -fsSL $base/$instalador.sh | sh"
-      } else {
-        Write-Host "  curl -fsSL $base/$instalador.sh | ENVGUARD_VERSION=$version sh"
-      }
+      Write-Host 'Seus projetos tambem rodam no WSL? Depois de configurar aqui, o EnvGuard pergunta no Inicio e instala la com uma aprovacao.'
     }
   }
 } catch { }

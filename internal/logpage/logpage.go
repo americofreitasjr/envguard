@@ -161,14 +161,14 @@ var opLabels = map[string]string{
 	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
 	"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
-	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "projects": "gravar as pastas de novo",
+	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
 	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",
 }
 
 // keyValueLabels names, by field, values written in English (achado novo 35).
 var keyValueLabels = map[string]map[string]string{
 	"op":           opLabels,
-	"method":       {"totp": "app autenticador", "oidc": "login Google", "passkey": "passkey", "confirm": "clique, sem novo código"},
+	"method":       {"totp": "app autenticador", "oidc": "login Google", "passkey": "passkey", "confirm": "clique, sem novo código", "windows": "aprovado no Windows"},
 	"prefer":       {"ours": "os valores daqui", "theirs": "os do outro computador"},
 	"passkey_kind": {"computador": "este computador", "celular": "celular", "chave": "chave física"},
 }

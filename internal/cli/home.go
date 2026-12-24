@@ -197,6 +197,9 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		<-q.job(run)
 	})()
 	hv := &homeVault{a: a}
+	if a.annexOf() != nil {
+		go func() { _ = a.annexSync() }() // what the WSL did not get yet
+	}
 	hv.startSync()
 	a.ghReady() // asked once, by the git queue, before the modal of connecting opens (doc 06 §32.5)
 	hu := newHomeUpdate(a)
@@ -323,8 +326,12 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		PhoneAdd:         a.addPhoneFromHome,
 		PhoneRemove:      a.removePhoneFromHome,
 		PasskeyPreferred: a.setPreferredPasskey,
-		DefaultMethod:    a.setDefaultMethod,
+		DefaultMethod:    func(m string) (string, error) { return a.annexAfter(a.setDefaultMethod(m)) },
 		PasskeyHintOff:   a.hidePasskeyHint,
+		WSL:              a.wslView,
+		WSLUse:           a.annexWSLFromHome,
+		WSLRetry:         a.retryWSL,
+		WSLHintOff:       a.hideWSLHint,
 		Update:           hu.view,
 		UpdateCheck:      hu.check,
 		UpdateInstall:    hu.install,

@@ -96,6 +96,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
 | UC-30 | Windows com WSL: instalar e configurar os dois lados | instaladores + setup do WSL + Cofre do Windows | sim (dar acesso) |
+| UC-45 | Usar também no WSL, configurado pelo Windows | Início ou Configuração → WSL, no Windows | sim |
 | UC-31 | Escolher onde as páginas abrem e limpar a janela | Configuração → Janela | não |
 | UC-32 | Usar um arquivo como padrão do projeto | Segredos → Projetos → Usar como padrão | não |
 | UC-33 | Ser avisado de um pedido de aprovação; ligar, desligar e testar os avisos | aviso do Windows ou do Linux + Configuração → Avisos | não |
@@ -330,6 +331,8 @@ Com o app autenticador, **Autorizar** e **Negar** respondem sem trocar de págin
 
 ![Autorizado](img/32-aprovado.png)
 
+**Com o celular como método**, o pedido do terminal vai só para o celular: nenhuma janela abre, e o terminal mostra o endereço da página, se você quiser abri-la. A janela abre sozinha se o aviso não sair ou se ninguém responder em 20 segundos.
+
 Quando o pedido vem do terminal, o sistema também mostra um aviso do EnvGuard; veja [Avisos de aprovação](#uc-33--avisos-de-aprovação).
 
 No terminal, o comando roda normalmente:
@@ -510,6 +513,20 @@ Uma pasta não aparece em duas linhas, e valem as recusas do seletor (raiz, past
 
 ### Windows com WSL
 
+**UC-45 · Usar também no WSL, pelo Windows.** É o caminho recomendado. Configure o EnvGuard no Windows, conecte o repositório privado do cofre e, no **Início**, responda a **Usar também no WSL?** (ou use **Configuração → WSL → Usar aqui**). Confira e aprove uma vez. O EnvGuard do Windows instala a mesma versão no WSL, cria lá uma chave própria, dá acesso ao cofre e leva a forma de aprovar, os celulares e o endereço do cofre. Depois, abra um terminal novo no WSL e use `envguard run` como no Windows.
+
+![Usar também no WSL?](img/190-wsl-inicio.png)
+
+- **Antes:** o git do WSL precisa abrir o repositório do cofre (no GitHub, `gh auth login` no terminal do WSL). Se você aprova com o app autenticador, pareie um celular: o código do app vale só no Windows. A tela diz o que falta antes de pedir a aprovação.
+- **Mudanças:** parear ou remover um celular, trocar o repositório ou atualizar no Windows vale também no WSL. Se ele não responder, a seção **WSL** mostra **pendente** e **Tentar de novo**.
+- **Desinstalar** no Windows desinstala também no WSL e avisa se algo ficou lá.
+- **Se o WSL já tinha configuração própria**, a troca pede também a aprovação dele.
+- **Distribuições do Docker** não aparecem na lista.
+
+![WSL pendente](img/191-wsl-pendente.png)
+
+Se você usa só o WSL, ou prefere configurar cada lado à parte, siga o UC-30.
+
 **UC-30 · Instalar e configurar os dois lados.** A regra é **instale onde os seus projetos rodam**. Para o EnvGuard, o Windows e o WSL do mesmo computador são dois computadores: cada um tem a sua instalação, a sua chave e a sua cópia do cofre, sincronizadas pelo repositório privado. Instalar só no Windows não vale para o WSL, e vice-versa: o `npm run dev` do WSL chama o `envguard` do Linux.
 
 | Onde você roda os projetos | Instale em | Configure |
@@ -521,8 +538,8 @@ Uma pasta não aparece em duas linhas, e valem as recusas do seletor (raiz, past
 
 **Instalar nos dois lados.** No fim, cada instalador lembra do outro lado:
 
-- o do Windows (`install.ps1`), quando o computador tem WSL: "Seus projetos também rodam no WSL? Instale lá também", com o comando do `install.sh`;
-- o do WSL (`install.sh`): "Este é o WSL. Para projetos do Windows, instale também no Windows", com o comando do `install.ps1`. Se o EnvGuard do Windows já está instalado, ele diz isso e lembra o próximo passo: `envguard`, aqui no WSL.
+- o do Windows (`install.ps1`), quando o computador tem WSL: diz que, depois de configurar, o EnvGuard pergunta no Início e instala lá com uma aprovação (UC-45);
+- o do WSL (`install.sh`): "Este é o WSL. Para projetos do Windows, instale também no Windows", com o comando do `install.ps1`. Se o EnvGuard do Windows já está instalado, ele diz isso e sugere **Início → Usar também no WSL?**, no Windows.
 
 **Configurar o segundo lado.** Comece pelo Windows: configure-o como primeiro computador e conecte o repositório privado (Cofre → Conectar repositório, [seção 10](#10-cofre-e-repositório-privado)). Depois, no WSL, rode `envguard`:
 
@@ -540,7 +557,7 @@ Se o Windows ainda não tem repositório privado, a opção aparece desabilitada
 
 **Saber em qual lado você está.** Cada lado tem o seu nome, dado no setup; sem nome, vale o da instalação: "DEV-2024 · Windows" ou "DEV-2024 · WSL (Ubuntu)". Ele aparece na barra lateral do EnvGuard, abaixo da marca, no título das janelas (por exemplo, "EnvGuard · DEV-2024 · WSL (Ubuntu) · Início") e na linha **Pasta** da aprovação ("DEV-2024 · WSL (Ubuntu) · /home/ana/src/api-pagamentos").
 
-**Umo EnvGuard por lado.** As duas homes podem ficar abertas ao mesmo tempo, cada uma com a sua porta. Rodar `envguard` no WSL abre o EnvGuard do WSL, nunca a do Windows, e vice-versa.
+**Um EnvGuard por lado.** Os dois podem ficar abertas ao mesmo tempo, cada uma com a sua porta. Rodar `envguard` no WSL abre o EnvGuard do WSL, nunca a do Windows, e vice-versa.
 
 ### Instalação de teste (versões candidatas)
 
@@ -709,6 +726,7 @@ Em **Configuração → Avisos**:
 - **Retransmissor (uma vez):** a resposta do celular volta ao computador por um retransmissor seu, um worker gratuito na sua conta da Cloudflare; o EnvGuard não tem servidor. Em **Configuração → Como aprovar → Celular → Parear celular**, o modal mostra o passo a passo e o código pronto: crie o worker com o nome `envguard-retransmissor`, cole o código, implante, associe um KV com o nome `RELAY` e cole aqui só o subdomínio (`envguard-retransmissor.`**`ana`**`.workers.dev` → `ana`). O retransmissor aceita mensagens só da página do EnvGuard, guarda cada uma por 5 minutos e apaga ao entregar.
 - **Parear:** **Parear** pede o método já configurado (passkey deste computador, código do app, login ou outro celular). Depois, a página mostra um QR; embaixo, para quem não tem câmera, o código (por exemplo `ana K7Q2-M9XD`). No celular: aponte a câmera para o QR, instale o EnvGuard na tela de início como a página ensina (no iPhone, **Compartilhar → Adicionar à Tela de Início**), abra pelo ícone novo e toque em **Ler o QR**: a câmera abre dentro do app, também no iPhone. O QR se renova sozinho enquanto a página espera. O app mostra **Parear com NOTE-ANA?** com o nome do celular e dois passos: **Parear** pede o rosto ou a digital (passo 1 marcado) e **Ligar os avisos** pede a permissão de avisos (passo 2). No Android, o app instalado já segue com o QR que o navegador leu. No computador, a página diz **Celular pareado** e volta à Configuração. Antes de parear, o EnvGuard confere se a página do celular publicada é a desta versão; se não for, o pareamento nem começa.
 - **Aprovar:** quando o celular é o método padrão (**Usar como padrão** na linha dele) ou o computador não tem passkey, o aviso sai junto com a página de aprovação, que mostra **Aviso enviado para iPhone da Ana**. Com outro padrão, escolha **Usar outro método → Celular** para mandar o aviso. Se o aviso não chegar (modo foco, avisos desligados), **Mandar de novo para o celular** envia outra vez; e abrir o EnvGuard no celular pelo ícone mostra o pedido mesmo sem aviso, porque o computador também o deixa no retransmissor, num endereço só deste celular. No celular, a tela mostra **Liberar os segredos?** (ou a operação), o projeto em letras grandes, o ambiente e o computador, com **🔒 Aprovar** e **Não fui eu**. A página do computador segue sozinha: autoriza, ou nega com "Negado no celular". Sem resposta até o pedido expirar, nada é liberado e os outros métodos continuam na página.
+- **O que o celular mostra:** o projeto, o arquivo, o comando e a pasta. Se o aviso não chegou e o app buscou o pedido no retransmissor, ele não traz o comando: confira na janela do computador e marque que conferiu para liberar **Aprovar**.
 - **Remover:** **Remover**, na linha do celular, pede aprovação; ele deixa de receber os pedidos deste computador. Se o celular é o único jeito de aprovar (escolhido no setup), o EnvGuard não remove: "pareie outro celular antes de remover este".
 - **Celular como único método:** escolhido no setup, ele aprova também as mudanças de configuração, e a página de aprovação não tem "Usar outro método". O Início sugere **Cadastre uma reserva**: "Se perder o celular, só a chave de recuperação abre os segredos." Cadastrar a passkey deste computador pede o celular.
 - **Auditoria:** a aprovação aparece como passkey do celular, com o nome dele; o pareamento e a remoção, como mudança de configuração.
@@ -880,7 +898,7 @@ Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigid
 
 ```bash
 envguard ssh servidor-prod
-envguard ssh servidor-prod -- docker ps
+envguard ssh servidor-prod docker ps
 ```
 
 A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é aberta, e quem pediu pode rodar qualquer coisa até ela fechar. `envguard ssh` sozinho lista os servidores.
