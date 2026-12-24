@@ -2,7 +2,7 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
-## v0.5.0-rc.19 — ainda não publicada
+## v0.5.0-rc.19 — 24/12/2026
 
 ### O que mudou
 
