@@ -2,6 +2,20 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.21 — 24/12/2026
+
+### O que mudou
+
+#### Correções
+* Ao parear, o celular e o computador não ficam mais esperando um pelo outro para sempre: se a resposta do celular não confere, os dois dizem o motivo, e dá para tentar de novo com o mesmo QR (doc 06 §45.2).
+* Quem lê o QR pouco antes de o código vencer tem mais 5 minutos para terminar no celular.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.20. Para testar, prefira a instalação de teste.
+* No celular, feche o app do EnvGuard e abra de novo antes de ler o QR.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.21
+
 ## v0.5.0-rc.20 — 24/12/2026
 
 ### O que mudou
