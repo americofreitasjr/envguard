@@ -134,7 +134,7 @@ var fieldLabels = map[string]string{
 	"app_window": "janela própria", "previous_app_window": "janela própria (antes)", "app_window_cleared": "janela limpa",
 	"approval_notice": "avisos de aprovação", "approval_notice_windows": "avisos do Windows",
 	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey padrão", "default_method": "padrão na aprovação",
-	"phone_added": "celular pareado", "phone_relinked": "celular religado", "phone_removed": "celular removido",
+	"phone_added": "celular pareado", "phone_relinked": "celular religado", "phone_removed": "celular removido", "phone_swapped": "celular trocado", "phones_removed": "celulares que saíram",
 	"passkey_name": "nome da passkey", "keys": "chaves", "status": "estado",
 	// achado novo 35
 	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",
@@ -162,7 +162,7 @@ var opLabels = map[string]string{
 	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
 	"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
-	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
+	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
 	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",
 }
 

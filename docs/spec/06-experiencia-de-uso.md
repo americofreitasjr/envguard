@@ -2423,13 +2423,13 @@ No teste da rc.20 com o iPhone, o celular ficou em "Esperando o computador" e o 
 
 - **Resposta recusada é dita dos dois lados.** O celular recebe o motivo (chave que o computador não conhece, assinatura que não confere, resposta que não se entende) e o que fazer; a tela do QR também diz e continua esperando. O motivo não decide nada: quem decide continua sendo a conferência. O tópico só é conhecido por quem leu o código.
 - **Resposta atrasada.** O computador ouve por mais 5 minutos depois do fim do código. Antes, quem lia o QR no fim do prazo respondia para ninguém.
-- **Aberto:** com o celular como único método, sem a passkey antiga e sem a chave de recuperação marcada, um celular novo não tem quem o aprove.
+- Com o celular como único método e a passkey perdida, um celular novo não tinha quem o aprovasse: resolvido no §46.
 
 **Testes:** T275 e T276, no doc 03.
 
 ## 46. Perdi o celular: voltar a aprovar com a chave de recuperação (issue #40)
 
-> Status: **proposta de 24/12/2026, à espera da aprovação do autor**. Vem do teste da rc.21. Nada foi implementado.
+> Status: **aprovado e implementado em 24/12/2026** (decisões 109 a 111). Vem do teste da rc.21. Notas no §46.6; teste com o iPhone pendente.
 
 **Problema.** Com o celular como único método, quem perde a chave que está nele não aprova mais nada: nem um segredo, nem outro celular, nem a desinstalação. O §45 só ajuda quem ainda tem a chave. No teste, o app criou uma segunda chave para o mesmo computador, e o iPhone apagou a primeira, porque as duas tinham o mesmo usuário (limite do §45.1).
 
@@ -2450,10 +2450,10 @@ Aparece só quando os celulares são o único jeito de aprovar: em **Configuraç
 
 - A chave precisa abrir **todos** os arquivos do cofre e das chaves SSH. Se algum não abrir, nada muda e a tela diz quais.
 - **Ordem à prova de queda:** primeiro os arquivos passam a abrir com as duas chaves; depois a configuração troca; por último a chave antiga sai. Interrompido no meio, o EnvGuard abre com a configuração antiga ou com a nova, nunca sem acesso, e termina a troca ao abrir de novo.
-- A cópia da configuração antiga existe só durante a troca e é apagada no fim.
+- Nenhuma cópia da configuração antiga é gravada: a configuração guarda só uma marca com a chave **pública** que entra ou que sai (§46.6).
 - Os projetos e as pastas deste computador (`projetos.json`) são assinados de novo com a chave nova, só se a assinatura antiga conferir.
 - O envio ao repositório vai pela fila, como sempre. A troca não espera a rede.
-- **WSL:** a chave que assina a configuração do WSL também muda. O WSL aparece como **pendente**, e **Dar acesso** religa com uma aprovação no celular novo.
+- **WSL:** recebe o celular novo no fim da troca, sem outra aprovação. Se não responder, aparece como **pendente**, com **Tentar de novo**.
 - A chave de recuperação colada segue o R38: bytes em memória, conferida e apagada, fora da tela, da auditoria e do disco. Três erros encerram.
 - A auditoria registra o pedido, o método `recuperacao`, o celular novo e os que saíram. Não abre o tempo sem novo código.
 
@@ -2467,7 +2467,7 @@ A chave no celular passa a se chamar "EnvGuard · NOTE-ANA · 24/12/2026 17:11".
 
 ### 46.4 Risco e testes
 
-**Risco R53 (a incluir no doc 01) · Troca da chave do computador sem o método configurado.** Um programa abre a tela para trocar o celular. Mitigação: sem a chave de recuperação, a chave nova não abre nenhum arquivo; a tela mostra o nome do celular. **Residual:** quem tem a chave de recuperação já abre o cofre; um programa pode estragar a configuração, o que não expõe valores.
+**Risco R53 (doc 01) · Troca da chave do computador sem o método configurado.** Um programa abre a tela para trocar o celular. Mitigação: sem a chave de recuperação, a chave nova não abre nenhum arquivo; a tela mostra o nome do celular. **Residual:** quem tem a chave de recuperação já abre o cofre; um programa pode estragar a configuração, o que não expõe valores.
 
 - **T277** Com a chave certa, o cofre abre com a chave nova, a antiga não abre mais, e o celular novo aprova; projetos e repositório continuam.
 - **T278** Chave errada, chave de um computador ou chave que não abre todos os arquivos: nada muda.
@@ -2475,10 +2475,21 @@ A chave no celular passa a se chamar "EnvGuard · NOTE-ANA · 24/12/2026 17:11".
 - **T280** A opção não aparece com código, login ou passkey no computador.
 - **T281** Dois pareamentos no mesmo celular têm usuários diferentes; o celular antigo ainda aprova.
 - **T282** O nome da chave tem o computador e a data.
-- **T283** O WSL fica pendente e volta com **Dar acesso**.
+- **T283** O WSL recebe o celular novo; sem resposta, fica pendente e recebe depois.
 
-### 46.5 Decisões para o autor
+### 46.5 Decisões do autor (24/12/2026, todas "sim")
 
 109. Trocar a chave deste computador no lugar, em vez de refazer a configuração: recomendado **sim**.
 110. Os celulares antigos saem na mesma troca: recomendado **sim**, porque foram perdidos.
 111. Manter a mesma chave de recuperação e só sugerir criar outra no fim: recomendado **sim**; ela foi colada neste computador, não em um estranho.
+
+### 46.6 Notas de implementação (24/12/2026)
+
+- `internal/cli/phonelost.go` faz a troca; `release.LostDone` é a página final. Na página que espera o celular, **Perdi o celular** encerra o pedido em espera, que é negado com o motivo; a pessoa faz de novo.
+- **Marcas:** `replacing` (a chave nova, antes de mexer nos arquivos) e `replaced` (a antiga, gravada junto com a configuração nova, de uma vez). Interrompida na primeira, a troca é desfeita; na segunda, é terminada. Quem confere é o início do EnvGuard e os comandos `run`, `edit`, `init` e `ssh`. Uma trava (`.troca`) impede dois processos ao mesmo tempo e acaba com o processo.
+- **Só a chave que abre os segredos muda.** A chave de assinatura das pastas e do WSL continua: ela não abre nenhum segredo, e mantê-la faz o WSL aceitar o celular novo sem refazer a ligação. É a única diferença para o texto aprovado.
+- **Chaves recusadas:** a deste computador, a de um computador com nome no cofre e a de um WSL. Com o cofre vazio, só vale a chave de recuperação registrada.
+- **Arquivos nas pastas dos projetos** (fora do cofre) que não abrem com a chave de recuperação não impedem a troca, mas ficam só com a chave antiga e deixam de abrir; a página avisa quais antes e no fim.
+- A chave usada aqui passa a valer também para confirmar celulares novos (`recovery_trusted`): ela acabou de provar que abre o cofre.
+- **Limite:** o repositório guarda o histórico; quem tem uma cópia da chave antiga do computador ainda abre as versões antigas.
+- **Defeito achado no caminho:** **Incluir** a chave de recuperação em todos os arquivos (§29.2) sempre falhava, com "essa é a chave de recuperação, não a de um computador". Corrigido, com teste.

@@ -66,15 +66,8 @@ func (a *App) addPhone(relayIn string) (string, error) {
 	if dev == nil {
 		return "", errors.New("este computador ainda não foi configurado")
 	}
-	// R40: the page that will hold the passkey is the one of this version.
-	if a.PhonePage != "-" {
-		page := a.PhonePage
-		if page == "" {
-			page = phone.PageURL
-		}
-		if err := phone.CheckPage(a.baseCtx(), a.PhoneHTTP, page); err != nil {
-			return "", err
-		}
+	if err := a.checkPhonePage(); err != nil {
+		return "", err
 	}
 	userID := dev.Config.PasskeyUser
 	if len(userID) == 0 {
@@ -109,6 +102,19 @@ func (a *App) addPhone(relayIn string) (string, error) {
 	}
 	got.Answer(true)
 	return "Celular pareado: " + name + ". Os próximos pedidos podem ser aprovados nele.", nil
+}
+
+// checkPhonePage: the page that will hold the passkey is the one of this
+// version (R40).
+func (a *App) checkPhonePage() error {
+	if a.PhonePage == "-" {
+		return nil
+	}
+	page := a.PhonePage
+	if page == "" {
+		page = phone.PageURL
+	}
+	return phone.CheckPage(a.baseCtx(), a.PhoneHTTP, page)
 }
 
 // changePhones changes the phones of the configuration as it is now.
@@ -172,7 +178,12 @@ func (a *App) approvePhone(cfg keystore.Config, p keystore.Phone, userID []byte,
 		approver = a.baseReleaser(cfg, nil, false)
 	}
 	if r, ok := approver.(*release.Passkey); ok && cfg.RecoveryTrusted != "" && cfg.RecoveryTrusted == cfg.RecoveryRecipient {
-		r.Recovery = func(pasted []byte) bool { return isRecoveryKey(pasted, cfg.RecoveryTrusted) }
+		r.Recovery = func(pasted []byte) error {
+			if !isRecoveryKey(pasted, cfg.RecoveryTrusted) {
+				return errors.New("Esta não é a chave de recuperação deste computador.")
+			}
+			return nil
+		}
 	}
 	grant, err := approver.Release(a.baseCtx(), req)
 	if err != nil {

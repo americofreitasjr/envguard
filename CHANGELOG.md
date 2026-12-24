@@ -2,6 +2,26 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.22 — 24/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Perdi o celular.** Se o celular é o único jeito de aprovar e ele não aprova mais, a chave de recuperação libera outro celular, ou o mesmo pareado de novo, sem refazer a configuração. Está em **Configuração → Como aprovar → Celular** e na página que espera o celular (doc 06 §46).
+* **Chaves com nome e data.** No celular, a chave passa a se chamar, por exemplo, "EnvGuard · NOTE-ANA · 24/12/2026 17:11".
+
+#### Correções
+* Parear de novo não apaga mais, no iPhone, a chave do pareamento anterior.
+* Escolher no celular a chave de outra instalação não muda nada: o app diz e deixa tentar outra.
+* **Incluir** a chave de recuperação em todos os arquivos do cofre sempre falhava; agora funciona.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.21. Para testar, prefira a instalação de teste.
+* No celular, feche o app do EnvGuard e abra de novo antes de ler o QR.
+* Só apague as chaves antigas do celular depois de conferir que o celular aprova.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.22
+
 ## v0.5.0-rc.21 — 24/12/2026
 
 ### O que mudou

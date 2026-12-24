@@ -36,7 +36,7 @@ EG.comportamento("parear-celular", function (card) {
         // Na janela do EnvGuard, segue para lá: o resultado, ou a aprovação
         // que um celular novo ainda pede (doc 06 §45).
         if (s.volta) { location.replace(s.volta); return; }
-        if (s.confirmar) { fim("Falta confirmar que é você", "Aprove " + s.pareado + " na janela que abriu."); return; }
+        if (s.confirmar) { fim("Falta confirmar que é você", card.hasAttribute("data-perdi") ? "Cole a chave de recuperação na janela que abriu." : "Aprove " + s.pareado + " na janela que abriu."); return; }
         if (s.pareado) { fim("Celular pareado", s.pareado + " já pode aprovar os pedidos deste computador.", s.volta); return; }
         fim("Celular não pareado", s.erro || "Tente de novo na Configuração.", s.volta);
       }, function () { if (espera) { espera.lastElementChild.textContent = "O EnvGuard não responde mais. Veja na Configuração se o celular pareou."; } });

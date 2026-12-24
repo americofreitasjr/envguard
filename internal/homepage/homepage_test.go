@@ -1752,6 +1752,49 @@ func TestHomePhones(t *testing.T) {
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(removed) == 1 && removed[0] == "Aw" })
 }
 
+// T280 (doc 06 §46.1): Perdi o celular shows only when the status says the
+// phones are the only method.
+func TestT280LostPhoneRow(t *testing.T) {
+	s, _, _ := setup(t)
+	status := s.Status
+	lost, asked := false, make(chan bool, 1)
+	var mu sync.Mutex
+	s.Status = func() Status {
+		st := status()
+		mu.Lock()
+		defer mu.Unlock()
+		st.Phones, st.PhoneRelay, st.PhoneLost = []PhoneView{{ID: "Aw", Name: "iPhone da Ana", Created: "12/12/2026", Default: true}}, "ana", lost
+		return st
+	}
+	s.PhoneAdd = func(*Window, string) (string, error) { return "", nil }
+	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
+	s.PhoneLost = func(*Window) (string, error) { asked <- true; return "Pronto.", nil }
+	u, stop := serve(t, s)
+	defer stop()
+	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if strings.Contains(body, "Perdi o celular") {
+		t.Fatal("com outro método, a opção não aparece")
+	}
+	mu.Lock()
+	lost = true
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, `href="#celular-perdi"`) || !strings.Contains(body, "iPhone da Ana deixa de aprovar neste computador") {
+		t.Fatalf("sem a opção:\n%s", body)
+	}
+	if d := os.Getenv("EG_TELAS"); d != "" {
+		_ = os.WriteFile(filepath.Join(d, "perdi-config.html"), []byte(body), 0o600)
+	}
+	csrf := csrfRe.FindStringSubmatch(body)[1]
+	postPK(t, u+"/config/celular/perdi", http.StatusForbidden, url.Values{})
+	postPK(t, u+"/config/celular/perdi", http.StatusOK, url.Values{"csrf": {csrf}})
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a troca não começou")
+	}
+}
+
 // Doc 06 §40.3: with the phone as the only method, the Início suggests a
 // passkey of this computer as the reserve (losing the phone leaves only
 // the recovery key), and the approval words name the phone.

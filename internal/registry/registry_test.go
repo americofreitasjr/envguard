@@ -167,3 +167,42 @@ func TestRemoveProject(t *testing.T) {
 		t.Fatal("removeu projeto que não existe")
 	}
 }
+
+// Move takes the section and the projects with a valid signature to the new
+// key, and leaves the other computers' (doc 06 §46.1).
+func TestMove(t *testing.T) {
+	old, other := signer(t, "age1antiga"), signer(t, "age1outro")
+	neu := Signer{Recipient: "age1nova", Key: old.Key}
+	r := New()
+	if r.Move(old, neu) {
+		t.Fatal("sem parte deste computador, nada muda")
+	}
+	mine, his, bad := NewID(), NewID(), NewID()
+	for _, id := range []string{mine, his, bad} {
+		r.Projects[id] = &Project{Name: id, Entry: "github.com/ana/" + id}
+	}
+	r.Section(old).AddFolder("/home/ana/loja", mine)
+	r.Sign(old, mine, bad)
+	r.Section(other).AddFolder("/home/ana/outra", his)
+	r.Sign(other, his)
+	r.Projects[bad].Name = "trocado por fora"
+	if !r.Move(old, neu) {
+		t.Fatal("não mudou")
+	}
+	if m, err := r.Mine(neu); err != nil || m == nil || m.Folders[filepath.Clean("/home/ana/loja")] != mine {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if r.Machines[old.Recipient] != nil || !r.ProjectOK(mine) || r.Projects[mine].SignedBy != neu.Recipient {
+		t.Fatal("ficou com a chave antiga")
+	}
+	if !r.ProjectOK(his) || r.Projects[his].SignedBy != other.Recipient {
+		t.Fatal("mexeu no projeto de outro computador")
+	}
+	if r.ProjectOK(bad) || r.Projects[bad].SignedBy == neu.Recipient {
+		t.Fatal("assinou de novo um projeto alterado por fora")
+	}
+	r.Machines[neu.Recipient].Folders["/x"] = mine
+	if r.Move(neu, old) {
+		t.Fatal("assinou de novo uma parte alterada por fora")
+	}
+}

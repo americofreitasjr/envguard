@@ -31,6 +31,8 @@ type localApproval struct {
 	// login adds …/login: "Entrar com o Google" ends this page with
 	// errUseLogin, and the caller hands the request to the login.
 	login bool
+	// lost adds …/perdi, which ends this page with errLostPhone.
+	lost bool
 	// retryFor, if set, says why an attempt failed, instead of retryMsg.
 	retryFor    func(r *http.Request) string
 	TimeoutSec  int
@@ -264,8 +266,11 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		finish(releaseOutcome{err: de})
 		writeDecision(w, r, http.StatusOK, decision{Result: "negado", Title: deniedTitle(r), Message: denyText(de, req.Op), Back: back()})
 	})
-	if o.login {
-		mux.HandleFunc(pathBase+"/login", func(w http.ResponseWriter, r *http.Request) {
+	// pass hands the request to another flow, that opens its own page: in the
+	// home's window (doc 06 §27.3), the page goes back to the home, which takes
+	// the next page in the same window.
+	pass := func(to error, title, elsewhere, here string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
 			setHeaders(w)
 			if !checkPost(w, r) {
 				return
@@ -276,15 +281,19 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 				writeAnswered(w, r, back())
 				return
 			}
-			finish(releaseOutcome{err: errUseLogin})
-			// In the home's window (doc 06 §27.3), the page goes back to the
-			// home, which takes the login page in the same window.
-			msg := "O login abre em outra janela."
+			finish(releaseOutcome{err: to})
+			msg := elsewhere
 			if back() != "" {
-				msg = "O login abre nesta janela."
+				msg = here
 			}
-			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: "Entrar com o Google", Message: msg, Back: back()})
-		})
+			writeDecision(w, r, http.StatusOK, decision{Result: "login", Title: title, Message: msg, Back: back()})
+		}
+	}
+	if o.login {
+		mux.HandleFunc(pathBase+"/login", pass(errUseLogin, "Entrar com o Google", "O login abre em outra janela.", "O login abre nesta janela."))
+	}
+	if o.lost {
+		mux.HandleFunc(pathBase+"/perdi", pass(errLostPhone, "Perdi o celular", "O QR para o celular abre em outra janela.", "O QR para o celular abre nesta janela."))
 	}
 	// accept ends the request with grant (with mu held): the operation
 	// continues on the page, or the request is approved.

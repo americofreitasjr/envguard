@@ -78,7 +78,8 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   let assinou = null, criou = 0;
   const cred = { id: "a", rawId: new Uint8Array(1), type: "public-key" };
   ctx.navigator.credentials.get = async (o) => { assinou = o.publicKey; return Object.assign({ response: { clientDataJSON: new Uint8Array(1), authenticatorData: new Uint8Array(1), signature: new Uint8Array(1), userHandle: Buffer.from("usu") } }, cred); };
-  ctx.navigator.credentials.create = async () => { criou++; return Object.assign({ response: { clientDataJSON: new Uint8Array(1), attestationObject: new Uint8Array(1) } }, cred); };
+  let nomeChave = "";
+  ctx.navigator.credentials.create = async (o) => { criou++; nomeChave = o.publicKey.user.name; return Object.assign({ response: { clientDataJSON: new Uint8Array(1), attestationObject: new Uint8Array(1) } }, cred); };
   posts = [];
   els["campo-relay"].value = "https://r"; els["campo-codigo"].value = "abcd-2345";
   els.continuar.fire("click"); await wait();
@@ -102,6 +103,22 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   els["parear-botao"].fire("click"); await wait();
   check(!els.parear.hidden && els["parear-erro"].textContent.includes("não conhece a chave") && !els["parear-outro"].hidden, "chave desconhecida: diz e oferece outro caminho");
 
+  // Cada pareamento tem o seu usuário (T281): vale a lista dos pareados, e uma
+  // chave de fora dela não é enviada.
+  const nova = Object.assign({}, oferta, { u: "bm92bw", us: ["b3V0cm8", "dXN1"] });
+  fila["/t/p-abcd2345"] = JSON.stringify(nova); fila["/t/r-0123456789-ok"] = '{"ok":true}';
+  posts = []; els.continuar.fire("click"); await wait();
+  els["mesmo-sim"].fire("click");
+  els["parear-botao"].fire("click"); await wait();
+  els["parear-botao"].fire("click"); await wait();
+  check(posts.length === 1 && !els.pronto.hidden, "reconhece a chave de um pareamento anterior");
+  fila["/t/p-abcd2345"] = JSON.stringify(Object.assign({}, nova, { us: ["b3V0cm8"] }));
+  posts = []; els.continuar.fire("click"); await wait();
+  els["mesmo-sim"].fire("click");
+  els["parear-botao"].fire("click"); await wait();
+  els["parear-botao"].fire("click"); await wait();
+  check(posts.length === 0 && els["parear-erro"].textContent.includes("Nada mudou"), "chave de outro computador: diz e não envia");
+
   // Outro celular: cria a chave, e a recusa do computador aparece.
   fila["/t/p-abcd2345"] = JSON.stringify(oferta); fila["/t/r-0123456789-ok"] = '{"ok":false}';
   posts = []; delete store["envguard.pareados"];
@@ -111,6 +128,7 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   els["parear-botao"].fire("click"); await wait();
   els["parear-botao"].fire("click"); await wait();
   check(criou === 1 && JSON.parse(posts[0]).reg && !els.parear.hidden && els["parear-erro"].textContent.includes("não confirmou") && !store["envguard.pareados"], "a recusa não parece pareado");
+  check(/^EnvGuard · NOTE-ANA · \d\d\/\d\d\/\d{4} \d\d:\d\d$/.test(nomeChave), "o nome da chave tem o computador e a data (T282): " + nomeChave);
 
   // Cancelar a câmera volta para a tela de antes.
   store["envguard.pareados"] = JSON.stringify([{ computador: "NOTE-ANA", relay: "https://r", topico: "c-0123456789" }]);

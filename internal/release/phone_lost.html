@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnvGuard · Celular trocado</title>
+<meta name="theme-color" content="#0F766E">
+<style>
+{{egStyle}}
+.solo { max-width:560px; gap:16px; }
+.next { border:1px solid var(--line,#e5e7eb); border-radius:10px; padding:14px; font-size:13px; } .next b { font-size:14px; }
+.next .mono { font-family:var(--mono); overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<div class="card solo">
+<h1>Pronto, você voltou a aprovar</h1>
+<div class="ok-msg">{{.L.Name}} aprova os pedidos deste computador.{{if .L.Old}} Quem aprovava antes ({{.L.Old}}) não aprova mais.{{end}}</div>
+{{if .L.Left}}<div class="warnbox">{{.L.Left}}</div>{{end}}
+<div class="next"><b>Cadastre uma reserva</b><br>Com {{.L.Reserve}}, perder o celular não trava mais nada. No EnvGuard: Configuração → Como aprovar → Passkeys → Cadastrar.</div>
+<div class="next"><b>Limpe as chaves antigas do celular</b><br>No app Senhas, procure <span class="mono">{{.Site}}</span> e apague as chaves de <b>{{.L.Computer}}</b> sem a data de hoje ({{.L.Today}}). As de outros computadores ficam.</div>
+{{if .Back}}<a class="btn primary" href="{{.Back}}">Voltar à Configuração</a>{{else}}<div class="sub">Pode fechar esta janela e fazer o pedido de novo.</div>{{end}}
+</div>
+</body>
+</html>

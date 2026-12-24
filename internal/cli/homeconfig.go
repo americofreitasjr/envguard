@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -131,7 +132,17 @@ func (a *App) includeRecovery(w *homepage.Window) (string, error) {
 			fmt.Fprintln(b.stderr(), "erro: este computador não tem chave de recuperação")
 			return 1
 		}
-		code := b.cmdRecipients([]string{"add", dev.Config.RecoveryRecipient, "--cofre"})
+		// Not by `recipients add`, which refuses the recovery key as the key of
+		// a computer.
+		pub := dev.Config.RecoveryRecipient
+		code := b.reencrypt(dev, nil, "recipients-add", []string{"recipients", "add", pub}, b.homeVault().vaultFiles(),
+			map[string]any{"action": "add", "recipient": pub},
+			func(cur []string) []string {
+				if slices.Contains(cur, pub) {
+					return cur
+				}
+				return append(slices.Clone(cur), pub)
+			})
 		if code != 0 {
 			fmt.Fprintln(a.stderr(), "EnvGuard: a chave de recuperação não foi incluída.")
 		}

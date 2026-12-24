@@ -224,6 +224,24 @@ func TestT269PairPhonePage(t *testing.T) {
 	}
 
 	pp.Save = func(*phone.Paired) error { t.Error("nada a salvar"); return nil }
+	// Step 1 of Perdi o celular (doc 06 §46.1): the known phones are not named.
+	lost := pp
+	lost.Phones, lost.Lost = nil, true
+	if err := pairPage(t, lost, func(page, u string) {
+		if !strings.Contains(page, "Passo 1 de 2") || !strings.Contains(page, "Leia o QR com o celular") || !strings.Contains(page, "data-perdi") {
+			t.Errorf("passo 1:\n%s", page)
+		}
+		if d := os.Getenv("EG_TELAS"); d != "" {
+			_ = os.WriteFile(filepath.Join(d, "perdi-qr.html"), []byte(page), 0o600)
+		}
+		m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)
+		if resp, err := http.PostForm(u+"/cancelar", url.Values{"csrf": {m[1]}}); err != nil || resp.StatusCode != http.StatusOK {
+			t.Errorf("cancelar: %+v %v", resp, err)
+		}
+	}); !errors.Is(err, ErrPairingCanceled) {
+		t.Fatalf("cancelar o passo 1: %v", err)
+	}
+
 	if err := pairPage(t, pp, func(page, u string) {
 		m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)
 		if resp, err := http.PostForm(u+"/cancelar", url.Values{"csrf": {"errado"}}); err != nil || resp.StatusCode != http.StatusForbidden {
@@ -251,7 +269,7 @@ func TestT272RecoveryKeyOnPage(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
-	run := func(recovery func([]byte) bool, act func(u, page, csrf string)) (*Grant, error) {
+	run := func(recovery func([]byte) error, act func(u, page, csrf string)) (*Grant, error) {
 		o := &Passkey{Config: keystore.Config{Method: keystore.MethodPhone, TimeoutSec: 5, Phones: []keystore.Phone{{Name: "iPhone da Ana"}}},
 			UserID: pkUser, Out: &strings.Builder{}, Phone: ask, Recovery: recovery}
 		done := make(chan struct{})
@@ -279,7 +297,12 @@ func TestT272RecoveryKeyOnPage(t *testing.T) {
 		}
 		return b
 	}
-	is := func(p []byte) bool { return string(p) == right }
+	is := func(p []byte) error {
+		if string(p) != right {
+			return errors.New("Esta não é a chave de recuperação.")
+		}
+		return nil
+	}
 	g, err := run(is, func(u, page, csrf string) {
 		if d := os.Getenv("EG_TELAS"); d != "" {
 			key := bodyString(t, mustGet(t, http.DefaultClient, u+"?metodo=chave-recuperacao", http.StatusOK))

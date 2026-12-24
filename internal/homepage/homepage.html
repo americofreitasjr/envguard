@@ -552,7 +552,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .CanPhone}}<div class="crow" id="celulares"><div class="grow"><b>Celular</b><div>{{if .Status.Phones}}O pedido chega como aviso no app do EnvGuard no celular; você confirma com o rosto ou a digital. O {{.Status.Method}} continua como alternativa.{{else}}Aprovar pelo celular: o pedido chega como aviso e você confirma com o rosto ou a digital. Parear pede {{$.MethodAsk}}.{{end}}</div></div><a class="btn" href="#celular-parear">{{if .Status.Phones}}Parear outro{{else}}Parear celular{{end}}</a></div>
 {{range $i, $p := .Status.Phones}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Default}} <span class="tag ok">padrão na aprovação</span>{{end}}<div>Celular · pareado em {{$p.Created}}</div></div>
 {{if not $p.Default}}<form method="post" action="{{$.Base}}/config/metodo-padrao"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="metodo" value="celular"><button class="btn ghost" type="submit">Usar como padrão</button></form>{{end}}
-<a class="btn" href="#celular-remover-{{$i}}">Remover</a></div>{{end}}{{end}}
+<a class="btn" href="#celular-remover-{{$i}}">Remover</a></div>{{end}}
+{{if .Status.PhoneLost}}<div class="crow"><div class="grow"><b>Trocou de celular, ou ele não aprova mais?</b><div>Com a chave de recuperação, outro celular passa a aprovar, sem refazer a configuração.</div></div><a class="btn" href="#celular-perdi">Perdi o celular</a></div>{{end}}{{end}}
 </section>
 {{if .WSL.Distros}}<section id="wsl"><h2>WSL</h2>
 {{if .WSL.Blocked}}<div class="crow"><div class="grow note" style="margin:0">{{.WSL.Blocked}}</div></div>{{end}}
@@ -656,6 +657,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="top"><div><h2 id="celular-remover-t-{{$i}}">Remover o celular {{$p.Name}}</h2><p>Pede {{$.AuthAsk}}. Ele deixa de receber os pedidos deste computador.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{$.Base}}/config/celular/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover</button></form>
 </div></div>{{end}}{{end}}
+{{if and .CanPhone .Status.PhoneLost}}<div class="modal" id="celular-perdi" role="dialog" aria-labelledby="celular-perdi-t"><div class="box">
+<div class="top"><div><h2 id="celular-perdi-t">Perdi o celular</h2><p>Você volta a aprovar com um celular novo, ou com o mesmo pareado de novo.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+<p style="margin:0"><b>Tenha à mão</b> o celular que vai aprovar e a chave de recuperação que você guardou.</p>
+<p style="margin:0"><b>Não muda:</b> projetos, segredos, repositório do cofre e retransmissor.<br><b>Muda:</b> {{.Status.PhoneNames}} deixa de aprovar neste computador.</p>
+<form method="post" action="{{.Base}}/config/celular/perdi" class="actions"><input type="hidden" name="csrf" value="{{.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Continuar</button></form>
+</div></div>{{end}}
 <div class="modal" id="nova-recuperacao" role="dialog" aria-labelledby="rec-t"><div class="box">
 <div class="top"><div><h2 id="rec-t">{{if .Status.RecoveryRecipient}}Criar outra chave de recuperação{{else}}Criar a chave de recuperação{{end}}</h2><p>A chave nova vai para Downloads. {{if .Status.RecoveryRecipient}}A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico. {{end}}Se o cofre tem arquivos, pede {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/config/recuperacao" class="actions"><input type="hidden" name="csrf" value="{{.Csrf}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Criar</button></form>

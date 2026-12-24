@@ -27,6 +27,7 @@ import (
 type regCache struct {
 	mu      sync.Mutex
 	signer  *registry.Signer
+	devMod  time.Time // of the device file the signer came from
 	noDev   bool
 	mod     time.Time
 	size    int64
@@ -57,7 +58,7 @@ func (a *App) regSigner() (registry.Signer, bool) {
 	c := a.regc()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.signer != nil {
+	if c.signer != nil && c.devMod.Equal(modTime(a.devicePath())) {
 		return *c.signer, true
 	}
 	if c.noDev {
@@ -82,8 +83,26 @@ func (a *App) signerFrom(c *regCache, dev *keystore.Device) (registry.Signer, bo
 		return registry.Signer{}, false
 	}
 	s := registry.Signer{Recipient: dev.Recipient(), Key: key}
-	c.signer = &s
+	c.signer, c.devMod = &s, modTime(a.devicePath())
 	return s, true
+}
+
+// modTime is when the file at path was written, zero without it. Another
+// process may change this computer's key (doc 06 §46.1).
+func modTime(path string) time.Time {
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
+// forgetSigner drops the signer cached: this computer's key changed.
+func (a *App) forgetSigner() {
+	c := a.regc()
+	c.mu.Lock()
+	c.signer = nil
+	c.mu.Unlock()
 }
 
 // loadRegistry reads projetos.json from the vault (cached by modification

@@ -82,10 +82,22 @@ type Passkey struct {
 	// the page opens only after Quiet without an answer, or when the notice
 	// was not sent (doc 06 §43).
 	Quiet time.Duration
-	// Recovery, if set, also accepts the recovery key: it says whether the
-	// text pasted is that key. Only for pairing a new phone (doc 06 §45).
-	Recovery func(pasted []byte) bool
+	// Recovery, if set, also accepts the recovery key: it checks the text
+	// pasted, and its error is what the page says. Only for pairing a new
+	// phone (doc 06 §45) and for Perdi o celular (§46), where it is the only
+	// method and RecoveryNote a warning above the field.
+	Recovery     func(pasted []byte) error
+	RecoveryNote string
+	// Lost, if set, puts Perdi o celular on the page that waits for the
+	// phone: it takes the place of this request, and its error ends it.
+	Lost func(ctx context.Context) error
 }
+
+// errLostPhone ends the page when the person goes on with Perdi o celular.
+var errLostPhone = errors.New("aprovação passada para a troca do celular")
+
+// lostView is the address (?metodo=…) of the explanation of Perdi o celular.
+const lostView = "perdi"
 
 // MethodRecovery marks an approval by the recovery key.
 const MethodRecovery = "recuperacao"
@@ -97,7 +109,7 @@ type PhoneAsker func(ctx context.Context, req *request.Request, expires time.Tim
 
 func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, error) {
 	phones := o.Phone != nil && len(o.Config.Phones) > 0
-	if len(o.Config.Passkeys) == 0 && !phones {
+	if len(o.Config.Passkeys) == 0 && !phones && o.Recovery == nil {
 		return nil, errors.New("nenhuma passkey cadastrada")
 	}
 	challenge, err := hex.DecodeString(req.Hash())
@@ -116,6 +128,7 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 		Notify:      o.Notify,
 		Back:        o.Back,
 		login:       o.Login != nil,
+		lost:        o.Lost != nil && phones,
 		ready: func(port int) error {
 			if len(o.Config.Passkeys) == 0 {
 				return nil
@@ -134,6 +147,9 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			d.PasskeyCode = code
 			d.PasskeyLogin = o.Login != nil
 			d.Recovery = o.Recovery != nil
+			d.RecoveryNote = o.RecoveryNote
+			d.Lost = o.Lost != nil && phones
+			d.LostView = d.Lost && d.Want == lostView
 			chooseMethod(d, o.Config)
 		},
 		verify: func(r *http.Request, now time.Time) (*Grant, *retry) {
@@ -146,8 +162,11 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 			}
 			if pasted := pastedKey(r); len(pasted) > 0 {
 				defer wipeKey(pasted)
-				if o.Recovery == nil || !o.Recovery(pasted) {
+				if o.Recovery == nil {
 					return nil, nil
+				}
+				if err := o.Recovery(pasted); err != nil {
+					return nil, &retry{msg: err.Error()}
 				}
 				return &Grant{Method: MethodRecovery, AuthTime: now}, nil
 			}
@@ -164,7 +183,7 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 				return "A passkey não foi aceita. Tente de novo."
 			}
 			if wantAfter(r) == methodRecovery {
-				return "Esta não é a chave de recuperação deste computador."
+				return "Cole a chave de recuperação."
 			}
 			return wrongCodeMsg
 		},
@@ -186,6 +205,9 @@ func (o *Passkey) Release(ctx context.Context, req *request.Request) (*Grant, er
 	g, err := la.run(ctx, req)
 	if errors.Is(err, errUseLogin) && o.Login != nil {
 		return o.Login.Release(ctx, req)
+	}
+	if errors.Is(err, errLostPhone) && o.Lost != nil {
+		return nil, o.Lost(ctx)
 	}
 	return g, err
 }

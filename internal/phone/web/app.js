@@ -177,7 +177,9 @@
     $("parear-botao").textContent = proximo;
   }
   function criarPasskey() {
-    var nome = "EnvGuard · " + oferta.c;
+    // A data distingue as chaves do mesmo computador no app Senhas (§46.3).
+    var agora = new Date(), dois = function (n) { return ("0" + n).slice(-2); };
+    var nome = "EnvGuard · " + oferta.c + " · " + dois(agora.getDate()) + "/" + dois(agora.getMonth() + 1) + "/" + agora.getFullYear() + " " + dois(agora.getHours()) + ":" + dois(agora.getMinutes());
     return navigator.credentials.create({ publicKey: {
       challenge: dec(oferta.ch), rp: { id: location.hostname, name: "EnvGuard" },
       user: { id: dec(oferta.u), name: nome, displayName: nome },
@@ -220,8 +222,10 @@
     return navigator.credentials.get({ publicKey: {
       challenge: inscricao.desafio, rpId: location.hostname, userVerification: "required", timeout: 120000 } }).then(function (c) {
       var g = getJSON(c);
-      if (g.response.userHandle && g.response.userHandle !== oferta.u) {
-        throw new Error("Essa chave é de outro computador. Toque de novo e escolha a de " + oferta.c + ".");
+      // Cada pareamento tem o seu usuário (§46.2); sem a lista, é o da oferta.
+      var usuarios = Array.isArray(oferta.us) ? oferta.us : [oferta.u];
+      if (g.response.userHandle && usuarios.indexOf(g.response.userHandle) < 0) {
+        throw new Error("Essa chave é de outro computador ou de uma instalação antiga. Nada mudou. Toque de novo e escolha outra de " + oferta.c + ".");
       }
       return entregar({ get: g }, g.rawId);
     });
@@ -238,7 +242,7 @@
     return deixar(relayAtual, oferta.t, JSON.stringify(corpo)).then(function () {
       $("esperando-texto").textContent = mesmo ? "Um instante." : "Agora confirme no computador que é você.";
       mostrar("esperando");
-      return esperar(relayAtual, oferta.t + "-ok", 5 * 60 * 1000).catch(function () {
+      return esperar(relayAtual, oferta.t + "-ok", 12 * 60 * 1000).catch(function () {
         throw new Error("O computador não confirmou a tempo. Clique em Parear no computador e leia o QR de novo.");
       });
     }).then(function (m) {

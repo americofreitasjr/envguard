@@ -86,6 +86,12 @@ type approveData struct {
 	PasskeyLogin bool
 	// Recovery adds the recovery key to the methods (doc 06 §45).
 	Recovery bool
+	// Lost offers Perdi o celular under the phone, LostView is its
+	// explanation (doc 06 §46.1); NewPhone and OldPhones name them on the page
+	// that asks for the recovery key, with RecoveryNote.
+	Lost, LostView      bool
+	NewPhone, OldPhones string
+	RecoveryNote        string
 	// Phones names the paired phones (doc 06 §39.5), for the phone method;
 	// PhoneStatus is where the page asks whether the phone answered.
 	Phones      string
@@ -194,6 +200,9 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		k := req.Argv[2]
 		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
 	}
+	if req.Op == "phone-lost" && len(req.Argv) > 5 {
+		d.NewPhone, d.OldPhones = req.Argv[3], req.Argv[5]
+	}
 	if req.Op == "wsl" && len(req.Argv) > 2 {
 		d.Actions = []string{
 			"Instalar esta versão do EnvGuard no " + req.Argv[2] + " e levar a configuração: como aprovar, os celulares e o endereço do cofre.",
@@ -301,6 +310,8 @@ func subject(req *request.Request) string {
 			return "Aprovar o celular " + visible(req.Argv[3]) + ", que acabou de ler o QR"
 		}
 		return "Parear um celular para aprovar os pedidos deste computador"
+	case "phone-lost":
+		return "Trocar o celular que aprova os pedidos deste computador"
 	case "phone-remove":
 		return "Remover um celular que aprova os pedidos deste computador"
 	case "wsl":

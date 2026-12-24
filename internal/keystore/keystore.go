@@ -55,6 +55,19 @@ type Phone struct {
 	VAPIDPublic  string    `json:"vapid_public"`
 	VAPIDPrivate string    `json:"vapid_private"`
 	Created      time.Time `json:"created"`
+	// User is the user handle of this phone's passkey, random for each
+	// pairing: with a handle of the computer, a second passkey made the
+	// phone erase the first (doc 06 §46.2). Empty for phones paired before,
+	// which have Config.PasskeyUser.
+	User []byte `json:"user,omitempty"`
+}
+
+// UserID is the user handle of the passkey of p, given the computer's.
+func (p Phone) UserID(computer []byte) []byte {
+	if len(p.User) > 0 {
+		return p.User
+	}
+	return computer
 }
 
 // Passkey is a registered WebAuthn credential (doc 06 §21.6). Only public
@@ -169,6 +182,22 @@ type Device struct {
 	// WSL, on Windows, are the distributions that follow this one (doc 06 §44).
 	Annex *Annex     `json:"annex,omitempty"`
 	WSL   []WSLAnnex `json:"wsl,omitempty"`
+	// Replacing and Replaced mark the change of this computer's key in
+	// progress (doc 06 §46.1): the public key coming in, or the one that
+	// went out. What an interruption leaves is settled at the next start.
+	Replacing string `json:"replacing,omitempty"`
+	Replaced  string `json:"replaced,omitempty"`
+}
+
+// Renew is a copy of d with a new age key.
+func (d *Device) Renew() (*Device, error) {
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		return nil, err
+	}
+	n := *d
+	n.Identity = id.String()
+	return &n, nil
 }
 
 // Annex is the public signing key (base64) of the Windows side and the number

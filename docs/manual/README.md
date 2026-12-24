@@ -729,9 +729,23 @@ Em **Configuração → Avisos**:
 ![O QR para parear](img/193-parear-qr.png)
 
 - **Confirmar um celular novo:** depois de ler o QR, o computador pergunta se foi você e mostra o nome do celular. Aprove com o método já configurado: o celular antigo, a passkey deste computador, o código do app ou o login. Sem isso, nada é salvo e o app diz que o computador não confirmou.
-- **Perdeu o celular antigo?** Se ele era o único método, use **Usar outro método → Chave de recuperação** e cole a chave que você guardou. Depois, remova o celular perdido. A opção aparece quando a chave foi criada no setup ou trocada com aprovação, a partir da v0.5.0-rc.20.
+- **Perdeu o celular, ou a chave dele?** Se ele é o único jeito de aprovar, use **Perdi o celular**, em **Configuração → Como aprovar → Celular** ou na página que espera o celular. Tenha à mão o celular que vai aprovar (pode ser o mesmo) e a chave de recuperação.
 
-![Confirmar com a chave de recuperação](img/195-parear-chave.png)
+![Perdi o celular, na página de aprovação](img/196-perdi-explica.png)
+
+  1. Leia o QR com o celular e crie a chave nova.
+  2. Cole a chave de recuperação e clique em **Trocar o celular**.
+
+![Colar a chave de recuperação](img/197-perdi-chave.png)
+
+  O celular novo passa a aprovar e os antigos deixam de aprovar neste computador. Projetos, segredos, repositório do cofre e retransmissor continuam. O pedido que estava esperando é encerrado: faça de novo. Se a chave não abrir todos os arquivos, nada muda, e a página diz quais. Se o computador desligar no meio, o EnvGuard termina ou desfaz a troca quando abrir.
+
+![Pronto, você voltou a aprovar](img/198-perdi-pronto.png)
+
+- **Quem tem outro método** (código, login ou passkey deste computador) não vê **Perdi o celular**: remova o celular antigo e pareie o novo. Com só o celular, parear mais um também aceita a chave de recuperação (**Usar outro método → Chave de recuperação**), se ela foi criada no setup ou trocada com aprovação.
+- **Várias chaves do EnvGuard no celular?** Cada uma tem o nome do computador e, a partir da v0.5.0-rc.22, a data e a hora em que foi criada. Escolher a errada não muda nada: o app diz e deixa tentar outra. Para limpar, no app Senhas do iPhone procure `americofreitasjr.github.io` e apague as antigas deste computador.
+
+![Confirmar um celular novo com a chave de recuperação](img/195-parear-chave.png)
 
 - **Apagou o ícone do EnvGuard no celular?** O celular apaga junto os avisos, mas a sua chave continua nele. Clique em **Parear outro**, leia o QR, toque em **Sim, é este**, em **Ligar os avisos** e confirme com o rosto ou a digital. O computador reconhece o celular: não pede mais nada nem cria um segundo. Se a resposta não conferir, o celular e a tela do QR dizem o motivo; dá para tentar de novo com o mesmo QR.
 

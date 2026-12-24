@@ -362,6 +362,13 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T274 | O app pergunta se é o mesmo celular, assina o mesmo resumo que o computador confere, mostra a recusa, e Cancelar da câmera volta à tela de antes (doc 06 §45) | implementado (24/12/2026) |
 | T275 | Resposta que não confere é recusada no celular e na tela do QR, com o motivo, e o mesmo código ainda pareia depois (doc 06 §45.2) | implementado (24/12/2026) |
 | T276 | Celular que leu o código no fim do prazo e respondeu depois ainda pareia (doc 06 §45.2) | implementado (24/12/2026) |
+| T277 | Com a chave de recuperação, cofre, chaves SSH e arquivos de projeto abrem com a chave nova e não com a antiga; o celular novo aprova; projetos, nomes e repositório continuam; a chave não vaza (R53) (doc 06 §46) | implementado (24/12/2026) |
+| T278 | Chave errada, chave de um computador ou chave que não abre todos os arquivos: nada muda e a página diz quais (R53) (doc 06 §46) | implementado (24/12/2026) |
+| T279 | Interrupção em cada um dos sete pontos da troca: os arquivos sempre abrem, e o próximo início termina ou desfaz (doc 06 §46) | implementado (24/12/2026) |
+| T280 | Perdi o celular só aparece quando os celulares são o único método, na Configuração e na página que espera o celular (R53) (doc 06 §46) | implementado (24/12/2026) |
+| T281 | Cada pareamento tem o seu usuário na passkey; o celular pareado antes ainda aprova; o app reconhece só as chaves da oferta (doc 06 §46) | implementado (24/12/2026) |
+| T282 | O nome da passkey no celular tem o computador e a data (doc 06 §46) | implementado (24/12/2026) |
+| T283 | O WSL recebe o celular novo sem outra aprovação; sem resposta, fica pendente e recebe depois (doc 06 §46) | implementado (24/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

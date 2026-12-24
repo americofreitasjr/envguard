@@ -222,7 +222,8 @@ func register(answer []byte, userID, challenge []byte, name string, now time.Tim
 }
 
 // Verify checks that answer (navigator.credentials.get on the phone page) is
-// a signature of challenge by one of phones; it returns that phone.
+// a signature of challenge by one of phones; it returns that phone. userID is
+// the user handle of the phones that have none of their own.
 func Verify(answer []byte, userID []byte, phones []keystore.Phone, challenge []byte) (keystore.Phone, error) {
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(answer)
 	if err != nil {
@@ -232,21 +233,16 @@ func Verify(answer []byte, userID []byte, phones []keystore.Phone, challenge []b
 	if err != nil {
 		return keystore.Phone{}, err
 	}
-	u := &user{id: userID}
-	var allowed [][]byte
 	for _, p := range phones {
-		u.creds = append(u.creds, credential(p.Passkey))
-		allowed = append(allowed, p.Passkey.ID)
-	}
-	sess := webauthn.SessionData{Challenge: b64(challenge), UserID: userID, UserVerification: protocol.VerificationRequired, AllowedCredentialIDs: allowed}
-	cred, err := w.ValidateLogin(u, sess, parsed)
-	if err != nil {
-		return keystore.Phone{}, ErrRejected
-	}
-	for _, p := range phones {
-		if bytes.Equal(p.Passkey.ID, cred.ID) {
-			return p, nil
+		if !bytes.Equal(p.Passkey.ID, parsed.RawID) {
+			continue
 		}
+		u := &user{id: p.UserID(userID), creds: []webauthn.Credential{credential(p.Passkey)}}
+		sess := webauthn.SessionData{Challenge: b64(challenge), UserID: u.id, UserVerification: protocol.VerificationRequired, AllowedCredentialIDs: [][]byte{p.Passkey.ID}}
+		if _, err := w.ValidateLogin(u, sess, parsed); err != nil {
+			return keystore.Phone{}, ErrRejected
+		}
+		return p, nil
 	}
 	return keystore.Phone{}, ErrRejected
 }

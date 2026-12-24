@@ -190,6 +190,26 @@ func (s *Store) AdoptServer(id string, by registry.Signer) bool {
 	return changed
 }
 
+// Move hands the signatures of this computer from one age key to another
+// (doc 06 §46.1); only the valid ones. It reports a change.
+func (s *Store) Move(from, to registry.Signer) bool {
+	changed := false
+	move := func(sigs map[string]Signature, msg []byte) {
+		if t, _ := trust(sigs, msg, from); t == Own {
+			delete(sigs, from.Recipient)
+			sigs[to.Recipient] = signItem(to, msg)
+			changed = true
+		}
+	}
+	for id, k := range s.Keys {
+		move(k.Sigs, keyMessage(id, k))
+	}
+	for id, v := range s.Servers {
+		move(v.Sigs, serverMessage(id, v))
+	}
+	return changed
+}
+
 // Trust is what the signatures of an item say on this computer.
 type Trust int
 

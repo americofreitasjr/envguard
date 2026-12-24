@@ -1,6 +1,7 @@
 package keystore
 
 import (
+	"filippo.io/age"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,5 +69,31 @@ func TestLoadRejectsGroupOtherBits(t *testing.T) {
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "chmod 600") {
 		t.Fatalf("err = %v, want permission error", err)
+	}
+}
+
+// Renew changes only the age key; UserID is the pairing's, or the computer's
+// for a phone paired before (doc 06 §46).
+func TestRenewAndPhoneUser(t *testing.T) {
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Device{Identity: id.String(), Config: Config{Method: MethodPhone, VaultRemote: "git@exemplo:cofre"}}
+	n, err := d.Renew()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Recipient() == d.Recipient() || n.Recipient() == "" || d.Recipient() != id.Recipient().String() {
+		t.Fatalf("chaves: %s %s", d.Recipient(), n.Recipient())
+	}
+	if n.Config.VaultRemote != d.Config.VaultRemote || n.Config.Method != d.Config.Method {
+		t.Fatalf("a configuração mudou: %+v", n.Config)
+	}
+	if got := string(Phone{}.UserID([]byte("computador"))); got != "computador" {
+		t.Error(got)
+	}
+	if got := string(Phone{User: []byte("proprio")}.UserID([]byte("computador"))); got != "proprio" {
+		t.Error(got)
 	}
 }

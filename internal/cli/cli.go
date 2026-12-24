@@ -333,6 +333,7 @@ func (a *App) Main(args []string) int {
 		if a.setupStillOpen() {
 			return 1
 		}
+		a.settlePhoneSwap()
 	}
 	switch args[0] {
 	case "help", "-h", "--help":
@@ -1726,6 +1727,9 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 		if k, ok := ev.Fields["passkey_removed"].(string); ok {
 			return "passkey removida: " + fmt.Sprint(ev.Fields["passkey_name"]) + " (" + k + ")"
 		}
+		if n, ok := ev.Fields["phone_swapped"].(string); ok {
+			return "celular trocado: " + n + " no lugar de " + fmt.Sprint(ev.Fields["phones_removed"])
+		}
 		if _, ok := ev.Fields["passkey_preferred"].(string); ok {
 			return "passkey padrão na aprovação: " + fmt.Sprint(ev.Fields["passkey_name"])
 		}
@@ -1847,7 +1851,7 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
-		"phone-add": "parear um celular", "phone-remove": "remover um celular", "wsl": "usar também no WSL",
+		"phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL",
 		"ssh": "conectar por SSH", "ssh-test": "testar a conexão", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar a chave antiga",
 		"ssh-host": "aceitar a nova identificação", "ssh-delete": "excluir a chave SSH",
 	}

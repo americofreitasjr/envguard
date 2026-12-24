@@ -36,7 +36,7 @@ func (a *App) baseReleaser(cfg keystore.Config, cont release.Continuation, local
 		// The phone is the method (doc 06 §40.3): never a passkey of this
 		// computer here, as for the code and the login.
 		cfg.Passkeys = nil
-		return &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now,
+		return &release.Passkey{Lost: a.lostPhoneHook(), Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now,
 			Phone: release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll), Quiet: a.phoneQuiet()}
 	}
 	if cfg.Method == keystore.MethodTOTP {
@@ -66,6 +66,7 @@ func (a *App) passkeyReleaser(cfg keystore.Config, cont release.Continuation) re
 	}
 	p := &release.Passkey{Config: cfg, UserID: cfg.PasskeyUser, Out: a.stderr(), Continue: cont, LastStep: a.lastTOTPStep, OpenBrowser: a.openPage, Back: a.backFor, Now: a.Now}
 	if len(cfg.Phones) > 0 {
+		p.Lost = a.lostPhoneHook()
 		p.Phone = release.PhoneAsk(cfg, a.PhoneSend, a.PhoneHTTP, a.PhonePoll)
 		p.Quiet = a.phoneQuiet()
 	}

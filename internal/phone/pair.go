@@ -7,12 +7,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/passkey"
 )
 
 // Pairing (doc 06 §39.5): after the method already configured approved it,
@@ -49,9 +51,13 @@ type Offer struct {
 	V         int    `json:"v"`
 	Topic     string `json:"t"`  // where the phone answers
 	Challenge string `json:"ch"` // base64url, of the passkey to create
-	UserID    string `json:"u"`  // base64url, user handle of the passkey
-	Computer  string `json:"c"`
-	Expires   int64  `json:"x"`
+	UserID    string `json:"u"`  // base64url, user handle of the passkey to create
+	// Users are the user handles of the phones already paired, for the app to
+	// tell a key of this computer from another's (doc 06 §46.2). They do not
+	// say where the requests are.
+	Users    []string `json:"us,omitempty"`
+	Computer string   `json:"c"`
+	Expires  int64    `json:"x"`
 	// Phones are the names of the phones already paired: the app asks
 	// whether it is one of them (doc 06 §45). Only names: the IDs of the
 	// passkeys stay out, since each one says where that phone's requests are.
@@ -78,7 +84,8 @@ type Pairing struct {
 	Code      string
 	offer     Offer
 	challenge []byte
-	userID    []byte
+	userID    []byte // of the phones paired before each had its own
+	newUser   []byte // of the passkey this pairing creates
 	known     []keystore.Phone
 	now       func() time.Time
 	// Refused, if set (by show, before the wait), hears why an answer was
@@ -116,7 +123,8 @@ func (p *Paired) Answer(ok bool) {
 // of the pairing, which may have just passed.
 const answerTime = 10 * time.Second
 
-// StartPairing leaves the offer in the relay and returns the pairing.
+// StartPairing leaves the offer in the relay and returns the pairing. userID
+// is the user handle of the known phones that have none of their own.
 func StartPairing(ctx context.Context, relay Relay, computer string, userID []byte, known []keystore.Phone, now func() time.Time) (*Pairing, error) {
 	if now == nil {
 		now = time.Now
@@ -133,10 +141,17 @@ func StartPairing(ctx context.Context, relay Relay, computer string, userID []by
 	if _, err := rand.Read(ch); err != nil {
 		return nil, err
 	}
-	p := &Pairing{Relay: relay, Code: code, challenge: ch, userID: userID, known: known, now: now}
-	p.offer = Offer{V: 1, Topic: topic, Challenge: b64(ch), UserID: b64(userID), Computer: computer, Expires: now().Add(5 * time.Minute).Unix()}
+	newUser, err := passkey.NewUserID()
+	if err != nil {
+		return nil, err
+	}
+	p := &Pairing{Relay: relay, Code: code, challenge: ch, userID: userID, newUser: newUser, known: known, now: now}
+	p.offer = Offer{V: 1, Topic: topic, Challenge: b64(ch), UserID: b64(newUser), Computer: computer, Expires: now().Add(5 * time.Minute).Unix()}
 	for _, k := range known {
 		p.offer.Phones = append(p.offer.Phones, k.Name)
+		if u := b64(k.UserID(userID)); !slices.Contains(p.offer.Users, u) {
+			p.offer.Users = append(p.offer.Users, u)
+		}
 	}
 	b, _ := json.Marshal(p.offer)
 	if err := relay.Leave(ctx, codeTopic(code), string(b)); err != nil {
@@ -246,11 +261,11 @@ func (p *Pairing) check(msg string) (*Paired, error) {
 		return &Paired{Phone: ph, Again: true}, nil
 	}
 	name := cleanName(a.Name)
-	pk, err := register(a.Reg, p.userID, p.challenge, name, p.now())
+	pk, err := register(a.Reg, p.newUser, p.challenge, name, p.now())
 	if err != nil {
 		return nil, err
 	}
-	return &Paired{Phone: keystore.Phone{Name: name, Passkey: pk, Subscription: a.Sub, VAPIDPublic: a.VAPID.Public, VAPIDPrivate: a.VAPID.Private, Created: pk.Created}}, nil
+	return &Paired{Phone: keystore.Phone{Name: name, Passkey: pk, Subscription: a.Sub, VAPIDPublic: a.VAPID.Public, VAPIDPrivate: a.VAPID.Private, Created: pk.Created, User: p.newUser}}, nil
 }
 
 // validVAPID: base64url (no padding) of n bytes.

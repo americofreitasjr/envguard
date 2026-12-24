@@ -180,6 +180,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 	defer stop()
 	open := a.openAppPage
 	a.send = newGitQueue(a)
+	a.settlePhoneSwap()
 	defer func() {
 		// Closing the home waits for the round in progress and runs a final
 		// one for what is pending (doc 06 §25.2 and §25.8).
@@ -325,6 +326,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		PasskeyRemove:    a.removePasskeyFromHome,
 		PhoneAdd:         a.addPhoneFromHome,
 		PhoneRemove:      a.removePhoneFromHome,
+		PhoneLost:        a.lostPhoneFromHome,
 		PasskeyPreferred: a.setPreferredPasskey,
 		DefaultMethod:    func(m string) (string, error) { return a.annexAfter(a.setDefaultMethod(m)) },
 		PasskeyHintOff:   a.hidePasskeyHint,
@@ -526,6 +528,7 @@ func (a *App) homeStatus() homepage.Status {
 	st.Windows = runtime.GOOS == "windows"
 	st.Passkeys = passkeyViews(cfg)
 	st.Phones = phoneViews(cfg)
+	st.PhoneLost = phonesOnly(dev)
 	st.PhoneRelay = shortRelay(cfg.PhoneRelay)
 	st.DefaultMethod = cfg.DefaultMethod
 	st.PasskeyHint = len(cfg.Passkeys) == 0 && !cfg.NoPasskeyHint

@@ -215,6 +215,26 @@ func (r *Registry) Mine(s Signer) (*Machine, error) {
 	return m, nil
 }
 
+// Move hands this machine's section, and the projects it signed, from one age
+// key to another (doc 06 §46.1). Only what the old signature proves moves; a
+// section changed outside EnvGuard stays as it is. It reports a change.
+func (r *Registry) Move(from, to Signer) bool {
+	m, err := r.Mine(from)
+	if err != nil || m == nil {
+		return false
+	}
+	var signed []string
+	for id, p := range r.Projects {
+		if p.SignedBy == from.Recipient && r.ProjectOK(id) {
+			signed = append(signed, id)
+		}
+	}
+	delete(r.Machines, from.Recipient)
+	r.Machines[to.Recipient] = m
+	r.Sign(to, signed...)
+	return true
+}
+
 // ProjectOK reports whether a project carries a valid signature of a machine
 // of the registry (with the key that machine wrote in its section). It only
 // feeds warnings: the run of this machine trusts its own section.

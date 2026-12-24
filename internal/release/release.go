@@ -104,7 +104,7 @@ func NothingText(op string) string {
 	case "update":
 		return "Nada mudou; a versão instalada continua."
 	case "config", "projects", "recipients-add", "recipients-remove", "recovery-new",
-		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove", "phone-add", "phone-remove", "wsl":
+		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove", "phone-add", "phone-remove", "phone-lost", "wsl":
 		return "Nada mudou."
 	}
 	return "Nada foi liberado."

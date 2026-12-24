@@ -35,6 +35,7 @@ type PhonePairing struct {
 	Relay       string // https address of the relay
 	UserID      []byte
 	Phones      []keystore.Phone // already paired: any of them may link again
+	Lost        bool             // step 1 of Perdi o celular (doc 06 §46.1)
 	Computer    string
 	Now         func() time.Time
 	Out         io.Writer
@@ -120,6 +121,9 @@ func (pp PhonePairing) Run(ctx context.Context) error {
 		case pctx.Err() != nil:
 			err = ErrExpired
 			state.Error = "O celular não pareou a tempo. Clique em Parear de novo na Configuração."
+			if pp.Lost {
+				state.Error = "O celular não respondeu a tempo. Nada mudou. Comece de novo em Perdi o celular."
+			}
 		default:
 			state.Error = "Não foi possível parear: " + err.Error()
 		}
@@ -165,7 +169,7 @@ func (pp PhonePairing) Run(ctx context.Context) error {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = phonePairTmpl.Execute(w, map[string]any{
-			"QR": q.SVG(), "Code": code, "Relay": short, "Phones": phoneNames(pp.Phones),
+			"QR": q.SVG(), "Code": code, "Relay": short, "Phones": phoneNames(pp.Phones), "Lost": pp.Lost,
 			"Status": base + "/estado", "Cancel": base + "/cancelar", "Csrf": csrf, "Back": back(),
 		})
 	})

@@ -91,6 +91,18 @@ type Status struct {
 	// address).
 	Phones     []PhoneView
 	PhoneRelay string
+	// PhoneLost: the phones are the only way to approve, so losing them has a
+	// way out of its own (doc 06 §46.1).
+	PhoneLost bool
+}
+
+// PhoneNames joins the names of the phones, for the modal of Perdi o celular.
+func (s Status) PhoneNames() string {
+	var n []string
+	for _, p := range s.Phones {
+		n = append(n, p.Name)
+	}
+	return strings.Join(n, ", ")
 }
 
 // PhoneView is one paired phone in Configuração.
@@ -330,8 +342,10 @@ type Server struct {
 	PasskeyRemove func(w *Window, id string) (string, error)
 	// PhoneAdd pairs a phone through the relay (doc 06 §39.5), approved by
 	// the method configured in the home's window; PhoneRemove removes one.
-	PhoneAdd         func(w *Window, relay string) (string, error)
-	PhoneRemove      func(w *Window, id string) (string, error)
+	PhoneAdd    func(w *Window, relay string) (string, error)
+	PhoneRemove func(w *Window, id string) (string, error)
+	// PhoneLost is Perdi o celular (doc 06 §46.1), with the recovery key.
+	PhoneLost        func(w *Window) (string, error)
 	PasskeyPreferred func(id string) (string, error)
 	// DefaultMethod makes the code or the Google login the default of the
 	// approval page (doc 06 §39.4); without approval, like PasskeyPreferred.
@@ -1134,6 +1148,14 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.lend(r.Context(), w, base, "/configuracao", "O QR para o celular abriu numa nova janela.", opKind{what: "parear um celular"}, func(win *Window) (string, error) {
 			return s.PhoneAdd(win, relay)
+		})
+	}))
+	mux.HandleFunc(base+"/config/celular/perdi", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.PhoneLost == nil {
+			return "", errNotFound
+		}
+		return s.lend(r.Context(), w, base, "/configuracao", "O QR para o celular abriu numa nova janela.", opKind{what: "trocar o celular"}, func(win *Window) (string, error) {
+			return s.PhoneLost(win)
 		})
 	}))
 	mux.HandleFunc(base+"/config/celular/remover", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {

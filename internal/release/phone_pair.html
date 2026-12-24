@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EnvGuard · Parear celular</title>
+<title>EnvGuard · {{if .Lost}}Perdi o celular{{else}}Parear celular{{end}}</title>
 <meta name="theme-color" content="#0F766E">
 <style>
 {{egStyle}}
@@ -17,8 +17,9 @@
 </style>
 </head>
 <body>
-<div class="card solo" data-eg="parear-celular" data-estado="{{.Status}}" data-retransmissor="{{.Relay}}" data-cancelar="{{.Cancel}}"{{if .Back}} data-volta="{{.Back}}"{{end}}>
-<div><h1>Parear celular</h1><div class="sub">{{if .Phones}}Vale para um celular novo ou para o já pareado ({{.Phones}}) que parou de receber os pedidos.{{else}}Depois do celular, falta confirmar aqui que é você.{{end}}</div></div>
+<div class="card solo" data-eg="parear-celular" data-estado="{{.Status}}" data-retransmissor="{{.Relay}}" data-cancelar="{{.Cancel}}"{{if .Lost}} data-perdi{{end}}{{if .Back}} data-volta="{{.Back}}"{{end}}>
+{{if .Lost}}<div><div class="sub">Passo 1 de 2</div><h1>Leia o QR com o celular</h1><div class="sub">Ele cria uma chave nova. Nada muda no computador até você colar a chave de recuperação, no passo 2.</div></div>
+{{else}}<div><h1>Parear celular</h1><div class="sub">{{if .Phones}}Vale para um celular novo ou para o já pareado ({{.Phones}}) que parou de receber os pedidos.{{else}}Depois do celular, falta confirmar aqui que é você.{{end}}</div></div>{{end}}
 <div class="pair">{{.QR}}
 <ol>
 <li>Aponte a câmera do celular para o QR.</li>

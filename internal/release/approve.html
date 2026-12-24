@@ -45,8 +45,17 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 <div class="card solo" data-eg="aprovar"{{if .Back}} data-volta="{{.Back}}"{{end}}{{if .ExpiresSec}} data-expira="{{.ExpiresSec}}"{{end}} data-nada="{{.Nothing}}">
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>Foi você que pediu isto?</h1><div class="sub">{{.Subject}}</div></div>
+{{if .NewPhone}}<div><div class="sub">Passo 2 de 2</div><h1>Cole a chave de recuperação</h1><div class="sub">Ela confirma que é você e libera o celular <b>{{visible .NewPhone}}</b>.</div></div>
+{{else if .LostView}}<div><h1>Perdi o celular</h1><div class="sub">Você volta a aprovar com um celular novo, ou com o mesmo pareado de novo.</div></div>
+{{else}}<div><h1>Foi você que pediu isto?</h1><div class="sub">{{.Subject}}</div></div>{{end}}
 </div>
+{{if .LostView}}
+<div><b>Tenha à mão</b> o celular que vai aprovar e a chave de recuperação que você guardou.</div>
+<div class="note"><b>Não muda:</b> projetos, segredos, repositório do cofre e retransmissor.<br><b>Muda:</b> {{.Phones}} deixa de aprovar neste computador, e o pedido de agora é encerrado: faça de novo depois.</div>
+<div class="foot"><a class="link grow" href="/a/{{.PathID}}">‹ Voltar</a><form method="post" action="/a/{{.PathID}}/perdi" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Continuar</button></form></div>
+{{else}}
+{{if .NewPhone}}<div class="note"><b>{{visible .OldPhones}}</b> deixa de aprovar neste computador. Projetos e segredos continuam.</div>
+{{if .RecoveryNote}}<div class="warnbox">{{visible .RecoveryNote}}</div>{{end}}{{end}}
 {{if .WindowNotice}}<div class="note">{{.WindowNotice}}</div>{{end}}
 {{if eq .Op "recovery-new"}}<div class="warnbox"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo. A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.</b> Nenhum outro computador ganha acesso.</div>
 {{else if .KeyEnd}}<div class="dark"><div class="k">{{if eq .Op "recipients-add"}}CHAVE QUE VAI RECEBER ACESSO{{else}}CHAVE QUE VAI PERDER O ACESSO{{end}}</div><div class="v">{{visible .KeyHead}}{{visible .KeyEnd}}</div>
@@ -56,6 +65,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{else if and .Argv (eq .Op "run")}}<div class="dark"><div class="k">COMANDO</div><div class="v">{{cmdline .Argv}}</div>{{if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
 {{else if .ChangeValue}}<div class="dark"><div class="k">{{.ChangeKey}}</div><div class="v">{{visible .ChangeValue}}</div>{{if .Back}}<div class="o">pedido pelo EnvGuard, nesta janela</div>{{else if .Origin}}<div class="o">pedido por {{range .Origin}}{{visible .}} {{end}}</div>{{end}}</div>
 {{else if and .SSH (eq .Op "ssh")}}
+{{else if .NewPhone}}
 {{else if .Back}}<div class="dark"><div class="k">PEDIDO</div><div class="v">{{.RequestLine}}</div><div class="o">pedido pelo EnvGuard, nesta janela</div></div>
 {{else if .Origin}}<div class="dark"><div class="k">PEDIDO POR</div><div class="v">{{range $i, $o := .Origin}}{{if $i}} {{end}}<span>{{visible $o}}</span>{{end}}</div></div>{{end}}
 {{with .SSH}}{{if eq $.Op "ssh"}}<div class="dark"><div class="k">{{if .Command}}COMANDO NO SERVIDOR{{else}}SESSÃO ABERTA{{end}}</div><div class="v">{{if .Command}}{{visible .Command}}{{else}}{{visible .User}}@{{visible .Server}}{{end}}</div>{{if $.Origin}}<div class="o">pedido por {{range $.Origin}}{{visible .}} {{end}}</div>{{end}}</div>
@@ -116,16 +126,17 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 <div class="code"><label for="recuperacao">Chave de recuperação</label>
 <textarea id="recuperacao" name="recuperacao" rows="3" required autofocus autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AGE-SECRET-KEY-1…" style="width:100%;font-family:ui-monospace,Menlo,monospace"></textarea>
 <div class="sub"><span id="tentativas">{{.AttemptsLeft}} {{if eq .AttemptsLeft 1}}tentativa restante{{else}}tentativas restantes{{end}}</span>. O EnvGuard confere e esquece a chave.</div></div>
-<button class="btn primary main" type="submit">Confirmar com a chave</button>
+<button class="btn primary main" type="submit">{{if .NewPhone}}Trocar o celular{{else}}Confirmar com a chave{{end}}</button>
 </form>
 {{else if .Main.IsLogin}}<form method="post" action="/a/{{.PathID}}/login" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary main" type="submit">{{.Main.Label}}</button></form>
 {{end}}
+{{if and .Lost .Main.IsPhone (not .List)}}<a class="link other" href="/a/{{.PathID}}?metodo=perdi">Perdi o celular</a>{{end}}
 {{if and (not .List) (gt (len .Methods) 1)}}<a class="link other" data-outro href="/a/{{.PathID}}?metodo=lista">Usar outro método</a>{{end}}
 </div>
 <div class="err-msg" id="err"{{if not .Error}} hidden{{end}}>{{.Error}}</div>
 {{end}}
-<div class="foot"><span class="grow">Se não foi você, negue.</span>
-<form method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">{{if .Back}}Negar e voltar{{else}}Negar{{end}}</button></form>
+<div class="foot"><span class="grow">{{if not .NewPhone}}Se não foi você, negue.{{end}}</span>
+<form method="post" action="/a/{{.PathID}}/deny" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">{{if .NewPhone}}Cancelar{{else if .Back}}Negar e voltar{{else}}Negar{{end}}</button></form>
 {{if .Confirm}}<form method="post" action="/a/{{.PathID}}/approve" data-decide><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Autorizar</button></form>
 {{else if .TOTP}}<button class="btn primary" type="submit" form="approve">Autorizar</button>
 {{else if .Methods}}
@@ -145,6 +156,7 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 <dt>Identificador</dt><dd>{{.RequestHash}} <em>(o mesmo da auditoria)</em></dd>
 </dl>
 </details>
+{{end}}
 </div>
 <script>{{egScript}}</script>
 </body>
