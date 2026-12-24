@@ -2429,7 +2429,7 @@ No teste da rc.20 com o iPhone, o celular ficou em "Esperando o computador" e o 
 
 ## 46. Perdi o celular: voltar a aprovar com a chave de recuperação (issue #40)
 
-> Status: **aprovado e implementado em 24/12/2026** (decisões 109 a 111). Vem do teste da rc.21. Notas no §46.6; teste com o iPhone pendente.
+> Status: **aprovado e implementado em 24/12/2026** (decisões 109 a 111). Vem do teste da rc.21. Notas no §46.6; conferido pelo autor com o iPhone na rc.22.
 
 **Problema.** Com o celular como único método, quem perde a chave que está nele não aprova mais nada: nem um segredo, nem outro celular, nem a desinstalação. O §45 só ajuda quem ainda tem a chave. No teste, o app criou uma segunda chave para o mesmo computador, e o iPhone apagou a primeira, porque as duas tinham o mesmo usuário (limite do §45.1).
 
