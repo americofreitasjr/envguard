@@ -2493,3 +2493,66 @@ A chave no celular passa a se chamar "EnvGuard · NOTE-ANA · 24/12/2026 17:11".
 - A chave usada aqui passa a valer também para confirmar celulares novos (`recovery_trusted`): ela acabou de provar que abre o cofre.
 - **Limite:** o repositório guarda o histórico; quem tem uma cópia da chave antiga do computador ainda abre as versões antigas.
 - **Defeito achado no caminho:** **Incluir** a chave de recuperação em todos os arquivos (§29.2) sempre falhava, com "essa é a chave de recuperação, não a de um computador". Corrigido, com teste.
+
+## 47. A janela mostra o que está fazendo depois da aprovação (issue #41)
+
+> Status: **proposta de 24/12/2026, à espera da aprovação do autor**. Vem do teste da rc.22 (problema 19). Nada foi implementado.
+
+**Problema.** Quem aprova pelo celular não vê a página de aprovação voltar. A janela diz "Operação aberta: usar o EnvGuard no WSL (já aprovada)" e fica parada: a página só se recarrega sozinha nas operações sem o botão **Cancelar essa operação**.
+
+### 47.1 O que muda
+
+- **Durante:** o aviso vira um quadro com o nome da operação, o passo atual e os passos feitos. A página se atualiza sozinha a cada 2 segundos, sem recarregar com um modal aberto ou um campo em foco (como hoje no §29).
+- **Usar no WSL** tem quatro passos: Aprovado no celular · Instalando no Ubuntu · Levando a configuração · Dando acesso e enviando ao repositório.
+- **As outras operações** mostram só "Aprovado. Terminando…": são curtas.
+- **No fim:** o quadro vira o resultado, com o próximo passo ("Abra um terminal novo do Ubuntu e use `envguard` como aqui"). Fica até a pessoa fechar.
+- **Falha:** diz em qual passo parou, o motivo e **Tentar de novo**. Repetir é seguro (T262).
+- **Cancelar** aparece só enquanto espera a aprovação. Depois de aprovada, uma troca no meio não tem o que cancelar. O editor e a exportação, que continuam abertos depois da aprovação, mantêm o botão.
+- Quem espera o celular lê "Aprove no celular", e não "A aprovação abriu numa nova janela".
+
+**Segurança.** Nenhum risco novo: os passos são textos fixos do programa, sem caminho nem valor, e a decisão continua sendo a aprovação.
+
+### 47.2 Testes
+
+- **T284** Aprovada pelo celular, a página se atualiza sozinha e passa pelos passos até o resultado, sem clique.
+- **T285** Falha em cada passo: a página diz qual, e **Tentar de novo** termina.
+- **T286** Depois de aprovada, não há **Cancelar**, menos no editor e na exportação.
+
+### 47.3 Decisão para o autor
+
+112. Tirar o **Cancelar** depois da aprovação: recomendado **sim**, para não deixar o WSL pela metade.
+
+## 48. Desinstalar até o fim (issue #42)
+
+> Status: **proposta de 24/12/2026, à espera da aprovação do autor**. Vem do teste da desinstalação no Windows. Nada foi implementado.
+
+### 48.1 A janela fecha sozinha
+
+A página final diz o que saiu e fecha a janela em 10 segundos, com **Fechar agora**. Se algo não pôde ser removido, a janela não fecha sozinha: a pessoa precisa ler o que falta. No navegador, a página diz que a aba pode ser fechada.
+
+### 48.2 Antes de configurar
+
+- O setup ganha, no rodapé, o link **Desinstalar**.
+- A página lista só o programa, os atalhos e as pastas da janela. Um clique confirma, sem aprovação: ainda não há método, chave nem segredo.
+- **Se houver cofre ou auditoria neste computador**, eles ficam, e a página diz onde estão. Sem a configuração, o EnvGuard não tem como pedir a aprovação que apagá-los exige.
+
+### 48.3 Sem restos no Windows
+
+- **Causa:** a limpeza tenta apagar uma vez, cerca de 10 segundos depois, com o EnvGuard e a janela ainda abertos.
+- **Correção:** um único processo de limpeza, escondido, espera o EnvGuard e a janela desta instalação fecharem e só então apaga. Tenta por até 5 minutos. Leva a lista do que apagar já pronta: `envguard.exe`, `envguardw.exe`, `envguard-janela.exe`, o atalho `eg`, as versões `.old`, o `home.log`, `janela-wsl` e as pastas `janela` e `navegador`. As pastas do EnvGuard só saem se ficarem vazias.
+- **Remover só o programa** mantém os dados e tira também os programas em uso.
+- A outra instalação (principal ou de teste) tem pastas próprias e não é tocada.
+
+### 48.4 Risco e testes
+
+**Risco R54 (a incluir no doc 01) · Desinstalar sem aprovação antes de configurar.** Um programa apaga a configuração e desinstala pela página. Mitigação: por ali saem só o programa e as pastas da janela; cofre, auditoria e chave nunca. **Residual:** um programa com o acesso da pessoa já pode apagar esses arquivos sem o EnvGuard.
+
+- **T287** No fim, a janela fecha sozinha; com algo não removido, fica aberta.
+- **T288** Sem configuração, **Desinstalar** tira o programa e mantém cofre e auditoria, se houver.
+- **T289** No Windows, com o programa e a janela em uso, tudo sai depois que fecham; a outra instalação continua.
+- **T290** A limpeza só apaga os caminhos da lista, com nomes que tenham espaço, acento ou aspas.
+
+### 48.5 Decisões para o autor
+
+113. A janela fecha sozinha em 10 segundos: recomendado **sim**.
+114. Desinstalar antes de configurar sem aprovação, mantendo cofre e auditoria: recomendado **sim**.
