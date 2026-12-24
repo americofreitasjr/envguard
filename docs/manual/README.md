@@ -180,7 +180,7 @@ EnvGuard: abriu no navegador. Ele fecha sozinho às 15:30, pelo botão Fechar o 
 
 Ela fica 30 minutos: o rodapé diz "127.0.0.1 · encerra às HH:MM" e tem o botão **Fechar o EnvGuard**, que não pede aprovação. Encerrar espera o que estiver gravando ou enviando, como fechar a janela, e mostra "O EnvGuard foi encerrada. Para abrir de novo: envguard." O EnvGuard avisa dois minutos antes do fim, e rodar `envguard` de novo traz a página de volta. A página de encerramento diz o prazo real. Num Linux sem área de trabalho (servidor, SSH), o EnvGuard continua presa ao terminal: fechar o terminal a encerra.
 
-**Uma operação por vez.** O EnvGuard faz uma operação que pede aprovação de cada vez. Enquanto uma está aberta (aprovação sem resposta, editor ou exportação), toda página do EnvGuard mostra **Operação aberta**, com o que é (por exemplo, "editar loja-api · .env.enc", "excluir 2 arquivos", "trocar o intervalo sem novo código"), se está esperando a aprovação ou já aprovada, até quando ela se encerra sozinha (no editor, o prazo real, contando o **Mais 10 minutos**), o link **Voltar à operação aberta** e o botão **Cancelar essa operação**. Cancelar encerra a aprovação, o editor ou a exportação sem liberar nem gravar nada. Vale para todas as operações do EnvGuard, inclusive as da Configuração, Atualizar, Excluir, Desinstalar e Regravar.
+**Uma operação por vez.** O EnvGuard faz uma operação que pede aprovação de cada vez. Enquanto uma está aberta (aprovação sem resposta, editor ou exportação), toda página do EnvGuard mostra **Operação aberta**, com o que é (por exemplo, "editar loja-api · .env.enc", "excluir 2 arquivos", "trocar o intervalo sem novo código"), se está esperando a aprovação ou já aprovada, até quando ela se encerra sozinha (no editor, o prazo real, contando o **Mais 10 minutos**), o link **Voltar à operação aberta** e o botão **Cancelar essa operação**. Cancelar encerra a aprovação, o editor ou a exportação sem liberar nem gravar nada. Depois de aprovada, uma operação que está terminando não tem **Cancelar**: a página mostra "Aprovado. Terminando…" (ou os passos, no WSL) e depois o resultado, sozinha. Vale para todas as operações do EnvGuard, inclusive as da Configuração, Atualizar, Excluir, Desinstalar e Regravar.
 
 **Modais.** Os modais (Proteger, Exportar, Excluir, Ligar…) fecham com **Esc**, com um clique fora deles ou no ✕. Ao abrir, o primeiro campo já está em foco, também nos que abrem com a página recarregada (Renomear, Trocar tag, Ligar, Juntar, Adicionar pasta). Um erro num modal mantém o modal aberto, com o que você digitou e o erro dentro dele. Um endereço errado no EnvGuard mostra "Página não encontrada".
 
@@ -518,6 +518,14 @@ Uma pasta não aparece em duas linhas, e valem as recusas do seletor (raiz, past
 ![Usar também no WSL?](img/190-wsl-inicio.png)
 
 - **Antes:** o git do WSL precisa abrir o repositório do cofre (no GitHub, `gh auth login` no terminal do WSL). Se você aprova com o app autenticador, pareie um celular: o código do app vale só no Windows. A tela diz o que falta antes de pedir a aprovação.
+- **Depois de aprovar**, a janela mostra cada passo e se atualiza sozinha. No fim, diz **Pronto** e o que fazer; feche com **Entendi**. Se um passo falhar, ela diz qual e por quê, e **Tentar de novo** continua: o que já foi feito não se perde.
+
+![Passos no WSL](img/199-wsl-passos.png)
+
+![Pronto no WSL](img/200-wsl-pronto.png)
+
+![Falha num passo](img/201-wsl-falhou.png)
+
 - **Mudanças:** parear ou remover um celular, trocar o repositório ou atualizar no Windows vale também no WSL. Se ele não responder, a seção **WSL** mostra **pendente** e **Tentar de novo**.
 - **Desinstalar** no Windows desinstala também no WSL e avisa se algo ficou lá.
 - **Se o WSL já tinha configuração própria**, a troca pede também a aprovação dele.
@@ -566,13 +574,13 @@ Para testar uma versão candidata (RC) sem trocar a instalação que cuida dos s
 No Windows (PowerShell):
 
 ```powershell
-irm https://github.com/americofreitasjr/envguard/releases/latest/download/install-rc.ps1 | iex
+irm https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.ps1 | iex
 ```
 
 No Linux, WSL ou Mac:
 
 ```bash
-curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install-rc.sh | sh
+curl -fsSL https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.sh | sh
 ```
 
 O instalador de teste instala a versão mais nova, contando as RCs.
@@ -777,7 +785,15 @@ Sem repositório privado, a caixa não aparece, e a página diz: "Sem repositór
 
 **Fica com você.** O repositório do cofre é apagado por você, no GitHub (ou onde ele estiver). No Windows com WSL, a página lembra o outro lado: "O EnvGuard do Windows continua instalado e com acesso ao cofre. Para tirar o acesso dele, desinstale por lá, ou use Cofre → Tirar acesso aqui."
 
-No fim, a página de resultado aparece na mesma janela e o EnvGuard encerra. Feito pela janela do EnvGuard, "Remover tudo" termina com "A pasta da janela do EnvGuard sai quando você fechar esta janela.": a pasta está em uso enquanto a janela está aberta e é apagada logo depois que ela fecha. O caminho manual está em [Instalação e desinstalação](../instalacao.md#desinstalação). *(Sem tela neste manual: o binário de teste não estava instalado no lugar padrão.)*
+No fim, a janela diz o que saiu e **fecha sozinha em 10 segundos** (ou em **Fechar agora**). No Windows, o que a própria janela usa (os programas em uso e a pasta da janela) sai logo depois que ela fecha. Se algo não puder ser removido, a janela diz "Quase tudo saiu", lista o que falta e fica aberta até você fechar. O caminho manual está em [Instalação e desinstalação](../instalacao.md#desinstalação).
+
+![Desinstalado](img/202-desinstalado.png)
+
+![Quase tudo saiu](img/203-desinstalado-com-sobra.png)
+
+**Antes de configurar.** Instalou e desistiu? Na primeira tela da configuração, use **Desinstalar**. Sai só o programa, com um clique e sem aprovação. Se houver um cofre ou uma auditoria de uma instalação anterior, eles ficam, e a tela diz onde.
+
+![Desinstalar antes de configurar](img/204-desinstalar-antes.png)
 
 ## 16. Auditoria
 

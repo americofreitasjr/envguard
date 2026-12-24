@@ -201,10 +201,22 @@ type Server struct {
 	// when the home did not start. The page's server stays up for that, a
 	// little after Run returns.
 	Next func(ctx context.Context) string
+	// Uninstall, when set, offers Desinstalar on the first page.
+	Uninstall *Uninstall
 	// Phone, when set, offers the phone as the method, first and
 	// recommended (doc 06 §40.3).
 	Phone *PhoneSetup
 }
+
+// Uninstall is Desinstalar before the setup (doc 06 §48.2): only the program,
+// with one click; View lists what goes and what stays.
+type Uninstall struct {
+	View func() (program, kept []string)
+	Run  func() (left []string, err error)
+}
+
+// uninstallClose is how long its last page stays.
+var uninstallClose = 10 * time.Second
 
 // PhoneSetup is what the setup needs to pair the phone (doc 06 §40.3).
 type PhoneSetup struct {
@@ -247,6 +259,9 @@ const (
 	stPhoneQR  state = "celular-qr"
 	stRecovery state = "recovery"
 	stDone     state = "done"
+	// Desinstalar before the setup (doc 06 §48.2).
+	stRemove  state = "desinstalar"
+	stRemoved state = "desinstalado"
 )
 
 type pageData struct {
@@ -287,9 +302,15 @@ type pageData struct {
 	// NewURL is what was typed in it.
 	NewRepo bool
 	NewURL  string
+	// Desinstalar: what goes, what stays, what was left.
+	CanRemove           bool
+	Program, Kept, Left []string
+	InWindow            bool
+	CloseIn             int
 }
 
 type session struct {
+	left     []string // what Desinstalar could not remove
 	mu       sync.Mutex
 	touched  time.Time // last action on the page: the time limit counts from it
 	state    state
@@ -440,7 +461,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", csp)
 	}
-	render := func(w http.ResponseWriter) {
+	render := func(w http.ResponseWriter, r *http.Request) {
 		d := pageData{
 			Base: base, Csrf: csrf, State: sess.state,
 			GoogleOK: provider != nil, GoogleReason: googleReason,
@@ -463,6 +484,13 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		if d.Name == "" {
 			d.Name = s.Hostname
+		}
+		if d.CanRemove = s.Uninstall != nil; d.CanRemove {
+			d.Left, d.CloseIn = sess.left, int(uninstallClose/time.Second)
+			d.InWindow = appwindow.InWindow(r)
+			if sess.state == stRemove || sess.state == stRemoved {
+				d.Program, d.Kept = s.Uninstall.View()
+			}
 		}
 		sess.errMsg, sess.notice = "", ""
 		switch sess.result.Method {
@@ -512,7 +540,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		sess.mu.Lock()
 		defer sess.mu.Unlock()
 		sess.touched = time.Now()
-		render(w)
+		render(w, r)
 		if sess.state == stDone {
 			finish(nil)
 		}
@@ -557,6 +585,49 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	}
 	handlePost := func(action string, fn func(w http.ResponseWriter, r *http.Request)) {
 		handlePostKeeping(action, "", func(w http.ResponseWriter, r *http.Request, _ []byte) { fn(w, r) })
+	}
+	if s.Uninstall != nil {
+		handlePost("desinstalar", func(w http.ResponseWriter, r *http.Request) {
+			if sess.state == stChoose {
+				sess.state = stRemove
+			}
+			back(w, r)
+		})
+		handlePost("desinstalar/voltar", func(w http.ResponseWriter, r *http.Request) {
+			if sess.state == stRemove {
+				sess.state = stChoose
+			}
+			back(w, r)
+		})
+		handlePost("desinstalar/remover", func(w http.ResponseWriter, r *http.Request) {
+			if sess.state != stRemove {
+				back(w, r)
+				return
+			}
+			left, err := s.Uninstall.Run()
+			if err != nil {
+				sess.errMsg = err.Error()
+				back(w, r)
+				return
+			}
+			sess.state, sess.left = stRemoved, left
+			if len(left) == 0 {
+				time.AfterFunc(uninstallClose, func() {
+					sess.mu.Lock()
+					defer sess.mu.Unlock()
+					finish(ErrUninstalled)
+				})
+			}
+			back(w, r)
+		})
+		handlePost("desinstalar/fechar", func(w http.ResponseWriter, r *http.Request) {
+			if sess.state != stRemoved {
+				back(w, r)
+				return
+			}
+			writeSimple(w, "EnvGuard fechado", "Pode fechar esta janela.")
+			finish(ErrUninstalled)
+		})
 	}
 
 	handlePost("choose", func(w http.ResponseWriter, r *http.Request) {
@@ -1092,7 +1163,9 @@ wait:
 
 var (
 	errCanceled = errors.New("configuração cancelada")
-	ErrExpired  = errors.New("a página de configuração expirou")
+	// ErrUninstalled: Desinstalar removed the program instead.
+	ErrUninstalled = errors.New("o EnvGuard foi desinstalado")
+	ErrExpired     = errors.New("a página de configuração expirou")
 	// ErrAlreadyOpen: another setup of this installation is open; its page
 	// was opened again and nothing was done here.
 	ErrAlreadyOpen = errors.New("a configuração já está aberta em outra janela")

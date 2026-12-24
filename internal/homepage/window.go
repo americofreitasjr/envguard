@@ -2,6 +2,7 @@ package homepage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -63,6 +64,7 @@ type Window struct {
 	until  time.Time
 	ctx    context.Context
 	cancel context.CancelFunc
+	step   int // the step of opKind.flow being done; 0: not approved yet
 }
 
 func newWindow(back string) *Window {
@@ -99,6 +101,24 @@ func (w *Window) deadline() time.Time {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.until
+}
+
+// Step tells the home which step of the operation is being done, after the
+// approval (doc 06 §47): an index of opFlow.Steps, from 1. Nil-safe.
+func (w *Window) Step(n int) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.step = n
+	w.mu.Unlock()
+}
+
+// StepNow is the step told last; 0: not approved yet.
+func (w *Window) StepNow() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.step
 }
 
 // last is the last page handed to the home's window, if any.
@@ -213,6 +233,7 @@ type handedAction struct {
 	// approvedAt is when the home first saw the approval decided.
 	approvedAt time.Time
 	kind       string        // opKind.kind
+	flow       *opFlow       // opKind.flow
 	backWait   time.Duration // opKind.back
 }
 
@@ -233,7 +254,7 @@ type actionResult struct {
 // the loan ends and a page handed meanwhile opens in a window of its own,
 // so that the approval is never lost.
 func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, op opKind, fn func(win *Window) (string, error)) (string, error) {
-	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind, backWait: op.back}
+	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind, backWait: op.back, flow: op.flow}
 	wait := approvalWait
 	if op.wait > 0 {
 		wait = op.wait
@@ -243,7 +264,11 @@ func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, la
 		h.win.stop()
 		s.mu.Lock()
 		h.msg, h.err = msg, err
-		if !h.cancelled {
+		if step := h.win.StepNow(); h.flow != nil && step > 0 {
+			// Approved and tried: the card says how it ended (doc 06 §47).
+			s.ended = h.flow.end(step, err)
+			h.msg, h.err = "", nil
+		} else if !h.cancelled {
 			s.result = &actionResult{msg: msg, err: err, what: op.what}
 		}
 		s.mu.Unlock()
@@ -336,6 +361,9 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 			if h.backWait > wait {
 				wait = h.backWait
 			}
+			if h.flow != nil {
+				wait = min(wait, flowWait) // the page of the home shows the steps
+			}
 			select {
 			case u := <-h.win.urls:
 				s.writeGo(r.Context(), w, h.win, u)
@@ -349,11 +377,7 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 					s.writeGo(r.Context(), w, h.win, u)
 					return
 				}
-				s.mu.Lock()
-				if s.result == nil {
-					s.result = &actionResult{msg: laterText}
-				}
-				s.mu.Unlock()
+				// Still going: the notice on the page says so and follows it.
 			}
 		}
 		if next, _ := s.nextURL(); next != "" {
@@ -408,9 +432,64 @@ type opKind struct {
 	// kind is "editar" or "exportar": what "Cancelar essa operação" says
 	// once the approval was given (achados novos 5 e 22).
 	kind string
+	// flow is what the home shows while the approved operation goes on.
+	flow *opFlow
 	// wait and back replace approvalWait and backWait when longer (Atualizar).
 	wait, back time.Duration
 }
+
+// opFlow is an operation that takes a while after the approval (doc 06 §47):
+// the home shows its steps and, at the end, a card that stays until closed.
+type opFlow struct {
+	Title, Hint string
+	Steps       []string // Steps[0] is the approval; Window.Step tells the current
+	Done        endedView
+	FailTitle   string
+	FailText    string
+	// Tentar de novo posts Field=Value to Action (under the home's base).
+	Action, Field, Value string
+}
+
+// stepView is one line of the steps: State is "ok", "now", "bad" or "".
+type stepView struct{ Text, State string }
+
+// endedView is how an operation with steps ended, kept until Entendi or
+// another operation.
+type endedView struct {
+	Failed               bool
+	Title, Text, Cmd     string
+	Steps                []stepView
+	Action, Field, Value string
+}
+
+// at is the steps with the one being done (or that failed).
+func (f *opFlow) at(step int, state string) []stepView {
+	out := make([]stepView, len(f.Steps))
+	for i, t := range f.Steps {
+		out[i].Text = t
+		if i < step {
+			out[i].State = "ok"
+		} else if i == step {
+			out[i].State = state
+		}
+	}
+	return out
+}
+
+func (f *opFlow) end(step int, err error) *endedView {
+	if err == nil {
+		v := f.Done
+		return &v
+	}
+	v := &endedView{Failed: true, Title: f.FailTitle, Text: f.FailText, Steps: f.at(step, "bad"), Action: f.Action, Field: f.Field, Value: f.Value}
+	if step < len(v.Steps) {
+		v.Steps[step].Text += ": " + sentenceOf(err.Error())
+	}
+	return v
+}
+
+// flowWait is backWait for an operation with steps.
+var flowWait = 1500 * time.Millisecond
 
 // openOp is the operation that holds the home.
 type openOp struct {
@@ -427,7 +506,17 @@ type opView struct {
 	Until     string // "15:04": when it closes by itself, at the latest
 	URL       string // "Voltar à operação aberta"
 	CanCancel bool
+	// Working: approved and still going, with nothing for the person to do
+	// (doc 06 §47): the steps, when the operation has them.
+	Working     bool
+	Title, Hint string
+	Steps       []stepView
+	Watch       bool // the page reloads by itself
 }
+
+// stuckAfter is when Cancelar comes back to an approved operation that did
+// not end: the home is never held for good.
+var stuckAfter = 10 * time.Minute
 
 // startOp runs fn in the background, one action at a time. A cancelled
 // operation that is still ending no longer holds the home.
@@ -439,7 +528,7 @@ func (s *Server) startOp(what string, h *handedAction, fn func()) error {
 	}
 	s.opSeq++
 	op := &openOp{id: s.opSeq, what: what, since: time.Now(), h: h}
-	s.busy, s.cur = true, op
+	s.busy, s.cur, s.ended = true, op, nil
 	s.actions.Add(1)
 	go func() {
 		defer func() {
@@ -486,6 +575,10 @@ func (s *Server) openView(ctx context.Context) *opView {
 	}
 	v := &opView{What: op.what, State: "esperando a aprovação"}
 	until := op.since.Add(approvalLimit)
+	v.Watch = true
+	if s.status().PhoneOnly {
+		v.State = waitingPhone
+	}
 	if h == nil {
 		v.Until = until.Format("15:04")
 		return v
@@ -505,6 +598,7 @@ func (s *Server) openView(ctx context.Context) *opView {
 			s.mu.Unlock()
 		}
 		if h.cont {
+			v.Watch = false // the editor or the export page is the one in use
 			v.URL = strings.TrimSuffix(page, "/a/"+id) + "/e/" + id
 			until = approvedAt.Add(continuationLimit)
 			if d := h.win.deadline(); !d.IsZero() {
@@ -512,6 +606,10 @@ func (s *Server) openView(ctx context.Context) *opView {
 			}
 		} else {
 			until = time.Time{} // ending: nothing to go back to
+			v.Working, v.CanCancel = true, time.Since(approvedAt) > stuckAfter
+			if f := h.flow; f != nil {
+				v.Title, v.Hint, v.Steps = f.Title, f.Hint, f.at(max(h.win.StepNow(), 1), "now")
+			}
 		}
 	} else if page != "" {
 		v.URL = page
@@ -554,9 +652,6 @@ func approvalID(page string) (string, bool) {
 func (s *Server) cancelOp(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	op := s.cur
-	if op != nil && op.h != nil {
-		op.h.cancelled = true
-	}
 	s.mu.Unlock()
 	if op == nil {
 		return "Nenhuma operação estava aberta.", nil
@@ -569,13 +664,21 @@ func (s *Server) cancelOp(ctx context.Context) (string, error) {
 	// downloaded (export): the notice says what ending it does, and not
 	// that nothing was released (achados novos 5 e 22).
 	s.mu.Lock()
-	approved := !h.approvedAt.IsZero()
+	approved, since := !h.approvedAt.IsZero(), h.approvedAt
 	s.mu.Unlock()
 	if page := h.win.lastPage(); !approved && page != "" {
 		if _, ok := approvalID(page); ok && !notify.Waiting(ctx, page) {
-			approved = true
+			approved, since = true, time.Now()
 		}
 	}
+	// Approved: a change is under way, and stopping it in the middle would
+	// leave it half done (doc 06 §47.1).
+	if approved && !h.cont && time.Since(since) <= stuckAfter {
+		return "", errApproved
+	}
+	s.mu.Lock()
+	h.cancelled = true
+	s.mu.Unlock()
 	h.win.end()
 	ended := true
 	select {
@@ -596,6 +699,11 @@ func (s *Server) cancelOp(ctx context.Context) (string, error) {
 	}
 	return cancelledText(approved, h.kind), nil
 }
+
+var errApproved = errors.New("Essa operação já foi aprovada e está terminando. Espere um pouco: esta página mostra o resultado.")
+
+// waitingPhone is the state of an operation when only the phone approves.
+const waitingPhone = "esperando você aprovar no celular"
 
 // cancelledText is the notice after "Cancelar essa operação".
 func cancelledText(approved bool, kind string) string {

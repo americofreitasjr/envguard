@@ -504,13 +504,16 @@ func (a *App) annexWSL(distro string) (int, error) {
 
 // annexDo runs after the approval; every step may be repeated.
 func (a *App) annexDo(x *annexer, distro, version string, req *request.Request) (string, error) {
+	a.lend.step(1)
 	if err := a.wslInstall(x, distro, version); err != nil {
 		return "", err
 	}
+	a.lend.step(2)
 	e, err := a.annexSend(x, distro)
 	if err != nil {
 		return "", err
 	}
+	a.lend.step(3)
 	// The access, only now that the key exists there (T262).
 	if err := a.grantApproved(e.Recipient, req); err != nil {
 		return "", err

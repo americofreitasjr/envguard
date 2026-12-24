@@ -2,6 +2,26 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.23 — 24/12/2026
+
+### O que mudou
+
+#### Novidades
+* **A janela mostra o que está fazendo.** Depois de aprovar **Usar também no WSL?**, a janela mostra cada passo, avisa sozinha quando termina e diz como usar. Se um passo falhar, ela diz qual e oferece **Tentar de novo** (doc 06 §47).
+* **Desinstalar antes de configurar.** A primeira tela da configuração tem **Desinstalar**: sai só o programa, com um clique. Um cofre de antes fica (doc 06 §48).
+* **Versão de teste na página.** O site mostra como instalar a versão de teste ao lado da principal.
+
+#### Correções
+* No fim da desinstalação, a janela fecha sozinha em 10 segundos. Se algo não puder ser removido, ela fica aberta e lista o que falta.
+* No Windows, a desinstalação não deixa mais programas e pastas do EnvGuard para trás.
+* Uma operação já aprovada não oferece mais **Cancelar**, para não parar no meio. O editor e a exportação continuam com ele.
+* O link do instalador de teste no manual funciona.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.22. Para testar, prefira a instalação de teste.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.23
+
 ## v0.5.0-rc.22 — 24/12/2026
 
 ### O que mudou

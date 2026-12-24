@@ -45,6 +45,15 @@ func (l *homeLend) setResult(msg string) {
 	l.mu.Unlock()
 }
 
+// step tells the home which step of an approved operation is being done (doc
+// 06 §47). Nil-safe.
+func (l *homeLend) step(n int) {
+	if l == nil {
+		return
+	}
+	l.win.Step(n)
+}
+
 // noteDenied records a denied approval, for the home's result. Nil-safe.
 func (l *homeLend) noteDenied(reason string) {
 	if l == nil {

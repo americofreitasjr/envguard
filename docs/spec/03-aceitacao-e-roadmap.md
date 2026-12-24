@@ -369,6 +369,13 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T281 | Cada pareamento tem o seu usuário na passkey; o celular pareado antes ainda aprova; o app reconhece só as chaves da oferta (doc 06 §46) | implementado (24/12/2026) |
 | T282 | O nome da passkey no celular tem o computador e a data (doc 06 §46) | implementado (24/12/2026) |
 | T283 | O WSL recebe o celular novo sem outra aprovação; sem resposta, fica pendente e recebe depois (doc 06 §46) | implementado (24/12/2026) |
+| T284 | Aprovada pelo celular, a página passa sozinha pelos passos até o resultado, que fica até **Entendi** (doc 06 §47) | implementado (24/12/2026) |
+| T285 | Falha em cada passo: a página diz qual e por quê, e **Tentar de novo** termina (doc 06 §47) | implementado (24/12/2026) |
+| T286 | Depois de aprovada, não há **Cancelar**, nem pelo endereço, menos no editor e na exportação (doc 06 §47) | implementado (24/12/2026) |
+| T287 | No fim da desinstalação a janela fecha sozinha; com algo não removido, fica aberta com a lista (doc 06 §48) | implementado (24/12/2026) |
+| T288 | Sem configuração, **Desinstalar** tira o programa e mantém cofre e auditoria; com configuração, mesmo ilegível, é recusado (doc 06 §48) | implementado (24/12/2026) |
+| T289 | No Windows, com o programa em uso, tudo sai depois que ele fecha; a outra instalação continua (doc 06 §48) | implementado (24/12/2026) |
+| T290 | A limpeza só apaga os caminhos da lista; nomes com espaço, acento ou aspas não viram comando (doc 06 §48) | implementado (24/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

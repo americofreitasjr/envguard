@@ -98,6 +98,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 @media (max-width: 900px) { .where { margin:0; padding:0 8px 0 0; } }
 .opbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; } .opbar .grow { flex:1 1 260px; min-width:0; }
 .opbar form { margin:0; }
+.opcard { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin:0 0 18px; } .opcard.ok { background:#ecfdf5; border-color:#a7f3d0; } .opcard.bad { background:#fff1f2; border-color:#fecdd3; }
+.opcard h2 { margin:0 0 4px; font-size:16px; } .opcard p { margin:0; } .opcard .actions { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; } .opcard form { margin:0; }
+.steps { list-style:none; margin:8px 0; padding:0; } .steps li { display:flex; gap:10px; align-items:center; padding:6px 0; color:#64748b; } .steps li.ok,.steps li.now { color:#0f172a; } .steps li.now,.steps li.bad { font-weight:600; } .steps li.bad { color:#b91c1c; }
+.steps .mk { flex:none; width:20px; height:20px; border:2px solid #cbd5e1; border-radius:50%; display:grid; place-items:center; font-size:12px; color:#fff; } .steps .ok .mk { background:#0f766e; border-color:#0f766e; } .steps .bad .mk { background:#b91c1c; border-color:#b91c1c; }
+.steps .now .mk { border-color:#0f766e; border-right-color:transparent; animation:eg-spin .8s linear infinite; } @media (prefers-reduced-motion:reduce) { .steps .now .mk { animation:none; } }
 .crow div div { overflow-wrap:anywhere; }
 @media (max-width: 760px) {
   table.stack { display:block; border:0; background:transparent; overflow:visible; }
@@ -162,9 +167,13 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="foot">{{if .InWindow}}Fechar esta janela fecha o EnvGuard{{else if .NoTerminal}}127.0.0.1 · encerra às {{.Expires}}{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal fecha o EnvGuard{{end}}{{if .Nav}}<form method="post" action="{{.Base}}/encerrar" style="margin-top:6px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Fechar o EnvGuard</button></form>{{end}}</div>
 </aside>
 <main>
-{{with .Open}}<div class="alert opbar" role="status"{{if not .CanCancel}} data-eg="acompanhar"{{end}}><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if and (not .CanCancel) (eq .State "esperando a aprovação")}} Aprove ou negue na janela dela{{if not .URL}}; se ela foi fechada, espere a operação se encerrar{{end}}.{{end}}</div>
+{{with .Ended}}<div class="opcard {{if .Failed}}bad{{else}}ok{{end}}" role="status"><h2>{{.Title}}</h2>{{if .Steps}}{{template "passos" .Steps}}{{end}}<p>{{.Text}}</p>{{if .Cmd}}<pre>{{.Cmd}}</pre>{{end}}
+<div class="actions"><form method="post" action="{{$.Base}}/operacao/entendi"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><button class="btn" type="submit">{{if .Failed}}Agora não{{else}}Entendi{{end}}</button></form>{{if .Failed}}<form method="post" action="{{$.Base}}{{.Action}}"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="{{.Field}}" value="{{.Value}}"><button class="btn primary" type="submit">Tentar de novo</button></form>{{end}}</div></div>{{end}}
+{{with .Open}}{{if and .Working .Steps (not .CanCancel)}}<div class="opcard" role="status" data-eg="acompanhar" data-espera="2000"><h2>{{.Title}}</h2><p class="sub">{{.Hint}}</p>{{template "passos" .Steps}}</div>
+{{else if and .Working (not .CanCancel)}}<div class="alert opbar" role="status" data-eg="acompanhar" data-espera="2000"><div class="grow"><b>Aprovado{{if .What}}: {{.What}}{{end}}.</b> Terminando… O resultado aparece aqui.</div></div>
+{{else}}<div class="alert opbar" role="status"{{if .Watch}} data-eg="acompanhar"{{end}}><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if and (not .CanCancel) (eq .State "esperando a aprovação")}} Aprove ou negue na janela dela{{if not .URL}}; se ela foi fechada, espere a operação se encerrar{{end}}.{{end}}</div>
 {{if .URL}}<a class="btn primary" href="{{.URL}}">Voltar à operação aberta</a>{{end}}
-{{if .CanCancel}}<form method="post" action="{{$.Base}}/operacao/cancelar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><button class="btn" type="submit">Cancelar essa operação</button></form>{{end}}</div>{{end}}
+{{if .CanCancel}}<form method="post" action="{{$.Base}}/operacao/cancelar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><button class="btn" type="submit">Cancelar essa operação</button></form>{{end}}</div>{{end}}{{end}}
 {{if eq .Page "inicio"}}
 <h1>Início</h1>
 <p class="sub">O que falta para os seus segredos ficarem seguros neste computador. Nada aqui libera valores.</p>
@@ -703,7 +712,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else if eq .Page "encerrada"}}
 <div class="ended-page"><h1>O EnvGuard foi fechado</h1><p>Para abrir de novo: <code>{{cmd}}</code>.</p><p class="sub">{{if .InWindow}}Pode fechar esta janela.{{else}}Pode fechar esta aba.{{end}}</p></div>
 {{else if eq .Page "fim"}}
-<div class="ended-page"><h1>Desinstalado</h1><p>{{.Done}}</p><p class="sub">Esta página sai do ar em seguida. {{if .InWindow}}Pode fechar esta janela.{{else}}Pode fechar esta aba.{{end}}</p></div>
+<div class="ended-page"><h1>{{if .Left}}Quase tudo saiu{{else}}Desinstalado{{end}}</h1><p>{{.Done}}</p>
+{{if .Left}}<p>Não foi possível remover:</p><ul style="list-style:none;padding:0">{{range .Left}}<li><code>{{.}}</code></li>{{end}}</ul><p class="sub">Apague você esses itens. Esta página fica aberta até você fechar.</p>
+{{else if .InWindow}}<p class="sub">Esta janela fecha sozinha em <span data-eg="fechar-em" data-segundos="{{.CloseIn}}">{{.CloseIn}}</span> s.</p>
+{{else}}<p class="sub">Pode fechar esta aba.</p>{{end}}
+<form method="post" action="{{.Base}}/encerrar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">{{if .Left}}Fechar{{else}}Fechar agora{{end}}</button></form></div>
 {{end}}
 </main>
 </div>
@@ -713,6 +726,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </body>
 </html>
 
+{{define "passos"}}<ol class="steps">{{range .}}<li class="{{.State}}"{{if eq .State "now"}} aria-current="step"{{end}}><span class="mk" aria-hidden="true">{{if eq .State "ok"}}✓{{else if eq .State "bad"}}!{{end}}</span><span>{{.Text}}{{if eq .State "now"}}…{{end}}</span></li>{{end}}</ol>{{end}}
 {{define "conectar"}}<div class="modal{{if eq .Reopen "conectar"}} open{{end}}" id="conectar" role="dialog" aria-labelledby="conectar-t"><div class="box">
 <div class="top"><div><h2 id="conectar-t">{{if .Status.VaultRemote}}Trocar o repositório do cofre{{else}}Conectar o repositório do cofre{{end}}</h2><p>Crie um repositório vazio e <b>privado</b>, só para o cofre, e cole o endereço. Pede {{.AuthAsk}}.</p></div><a class="x" href="{{if eq .Reopen "conectar"}}{{.Base}}/{{.ConnectPage}}{{else}}#{{end}}" aria-label="Fechar">✕</a></div>
 {{if eq .Reopen "conectar"}}{{if .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{else if .Notice}}<div class="ok-msg" style="margin:0">{{.Notice}}</div>{{end}}{{end}}

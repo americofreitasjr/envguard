@@ -372,7 +372,8 @@ type Server struct {
 	Uninstall      func(roots []string) UninstallView
 	UninstallRun   func(w *Window, all, revoke bool) error // nil and not Uninstalled: denied
 	RemoveHook     func(dir string) error
-	Uninstalled    func() string // non-empty once uninstalled: every page shows it
+	UninstallLeft  func() []string // what could not be removed; the window then stays
+	Uninstalled    func() string   // non-empty once uninstalled: every page shows it
 	// Registry is the project registry of the vault (doc 06 §24); the others
 	// change it: no approval (they reveal no value), except Resign, which
 	// asks for the code or the login in the home's window.
@@ -513,6 +514,8 @@ type Server struct {
 	backURL string
 	handed  *handedAction
 	result  *actionResult
+	endOnce sync.Once
+	ended   *endedView // how the last operation with steps ended (doc 06 §47)
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
 	// syncFail is the error of the last Sincronizar, until one works.
@@ -685,7 +688,12 @@ type pageData struct {
 	// every page with "Voltar à operação aberta" and "Cancelar essa operação";
 	// Here is this page, where the cancel goes back to.
 	Open *opView
-	Here string
+	// Left and CloseIn are of the page that ends Desinstalar.
+	Left    []string
+	CloseIn int
+	// Ended is the card of an operation with steps that ended.
+	Ended *endedView
+	Here  string
 	// Reopen names the modal reopened after an error, with what was typed
 	// (RemoteURL, GrantKey and GrantName, LinkOther, UninstallForm).
 	Reopen    string
@@ -1184,7 +1192,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", errNotFound
 		}
 		distro := r.PostFormValue("distro")
-		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "usar o EnvGuard no WSL"}, func(win *Window) (string, error) {
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela (pede "+authAsk(s.status())+").", opKind{what: "usar o EnvGuard no WSL", flow: wslFlow(distro, s.status())}, func(win *Window) (string, error) {
 			return s.WSLUse(win, distro)
 		})
 	}))
@@ -1394,6 +1402,18 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.quit = make(chan struct{})
 	mux.HandleFunc(base+"/encerrar", s.quitHome(host, base))
+	mux.HandleFunc(base+"/operacao/entendi", func(w http.ResponseWriter, r *http.Request) {
+		page := r.PostFormValue("pagina")
+		if !containsString(homePages, page) {
+			page = ""
+		}
+		s.action(host, base, page, func(*http.Request) (string, error) {
+			s.mu.Lock()
+			s.ended = nil
+			s.mu.Unlock()
+			return "", nil
+		})(w, r)
+	})
 	mux.HandleFunc(base+"/operacao/cancelar", func(w http.ResponseWriter, r *http.Request) {
 		// Back to the page where the notice was clicked (a known page only).
 		page := r.PostFormValue("pagina")
@@ -1576,13 +1596,34 @@ var errNotFound = fmt.Errorf("ação indisponível")
 // reloads says whether the page d reloads by itself (data-eg="acompanhar"
 // in the template).
 func reloads(d *pageData) bool {
-	if d.Open != nil && !d.Open.CanCancel {
+	if d.Open != nil && d.Open.Watch {
 		return true
 	}
 	if d.Page != "cofre" {
 		return false
 	}
 	return (d.Wait != nil && d.Wait.Waiting) || d.Vault.Sending || d.Vault.Checking
+}
+
+// uninstallClose is how long the page that ends Desinstalar stays.
+var uninstallClose = 10 * time.Second
+
+// wslFlow is what the home shows while the WSL is being set up (doc 06 §47).
+func wslFlow(distro string, st Status) *opFlow {
+	approved := "Aprovado"
+	if st.PhoneOnly {
+		approved = "Aprovado no celular"
+	}
+	return &opFlow{
+		Title: "Usando o EnvGuard no " + distro,
+		Hint:  "Pode levar um minuto. Esta página avisa quando terminar.",
+		Steps: []string{approved, "Instalando no " + distro, "Levando a configuração", "Dando acesso e enviando ao repositório"},
+		Done: endedView{Title: "Pronto: o EnvGuard já funciona no " + distro, Text: "Abra um terminal novo do " + distro + " e use como aqui:",
+			Cmd: instance.Command() + " run -- npm run dev"},
+		FailTitle: "O " + distro + " ainda não está pronto",
+		FailText:  "Seus segredos continuam como estavam. Tente de novo: o que já foi feito não se perde.",
+		Action:    "/wsl/usar", Field: "distro", Value: distro,
+	}
 }
 
 // inHome says where to go in the words of the home: the messages of the
@@ -2050,6 +2091,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Open = s.openView(r.Context())
 	}
 	s.mu.Lock()
+	d.Ended = s.ended
 	taken := s.result
 	if res := s.result; res != nil {
 		s.result = nil
@@ -2084,6 +2126,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	if s.Uninstalled != nil {
 		if msg := s.Uninstalled(); msg != "" {
 			d.Page, d.Title, d.Done, d.Nav = "fim", "Desinstalado", msg, nil
+			if s.UninstallLeft != nil {
+				d.Left = s.UninstallLeft()
+			}
+			if d.CloseIn = int(uninstallClose / time.Second); len(d.Left) == 0 && s.quit != nil {
+				// Shown: EnvGuard closes, and its window with it (doc 06 §48.1).
+				s.endOnce.Do(func() {
+					time.AfterFunc(uninstallClose, func() { s.quitOnce.Do(func() { close(s.quit) }) })
+				})
+			}
 			return d
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
@@ -72,7 +73,9 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		}
 	}
 	var dev *keystore.Device
+	un := newHomeUninstall(a)
 	srv := &setup.Server{
+		Uninstall:    &setup.Uninstall{View: un.setupView, Run: un.setupRun},
 		ClientID:     DefaultClientID,
 		ClientSecret: DefaultClientSecret,
 		OpenBrowser:  open,
@@ -183,6 +186,10 @@ func (a *App) setupWebHere(path string, detached bool) int {
 	stop()
 	if err != nil {
 		switch {
+		case errors.Is(err, setup.ErrUninstalled):
+			fmt.Fprintln(stderr, "O EnvGuard foi removido deste computador.")
+			un.finishProfile(15 * time.Second)
+			return 0
 		case setup.IsCanceled(err):
 			fmt.Fprintln(stderr, "Configuração cancelada; nada foi salvo.")
 			return 1

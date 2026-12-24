@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -49,6 +49,7 @@ type homeUninstall struct {
 	// Desinstalar ran from the window itself: it goes when the window closes
 	// (item 13 do reteste).
 	profileLater string
+	left         []string // what could not be removed
 	// clearProfile is appwindow.Clear (tests replace it).
 	clearProfile func() error
 }
@@ -329,6 +330,7 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
 	}
 	var removed, failed []string
+	var clean cleanup
 	rm := func(p string, dir bool) {
 		var err error
 		if dir {
@@ -386,62 +388,25 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 				u.mu.Lock()
 				u.profileLater = p
 				u.mu.Unlock()
+				if runtime.GOOS == "windows" {
+					clean.addWindow(p)
+				}
 			default:
 				failed = append(failed, p)
 			}
 		}
 	}
-	for _, s := range shortcuts() {
-		rm(s, false)
-	}
-	reg := noticeRegistrationFor()
-	for _, p := range reg.files {
-		rm(p, false)
-	}
-	if reg.remove != nil {
-		if err := reg.remove(); err != nil {
-			failed = append(failed, reg.what)
-		} else {
-			removed = append(removed, reg.what)
-		}
-	}
-	exe, err := u.exe()
-	if err == nil {
-		// Both executables on Windows: envguard.exe and envguardw.exe (doc 06 §27.6).
-		for _, p := range programFiles(exe) {
-			if old := oldExecutable(p); fileExists(old) {
-				rm(old, false)
-			}
-			if err := os.Remove(p); err == nil || os.IsNotExist(err) {
-				removed = append(removed, p)
-			} else if runtime.GOOS == "windows" {
-				// The running executable cannot be deleted: delete it after the home closes.
-				deleteAfterHome(p)
-				removed = append(removed, p)
-			} else {
-				failed = append(failed, p)
-			}
-		}
-	}
-	if err == nil && runtime.GOOS != "windows" {
-		// The PATH line of install.sh (doc 06 §30.2), only this
-		// installation's and only if no EnvGuard is left in that folder.
-		for _, rc := range removePathLines(filepath.Dir(exe), instance.Display()) {
-			removed = append(removed, rc+" (linha do PATH; cópia do arquivo antes em "+rc+rcBackupSuffix+")")
-		}
-	}
-	for _, p := range removed {
-		fmt.Fprintf(stderr, "EnvGuard: removido %s\n", p)
-	}
-	for _, p := range failed {
-		fmt.Fprintf(stderr, "EnvGuard: não foi possível remover %s\n", p)
-	}
+	r := &removal{removed: removed, failed: failed, clean: clean}
+	u.removeProgram(r)
+	r.report(stderr)
 	if all {
-		// Last, so the lines above still go to home.log: the log of the home
-		// apart from the terminal and the key of home --fechar (doc 06
-		// §27.12), with the folder of the audit if it is left empty.
-		u.removeHomeFiles()
+		// Last, so the lines above still go to home.log. The log of the home apart from the terminal and the key of home
+		// --fechar (doc 06 §27.12), with the folder of the audit if it is
+		// left empty.
+		u.removeHomeFiles(r)
 	}
+	r.finish()
+	failed = r.failed
 	msg := "O EnvGuard foi removido deste computador."
 	switch {
 	case !all && rv != nil:
@@ -450,20 +415,174 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 		msg = "O programa foi removido. A chave deste computador, o cofre e a auditoria continuam; reinstalar continua de onde parou."
 	}
 	msg += wslNote
-	if len(failed) > 0 {
-		msg += " Não foi possível remover: " + strings.Join(failed, "; ") + "."
-	}
 	u.mu.Lock()
-	if u.profileLater != "" {
-		msg += " A pasta da janela do EnvGuard sai quando você fechar esta janela."
+	if u.profileLater != "" || r.clean.pending() {
+		msg += " O que esta janela ainda usa sai quando ela fechar."
 	}
-	u.done = msg
+	u.done, u.left = msg, failed
 	u.mu.Unlock()
-	go func() {
-		time.Sleep(time.Minute)
-		u.once.Do(func() { close(u.stopped) })
-	}()
+	if len(failed) == 0 {
+		// The page closes it before (doc 06 §48.1); this is for a page
+		// that never showed. With something left, it stays to be read.
+		go func() {
+			time.Sleep(time.Minute)
+			u.once.Do(func() { close(u.stopped) })
+		}()
+	}
 	return nil
+}
+
+// leftovers is what could not be removed, listed on the last page.
+func (u *homeUninstall) leftovers() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]string(nil), u.left...)
+}
+
+// removal is what a removal did and what goes after EnvGuard closes.
+type removal struct {
+	removed, failed []string
+	clean           cleanup
+}
+
+// file removes p. In use on Windows, it goes after EnvGuard closes.
+func (r *removal) file(p string) {
+	err := os.Remove(p)
+	switch {
+	case err == nil || os.IsNotExist(err):
+		r.removed = append(r.removed, p)
+	case runtime.GOOS == "windows":
+		r.clean.Files = append(r.clean.Files, p)
+	default:
+		r.failed = append(r.failed, p)
+	}
+}
+
+// addWindow adds the window's browser folder at p and the window program's
+// folder next to it.
+func (c *cleanup) addWindow(p string) {
+	c.Dirs = append(c.Dirs, p, filepath.Join(filepath.Dir(p), "janela"))
+	c.Empty = append(c.Empty, filepath.Dir(p))
+}
+
+// removeProgram removes this installation's shortcuts, notices, executables
+// and PATH line.
+func (u *homeUninstall) removeProgram(r *removal) {
+	for _, s := range shortcuts() {
+		r.file(s)
+	}
+	reg := noticeRegistrationFor()
+	for _, p := range reg.files {
+		r.file(p)
+	}
+	if reg.remove != nil {
+		if err := reg.remove(); err != nil {
+			r.failed = append(r.failed, reg.what)
+		} else {
+			r.removed = append(r.removed, reg.what)
+		}
+	}
+	exe, err := u.exe()
+	if err != nil {
+		return
+	}
+	// Both executables on Windows: envguard.exe and envguardw.exe (doc 06 §27.6).
+	for _, p := range programFiles(exe) {
+		if old := oldExecutable(p); fileExists(old) {
+			r.file(old)
+		}
+		r.file(p)
+	}
+	if runtime.GOOS == "windows" {
+		r.clean.Empty = append(r.clean.Empty, filepath.Dir(exe))
+		return
+	}
+	// The PATH line of install.sh (doc 06 §30.2), only this
+	// installation's and only if no EnvGuard is left in that folder.
+	for _, rc := range removePathLines(filepath.Dir(exe), instance.Display()) {
+		r.removed = append(r.removed, rc+" (linha do PATH; cópia do arquivo antes em "+rc+rcBackupSuffix+")")
+	}
+}
+
+// finish starts the cleanup of what is in use.
+func (r *removal) finish() {
+	if r.clean.pending() || len(r.clean.Empty) > 0 {
+		if err := startCleanup(r.clean); err != nil {
+			r.failed = append(append(r.failed, r.clean.Files...), r.clean.Dirs...)
+			r.clean = cleanup{}
+		}
+	}
+}
+
+// report says what was done, in the terminal or in home.log.
+func (r *removal) report(stderr io.Writer) {
+	for _, p := range r.removed {
+		fmt.Fprintf(stderr, "EnvGuard: removido %s\n", p)
+	}
+	for _, p := range append(append([]string(nil), r.clean.Files...), r.clean.Dirs...) {
+		fmt.Fprintf(stderr, "EnvGuard: sai quando o EnvGuard fechar: %s\n", p)
+	}
+	for _, p := range r.failed {
+		fmt.Fprintf(stderr, "EnvGuard: não foi possível remover %s\n", p)
+	}
+}
+
+// Desinstalar before the setup (doc 06 §48.2): without a configuration there
+// is no key and no method to approve with, so one click removes the program.
+// The vault and the audit of an earlier installation stay, and are listed.
+
+// setupView is what goes and what stays.
+func (u *homeUninstall) setupView() (program, kept []string) {
+	program = u.view(nil).Program
+	if p, err := appwindow.ProfileDir(); err == nil {
+		for _, d := range []string{p, filepath.Join(filepath.Dir(p), "janela")} {
+			if fileExists(d) {
+				program = append(program, d)
+			}
+		}
+	}
+	for _, p := range []string{u.a.vaultDir(), u.a.auditPath()} {
+		if p != "" && fileExists(p) {
+			kept = append(kept, p)
+		}
+	}
+	return program, kept
+}
+
+var errSetupConfigured = errors.New("este computador já foi configurado; abra o EnvGuard e desinstale por Configuração")
+
+// setupRun removes the program. With a configuration on this computer, even
+// one that does not open, nothing goes: that uninstall asks for the approval.
+func (u *homeUninstall) setupRun() (left []string, err error) {
+	a := u.a
+	if p := a.devicePath(); p == "" || fileExists(p) {
+		return nil, errSetupConfigured
+	}
+	if p := a.auditPath(); p != "" && fileExists(p) {
+		_ = audit.Open(p).Append("uninstalled", "", map[string]any{"mode": "programa", "configured": false})
+	}
+	r := &removal{}
+	if p, err := appwindow.ProfileDir(); err == nil && fileExists(p) {
+		switch err := u.clearProfile(); {
+		case err == nil:
+			r.removed = append(r.removed, p)
+			_ = os.Remove(filepath.Dir(p)) // only if empty
+		case errors.Is(err, appwindow.ErrInUse):
+			u.mu.Lock()
+			u.profileLater = p
+			u.mu.Unlock()
+			if runtime.GOOS == "windows" {
+				r.clean.addWindow(p)
+			}
+		default:
+			r.failed = append(r.failed, p)
+		}
+	}
+	u.removeProgram(r)
+	r.report(a.stderr())
+	u.removeHomeFiles(r)
+	r.finish()
+	return r.failed, nil
 }
 
 // msgProgramRevoked ends "Remover só o programa" with the access taken (doc
@@ -534,35 +653,32 @@ func (u *homeUninstall) sendVault(repo *vault.Repo) error {
 	return nil
 }
 
-// removeHomeFiles removes home.log (and home.log.old) and the key of the
-// control port of home --fechar. The home still running may hold home.log
-// open: on Windows it is deleted after the home closes.
-func (u *homeUninstall) removeHomeFiles() {
+// removeHomeFiles removes home.log (and home.log.old), the key of the control
+// port of home --fechar and the note the WSL reads to open its page in this
+// window. The home still running may hold home.log open: on Windows it goes
+// after the home closes.
+func (u *homeUninstall) removeHomeFiles(r *removal) {
 	a := u.a
 	auditFile := a.auditPath()
 	if auditFile == "" {
 		return
 	}
+	dir := filepath.Dir(auditFile)
 	if port := instance.ControlPort(a.homePort()); port > 0 {
 		_ = os.Remove(a.controlFile(port))
 	}
+	_ = os.Remove(instance.WSLWindowFile(dir))
 	if log := winmode.LogPath(auditFile); log != "" {
 		for _, p := range []string{log, log + ".old"} {
-			if err := os.Remove(p); err != nil && !os.IsNotExist(err) && runtime.GOOS == "windows" {
-				deleteAfterHome(p)
+			if fileExists(p) {
+				r.file(p)
 			}
 		}
 	}
-	_ = os.Remove(filepath.Dir(auditFile)) // only if empty
-}
-
-// deleteAfterHome deletes p on Windows once the home has closed. ping waits
-// without reading the input: timeout.exe exits at once when its input is
-// not a console, before the home has closed.
-func deleteAfterHome(p string) {
-	del := exec.Command("cmd", "/c", "ping -n 11 127.0.0.1 >nul & del /f /q \""+p+"\"")
-	winmode.HideConsole(del)
-	_ = del.Start()
+	if runtime.GOOS == "windows" {
+		r.clean.Empty = append(r.clean.Empty, dir)
+	}
+	_ = os.Remove(dir) // only if empty
 }
 
 // noticeReg is what the approval notices registered (doc 06 §19.4, §19.6):

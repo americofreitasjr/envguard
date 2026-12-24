@@ -349,6 +349,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		UninstallRun:     un.run,
 		RemoveHook:       un.removeHook,
 		Uninstalled:      un.finished,
+		UninstallLeft:    un.leftovers,
 		Stop:             closeHome,
 		Started:          startControl,
 		Timeout:          homeTimeout(),

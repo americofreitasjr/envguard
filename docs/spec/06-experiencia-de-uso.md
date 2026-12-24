@@ -978,7 +978,7 @@ Pelo nome do próprio executável: `envguard-rc` (ou `envguard-rc.exe`) é a ins
 ### 23.2 Instalador de teste
 
 - `install-rc.ps1` e `install-rc.sh` vão em todo release, ao lado dos instaladores de hoje. Eles instalam a versão **mais nova**, contando as RCs (pela lista de releases do GitHub), com a mesma conferência do hash.
-- Link fixo: `…/releases/latest/download/install-rc.sh` (e `.ps1`). Ele só passa a existir quando sair uma versão oficial com esses arquivos (a v0.5.0); até lá, o link leva o número da RC (`…/releases/download/v0.5.0-rc.3/install-rc.sh`).
+- Link fixo: `…/releases/latest/download/install-rc.sh` (e `.ps1`). Ele só passa a existir quando sair uma versão oficial com esses arquivos (a v0.5.0); até lá, a página, o manual e os scripts usam o arquivo do `main` (`https://raw.githubusercontent.com/americofreitasjr/envguard/main/scripts/install-rc.sh`), que acha a versão mais nova. A página tem a seção **Versão de teste** (24/12/2026).
 - Windows: `%LOCALAPPDATA%\Programs\envguard-rc\envguard-rc.exe`, atalho "EnvGuard RC", link `envguard-rc:`, pasta no PATH. Linux/WSL: `~/.local/bin/envguard-rc` e `envguard-rc.desktop`.
 - A dica "instale também do outro lado" aponta para o instalador do mesmo tipo.
 - `ENVGUARD_VERSION` continua valendo nos dois, para fixar uma versão.
@@ -2496,7 +2496,7 @@ A chave no celular passa a se chamar "EnvGuard · NOTE-ANA · 24/12/2026 17:11".
 
 ## 47. A janela mostra o que está fazendo depois da aprovação (issue #41)
 
-> Status: **proposta de 24/12/2026, à espera da aprovação do autor**. Vem do teste da rc.22 (problema 19). Nada foi implementado.
+> Status: **aprovado e implementado em 24/12/2026**. Vem do teste da rc.22 (problema 19). Notas no §47.4.
 
 **Problema.** Quem aprova pelo celular não vê a página de aprovação voltar. A janela diz "Operação aberta: usar o EnvGuard no WSL (já aprovada)" e fica parada: a página só se recarrega sozinha nas operações sem o botão **Cancelar essa operação**.
 
@@ -2518,13 +2518,20 @@ A chave no celular passa a se chamar "EnvGuard · NOTE-ANA · 24/12/2026 17:11".
 - **T285** Falha em cada passo: a página diz qual, e **Tentar de novo** termina.
 - **T286** Depois de aprovada, não há **Cancelar**, menos no editor e na exportação.
 
-### 47.3 Decisão para o autor
+### 47.3 Decisão do autor (24/12/2026, "sim")
 
 112. Tirar o **Cancelar** depois da aprovação: recomendado **sim**, para não deixar o WSL pela metade.
 
+### 47.4 Notas de implementação (24/12/2026)
+
+- `opFlow` em `internal/homepage/window.go`: a operação que demora declara os passos, o resultado e o texto da falha; quem trabalha avisa o passo com `Window.Step`. Hoje só **Usar no WSL** tem passos.
+- O resultado fica até **Entendi** ou até começar outra operação. **Tentar de novo** pede outra aprovação.
+- Depois de aprovada, a página se atualiza mesmo sem o foco: a pessoa pode estar com o celular na mão ou em outra janela.
+- Pedir o cancelamento pelo endereço, depois da aprovação, também é recusado. Se a operação não terminar em 10 minutos, **Cancelar** volta, para o EnvGuard não ficar preso.
+
 ## 48. Desinstalar até o fim (issue #42)
 
-> Status: **proposta de 24/12/2026, à espera da aprovação do autor**. Vem do teste da desinstalação no Windows. Nada foi implementado.
+> Status: **aprovado e implementado em 24/12/2026**. Vem do teste da desinstalação no Windows. Notas no §48.6.
 
 ### 48.1 A janela fecha sozinha
 
@@ -2545,14 +2552,21 @@ A página final diz o que saiu e fecha a janela em 10 segundos, com **Fechar ago
 
 ### 48.4 Risco e testes
 
-**Risco R54 (a incluir no doc 01) · Desinstalar sem aprovação antes de configurar.** Um programa apaga a configuração e desinstala pela página. Mitigação: por ali saem só o programa e as pastas da janela; cofre, auditoria e chave nunca. **Residual:** um programa com o acesso da pessoa já pode apagar esses arquivos sem o EnvGuard.
+**Risco R54 (doc 01) · Desinstalar sem aprovação antes de configurar.** Um programa apaga a configuração e desinstala pela página. Mitigação: por ali saem só o programa e as pastas da janela; cofre, auditoria e chave nunca. **Residual:** um programa com o acesso da pessoa já pode apagar esses arquivos sem o EnvGuard.
 
 - **T287** No fim, a janela fecha sozinha; com algo não removido, fica aberta.
 - **T288** Sem configuração, **Desinstalar** tira o programa e mantém cofre e auditoria, se houver.
 - **T289** No Windows, com o programa e a janela em uso, tudo sai depois que fecham; a outra instalação continua.
 - **T290** A limpeza só apaga os caminhos da lista, com nomes que tenham espaço, acento ou aspas.
 
-### 48.5 Decisões para o autor
+### 48.5 Decisões do autor (24/12/2026, todas "sim")
 
 113. A janela fecha sozinha em 10 segundos: recomendado **sim**.
 114. Desinstalar antes de configurar sem aprovação, mantendo cofre e auditoria: recomendado **sim**.
+
+### 48.6 Notas de implementação (24/12/2026)
+
+- `internal/cli/cleanup.go`: um PowerShell escondido espera o processo do EnvGuard e apaga a lista por até 5 minutos. A lista vai como dado (JSON em base64), e cada item sai dela depois de apagado: uma reinstalação feita em seguida não é tocada. Se a limpeza não começar, os itens aparecem como não removidos.
+- Quem fecha a janela é o EnvGuard, que sai do ar 10 segundos depois de mostrar a página; o programa da janela fecha em seguida, em até uns 5 segundos.
+- No setup, uma configuração que existe mas não abre também impede a desinstalação sem aprovação.
+- Se a auditoria de antes ficar no computador, ela registra que o programa saiu.

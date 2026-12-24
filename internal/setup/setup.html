@@ -84,9 +84,24 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <div class="note">Faça a configuração fora do agente de IA. A página fecha sozinha em 10 minutos.</div>
 <div class="foot">
 <form method="post" action="{{.Base}}/cancel"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Cancelar</button></form>
-<span class="grow"></span><button class="btn primary" type="submit" form="choose">Continuar</button>
+{{if .CanRemove}}<form method="post" action="{{.Base}}/desinstalar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="link" type="submit">Desinstalar</button></form>
+{{end}}<span class="grow"></span><button class="btn primary" type="submit" form="choose">Continuar</button>
 </div>
 
+{{else if eq .State "desinstalar"}}
+<div><h1>Desinstalar o EnvGuard</h1><p class="sub">Este computador ainda não foi configurado: sai só o programa, sem pedir aprovação.</p></div>
+<div><b>Sai deste computador</b><ul>{{range .Program}}<li><code>{{.}}</code></li>{{end}}</ul></div>
+{{if .Kept}}<div class="note"><b>Fica, de uma instalação anterior</b><ul>{{range .Kept}}<li><code>{{.}}</code></li>{{end}}</ul>Apague você, se não precisar mais. O cofre só abre com uma chave que tem acesso ou com a chave de recuperação.</div>{{end}}
+<div class="foot">
+<form method="post" action="{{.Base}}/desinstalar/voltar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
+<span class="grow"></span><form method="post" action="{{.Base}}/desinstalar/remover"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">Desinstalar</button></form>
+</div>
+{{else if eq .State "desinstalado"}}
+<div><h1>{{if .Left}}Quase tudo saiu{{else}}Desinstalado{{end}}</h1><p class="sub">O EnvGuard foi removido deste computador.</p></div>
+{{if .Left}}<div class="note err"><b>Não foi possível remover</b><ul>{{range .Left}}<li><code>{{.}}</code></li>{{end}}</ul>Apague você esses itens.</div>{{end}}
+{{if .Kept}}<div class="note"><b>Ficou neste computador</b><ul>{{range .Kept}}<li><code>{{.}}</code></li>{{end}}</ul></div>{{end}}
+{{if .Left}}{{else if .InWindow}}<p class="sub">Esta janela fecha sozinha em <span data-eg="fechar-em" data-segundos="{{.CloseIn}}">{{.CloseIn}}</span> s.</p>{{else}}<p class="sub">Pode fechar esta aba.</p>{{end}}
+<div class="foot"><span class="grow"></span><form method="post" action="{{.Base}}/desinstalar/fechar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">{{if .Left}}Fechar{{else}}Fechar agora{{end}}</button></form></div>
 {{else if eq .State "celular"}}
 <div><h1>Aprovar pelo celular</h1><p class="sub">A resposta do celular volta por um <b>retransmissor</b> seu: um worker gratuito na sua conta da Cloudflare, que guarda cada mensagem por 5 minutos e apaga ao entregar. Ele nunca vê um segredo e não consegue aprovar nada.</p></div>
 <form method="post" action="{{.Base}}/celular" id="celular" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
