@@ -134,3 +134,42 @@ func TestCloseControlSquatter(t *testing.T) {
 		t.Fatal("aceitou a resposta de quem ocupou a porta")
 	}
 }
+
+// T205 (doc 06 §27.8): the key goes before the port. Whoever takes the port
+// next (the new version, after an update) writes its own key, which the one
+// leaving must not delete.
+func TestServeCloseKeyGoesBeforePort(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	file := ControlFile(t.TempDir(), port)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := ServeClose(ctx, port, "teste", file, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	// A connection still open makes the server take its time to stop.
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if l, err = net.Listen("tcp", addr); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("a porta não foi liberada")
+		}
+	}
+	defer l.Close()
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("a porta foi liberada com a chave antiga ainda no lugar")
+	}
+}

@@ -194,14 +194,15 @@ func ServeClose(ctx context.Context, port int, install, keyFile string, closeHom
 	go func() {
 		defer closed()
 		<-ctx.Done()
+		// Only our own key, and before the port: whoever takes the port next
+		// writes its own.
+		if b, err := os.ReadFile(keyFile); err == nil && bytes.Equal(bytes.TrimSpace(b), []byte(written)) {
+			_ = os.Remove(keyFile)
+		}
 		c, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		_ = srv.Shutdown(c)
 		_ = l.Close()
-		// Only our own key: a newer home may have written its own.
-		if b, err := os.ReadFile(keyFile); err == nil && bytes.Equal(bytes.TrimSpace(b), []byte(written)) {
-			_ = os.Remove(keyFile)
-		}
 	}()
 	return nil
 }
