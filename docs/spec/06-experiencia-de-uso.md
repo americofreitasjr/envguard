@@ -2570,3 +2570,81 @@ A página final diz o que saiu e fecha a janela em 10 segundos, com **Fechar ago
 - Quem fecha a janela é o EnvGuard, que sai do ar 10 segundos depois de mostrar a página; o programa da janela fecha em seguida, em até uns 5 segundos.
 - No setup, uma configuração que existe mas não abre também impede a desinstalação sem aprovação.
 - Se a auditoria de antes ficar no computador, ela registra que o programa saiu.
+
+## 49. Retransmissor: o do EnvGuard ou o seu (issue #43)
+
+> Status: **proposta de 25/12/2026, à espera da aprovação do autor**. Nada foi implementado. Completa a decisão 88 (§40.4). O autor decidiu em 25/12/2026 que as duas opções existem.
+
+**Problema.** Quem escolhe o Celular precisa criar um worker na Cloudflare e colar código nele. É o passo mais pesado da configuração (`docs/atritos.md`).
+
+### 49.1 As duas opções
+
+| | Do EnvGuard (padrão) | O seu |
+|---|---|---|
+| Para quem | Todo mundo | Quem não quer depender de um serviço do projeto |
+| O que fazer | Nada | Seguir a documentação e colar o endereço |
+| Quem mantém | O autor | A pessoa |
+| O que ele vê | Hora, tamanho e endereço de rede das mensagens | O mesmo, na conta da pessoa |
+
+- **Setup:** escolher **Celular** abre direto o QR; a tela do retransmissor some do caminho. Um link no rodapé, **Usar o meu retransmissor**, abre o campo do endereço e o link da documentação.
+- **Configuração → Como aprovar → Celular:** a linha **Retransmissor** diz "do EnvGuard" ou o endereço, com **Trocar**. Trocar pede a aprovação de sempre e mostra um QR para o celular religar.
+- **Quem já tem o seu** continua com ele. Nada muda sozinho.
+- **Antes de parear,** o EnvGuard deixa e busca uma mensagem de teste. Se falhar, diz a causa: endereço errado, retransmissor sem armazenamento ou sem conexão.
+
+### 49.2 O que passa por ele vai cifrado
+
+Hoje passam, legíveis: o pedido (operação, projeto, ambiente e nome do computador) e o pareamento (nome do computador, nomes dos celulares, a inscrição de avisos e a chave que os envia). Pior: quem controla o retransmissor poderia trocar a resposta do pareamento e pôr o próprio celular no lugar. Num retransmissor da própria pessoa isso é aceitável; num comum, não.
+
+- **Código maior.** O QR passa a levar um código de 20 letras e números (cerca de 98 bits), em vez de 8. O tópico e a chave do pareamento saem dele. O código vai depois do `#` do endereço, que o navegador não envia, e nunca passa pelo retransmissor.
+- **Uma chave por celular,** criada no pareamento e guardada nos dois lados. Com ela vão cifrados o pedido e a resposta. O pedido buscado sem o aviso passa a poder levar o comando, e a caixa "conferi na janela" (§43) deixa de ser necessária nesse caso.
+- **Sem criptografia própria:** HKDF e AES-GCM, da biblioteca padrão do Go e do navegador (WebCrypto).
+- Vale nas duas opções. Um celular pareado antes continua como está no retransmissor da pessoa; para usar o do EnvGuard, religa com o QR.
+- **Quem aprova continua sendo a passkey.** Mesmo com a chave, o retransmissor não aprova nada.
+
+### 49.3 O retransmissor do EnvGuard
+
+- O código fica no repositório, em `relay/`, e é o mesmo nas duas opções.
+- **Armazenamento:** Durable Objects no lugar do KV. No plano gratuito, o KV grava 1.000 vezes por dia, e cada aprovação grava pelo menos duas mensagens: umas 500 aprovações por dia, somando todos os usuários. Os Durable Objects aceitam 100 mil chamadas por dia: uns 8 mil pedidos, com cerca de 12 chamadas cada (estimativa, a medir).
+- **Mensagens:** até 5 minutos, até 4 KB, apagadas ao entregar. Sem registro de conteúdo.
+- **Abuso:** limite de chamadas por endereço de rede. Num domínio próprio, o limite age antes do worker e não gasta a cota; em `workers.dev`, não.
+- **Se cair ou a cota acabar,** a aprovação pelo celular para para quem usa essa opção. A página de aprovação diz isso e oferece a passkey ou o método reserva. Nada é liberado sozinho.
+- **Endereço:** fica gravado nos computadores e celulares, então precisa durar. Um domínio próprio permite trocar de provedor sem ninguém parear de novo.
+
+### 49.4 Documentação de quem usa o seu
+
+Nova página `docs/retransmissor.md`, para público técnico, com link no setup, na Configuração, no manual e no site:
+
+1. **O que é e o que ele vê,** em cinco linhas.
+2. **Pelo botão** "Deploy to Cloudflare": cria o worker e o armazenamento na conta da pessoa.
+3. **Pelo terminal:** clonar, entrar em `relay/` e rodar `npx wrangler deploy`.
+4. **Em outro servidor:** o protocolo, que são duas chamadas (`POST` e `GET` em `/t/<tópico>`), com os limites, os cabeçalhos e um exemplo de `curl` para conferir.
+5. **Conferir, atualizar e apagar.**
+6. **Erros comuns** e o que fazer em cada um.
+
+O passo a passo de colar código no painel sai da tela. Os retransmissores já criados assim continuam funcionando.
+
+O site e a página de privacidade deixam de dizer "não existe servidor do EnvGuard" e passam a explicar o que o retransmissor comum vê.
+
+### 49.5 Riscos (a incluir no doc 01)
+
+- **R41** passa a valer para as duas opções.
+- **R55 · Retransmissor comum.** O autor, ou quem invadir a conta, vê hora, tamanho e endereço de rede, e pode parar o serviço. Mitigação: conteúdo cifrado, aprovação só pela passkey, nada guardado além de 5 minutos, opção de usar o seu. **Residual:** saber quando alguém aprova, e a dependência de um serviço do projeto.
+- **R56 · Pareamento trocado no caminho.** Quem controla o retransmissor responde no lugar do celular. Mitigação: resposta cifrada com a chave do QR, que ele não vê. **Residual:** quem fotografar o QR na tela em até 5 minutos.
+
+### 49.6 Testes
+
+- **T291** Escolher **Celular** no setup leva direto ao QR; **Usar o meu retransmissor** aceita outro endereço.
+- **T292** Nenhuma mensagem no retransmissor traz projeto, computador, comando, nome do celular ou chave legíveis, no pareamento, no pedido e na resposta.
+- **T293** Resposta de pareamento trocada, alterada ou repetida é recusada, e nenhum celular é salvo.
+- **T294** Quem já tem o seu retransmissor continua aprovando depois de atualizar; o celular antigo religa e passa a usar mensagens cifradas.
+- **T295** O retransmissor apaga ao entregar e em 5 minutos, recusa mensagens grandes e limita as chamadas.
+- **T296** Com o retransmissor fora do ar ou sem cota, a página diz o motivo e oferece outro método; nada é liberado.
+- **T297** O teste antes de parear diz a causa certa em cada falha.
+- **T298** As instruções de `docs/retransmissor.md` funcionam numa conta vazia, pelo botão e pelo terminal (manual).
+
+### 49.7 Decisões para o autor
+
+115. O do EnvGuard vem escolhido, e o próprio fica no link **Usar o meu retransmissor**: recomendado **sim**.
+116. Cifrar tudo o que passa pelo retransmissor, com o código do QR maior: recomendado **sim**; sem isso, eu não ofereceria o comum.
+117. Domínio próprio para o retransmissor comum: recomendado **sim**. Custa a anuidade de um domínio, e você registra.
+118. Começar no plano gratuito da Cloudflare e passar para o pago (a partir de US$ 5 por mês) se o uso chegar perto do limite: recomendado **sim**.
