@@ -18,7 +18,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/passkey/passkeytest"
 )
 
-// fakeRelay is the worker of relay/worker.js: POST only from the origin of
+// fakeRelay plays relay/worker.js: POST only from the origin of
 // the page, GET takes and deletes.
 type fakeRelay struct {
 	mu   sync.Mutex
@@ -72,18 +72,49 @@ func (r *fakeRelay) waitTopic(t *testing.T, topic string) string {
 	return m
 }
 
+// offer opens the offer of code, as the app does: also the key of the pairing.
+func (r *fakeRelay) offer(t *testing.T, code string) (Offer, []byte) {
+	t.Helper()
+	topic, key, err := CodeKeys(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var o Offer
+	if err := json.Unmarshal([]byte(r.openTopic(t, key, topic)), &o); err != nil {
+		t.Fatal(err)
+	}
+	return o, key
+}
+
+// openTopic waits for a message of topic encrypted with key.
+func (r *fakeRelay) openTopic(t *testing.T, key []byte, topic string) string {
+	t.Helper()
+	b, err := Open(key, topic, r.waitTopic(t, topic))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// answer leaves body in topic, encrypted with key.
+func (r *fakeRelay) answer(t *testing.T, key []byte, topic, body string) {
+	t.Helper()
+	m, err := Seal(key, topic, []byte(body))
+	if err == nil {
+		err = r.relay().Leave(context.Background(), topic, m)
+	}
+	if err != nil {
+		t.Error(err)
+	}
+}
+
 const vapidPub = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM"
 const vapidPriv = "_ZPZ1nN-kNNbB5lnKBtqgLM-5-ypZT4AB9RaVcxBtRg"
 
 // phoneSide plays the app of the phone: reads the offer with the code,
 // creates the passkey on the site of the page and answers.
 func phoneSide(t *testing.T, r *fakeRelay, a *passkeytest.Authenticator, code, origin string) {
-	m, err := r.relay().Wait(context.Background(), codeTopic(code), 5*time.Millisecond)
-	var o Offer
-	if err != nil || json.Unmarshal([]byte(m), &o) != nil {
-		t.Error("oferta", err)
-		return
-	}
+	o, key := r.offer(t, code)
 	opts, _ := json.Marshal(map[string]any{"challenge": o.Challenge, "rp": map[string]string{"id": RPID}, "user": map[string]string{"id": o.UserID}})
 	reg := a.Create(string(opts), origin)
 	ans, _ := json.Marshal(map[string]any{
@@ -91,9 +122,7 @@ func phoneSide(t *testing.T, r *fakeRelay, a *passkeytest.Authenticator, code, o
 		"sub": map[string]any{"endpoint": "https://web.push.apple.com/abc", "keys": map[string]string{"p256dh": "x", "auth": "y"}},
 		"vk":  map[string]string{"pub": vapidPub, "priv": vapidPriv},
 	})
-	if err := r.relay().Leave(context.Background(), o.Topic, string(ans)); err != nil {
-		t.Error(err)
-	}
+	r.answer(t, key, o.Topic, string(ans))
 }
 
 func pair(t *testing.T, r *fakeRelay, a *passkeytest.Authenticator, origin string) (keystore.Phone, error, *Pairing) {
@@ -129,7 +158,7 @@ func TestT234Pairing(t *testing.T) {
 	if !strings.HasPrefix(p.Link(), PageURL+"#r=") || !strings.Contains(p.Link(), "&c="+p.Code) {
 		t.Error(p.Link())
 	}
-	if ok := r.waitTopic(t, p.offer.Topic+"-ok"); !strings.Contains(ok, "ok") {
+	if ok := r.openTopic(t, p.key, p.offer.Topic+"-ok"); !strings.Contains(ok, "ok") {
 		t.Error("o celular deveria saber que foi pareado")
 	}
 
@@ -165,7 +194,8 @@ func TestT235Ask(t *testing.T) {
 			}
 			go func() {
 				for _, ans := range answers {
-					_ = r.relay().Leave(context.Background(), n.Topic, ans(n))
+					key, _ := UserIDFrom(n.Key)
+					r.answer(t, key, n.Topic, ans(n))
 					time.Sleep(30 * time.Millisecond)
 				}
 			}()
@@ -216,7 +246,7 @@ func TestRelayAddress(t *testing.T) {
 		}
 	}
 	c, err := NewCode()
-	if err != nil || len(c) != 9 || c[4] != '-' || strings.ContainsAny(c, "01ILO") {
+	if err != nil || len(c) != 24 || c[4] != '-' || strings.ContainsAny(c, "01ILO") {
 		t.Error(c, err)
 	}
 }

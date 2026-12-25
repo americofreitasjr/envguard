@@ -71,6 +71,7 @@ type Phone struct {
 	Auth  *passkeytest.Authenticator
 	Relay *Relay
 	Name  string
+	Key   []byte // of the requests, from the last pairing
 	// Deny answers "Não fui eu" instead of approving.
 	Deny bool
 }
@@ -80,18 +81,40 @@ func New(relay *Relay, name string) *Phone {
 	return &Phone{Auth: passkeytest.New(), Relay: relay, Name: name}
 }
 
+// offer opens the offer of code, and keeps the key of the requests.
+func (p *Phone) offer(ctx context.Context, code string) (o phone.Offer, key []byte, err error) {
+	topic, key, err := phone.CodeKeys(code)
+	if err != nil {
+		return o, nil, err
+	}
+	m, err := p.Relay.relay().Wait(ctx, topic, 10*time.Millisecond)
+	if err != nil {
+		return o, nil, err
+	}
+	b, err := phone.Open(key, topic, m)
+	if err == nil {
+		err = json.Unmarshal(b, &o)
+	}
+	p.Key = o.Key
+	return o, key, err
+}
+
+// leave leaves msg in topic, encrypted with key.
+func (p *Phone) leave(ctx context.Context, key []byte, topic string, msg []byte) error {
+	m, err := phone.Seal(key, topic, msg)
+	if err != nil {
+		return err
+	}
+	return p.Relay.relay().Leave(ctx, topic, m)
+}
+
 // Pair takes the offer of code, creates the passkey on the site of the page
 // and answers, as the app does after "Parear".
 func (p *Phone) Pair(code string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	topic := "p-" + strings.ToLower(strings.ReplaceAll(code, "-", ""))
-	m, err := p.Relay.relay().Wait(ctx, topic, 10*time.Millisecond)
+	o, key, err := p.offer(ctx, code)
 	if err != nil {
-		return err
-	}
-	var o phone.Offer
-	if err := json.Unmarshal([]byte(m), &o); err != nil {
 		return err
 	}
 	opts, _ := json.Marshal(map[string]any{"challenge": o.Challenge, "rp": map[string]string{"id": phone.RPID}, "user": map[string]string{"id": o.UserID}})
@@ -101,7 +124,7 @@ func (p *Phone) Pair(code string) error {
 		"sub": map[string]any{"endpoint": "https://push.example/" + p.Name, "keys": map[string]string{"p256dh": "x", "auth": "y"}},
 		"vk":  map[string]string{"pub": vapidPub, "priv": vapidPriv},
 	})
-	return p.Relay.relay().Leave(ctx, o.Topic, string(ans))
+	return p.leave(ctx, key, o.Topic, ans)
 }
 
 // Relink takes the offer of code and answers as the same phone with the app
@@ -110,12 +133,8 @@ func (p *Phone) Pair(code string) error {
 func (p *Phone) Relink(code string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	m, err := p.Relay.relay().Wait(ctx, "p-"+strings.ToLower(strings.ReplaceAll(code, "-", "")), 10*time.Millisecond)
+	o, key, err := p.offer(ctx, code)
 	if err != nil {
-		return err
-	}
-	var o phone.Offer
-	if err := json.Unmarshal([]byte(m), &o); err != nil {
 		return err
 	}
 	end := "https://push.example/" + p.Name + "-de-novo"
@@ -125,7 +144,7 @@ func (p *Phone) Relink(code string) error {
 		"sub": map[string]any{"endpoint": end, "keys": map[string]string{"p256dh": "x", "auth": "y"}},
 		"vk":  map[string]string{"pub": vapidPub, "priv": vapidPriv},
 	})
-	return p.Relay.relay().Leave(ctx, o.Topic, string(ans))
+	return p.leave(ctx, key, o.Topic, ans)
 }
 
 // Fictitious notice keys (valid sizes; they never reach a push service).
@@ -167,7 +186,14 @@ func (p *Phone) Sender(seen chan<- Notice) phone.Sender {
 		if !p.Deny {
 			answer = string(p.Auth.Sign(ch, phone.RPID, phone.Origin))
 		}
-		go func() { _ = p.Relay.relay().Leave(context.Background(), n.Topic, answer) }()
+		key, _ := base64.RawURLEncoding.DecodeString(str("s"))
+		go func() {
+			if len(key) == 0 { // a phone paired before the messages were encrypted
+				_ = p.Relay.relay().Leave(context.Background(), n.Topic, answer)
+				return
+			}
+			_ = p.leave(context.Background(), key, n.Topic, []byte(answer))
+		}()
 		return nil
 	}
 }

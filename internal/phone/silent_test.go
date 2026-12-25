@@ -22,15 +22,6 @@ func relinkBody(t *testing.T, r *fakeRelay, signer *passkeytest.Authenticator, o
 	return string(b)
 }
 
-func offerOf(t *testing.T, r *fakeRelay, code string) Offer {
-	t.Helper()
-	var o Offer
-	if err := json.Unmarshal([]byte(r.waitTopic(t, codeTopic(code))), &o); err != nil {
-		t.Fatal(err)
-	}
-	return o
-}
-
 // T275 (doc 06 §45.2, the test of the rc.20): an answer that does not check
 // is refused aloud, to the phone and to the screen of the computer; before,
 // both waited for each other. The same code still pairs after it.
@@ -54,24 +45,24 @@ func TestT275RefusalIsSaid(t *testing.T) {
 		_, err := p.Wait(ctx, 5*time.Millisecond, func(*Paired) error { return nil })
 		done <- err
 	}()
-	o := offerOf(t, r, p.Code)
+	o, key := r.offer(t, p.Code)
 	for _, c := range []struct{ body, why string }{
 		{relinkBody(t, r, passkeytest.New(), o), RefusedKey},
 		{`{"get":{"id":"x"}}`, RefusedAnswer},
 	} {
-		_ = r.relay().Leave(ctx, o.Topic, c.body)
-		if m := r.waitTopic(t, o.Topic+"-ok"); m != `{"m":"`+c.why+`","ok":false}` {
+		r.answer(t, key, o.Topic, c.body)
+		if m := r.openTopic(t, key, o.Topic+"-ok"); m != `{"m":"`+c.why+`","ok":false}` {
 			t.Fatalf("resposta ao celular: %s", m)
 		}
 		if w := <-said; w != c.why {
 			t.Fatalf("o computador disse %q, queria %q", w, c.why)
 		}
 	}
-	_ = r.relay().Leave(ctx, o.Topic, relinkBody(t, r, a, o))
+	r.answer(t, key, o.Topic, relinkBody(t, r, a, o))
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if m := r.waitTopic(t, o.Topic+"-ok"); m != `{"ok":true}` {
+	if m := r.openTopic(t, key, o.Topic+"-ok"); m != `{"ok":true}` {
 		t.Fatal(m)
 	}
 }

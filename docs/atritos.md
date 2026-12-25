@@ -226,7 +226,7 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 | App sem pareamento | Abria em "Nenhum pedido agora", e a câmera não aparecia no iPhone. | Abre em "Parear com o computador" com **Ler o QR**; leitor embutido no iPhone. |
 | Celular como único método | Sem aviso (modo foco, avisos desligados), a página não tinha outra saída. | **Mandar de novo** e o pedido buscado pelo app ao abrir. |
 | Celular perdido | Com o celular como único método, sobrava só a chave de recuperação. | O Início sugere a passkey deste computador como reserva; remover o único celular é recusado. |
-| Retransmissor | Criar o worker na Cloudflare é o passo que mais pesa. | Aceito nas versões de teste; antes da versão final, um retransmissor comum a todos (decisão do autor, doc 06 §40.4). |
+| Retransmissor | Criar o worker na Cloudflare é o passo que mais pesa. | **Implementado em 25/12/2026** (issue #43, doc 06 §49): o do EnvGuard já escolhido, ou o da pessoa, com documentação. Falta pôr o comum no ar. |
 
 ## Do teste da rc.17 no Windows (22/12/2026)
 
@@ -234,7 +234,7 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 |---|---|---|
 | Instalador do Windows | Com um `envguardw.exe` rodando em segundo plano (o `--fechar` dizia que o EnvGuard não estava aberto), o `install.ps1` parava em "Não é possível criar um arquivo já existente". | Corrigido: o instalador renomeia o programa em uso para `.old.exe`. A investigar: qual processo ficou rodando sem o `--fechar` ver. |
 | Setup, retransmissor | O endereço como a Cloudflare mostra, sem `https://`, era recusado; o worker do spike respondia 404 e a tela dizia "não respondeu". | Corrigido: aceita sem `https://`, e o 404 diz que o worker não é o retransmissor do EnvGuard. |
-| Cloudflare | Worker publicado pelo wrangler não deixa editar o código pelo painel; "Bindings" não fica em Settings no painel atual. | A corrigir no passo a passo do retransmissor. |
+| Cloudflare | Worker publicado pelo wrangler não deixa editar o código pelo painel; "Bindings" não fica em Settings no painel atual. | **Corrigido em 25/12/2026** (issue #43): o passo a passo de colar código saiu; o worker é publicado pelo botão ou pelo terminal, já com o armazenamento. |
 | Duas instalações | O autor não sabia qual instalação (principal, de teste, WSL) tinha aberto o setup; o comando passado instalou a RC na principal. | A pensar: mostrar o nome da instalação e a versão no cabeçalho de toda página; nas instruções de teste, sempre o `install-rc`. |
 | Desinstalar | No fim da desinstalação, a janela não fecha sozinha. | Corrigido na issue #42 (doc 06 §48), 24/12/2026; falta conferir no Windows de verdade. |
 | Desinstalar | Uma instalação ainda não configurada não pode ser desinstalada pela janela; foi preciso apagar à mão. | Corrigido na issue #42 (doc 06 §48), 24/12/2026; falta conferir no Windows de verdade. |
@@ -271,3 +271,4 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 | Configuração → Recuperação, Incluir | **Problema 18.** **Incluir** a chave de recuperação em todos os arquivos sempre falhava, com "essa é a chave de recuperação, não a de um computador". | **Corrigido em 24/12/2026**, com teste. |
 | Início, Usar no Ubuntu (rc.22) | **Problema 19.** Depois de aprovar no celular, a janela diz só "Operação aberta: usar o EnvGuard no WSL (já aprovada)". Não diz que está trabalhando, em que passo está nem quando terminou; parece parada. No Ubuntu, a configuração tinha chegado em uns 20 segundos. | Corrigido na issue #41 (doc 06 §47), 24/12/2026: a janela mostra os passos e o resultado; falta conferir no aparelho. |
 | Página do projeto (rc.22) | **Problema 20.** Quem quis instalar a versão de teste num Ubuntu de outro notebook não achou o link: a página não falava dela, e o link do manual dava 404 (só existe a partir de uma versão oficial). | Corrigido em 24/12/2026: seção **Versão de teste** na página, e links que funcionam na página, no manual e na instalação. |
+| Depois de atualizar pela janela, `--fechar` | **Problema 21.** Às vezes, no Windows, `envguard --fechar` dizia que o EnvGuard não estava aberto: ao encerrar, a versão antiga apagava a chave que a nova acabara de gravar. Achado nos testes. | **Corrigido em 25/12/2026**: a chave sai antes de a porta ser liberada, com teste. |

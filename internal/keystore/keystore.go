@@ -60,6 +60,9 @@ type Phone struct {
 	// phone erase the first (doc 06 §46.2). Empty for phones paired before,
 	// which have Config.PasskeyUser.
 	User []byte `json:"user,omitempty"`
+	// Key encrypts what goes to this phone through the relay (doc 06 §49.2).
+	// It approves nothing. Empty for phones paired before.
+	Key []byte `json:"key,omitempty"`
 }
 
 // UserID is the user handle of the passkey of p, given the computer's.
@@ -142,8 +145,8 @@ type Config struct {
 	NoPasskeyHint bool `json:"no_passkey_hint,omitempty"`
 	// NoWSLHint hides "Usar também no WSL?" of Início (doc 06 §44).
 	NoWSLHint bool `json:"no_wsl_hint,omitempty"`
-	// Phones approve by notice (doc 06 §39.5). PhoneRelay is the relay of
-	// the person (https), the way back from the phone.
+	// Phones approve by notice (doc 06 §39.5). PhoneRelay is the relay
+	// (https), the way back from the phone.
 	Phones     []Phone `json:"phones,omitempty"`
 	PhoneRelay string  `json:"phone_relay,omitempty"`
 }

@@ -1,13 +1,16 @@
 // App do EnvGuard no celular (doc 06 §39.5 e §40). Página estática; a única
 // biblioteca é o leitor de QR (jsqr.js, para o iPhone, que não lê QR pela
 // página). Pareia com o computador (passkey deste celular e inscrição de
-// avisos, entregues pelo retransmissor da pessoa) e aprova os pedidos que
+// avisos, entregues cifradas pelo retransmissor) e aprova os pedidos que
 // chegam como aviso, assinando o hash do pedido com a passkey. O computador
 // confere a assinatura; nada que esta página diga aprova sem ela.
 "use strict";
 (function () {
   var CACHE = "envguard-pedidos";
   var WORKER = "envguard-retransmissor";
+  // O retransmissor do EnvGuard (doc 06 §49), o mesmo de phone.CommonRelay.
+  // Vazio: só há o da própria pessoa.
+  var COMUM = "";
   var $ = function (id) { return document.getElementById(id); };
   var telas = ["instalar", "ler", "camera-tela", "mesmo", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
   function mostrar(id) { telas.forEach(function (t) { $(t).hidden = t !== id; }); }
@@ -29,12 +32,13 @@
 
   // ---- retransmissor
   function relayCurto(r) {
+    if (COMUM && r === COMUM) return "";
     var m = /^https:\/\/envguard-retransmissor\.([a-z0-9-]+)\.workers\.dev$/.exec(r || "");
     return m ? m[1] : (r || "");
   }
   function relayCompleto(s) {
     s = (s || "").trim();
-    if (!s) return "";
+    if (!s) return COMUM;
     if (s.indexOf("/") < 0 && s.indexOf(".") < 0) s = "https://" + WORKER + "." + s.toLowerCase() + ".workers.dev";
     else if (s.indexOf("://") < 0) s = "https://" + s;
     if (!/^https:\/\/[^\/@?#]+(\/[^?#]*)?$/.test(s)) return "";
@@ -70,6 +74,47 @@
         });
       })();
     });
+  }
+
+  // ---- cifra (doc 06 §49.2), a mesma de internal/phone/seal.go: o
+  // retransmissor não lê nem troca o que passa por ele. Só WebCrypto.
+  var texto = new TextEncoder();
+  function chaveAES(chave, uso) { return crypto.subtle.importKey("raw", chave, "AES-GCM", false, [uso]); }
+  function doTopico(iv, topico) { return { name: "AES-GCM", iv: iv, additionalData: texto.encode("envguard-retransmissor-1\n" + topico) }; }
+  function cifrar(chave, topico, corpo) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return chaveAES(chave, "encrypt").then(function (k) {
+      return crypto.subtle.encrypt(doTopico(iv, topico), k, texto.encode(corpo));
+    }).then(function (c) {
+      var tudo = new Uint8Array(12 + c.byteLength);
+      tudo.set(iv); tudo.set(new Uint8Array(c), 12);
+      return "1." + enc(tudo);
+    });
+  }
+  function abrir(chave, topico, m) {
+    if (m.slice(0, 2) !== "1.") return Promise.reject(new Error("mensagem sem cifra"));
+    return Promise.resolve().then(function () {
+      var b = dec(m.slice(2));
+      return chaveAES(chave, "decrypt").then(function (k) { return crypto.subtle.decrypt(doTopico(b.slice(0, 12), topico), k, b.slice(12)); });
+    }).then(function (c) { return new TextDecoder().decode(c); });
+  }
+  // doCodigo tira do código do QR o tópico e a chave do pareamento; o código
+  // em si nunca vai ao retransmissor.
+  function doCodigo(codigo) {
+    return crypto.subtle.importKey("raw", texto.encode(codigo.replace(/-/g, "")), "HKDF", false, ["deriveBits"]).then(function (k) {
+      var tirar = function (info, bits) {
+        return crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: texto.encode("envguard-retransmissor-1 " + info) }, k, bits);
+      };
+      return Promise.all([tirar("topico", 128), tirar("chave", 256)]);
+    }).then(function (r) { return { topico: "p-" + hex(new Uint8Array(r[0])), chave: new Uint8Array(r[1]) }; });
+  }
+  function hex(b) {
+    var s = "";
+    for (var i = 0; i < b.length; i++) s += ("0" + b[i].toString(16)).slice(-2);
+    return s;
+  }
+  function chaveOk(s) {
+    try { return typeof s === "string" && dec(s).length === 32; } catch (_) { return false; }
   }
 
   // ---- guardado neste celular
@@ -108,23 +153,29 @@
   }
 
   // ---- pareamento
-  var oferta = null, relayAtual = "", registro = null;
+  var oferta = null, relayAtual = "", registro = null, chavePar = null;
   function normalCodigo(s) {
     s = (s || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
-    return s.length === 8 ? s.slice(0, 4) + "-" + s.slice(4) : "";
+    return s.length === 20 ? s.match(/.{4}/g).join("-") : "";
   }
   function continuar(sozinho) {
     var relay = relayCompleto($("campo-relay").value), codigo = normalCodigo($("campo-codigo").value);
     $("ler-erro").textContent = "";
     if (!relay) { $("ler-erro").textContent = "Confira o retransmissor."; return; }
-    if (!codigo) { $("ler-erro").textContent = "O código tem 8 letras e números."; return; }
+    if (!codigo) { $("ler-erro").textContent = "O código tem 20 letras e números."; return; }
     $("continuar").disabled = true;
-    pegar(relay, "p-" + codigo.replace("-", "").toLowerCase()).then(function (m) {
+    var par = null;
+    doCodigo(codigo).then(function (d) {
+      par = d;
+      return pegar(relay, d.topico);
+    }).then(function (m) {
+      return m ? abrir(par.chave, par.topico, m).then(null, function () { return ""; }) : "";
+    }).then(function (m) {
       var o = m ? JSON.parse(m) : null;
-      if (!o || o.v !== 1 || !topicoOk(o.t) || !o.ch || !o.u || !o.c || o.x * 1000 < Date.now()) {
+      if (!o || o.v !== 2 || !chaveOk(o.k) || !topicoOk(o.t) || !o.ch || !o.u || !o.c || o.x * 1000 < Date.now()) {
         throw new Error("Código não encontrado ou vencido. Peça um novo no computador.");
       }
-      oferta = o; relayAtual = relay; registro = null;
+      oferta = o; relayAtual = relay; registro = null; chavePar = par.chave;
       localStorage.removeItem("envguard.pareando");
       var nomes = Array.isArray(o.n) ? o.n.filter(function (n) { return typeof n === "string" && n; }) : [];
       if (!nomes.length) { preparar(false); return; }
@@ -239,12 +290,14 @@
   // entregar leva a resposta ao computador e espera ele confirmar.
   function entregar(corpo, rawId) {
     corpo.sub = inscricao.sub; corpo.vk = inscricao.vk;
-    return deixar(relayAtual, oferta.t, JSON.stringify(corpo)).then(function () {
+    return cifrar(chavePar, oferta.t, JSON.stringify(corpo)).then(function (c) { return deixar(relayAtual, oferta.t, c); }).then(function () {
       $("esperando-texto").textContent = mesmo ? "Um instante." : "Agora confirme no computador que é você.";
       mostrar("esperando");
       return esperar(relayAtual, oferta.t + "-ok", 12 * 60 * 1000).catch(function () {
         throw new Error("O computador não confirmou a tempo. Clique em Parear no computador e leia o QR de novo.");
       });
+    }).then(function (m) {
+      return abrir(chavePar, oferta.t + "-ok", m).then(null, function () { return ""; });
     }).then(function (m) {
       var r = {};
       try { r = JSON.parse(m); } catch (_) { r = {}; }
@@ -254,7 +307,7 @@
       return topicoDe(rawId);
     }).then(function (topico) {
       var lista = lerJSON("envguard.pareados", []).filter(function (p) { return p.computador !== oferta.c; });
-      lista.push({ computador: oferta.c, relay: relayAtual, topico: topico });
+      lista.push({ computador: oferta.c, relay: relayAtual, topico: topico, chave: oferta.k });
       gravarJSON("envguard.pareados", lista);
       $("pronto-computador").textContent = oferta.c;
       mostrar("pronto");
@@ -270,14 +323,12 @@
   // passkey, como no computador (phone.PhoneTopic).
   function topicoDe(rawId) {
     return crypto.subtle.digest("SHA-256", dec(rawId)).then(function (h) {
-      var b = new Uint8Array(h).slice(0, 16), s = "c-";
-      for (var i = 0; i < b.length; i++) s += ("0" + b[i].toString(16)).slice(-2);
-      return s;
+      return "c-" + hex(new Uint8Array(h).slice(0, 16));
     });
   }
   function valido(p) {
     return p && p.v === 1 && typeof p.t === "string" && topicoOk(p.t) && typeof p.r === "string" &&
-      p.r.indexOf("https://") === 0 && typeof p.ch === "string" && Array.isArray(p.k) && typeof p.x === "number";
+      p.r.indexOf("https://") === 0 && typeof p.ch === "string" && Array.isArray(p.k) && typeof p.x === "number" && (p.s === undefined || chaveOk(p.s));
   }
   // buscar traz os pedidos deixados nos tópicos deste celular para a mesma
   // lista que o aviso preenche.
@@ -286,6 +337,9 @@
     var lista = lerJSON("envguard.pareados", []).filter(function (p) { return p.topico && topicoOk(p.topico); });
     return Promise.all(lista.map(function (p) {
       return pegar(p.relay, p.topico).then(function (m) {
+        // Pareado com chave: só vale o que vier cifrado com ela.
+        return m && p.chave ? abrir(dec(p.chave), p.topico, m) : m;
+      }).then(function (m) {
         var x = null;
         try { x = m ? JSON.parse(m) : null; } catch (_) { x = null; }
         if (!valido(x) || x.r !== p.relay) return;
@@ -378,7 +432,7 @@
       challenge: dec(p.ch), rpId: location.hostname, userVerification: "required", timeout: 120000,
       allowCredentials: p.k.map(function (id) { return { type: "public-key", id: dec(id) }; }) } }).then(function (c) { return JSON.stringify(getJSON(c)); })
       : Promise.resolve('{"negar":true}');
-    corpo.then(function (c) { return deixar(p.r, p.t, c); }).then(function () {
+    corpo.then(function (c) { return p.s ? cifrar(dec(p.s), p.t, c) : c; }).then(function (c) { return deixar(p.r, p.t, c); }).then(function () {
       respondidos[p.t] = true;
       return esquecer(p);
     }).then(function () {
@@ -482,9 +536,10 @@
   $("camera").addEventListener("click", lerQR);
   $("camera-cancelar").addEventListener("click", function () { pararCamera(); mostrar(antesDaCamera); atualizar(); });
   $("digitar").addEventListener("click", function () { $("manual").hidden = false; $("digitar").hidden = true; $("campo-codigo").focus(); });
+  if (COMUM) $("campo-relay").placeholder = "vazio: o do EnvGuard";
   if (!instalado) {
     var x = doQR || lerJSON("envguard.pareando", null);
-    $("instalar-codigo").textContent = x ? relayCurto(x.r) + "  " + x.c : "";
+    $("instalar-codigo").textContent = x ? (relayCurto(x.r) + "  " + x.c).trim() : "";
     $("instalar-alt").hidden = !x;
     mostrar("instalar");
     return;

@@ -141,7 +141,7 @@ func TestT236PhoneOnlyWhenChosen(t *testing.T) {
 	}
 }
 
-var codeRE = regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`)
+var codeRE = regexp.MustCompile(`<span class="codigo" id="codigo">(?:[^<]* )?([0-9A-Z-]{24})</span>`)
 
 // pairPage runs the QR page and plays the person: act gets the page and its
 // address.
@@ -373,5 +373,43 @@ func TestT235PhoneAsk(t *testing.T) {
 	}
 	if _, err := PhoneAsk(cfg, ph.Sender(nil), relay.Client(), 10*time.Millisecond)(context.Background(), &request.Request{ID: "y"}, time.Now().Add(-time.Second)); err == nil {
 		t.Fatal("pedido vencido não pode aprovar")
+	}
+}
+
+// T296 (doc 06 §49.3): the relay stopped; the page says it, also when it was
+// already open, and the other methods stay at hand.
+func TestT296PageSaysRelayDown(t *testing.T) {
+	ask := func(ctx context.Context, _ *request.Request, _ time.Time) (*Grant, error) {
+		ctx.Value(relayDownKey{}).(func(error))(errors.New("O retransmissor do EnvGuard não respondeu."))
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	_, err := releasePhone(t, keystore.Config{Method: keystore.MethodTOTP, TOTPSecret: "JBSWY3DPEHPK3PXP", DefaultMethod: keystore.DefaultPhone}, ask, func(t *testing.T, u string) {
+		c := noRedirectClient()
+		var status string
+		for i := 0; i < 200 && !strings.Contains(status, "não respondeu"); i++ {
+			status = bodyString(t, mustGet(t, c, u+"/estado", http.StatusOK))
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !strings.Contains(status, `"aviso":"O retransmissor do EnvGuard não respondeu. Use outro método`) || !strings.Contains(status, `"esperando":true`) {
+			t.Errorf("estado: %s", status)
+		}
+		page := bodyString(t, mustGet(t, c, u, http.StatusOK))
+		if !strings.Contains(page, `id="err">O retransmissor do EnvGuard não respondeu.`) || !strings.Contains(page, "?metodo=lista") {
+			t.Errorf("página:\n%s", page)
+		}
+		if d := os.Getenv("EG_TELAS"); d != "" {
+			_ = os.WriteFile(filepath.Join(d, "49-parado.html"), []byte(page), 0o600)
+		}
+		csrf := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)[1]
+		resp, err := c.PostForm(u+"/deny", url.Values{"csrf": {csrf}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	})
+	var de *DenyError
+	if !errors.As(err, &de) {
+		t.Fatal(err)
 	}
 }

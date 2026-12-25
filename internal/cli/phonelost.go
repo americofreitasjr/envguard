@@ -108,6 +108,14 @@ func (a *App) lostPhone(ctx context.Context) (string, error) {
 	}
 	a.lend.setDeadline(time.Now().Add(release.PairingTime))
 	relay := dev.Config.PhoneRelay
+	if err := (phone.Relay{Base: relay, HTTP: a.PhoneHTTP}).Check(ctx); err != nil {
+		// The person's own relay is gone too: the common one, if there is.
+		common := phone.CommonRelay
+		if common == "" || relay == common || (phone.Relay{Base: common, HTTP: a.PhoneHTTP}).Check(ctx) != nil {
+			return "", err
+		}
+		relay, dev.Config.PhoneRelay = common, common
+	}
 	var got *phone.Paired
 	// No known phones: even the same phone makes a new key, since the one it
 	// had may be gone.
@@ -199,6 +207,7 @@ type phoneSwap struct {
 	dev   *keystore.Device
 	phone keystore.Phone
 	rec   string // public key of the recovery key
+	relay string
 	files []swapFile
 }
 
@@ -267,7 +276,7 @@ func (a *App) planPhoneSwap(dev *keystore.Device, p keystore.Phone, pasted []byt
 	if err != nil {
 		return nil, err
 	}
-	s := &phoneSwap{old: old, dev: next, phone: p, rec: rec}
+	s := &phoneSwap{old: old, dev: next, phone: p, rec: rec, relay: dev.Config.PhoneRelay}
 	inVault, outside := a.swapPaths(dev, old)
 	var closed []string
 	for _, path := range inVault {
@@ -386,7 +395,7 @@ func (a *App) applyPhoneSwap(s *phoneSwap, done func(fields map[string]any)) err
 	next := *cur // the configuration as it is now, with the new key
 	next.Identity, next.Replacing, next.Replaced = s.dev.Identity, "", s.old
 	c := &next.Config
-	c.Phones, c.DefaultMethod = []keystore.Phone{s.phone}, keystore.DefaultPhone
+	c.Phones, c.DefaultMethod, c.PhoneRelay = []keystore.Phone{s.phone}, keystore.DefaultPhone, s.relay
 	if c.RecoveryRecipient != s.rec {
 		c.RecoveryRecipient, c.RecoveryFile = s.rec, ""
 	}

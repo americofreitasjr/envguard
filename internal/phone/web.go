@@ -11,12 +11,6 @@ import (
 	"time"
 )
 
-// RelayCode is the code of the relay, shown in Configuração to paste in the
-// worker of the person (doc 06 §39.5).
-//
-//go:embed relay/worker.js
-var RelayCode string
-
 // Web is the app of the phone, published by the site of the project at
 // PageURL (the workflow of the pages copies this folder).
 //

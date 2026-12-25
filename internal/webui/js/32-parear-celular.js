@@ -25,7 +25,7 @@ EG.comportamento("parear-celular", function (card) {
       svg.firstElementChild.setAttribute("width", n); svg.firstElementChild.setAttribute("height", n);
       svg.lastElementChild.setAttribute("d", s.qr.d);
     }
-    if (cod && s.codigo) { cod.textContent = relay + " " + s.codigo; }
+    if (cod && s.codigo) { cod.textContent = (relay + " " + s.codigo).trim(); }
   }
   function vez() {
     fetch(estado, { headers: { "X-EnvGuard": "fetch" }, credentials: "same-origin", cache: "no-store" })

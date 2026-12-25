@@ -28,16 +28,24 @@ func TestT268PhoneAppBehavior(t *testing.T) {
 			}
 		}
 	}
+	topic, key, err := CodeKeys("ABCD-2345-EFGH-6789-JKMN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromHere, err := Seal(key, topic, []byte("canario do computador"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, node, filepath.Join("testdata", "app_test.js"), dir, relinkVector).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, node, filepath.Join("testdata", "app_test.js"), dir, relinkVector, fromHere).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
 
-// T258 (doc 06 §43, R49): the notice, encrypted to the phone, has the command
-// and the folder; the copy the owner of the relay can read has neither, and
-// says there is more to see.
+// T258 (doc 06 §43, R49): for a phone paired before the messages were
+// encrypted (T294), the notice has the command and the folder; the copy the
+// owner of the relay can read has neither, and says there is more to see.
 func TestT258RelayCopyHasNoCommand(t *testing.T) {
 	r := newFakeRelay(t)
 	p := keystore.Phone{Name: "iPhone da Ana", Subscription: []byte(`{"endpoint":"https://push.example/x"}`)}

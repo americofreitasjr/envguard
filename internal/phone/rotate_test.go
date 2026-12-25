@@ -102,11 +102,11 @@ func TestT242RequestInPhoneTopic(t *testing.T) {
 		done <- d
 	}()
 	var n notice
-	if err := json.Unmarshal([]byte(r.waitTopic(t, topic)), &n); err != nil || n.Project != "loja-api" || n.Topic == "" || len(n.Creds) != 1 {
+	if err := json.Unmarshal([]byte(r.openTopic(t, ph.Key, topic)), &n); err != nil || n.Project != "loja-api" || n.Topic == "" || len(n.Creds) != 1 {
 		t.Fatalf("pedido no tópico do celular: %+v %v", n, err)
 	}
 	again <- struct{}{}
-	if m := r.waitTopic(t, topic); !strings.Contains(m, n.Topic) {
+	if m := r.openTopic(t, ph.Key, topic); !strings.Contains(m, n.Topic) {
 		t.Fatal("Mandar de novo deixa o mesmo pedido no tópico")
 	}
 	mu.Lock()
@@ -116,7 +116,8 @@ func TestT242RequestInPhoneTopic(t *testing.T) {
 		t.Fatalf("avisos enviados: %d, queria 2", p)
 	}
 	// The app answers the request it found in the topic, as from the notice.
-	_ = r.relay().Leave(context.Background(), n.Topic, string(a.Sign(req.Challenge, RPID, Origin)))
+	key, _ := UserIDFrom(n.Key)
+	r.answer(t, key, n.Topic, string(a.Sign(req.Challenge, RPID, Origin)))
 	if d := <-done; !d.Approved {
 		t.Fatal("o pedido achado no tópico aprova como o do aviso")
 	}

@@ -2103,7 +2103,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
 - **Notas de implementação (22/12/2026):**
   - **Pacote `internal/phone`:** cliente do retransmissor (GET busca e apaga; POST com a origem da página), pareamento, envio do aviso (`webpush-go`, aprovado no S13) e conferência das assinaturas com o `go-webauthn`, com o RP `americofreitasjr.github.io` e a origem exata da página. A passkey do celular é de um tipo novo (`app-celular`), separada das passkeys do §21, que são de `localhost`.
   - **App do celular:** `internal/phone/web/` (HTML, CSS, script e *service worker* sem biblioteca, CSP estrita), embutido no binário e publicado pelo workflow de Pages em `/envguard/celular/` (no `main` e nas tags `v*`; o ambiente `github-pages` precisa aceitar as tags). **R40, diferente do previsto:** em vez de "publicação só por release assinado", o computador compara, antes de parear, cada arquivo publicado com o que está no binário; diferente ou ausente, o pareamento não começa. Com isso, uma versão antiga deixa de parear quando a página publicada muda (aprovar continua funcionando).
-  - **Retransmissor:** `internal/phone/relay/worker.js`, mostrado em Configuração → Como aprovar → Celular com o passo a passo da Cloudflare (nome fixo `envguard-retransmissor`, KV `RELAY`); a pessoa cola só o subdomínio. Aceita POST só da origem da página, guarda 5 minutos, até 4 KB, apaga ao entregar.
+  - **Retransmissor:** `internal/phone/relay/worker.js` (substituído pelo `relay/worker.js`, §49), mostrado em Configuração → Como aprovar → Celular com o passo a passo da Cloudflare (nome fixo `envguard-retransmissor`, KV `RELAY`); a pessoa cola só o subdomínio. Aceita POST só da origem da página, guarda 5 minutos, até 4 KB, apaga ao entregar.
   - **Chaves dos avisos:** feitas pelo celular, uma vez, e entregues no pareamento a cada computador (ficam no arquivo do computador, junto do celular). Assim a mesma inscrição serve a vários computadores; elas só mandam avisos a esse celular e não aprovam nada.
   - **Pareamento (a ordem mudou no §45):** a Configuração pede o retransmissor; a aprovação usa o método já configurado (passkey do computador, código ou login, nunca um celular); depois, a página mostra o QR (`rsc.io/qr`, SVG) e o código de 8 caracteres (`<subdomínio> XXXX-XXXX`). O QR leva o endereço da página com o retransmissor e o código depois do `#` (nunca chegam ao site). O celular lê o código, cria a passkey (Face ID ou digital, verificação obrigatória), liga os avisos (dois toques: o iPhone pede um gesto para cada um) e responde; o computador confere e grava. A câmera lê o QR só onde o navegador tem `BarcodeDetector` (Android); no iPhone, digita-se o código, que a tela do Safari mostra antes de instalar.
   - **Aprovação:** com celular pareado, a página de aprovação ganha o método "Celular". O aviso sai quando o celular é o método mostrado (padrão, ou sem passkey neste computador) ou quando a pessoa o escolhe em "Usar outro método"; com a passkey do computador como padrão, o celular não é chamado à toa. A página espera em `…/estado`, que passa a trazer a decisão; o servidor só encerra depois que a página leu a decisão (ou em 3 s). "Não fui eu" nega o pedido ("negado no celular"); uma resposta sem assinatura só pode negar. Aviso que não chega a nenhum celular deixa a página com os outros métodos.
@@ -2573,7 +2573,7 @@ A página final diz o que saiu e fecha a janela em 10 segundos, com **Fechar ago
 
 ## 49. Retransmissor: o do EnvGuard ou o seu (issue #43)
 
-> Status: **proposta de 25/12/2026, à espera da aprovação do autor**. Nada foi implementado. Completa a decisão 88 (§40.4). O autor decidiu em 25/12/2026 que as duas opções existem.
+> Status: **aprovado e implementado em 25/12/2026**, decisões 115–118 aprovadas pelo autor. Completa a decisão 88 (§40.4). O retransmissor comum ainda não está no ar: falta o domínio e a publicação na conta do autor. Até lá, `phone.CommonRelay` fica vazio e o setup pede o da pessoa. Notas no §49.8.
 
 **Problema.** Quem escolhe o Celular precisa criar um worker na Cloudflare e colar código nele. É o passo mais pesado da configuração (`docs/atritos.md`).
 
@@ -2642,9 +2642,21 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 - **T297** O teste antes de parear diz a causa certa em cada falha.
 - **T298** As instruções de `docs/retransmissor.md` funcionam numa conta vazia, pelo botão e pelo terminal (manual).
 
-### 49.7 Decisões para o autor
+### 49.7 Decisões do autor (aprovadas em 25/12/2026)
 
 115. O do EnvGuard vem escolhido, e o próprio fica no link **Usar o meu retransmissor**: recomendado **sim**.
 116. Cifrar tudo o que passa pelo retransmissor, com o código do QR maior: recomendado **sim**; sem isso, eu não ofereceria o comum.
 117. Domínio próprio para o retransmissor comum: recomendado **sim**. Custa a anuidade de um domínio, e você registra.
 118. Começar no plano gratuito da Cloudflare e passar para o pago (a partir de US$ 5 por mês) se o uso chegar perto do limite: recomendado **sim**.
+
+### 49.8 Notas de implementação
+
+- **Cifra:** `internal/phone/seal.go` e a seção "cifra" do `app.js`. HKDF-SHA256 tira do código o tópico (`p-…`) e a chave do pareamento; AES-256-GCM cifra cada mensagem, com o tópico como dado autenticado: uma mensagem não serve em outro lugar. O teste do app confere com a cifra do node, à parte.
+- **Resposta do pedido:** uma chave por pedido, que vai aos celulares dentro dele (aviso ou cópia, os dois cifrados). Assim vários celulares respondem no mesmo tópico, e nem negar é possível sem ter o pedido.
+- **Cópia grande demais** (mais de 4 KB cifrada): vai sem o comando, e volta a valer a conferência do §43.
+- **Retransmissor:** `relay/worker.js`, com o armazenamento em Durable Objects e 300 chamadas por minuto por endereço de rede. Os antigos, com KV, seguem o mesmo protocolo e continuam valendo.
+- **Endereço comum:** `phone.CommonRelay` e `COMUM` no `app.js`; um teste compara os dois. A página do celular precisa ir ao ar com o mesmo valor (R40).
+- **Vários celulares:** o endereço é um por computador. Depois de trocar, cada celular lê o QR uma vez; enquanto não lê, ele aprova pelo aviso, mas não acha o pedido ao abrir o app sem aviso.
+- **Perdi o celular** com o retransmissor da pessoa também parado: a troca segue pelo comum, se houver.
+- **Computador com versão anterior:** aprova como antes, mas só pareia celular novo depois de atualizar (a página publicada já é a nova, R40).
+- **Não verificado:** publicação na Cloudflare de verdade (botão, terminal e limites), iPhone e Android com a cifra.

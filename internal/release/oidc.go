@@ -489,7 +489,7 @@ func (o *OIDC) Release(ctx context.Context, req *request.Request) (*Grant, error
 
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
-		writeStatus(w, r, !decisionMade.Load())
+		writeStatus(w, r, !decisionMade.Load(), nil, "")
 	})
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

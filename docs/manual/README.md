@@ -121,7 +121,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 
 **Passo 1: como você vai aprovar.** O **Celular** vem primeiro, marcado, com o selo **Recomendado**: o pedido chega como aviso e você aprova com o rosto ou a digital, sem digitar nada. Depois vêm o **app autenticador** (código de 6 dígitos de um app como Google Authenticator, Microsoft Authenticator ou Senhas do iPhone) e o **Login Google do EnvGuard**; quando o programa não é o oficial, ou o Google não responde, o login aparece desabilitado, com o motivo.
 
-Com o **Celular**, o setup pede o retransmissor (com o mesmo passo a passo da Configuração, no UC-39) e mostra o QR: "Aponte o celular para o QR". Sem o app, a câmera do celular abre a página do EnvGuard, que ensina a instalar na tela de início e diz: "Abra o EnvGuard pelo ícone novo e toque em **Ler o QR**. O QR continua na tela do computador." No app, **Ler o QR** abre a câmera dentro do app; ao ler, vem **Parear com NOTE-ANA?**, com dois passos: **Criar a chave** (rosto ou digital) e **Ligar os avisos**. O QR se renova sozinho enquanto a página espera, então a instalação pode levar o tempo que for. Quando o celular pareia, o setup segue sozinho para o passo 2. Aqui não há aprovação antes de parear: é a primeira configuração. Sem câmera, **Digitar o código** no app aceita o retransmissor e o código mostrados embaixo do QR.
+Com o **Celular**, o setup pede o endereço do seu retransmissor ([como criar](../retransmissor.md)), testa e mostra o QR; quando o retransmissor do EnvGuard estiver no ar, o QR aparece direto, e o seu fica no link **Usar o meu retransmissor**. A tela diz: "Aponte o celular para o QR". Sem o app, a câmera do celular abre a página do EnvGuard, que ensina a instalar na tela de início e diz: "Abra o EnvGuard pelo ícone novo e toque em **Ler o QR**. O QR continua na tela do computador." No app, **Ler o QR** abre a câmera dentro do app; ao ler, vem **Parear com NOTE-ANA?**, com dois passos: **Criar a chave** (rosto ou digital) e **Ligar os avisos**. O QR se renova sozinho enquanto a página espera, então a instalação pode levar o tempo que for. Quando o celular pareia, o setup segue sozinho para o passo 2. Aqui não há aprovação antes de parear: é a primeira configuração. Sem câmera, **Digitar o código** no app aceita o retransmissor e o código mostrados embaixo do QR.
 
 ![Passo 1: método de aprovação](img/01-setup-inicio.png)
 
@@ -731,8 +731,17 @@ Em **Configuração → Avisos**:
 
 **UC-39 · Aprovar pelo celular.** O pedido chega como aviso no celular; você toca, vê o que está aprovando e confirma com o rosto ou a digital. O app do EnvGuard no celular é uma página instalada na tela de início, sem loja de aplicativos. A página de aprovação do computador continua abrindo em todo pedido: o celular nunca é o único caminho.
 
-- **Retransmissor (uma vez):** a resposta do celular volta ao computador por um retransmissor seu, um worker gratuito na sua conta da Cloudflare; o EnvGuard não tem servidor. Em **Configuração → Como aprovar → Celular → Parear celular**, o modal mostra o passo a passo e o código pronto: crie o worker com o nome `envguard-retransmissor`, cole o código, implante, associe um KV com o nome `RELAY` e cole aqui só o subdomínio (`envguard-retransmissor.`**`ana`**`.workers.dev` → `ana`). O retransmissor aceita mensagens só da página do EnvGuard, guarda cada uma por 5 minutos e apaga ao entregar.
-- **Parear:** **Parear** mostra o QR na hora; embaixo, para quem não tem câmera, o código (por exemplo `ana K7Q2-M9XD`). No celular: aponte a câmera para o QR, instale o EnvGuard na tela de início como a página ensina (no iPhone, **Compartilhar → Adicionar à Tela de Início**), abra pelo ícone novo e toque em **Ler o QR**: a câmera abre dentro do app, também no iPhone. O QR se renova sozinho enquanto a página espera. O app mostra **Parear com NOTE-ANA?** com o nome do celular e dois passos: **Parear** pede o rosto ou a digital e **Ligar os avisos** pede a permissão de avisos. No Android, o app instalado já segue com o QR que o navegador leu. Antes de mostrar o QR, o EnvGuard confere se a página do celular publicada é a desta versão; se não for, o pareamento nem começa.
+- **Retransmissor:** leva o pedido e a resposta entre o computador e o celular, cifrados. Ele não lê nem aprova nada.
+  - **O seu:** crie pelo botão da Cloudflare, pelo terminal ou em outro servidor, com as instruções em [Usar o seu retransmissor](../retransmissor.md), e informe o endereço ao parear. O EnvGuard testa e, se falhar, diz a causa.
+  - **O do EnvGuard:** ainda não está no ar. Quando estiver, já vem escolhido e não pede nada.
+  - **Trocar:** em **Configuração → Como aprovar → Retransmissor**. O EnvGuard mostra um QR; leia com cada celular que aprova neste computador. Ler o QR com um celular já pareado basta como aprovação.
+
+![Usar o meu retransmissor, no setup](img/205-retransmissor-meu.png)
+
+![A linha Retransmissor na Configuração](img/206-retransmissor-config.png)
+
+*A tela mostra o retransmissor do EnvGuard; com o seu, a linha traz o endereço dele.*
+- **Parear:** **Parear** mostra o QR na hora; embaixo, para quem não tem câmera, o código (por exemplo `ana K7QM-3XWP-9RTB-HV2D-6NCF`). No celular: aponte a câmera para o QR, instale o EnvGuard na tela de início como a página ensina (no iPhone, **Compartilhar → Adicionar à Tela de Início**), abra pelo ícone novo e toque em **Ler o QR**: a câmera abre dentro do app, também no iPhone. O QR se renova sozinho enquanto a página espera. O app mostra **Parear com NOTE-ANA?** com o nome do celular e dois passos: **Parear** pede o rosto ou a digital e **Ligar os avisos** pede a permissão de avisos. No Android, o app instalado já segue com o QR que o navegador leu. Antes de mostrar o QR, o EnvGuard confere se a página do celular publicada é a desta versão; se não for, o pareamento nem começa.
 
 ![O QR para parear](img/193-parear-qr.png)
 
@@ -760,9 +769,15 @@ Em **Configuração → Avisos**:
 ![O app pergunta se é o mesmo celular](img/194-celular-mesmo.png)
 
 - **Aprovar:** quando o celular é o método padrão (**Usar como padrão** na linha dele) ou o computador não tem passkey, o aviso sai junto com a página de aprovação, que mostra **Aviso enviado para iPhone da Ana**. Com outro padrão, escolha **Usar outro método → Celular** para mandar o aviso. Se o aviso não chegar (modo foco, avisos desligados), **Mandar de novo para o celular** envia outra vez; e abrir o EnvGuard no celular pelo ícone mostra o pedido mesmo sem aviso, porque o computador também o deixa no retransmissor, num endereço só deste celular. No celular, a tela mostra **Liberar os segredos?** (ou a operação), o projeto em letras grandes, o ambiente e o computador, com **🔒 Aprovar** e **Não fui eu**. A página do computador segue sozinha: autoriza, ou nega com "Negado no celular". Sem resposta até o pedido expirar, nada é liberado e os outros métodos continuam na página.
-- **O que o celular mostra:** o projeto, o arquivo, o comando e a pasta. Se o aviso não chegou e o app buscou o pedido no retransmissor, ele não traz o comando: confira na janela do computador e marque que conferiu para liberar **Aprovar**.
+- **O que o celular mostra:** o projeto, o arquivo, o comando e a pasta, mesmo quando o app busca o pedido sem o aviso. Um celular pareado antes da v0.5.0-rc.24 não traz o comando nesse caso, até ler o QR de novo: confira na janela do computador e marque que conferiu para liberar **Aprovar**.
 
 ![O pedido no celular](img/192-celular-pedido.png)
+
+- **Retransmissor parado ou sem cota:** a página de aprovação diz isso. Use outro método ou troque o retransmissor. Nada é liberado sozinho.
+
+![O retransmissor não respondeu](img/207-retransmissor-parado.png)
+
+*A tela 193 (QR) ainda mostra o código curto, de 8 letras; hoje ele tem 20.*
 
 - **Remover:** **Remover**, na linha do celular, pede aprovação; ele deixa de receber os pedidos deste computador. Se o celular é o único jeito de aprovar (escolhido no setup), o EnvGuard não remove: "pareie outro celular antes de remover este".
 - **Celular como único método:** escolhido no setup, ele aprova também as mudanças de configuração, e a página de aprovação não tem "Usar outro método". O Início sugere **Cadastre uma reserva**: "Se perder o celular, só a chave de recuperação abre os segredos." Cadastrar a passkey deste computador pede o celular.

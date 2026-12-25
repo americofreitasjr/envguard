@@ -67,9 +67,6 @@ func TestPhoneAppRules(t *testing.T) {
 			t.Errorf("app.js sem %q", want)
 		}
 	}
-	if !strings.Contains(RelayCode, "const ORIGIN = '"+Origin+"'") || !strings.Contains(RelayCode, "expirationTtl: 300") || !strings.Contains(RelayCode, "4096") {
-		t.Error("o retransmissor precisa aceitar só a página, por 5 minutos, até 4 KB")
-	}
 }
 
 // T238 (doc 06 §40.2): the app reads the QR itself, with the reader that

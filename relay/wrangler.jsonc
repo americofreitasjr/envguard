@@ -1,0 +1,13 @@
+{
+  // Retransmissor do EnvGuard. Publicar: npx wrangler deploy
+  "name": "envguard-retransmissor",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "TOPICOS", "class_name": "Topico" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Topico"] }],
+  // Chamadas por minuto de cada endereço de rede.
+  "ratelimits": [{ "name": "LIMITE", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } }],
+  // Nenhum registro das chamadas.
+  "observability": { "enabled": false }
+}

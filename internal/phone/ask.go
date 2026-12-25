@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
@@ -20,15 +21,18 @@ type Request struct {
 	Project  string
 	Env      string
 	Computer string
-	// Command and Folder go only in the notice, encrypted to the phone. The
-	// copy left in the relay says there is one to see on the computer (doc
-	// 06 §43, R49). Partial: what the phone shows is not everything.
+	// Command and Folder go in the notice and in the copy left in the relay,
+	// both encrypted to the phone (doc 06 §43 and §49.2, R49). Partial: what
+	// the phone shows is not everything.
 	Command string
 	Folder  string
 	Partial bool
 	// NoNotice, if set, is called when no phone could be sent the notice: only
 	// the copy in the relay is there, and nobody was called.
-	NoNotice  func()
+	NoNotice func()
+	// RelayDown, if set, hears that the relay is not working, in words for
+	// the person: the answer of the phone has no way back.
+	RelayDown func(error)
 	Challenge []byte // the request hash: the phone signs exactly this
 	Expires   time.Time
 }
@@ -49,6 +53,7 @@ type notice struct {
 	Relay     string   `json:"r"`
 	Creds     []string `json:"k"`
 	Expires   int64    `json:"x"`
+	Key       string   `json:"s,omitempty"` // encrypts the answer (doc 06 §49.2)
 }
 
 // Decision is the answer of a phone.
@@ -105,30 +110,76 @@ func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay
 	for _, p := range cfg.Phones {
 		n.Creds = append(n.Creds, b64(p.Passkey.ID))
 	}
-	payload, err := json.Marshal(n)
+	// The answer comes encrypted with a key of this request, which goes to
+	// the phones with it (doc 06 §49.2). Phones paired before that, on the
+	// person's own relay, go on as they were.
+	key, err := newKey()
 	if err != nil {
 		return Decision{}, err
 	}
-	n.Command, n.Folder, n.Partial = "", "", n.Partial || n.Command != ""
-	left, err := json.Marshal(n)
+	old := !IsCommon(relay.Base) && slices.ContainsFunc(cfg.Phones, func(p keystore.Phone) bool { return len(p.Key) == 0 })
+	keyed := n
+	keyed.Key = b64(key)
+	payload, err := json.Marshal(keyed)
 	if err != nil {
 		return Decision{}, err
+	}
+	payloadOld, err := json.Marshal(n)
+	if err != nil {
+		return Decision{}, err
+	}
+	// copyFor is what is left in the topic of p: the whole request,
+	// encrypted, or for a phone without a key the one without the command.
+	copyFor := func(p keystore.Phone) string {
+		if len(p.Key) > 0 {
+			if s, err := Seal(p.Key, PhoneTopic(p), payload); err == nil && len(s) <= maxMessage {
+				return s
+			}
+			less := keyed
+			less.Command, less.Folder, less.Partial = "", "", true
+			b, _ := json.Marshal(less)
+			s, _ := Seal(p.Key, PhoneTopic(p), b)
+			return s
+		}
+		if !old {
+			return "" // nothing readable in the common relay
+		}
+		less := n
+		less.Command, less.Folder, less.Partial = "", "", n.Partial || n.Command != ""
+		b, _ := json.Marshal(less)
+		return string(b)
+	}
+	relayDown := func(err error) {
+		if r.RelayDown != nil && ctx.Err() == nil {
+			r.RelayDown(relay.explain(err))
+		}
 	}
 	// deliver sends the notice to every phone and leaves the request in each
 	// phone's topic, for the app to find without the notice (doc 06 §40.3).
 	deliver := func() int {
 		sent, pushed := 0, false
+		var down error
 		for _, p := range cfg.Phones {
+			content := payload
+			if len(p.Key) == 0 && old {
+				content = payloadOld
+			}
 			var sub webpush.Subscription
-			if json.Unmarshal(p.Subscription, &sub) == nil && send(ctx, payload, &sub, p) == nil {
+			if json.Unmarshal(p.Subscription, &sub) == nil && send(ctx, content, &sub, p) == nil {
 				sent++
 				pushed = true
 			}
-			if relay.Leave(ctx, PhoneTopic(p), string(left)) == nil {
-				sent++
+			if c := copyFor(p); c != "" {
+				if err := relay.Leave(ctx, PhoneTopic(p), c); err == nil {
+					sent++
+				} else {
+					down = err
+				}
 			}
 		}
-		if !pushed && r.NoNotice != nil {
+		if down != nil {
+			relayDown(down)
+		} else if !pushed && r.NoNotice != nil {
 			r.NoNotice()
 		}
 		return sent
@@ -152,17 +203,24 @@ func Ask(ctx context.Context, cfg keystore.Config, r Request, send Sender, relay
 		}()
 	}
 	for {
-		msg, err := relay.Wait(ctx, topic, poll)
+		msg, err := relay.wait(ctx, topic, poll, relayDown)
 		if err != nil {
 			return Decision{}, err
+		}
+		plain, err := Open(key, topic, msg)
+		if err != nil {
+			if !old {
+				continue // not from a phone that has the request
+			}
+			plain = []byte(msg)
 		}
 		var deny struct {
 			Deny bool `json:"negar"`
 		}
-		if decode(msg, &deny) == nil && deny.Deny {
+		if decode(string(plain), &deny) == nil && deny.Deny {
 			return Decision{}, nil
 		}
-		ph, err := Verify([]byte(msg), cfg.PasskeyUser, cfg.Phones, r.Challenge)
+		ph, err := Verify(plain, cfg.PasskeyUser, cfg.Phones, r.Challenge)
 		if err == nil {
 			return Decision{Approved: true, Phone: ph}, nil
 		}

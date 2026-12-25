@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/appwindow"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -530,7 +531,7 @@ func (a *App) homeStatus() homepage.Status {
 	st.Passkeys = passkeyViews(cfg)
 	st.Phones = phoneViews(cfg)
 	st.PhoneLost = phonesOnly(dev)
-	st.PhoneRelay = shortRelay(cfg.PhoneRelay)
+	st.PhoneRelay, st.HasRelay = phone.ShortRelay(cfg.PhoneRelay), cfg.PhoneRelay != ""
 	st.DefaultMethod = cfg.DefaultMethod
 	st.PasskeyHint = len(cfg.Passkeys) == 0 && !cfg.NoPasskeyHint
 	st.PasskeyComputer = release.ComputerPasskeyName()

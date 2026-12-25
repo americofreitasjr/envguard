@@ -174,6 +174,8 @@ EG.comportamento("aprovar", function (card) {
         .then(function (s) {
           if (sent) { return; }
           if (s.decisao) { answer(s.decisao); return; }
+          // O retransmissor parou: diz e deixa os outros métodos à mão.
+          if (s.aviso) { showErr(s.aviso); }
           if (!s.esperando) { end("Pedido encerrado", "Este pedido já foi respondido."); return; }
           setTimeout(vez, 1500);
         }, function () { setTimeout(vez, 3000); });

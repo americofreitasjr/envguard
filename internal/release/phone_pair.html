@@ -27,7 +27,7 @@
 <li>Com o app: toque em <b>Ler o QR</b> e siga os passos na tela.</li>
 </ol></div>
 <div class="wait" id="espera"><div class="spin" aria-hidden="true"></div><span>Esperando o celular. O QR se renova sozinho.</span></div>
-<div class="sub">Sem câmera? No app, toque em <b>Digitar o código</b>: <span class="codigo" id="codigo">{{.Relay}} {{.Code}}</span></div>
+<div class="sub">Sem câmera? No app, toque em <b>Digitar o código</b>: <span class="codigo" id="codigo">{{.Relay}}{{if .Relay}} {{end}}{{.Code}}</span></div>
 <form method="post" action="{{.Cancel}}" id="cancelar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Cancelar</button></form>
 <noscript><div class="warnbox">Depois de parear no celular, recarregue esta página.</div></noscript>
 </div>

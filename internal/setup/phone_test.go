@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/phone/phonetest"
 )
 
@@ -34,14 +37,14 @@ func TestT239SetupWithPhone(t *testing.T) {
 		}
 		h.post("choose", url.Values{"method": {"celular"}})
 		page = h.get()
-		if !strings.Contains(page, "envguard-retransmissor") || !strings.Contains(page, `name="retransmissor"`) {
-			t.Fatal("o passo do celular pede o retransmissor, com o guia")
+		if !strings.Contains(page, phone.RelayGuideURL) || !strings.Contains(page, `name="retransmissor"`) {
+			t.Fatal("o passo do celular pede o retransmissor, com a documentação")
 		}
 		if _, p := h.post("celular", url.Values{"retransmissor": {"http://inseguro"}}); !strings.Contains(p, "Confira o retransmissor") {
 			t.Error("retransmissor inválido não avisou")
 		}
 		_, page = h.post("celular", url.Values{"retransmissor": {relay.URL()}})
-		m := regexp.MustCompile(`<b id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</b>`).FindStringSubmatch(page)
+		m := regexp.MustCompile(`<b id="codigo">(?:[^<]* )?([0-9A-Z-]{24})</b>`).FindStringSubmatch(page)
 		if m == nil || !strings.Contains(page, `<svg class="qr" id="qr"`) || !strings.Contains(page, "O QR se renova sozinho") {
 			t.Fatal("sem o QR e o código: " + page)
 		}
@@ -115,6 +118,70 @@ func TestSetupPhoneWrongWorker(t *testing.T) {
 		h.post("cancel", nil)
 	})
 	if !IsCanceled(err) {
+		t.Fatal(err)
+	}
+}
+
+// T291 (doc 06 §49.1): with the common relay, choosing the phone goes
+// straight to the QR, without an address; Usar o meu retransmissor takes
+// another one, tested before the QR; the way back to the common is there.
+func TestT291CommonRelay(t *testing.T) {
+	common, own := phonetest.NewRelay(), phonetest.NewRelay()
+	defer common.Close()
+	defer own.Close()
+	phone.CommonRelay = common.URL()
+	defer func() { phone.CommonRelay = "" }()
+	save := func(name, page string) {
+		if d := os.Getenv("EG_TELAS"); d != "" {
+			_ = os.WriteFile(filepath.Join(d, name), []byte(page), 0o600)
+		}
+	}
+	ph := phonetest.New(common, "iPhone da Ana")
+	srv := &Server{Hostname: "NOTE-ANA", Phone: &PhoneSetup{HTTP: common.Client(), Page: "-", Computer: "NOTE-ANA", Poll: 10 * time.Millisecond}}
+	code := regexp.MustCompile(`<b id="codigo">([0-9A-Z-]{24})</b>`)
+	_, err := run(t, srv, func(h *harness) {
+		_, page := h.post("choose", url.Values{"method": {"celular"}})
+		save("49-qr.html", page)
+		if !code.MatchString(page) || strings.Contains(page, common.URL()) || !strings.Contains(page, "Usar o meu retransmissor") {
+			t.Fatal("o celular deveria ir direto ao QR: " + page)
+		}
+		_, page = h.post("celular/meu", nil)
+		save("49-meu.html", page)
+		if !strings.Contains(page, `name="retransmissor"`) || !strings.Contains(page, phone.RelayGuideURL) || !strings.Contains(page, "Usar o do EnvGuard") {
+			t.Fatal("sem o endereço do próprio: " + page)
+		}
+		_, page = h.post("celular", url.Values{"retransmissor": {"https://127.0.0.1:1"}})
+		save("49-falha.html", page)
+		if !strings.Contains(page, "127.0.0.1:1 não respondeu") {
+			t.Fatal("o teste do endereço não disse a causa")
+		}
+		if _, page = h.post("celular", url.Values{"retransmissor": {own.URL()}}); !strings.Contains(page, own.URL()+" ") || strings.Contains(page, "Usar o meu retransmissor") {
+			t.Fatal("o QR do próprio: " + page)
+		}
+		h.post("back", nil)
+		_, page = h.post("celular", nil) // Usar o do EnvGuard
+		if !code.MatchString(page) {
+			t.Fatal("de volta ao do EnvGuard: " + page)
+		}
+		if _, page = h.post("back", nil); !strings.Contains(page, `value="celular"`) {
+			t.Fatal("Voltar do QR comum vai à escolha")
+		}
+		_, page = h.post("choose", url.Values{"method": {"celular"}})
+		if err := ph.Pair(code.FindStringSubmatch(page)[1]); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; !strings.Contains(h.get(), "Último passo"); i++ {
+			if i > 200 {
+				t.Fatal("o celular não pareou")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if c := h.saved; c == nil || c.PhoneRelay != common.URL() || len(c.Phones) != 1 || len(c.Phones[0].Key) != phone.KeySize {
+			t.Fatalf("configuração salva: %+v", c)
+		}
+		h.post("recovery", url.Values{"action": {"finish"}, "nome": {"NOTE-ANA"}})
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 }

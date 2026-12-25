@@ -64,9 +64,10 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 		defer cancel()
 		again, _ := ctx.Value(resendKey{}).(<-chan struct{})
 		noNotice, _ := ctx.Value(noNoticeKey{}).(func())
+		down, _ := ctx.Value(relayDownKey{}).(func(error))
 		d, err := phone.Ask(pctx, cfg, phone.Request{
 			Op: op, Project: project, Env: req.Tag, Computer: Machine(),
-			Command: command, Folder: req.Cwd, Partial: partial, NoNotice: noNotice,
+			Command: command, Folder: req.Cwd, Partial: partial, NoNotice: noNotice, RelayDown: down,
 			Challenge: challenge, Expires: expires,
 		}, send, phone.RelayOf(cfg, client), poll, again)
 		if err != nil {
@@ -85,6 +86,10 @@ type resendKey struct{}
 
 // noNoticeKey carries what to do when no phone was sent the notice.
 type noNoticeKey struct{}
+
+// relayDownKey carries what to do when the relay is not working (doc 06
+// §49.3): the answer of the phone has no way back.
+type relayDownKey struct{}
 
 // phoneCommand is the command the phone shows (doc 06 §43): the person may
 // approve without the page of the computer. partial says there is more to see

@@ -2,7 +2,7 @@
 // aparece sem esperar a rede, a cópia do retransmissor não troca o do aviso
 // nem volta depois de respondida, e o que falta exige conferir.
 "use strict";
-const fs = require("fs"), vm = require("vm"), dir = process.argv[2];
+const nc = require("crypto"), fs = require("fs"), vm = require("vm"), dir = process.argv[2];
 const els = {}, on = {}, store = {}, cache = {};
 const html = fs.readFileSync(dir + "/index.html", "utf8");
 for (const m of html.matchAll(/<(\w+)([^>]*\bid="([^"]+)"[^>]*)>/g)) {
@@ -16,19 +16,37 @@ const box = {
   match: async (k) => (cache[key(k)] ? { json: async () => JSON.parse(cache[key(k)]) } : undefined),
   keys: async () => Object.keys(cache).map((url) => ({ url })),
 };
-let net = () => new Promise(() => {}), posts = [], tick;
+let solta = [], net = () => new Promise((r) => { solta.push(r); }), posts = [], tick;
 const window = { matchMedia: () => ({ matches: true }), navigator: {}, caches: {}, addEventListener: (e, f) => { on[e] = f; } };
 const video = () => ({ getContext: () => ({}) });
 const sw = { register() {}, addEventListener: (e, f) => { on.sw = f; } };
 const ctx = {
   window, console, Promise, Date, JSON, Uint8Array, URLSearchParams, AbortController, setTimeout, clearTimeout, atob, btoa,
   setInterval: (f) => { tick = f; }, caches: { open: async () => box }, Request: function (u) { this.url = u; }, Response: function (b) { this.body = b; },
-  crypto: { subtle: globalThis.crypto.subtle }, TextEncoder, Notification: { requestPermission: async () => "granted" }, location: { hostname: "x", origin: "https://x", pathname: "/", href: "https://x/" }, history: {},
+  crypto: { subtle: globalThis.crypto.subtle, getRandomValues: (b) => globalThis.crypto.getRandomValues(b) }, TextEncoder, TextDecoder, Notification: { requestPermission: async () => "granted" }, location: { hostname: "x", origin: "https://x", pathname: "/", href: "https://x/" }, history: {},
   localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => delete store[k] },
   navigator: { serviceWorker: sw, mediaDevices: { getUserMedia: () => new Promise(() => {}) }, credentials: { get: async () => ({ id: "a", rawId: new Uint8Array(1), type: "public-key", response: { clientDataJSON: new Uint8Array(1), authenticatorData: new Uint8Array(1), signature: new Uint8Array(1) } }) } },
   document: { hidden: false, getElementById: (id) => els[id], addEventListener: (e, f) => { on[e] = f; }, createElement: () => Object.assign(video(), { addEventListener() {}, appendChild() {} }) },
   fetch: (u, o) => { if (o.method === "POST") { posts.push(o.body); return Promise.resolve({ status: 200 }); } return net(u, o); },
 };
+// A cifra pelo node, sem usar a do app (doc 06 §49.2).
+const COD = "ABCD-2345-EFGH-6789-JKMN";
+const tira = (info, n) => Buffer.from(nc.hkdfSync("sha256", COD.replace(/-/g, ""), "", "envguard-retransmissor-1 " + info, n));
+const PAR = tira("chave", 32), TOP = "/t/p-" + tira("topico", 16).toString("hex"), CHAVE = Buffer.alloc(32, 7);
+const selar = (k, t, m) => {
+  const iv = nc.randomBytes(12), c = nc.createCipheriv("aes-256-gcm", k, iv);
+  c.setAAD(Buffer.from("envguard-retransmissor-1\n" + t));
+  return "1." + Buffer.concat([iv, c.update(m), c.final(), c.getAuthTag()]).toString("base64url");
+};
+const abre = (k, t, m) => {
+  const b = Buffer.from(m.slice(2), "base64url"), d = nc.createDecipheriv("aes-256-gcm", k, b.subarray(0, 12));
+  d.setAAD(Buffer.from("envguard-retransmissor-1\n" + t)); d.setAuthTag(b.subarray(-16));
+  return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString();
+};
+const OK = "r-0123456789-ok";
+const poe = (o, ok) => { fila[TOP] = selar(PAR, TOP.slice(3), JSON.stringify(o)); fila["/t/" + OK] = selar(PAR, OK, ok); };
+let fila = {};
+const lido = () => JSON.parse(abre(PAR, "r-0123456789", posts[0]));
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera também o passo do pareamento acabar (o botão volta): numa máquina
 // lenta, 30 ms não bastam.
@@ -69,8 +87,8 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   // O mesmo celular, com o app reinstalado (T274): liga os avisos e assina
   // com a chave que já tem, sem o desafio cru; o computador confirma.
   delete store["envguard.pareados"];
-  const oferta = { v: 1, t: "r-0123456789", ch: "AAAA", u: "dXN1", c: "NOTE-ANA", x: Date.now() / 1000 + 100, n: ["iPhone da Ana"] };
-  const fila = { "/t/p-abcd2345": JSON.stringify(oferta), "/t/r-0123456789-ok": '{"ok":true}' };
+  const oferta = { v: 2, k: CHAVE.toString("base64url"), t: "r-0123456789", ch: "AAAA", u: "dXN1", c: "NOTE-ANA", x: Date.now() / 1000 + 100, n: ["iPhone da Ana"] };
+  poe(oferta, '{"ok":true}');
   net = async (u) => { const k = u.replace("https://r", ""), m = fila[k]; delete fila[k]; return m ? { status: 200, text: async () => m } : { status: 204 }; };
   store["envguard.vapid"] = JSON.stringify({ pub: "PUB", priv: "PRIV" });
   const inscrita = { options: {}, toJSON: () => ({ endpoint: "https://push.example/ana", keys: { p256dh: "x", auth: "y" } }) };
@@ -81,7 +99,7 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   let nomeChave = "";
   ctx.navigator.credentials.create = async (o) => { criou++; nomeChave = o.publicKey.user.name; return Object.assign({ response: { clientDataJSON: new Uint8Array(1), attestationObject: new Uint8Array(1) } }, cred); };
   posts = [];
-  els["campo-relay"].value = "https://r"; els["campo-codigo"].value = "abcd-2345";
+  els["campo-relay"].value = "https://r"; els["campo-codigo"].value = COD.toLowerCase();
   els.continuar.fire("click"); await wait();
   check(!els.mesmo.hidden && els["mesmo-nomes"].textContent === "iPhone da Ana", "pergunta se é o mesmo celular");
   els["mesmo-sim"].fire("click");
@@ -91,11 +109,31 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   els["parear-botao"].fire("click"); await wait();
   check(Buffer.from(assinou.challenge).toString("hex") === process.argv[3], "o que assina é o mesmo que o computador confere");
   check(!assinou.allowCredentials && criou === 0, "usa a chave que já tem");
-  check(posts.length === 1 && JSON.parse(posts[0]).get && !JSON.parse(posts[0]).reg && !els.pronto.hidden, "o computador confirmou");
+  check(posts.length === 1 && lido().get && !lido().reg && !els.pronto.hidden, "o computador confirmou");
   check(JSON.parse(store["envguard.pareados"])[0].computador === "NOTE-ANA", "a lista voltou");
 
+  // Pareado com chave (T292): o pedido buscado no retransmissor abre com ela,
+  // com o comando; um em claro, ou de outra chave, não aparece; a resposta
+  // volta cifrada com a chave do pedido.
+  const topico = JSON.parse(store["envguard.pareados"])[0].topico, S = Buffer.alloc(32, 9);
+  const cheio = JSON.stringify(req("00000003", { m: "npm start", s: S.toString("base64url") }));
+  solta.forEach((r) => r({ status: 204 })); await dorme(30); // a rede parada do começo volta
+  for (const [m, nome] of [[cheio, "em claro"], [selar(S, topico, cheio), "de outra chave"], [selar(CHAVE, "c-outro-topico", cheio), "de outro tópico"]]) {
+    fila["/t/" + topico] = m; tick(); await dorme(60);
+    check(!cache["pedido/a-00000003"], "aceitou um pedido " + nome);
+    check(!fila["/t/" + topico], "não buscou no retransmissor");
+  }
+  Object.keys(cache).forEach((k) => delete cache[k]);
+  fila["/t/" + topico] = selar(CHAVE, topico, cheio); els.pronto.hidden = true; tick(); await dorme(80);
+  check(!els.pedido.hidden && els["pedido-comando"].textContent === "npm start" && !els.aprovar.disabled, "o pedido cifrado traz o comando");
+  posts = []; els.negar.fire("click"); await dorme(80);
+  check(posts.length === 1 && abre(S, "a-00000003", posts[0]) === '{"negar":true}', "a resposta volta cifrada");
+  posts = []; els.feito.hidden = true;
+  // O que o computador cifrou (Go) o app abre: o texto vem do teste em Go.
+  if (process.argv[4]) check(abre(PAR, TOP.slice(3), process.argv[4]) === "canario do computador", "a cifra do computador é outra");
+
   // Chave que o computador não conhece (T275): o app diz, em vez de esperar.
-  fila["/t/p-abcd2345"] = JSON.stringify(oferta); fila["/t/r-0123456789-ok"] = '{"m":"chave","ok":false}';
+  poe(oferta, '{"m":"chave","ok":false}');
   delete store["envguard.pareados"];
   els.continuar.fire("click"); await wait();
   els["mesmo-sim"].fire("click");
@@ -106,13 +144,13 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   // Cada pareamento tem o seu usuário (T281): vale a lista dos pareados, e uma
   // chave de fora dela não é enviada.
   const nova = Object.assign({}, oferta, { u: "bm92bw", us: ["b3V0cm8", "dXN1"] });
-  fila["/t/p-abcd2345"] = JSON.stringify(nova); fila["/t/r-0123456789-ok"] = '{"ok":true}';
+  poe(nova, '{"ok":true}');
   posts = []; els.continuar.fire("click"); await wait();
   els["mesmo-sim"].fire("click");
   els["parear-botao"].fire("click"); await wait();
   els["parear-botao"].fire("click"); await wait();
   check(posts.length === 1 && !els.pronto.hidden, "reconhece a chave de um pareamento anterior");
-  fila["/t/p-abcd2345"] = JSON.stringify(Object.assign({}, nova, { us: ["b3V0cm8"] }));
+  poe(Object.assign({}, nova, { us: ["b3V0cm8"] }), '{}');
   posts = []; els.continuar.fire("click"); await wait();
   els["mesmo-sim"].fire("click");
   els["parear-botao"].fire("click"); await wait();
@@ -120,14 +158,14 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   check(posts.length === 0 && els["parear-erro"].textContent.includes("Nada mudou"), "chave de outro computador: diz e não envia");
 
   // Outro celular: cria a chave, e a recusa do computador aparece.
-  fila["/t/p-abcd2345"] = JSON.stringify(oferta); fila["/t/r-0123456789-ok"] = '{"ok":false}';
+  poe(oferta, '{"ok":false}');
   posts = []; delete store["envguard.pareados"];
   els.continuar.fire("click"); await wait();
   els["mesmo-nao"].fire("click");
   check(!els["campo-nome-linha"].hidden && els["parear-outro"].hidden, "passos de um celular novo");
   els["parear-botao"].fire("click"); await wait();
   els["parear-botao"].fire("click"); await wait();
-  check(criou === 1 && JSON.parse(posts[0]).reg && !els.parear.hidden && els["parear-erro"].textContent.includes("não confirmou") && !store["envguard.pareados"], "a recusa não parece pareado");
+  check(criou === 1 && lido().reg && !els.parear.hidden && els["parear-erro"].textContent.includes("não confirmou") && !store["envguard.pareados"], "a recusa não parece pareado");
   check(/^EnvGuard · NOTE-ANA · \d\d\/\d\d\/\d{4} \d\d:\d\d$/.test(nomeChave), "o nome da chave tem o computador e a data (T282): " + nomeChave);
 
   // Cancelar a câmera volta para a tela de antes.

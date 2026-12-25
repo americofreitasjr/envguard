@@ -43,11 +43,9 @@ func TestT270Relink(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw := r.waitTopic(t, codeTopic(p.Code))
-		var o Offer
-		if err := json.Unmarshal([]byte(raw), &o); err != nil {
-			t.Fatal(err)
-		}
+		o, key := r.offer(t, p.Code)
+		rawOffer, _ := json.Marshal(o)
+		raw := string(rawOffer)
 		if len(known) > 0 && (len(o.Phones) != 1 || o.Phones[0] != "iPhone da Ana" || strings.Contains(raw, b64(known[0].Passkey.ID)) || strings.Contains(raw, PhoneTopic(known[0]))) {
 			t.Fatalf("a oferta leva só o nome: %s", raw)
 		}
@@ -55,12 +53,12 @@ func TestT270Relink(t *testing.T) {
 			"get": json.RawMessage(signer.Sign(ch(o), RPID, Origin)), "sub": newSub,
 			"vk": map[string]string{"pub": vapidPub, "priv": vapidPriv},
 		})
-		_ = r.relay().Leave(context.Background(), o.Topic, string(ans))
+		r.answer(t, key, o.Topic, string(ans))
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 		defer cancel()
 		var got *Paired
 		_, err = p.Wait(ctx, 5*time.Millisecond, func(pd *Paired) error { got = pd; return nil })
-		if err == nil && !strings.Contains(r.waitTopic(t, o.Topic+"-ok"), "true") {
+		if err == nil && !strings.Contains(r.openTopic(t, key, o.Topic+"-ok"), "true") {
 			t.Error("o celular deveria saber que religou")
 		}
 		return got, err
@@ -112,7 +110,7 @@ func TestPairedAnswersLater(t *testing.T) {
 		t.Fatalf("avisou antes da aprovação: %s", m)
 	}
 	got.Answer(false)
-	if m := r.waitTopic(t, p.offer.Topic+"-ok"); m != `{"ok":false}` {
+	if m := r.openTopic(t, p.key, p.offer.Topic+"-ok"); m != `{"ok":false}` {
 		t.Fatal(m)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +19,8 @@ import (
 )
 
 // Pairing (doc 06 §39.5): after the method already configured approved it,
-// this program leaves the pairing data in the relay under a short code; the
+// this program leaves the pairing data in the relay, encrypted with the code
+// of the QR; the
 // app of the phone takes it with the code (typed, or from the QR), creates
 // its passkey on the site of the page and its subscription to notices, and
 // leaves both in a fresh topic; this program checks the passkey against the
@@ -28,22 +30,24 @@ import (
 // codeAlphabet has no 0/O, 1/I/L: the code is typed on a phone.
 const codeAlphabet = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 
-// NewCode is an 8-character code (about 39 bits), shown as XXXX-XXXX.
-func NewCode() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	out := make([]byte, 8)
-	for i, v := range b {
-		out[i] = codeAlphabet[int(v)%len(codeAlphabet)]
-	}
-	return string(out[:4]) + "-" + string(out[4:]), nil
-}
+// codeLen is the size of the code: about 98 bits, since the key of the
+// pairing comes from it (doc 06 §49.2).
+const codeLen = 20
 
-// codeTopic is the topic of the pairing data of code.
-func codeTopic(code string) string {
-	return "p-" + strings.ToLower(strings.ReplaceAll(code, "-", ""))
+// NewCode is a new code, shown in groups of 4.
+func NewCode() (string, error) {
+	var out strings.Builder
+	for i := range codeLen {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(codeAlphabet))))
+		if err != nil {
+			return "", err
+		}
+		if i > 0 && i%4 == 0 {
+			out.WriteByte('-')
+		}
+		out.WriteByte(codeAlphabet[n.Int64()])
+	}
+	return out.String(), nil
 }
 
 // Offer is what the phone reads with the code.
@@ -62,6 +66,8 @@ type Offer struct {
 	// whether it is one of them (doc 06 §45). Only names: the IDs of the
 	// passkeys stay out, since each one says where that phone's requests are.
 	Phones []string `json:"n,omitempty"`
+	// Key encrypts the requests to this phone (doc 06 §49.2).
+	Key []byte `json:"k"`
 }
 
 // Answer is what the phone leaves in Offer.Topic.
@@ -82,6 +88,7 @@ type pairAnswer struct {
 type Pairing struct {
 	Relay     Relay
 	Code      string
+	key       []byte // of the messages of this pairing, from the code
 	offer     Offer
 	challenge []byte
 	userID    []byte // of the phones paired before each had its own
@@ -145,8 +152,16 @@ func StartPairing(ctx context.Context, relay Relay, computer string, userID []by
 	if err != nil {
 		return nil, err
 	}
-	p := &Pairing{Relay: relay, Code: code, challenge: ch, userID: userID, newUser: newUser, known: known, now: now}
-	p.offer = Offer{V: 1, Topic: topic, Challenge: b64(ch), UserID: b64(newUser), Computer: computer, Expires: now().Add(5 * time.Minute).Unix()}
+	codeTopic, key, err := CodeKeys(code)
+	if err != nil {
+		return nil, err
+	}
+	phoneKey, err := newKey()
+	if err != nil {
+		return nil, err
+	}
+	p := &Pairing{Relay: relay, Code: code, key: key, challenge: ch, userID: userID, newUser: newUser, known: known, now: now}
+	p.offer = Offer{V: 2, Key: phoneKey, Topic: topic, Challenge: b64(ch), UserID: b64(newUser), Computer: computer, Expires: now().Add(5 * time.Minute).Unix()}
 	for _, k := range known {
 		p.offer.Phones = append(p.offer.Phones, k.Name)
 		if u := b64(k.UserID(userID)); !slices.Contains(p.offer.Users, u) {
@@ -154,7 +169,11 @@ func StartPairing(ctx context.Context, relay Relay, computer string, userID []by
 		}
 	}
 	b, _ := json.Marshal(p.offer)
-	if err := relay.Leave(ctx, codeTopic(code), string(b)); err != nil {
+	msg, err := Seal(key, codeTopic, b)
+	if err != nil {
+		return nil, err
+	}
+	if err := relay.Leave(ctx, codeTopic, msg); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -174,7 +193,13 @@ func (p *Pairing) Wait(ctx context.Context, poll time.Duration, save func(*Paire
 		if err != nil {
 			return keystore.Phone{}, err
 		}
-		pd, err := p.check(msg)
+		// What does not open is not from who read the QR (R56).
+		plain, err := Open(p.key, p.offer.Topic, msg)
+		msg = string(plain)
+		var pd *Paired
+		if err == nil {
+			pd, err = p.check(msg)
+		}
 		if err != nil {
 			// Only who read the code knows this topic: say it, or the phone
 			// and the computer wait for each other (doc 06 §45.2). The phone
@@ -205,7 +230,9 @@ func (p *Pairing) tell(ctx context.Context, m map[string]any) {
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerTime)
 	defer cancel()
 	b, _ := json.Marshal(m)
-	_ = p.Relay.Leave(actx, p.offer.Topic+"-ok", string(b))
+	if msg, err := Seal(p.key, p.offer.Topic+"-ok", b); err == nil {
+		_ = p.Relay.Leave(actx, p.offer.Topic+"-ok", msg)
+	}
 }
 
 // why says what is wrong with msg, which check refused. It decides nothing.
@@ -257,7 +284,7 @@ func (p *Pairing) check(msg string) (*Paired, error) {
 		if err != nil {
 			return nil, err
 		}
-		ph.Subscription, ph.VAPIDPublic, ph.VAPIDPrivate = a.Sub, a.VAPID.Public, a.VAPID.Private
+		ph.Subscription, ph.VAPIDPublic, ph.VAPIDPrivate, ph.Key = a.Sub, a.VAPID.Public, a.VAPID.Private, p.offer.Key
 		return &Paired{Phone: ph, Again: true}, nil
 	}
 	name := cleanName(a.Name)
@@ -265,7 +292,7 @@ func (p *Pairing) check(msg string) (*Paired, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Paired{Phone: keystore.Phone{Name: name, Passkey: pk, Subscription: a.Sub, VAPIDPublic: a.VAPID.Public, VAPIDPrivate: a.VAPID.Private, Created: pk.Created, User: p.newUser}}, nil
+	return &Paired{Phone: keystore.Phone{Name: name, Passkey: pk, Subscription: a.Sub, VAPIDPublic: a.VAPID.Public, VAPIDPrivate: a.VAPID.Private, Created: pk.Created, User: p.newUser, Key: p.offer.Key}}, nil
 }
 
 // validVAPID: base64url (no padding) of n bytes.

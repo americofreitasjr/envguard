@@ -286,6 +286,9 @@ type pageData struct {
 	Relay      string
 	RelayGuide string
 	Code       string
+	// Common: this version has the relay of the project; OnCommon: the QR
+	// is of a pairing through it (doc 06 §49.1).
+	Common, OnCommon bool
 	// Follow: the done page goes by itself to …/seguir, then to the home.
 	Follow      bool
 	VaultChoice bool
@@ -505,13 +508,14 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		if s.Phone != nil {
 			d.Relay = sess.relayIn
 			if d.Relay == "" {
-				d.Relay = shortRelay(s.Phone.Relay)
+				d.Relay = phone.ShortRelay(s.Phone.Relay)
 			}
-			d.RelayGuide = phone.RelayCode
+			d.RelayGuide, d.Common = phone.RelayGuideURL, phone.CommonRelay != ""
 		}
 		if sess.state == stPhoneQR && sess.phone != nil {
 			st := sess.phone.snapshot()
-			d.QR, d.Code, d.Relay = st.QR.SVG(), st.Code, shortRelay(sess.phone.relay)
+			d.QR, d.Code, d.Relay = st.QR.SVG(), st.Code, phone.ShortRelay(sess.phone.relay)
+			d.OnCommon = phone.IsCommon(sess.phone.relay)
 		}
 		if sess.state == stTOTP {
 			d.QR = qrSVG(s.enrollURI(secret))
@@ -630,6 +634,45 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		})
 	}
 
+	var commit func(cfg keystore.Config) bool
+	// pairPhone tests the relay of sess.relayIn and starts the QR that renews
+	// itself until the phone pairs (doc 06 §40.3); the device is made with the
+	// phone as the method. Pairing needs no approval here: this is the first
+	// configuration, as the code of the app is.
+	pairPhone := func() {
+		relay, err := phone.NormalizeRelay(sess.relayIn)
+		if err != nil {
+			sess.errMsg = "Confira o retransmissor: use o endereço https dele, ou só o subdomínio da sua conta da Cloudflare."
+			return
+		}
+		pp, err := startPhone(ctx, s.Phone, relay, timeout, now, func(ph keystore.Phone, userID []byte) error {
+			sess.mu.Lock()
+			defer sess.mu.Unlock()
+			if sess.state != stPhoneQR {
+				return errors.New("a configuração mudou")
+			}
+			sess.touched = time.Now()
+			cfg := keystore.Config{Method: keystore.MethodPhone, Phones: []keystore.Phone{ph}, PhoneRelay: relay,
+				PasskeyUser: userID, DefaultMethod: keystore.DefaultPhone, ReauthWindowSec: sess.reauth}
+			sess.phone = nil
+			if s.TestVault != nil {
+				sess.pending, sess.state = &cfg, stVault
+				sess.notice = "Celular pareado: " + ph.Name + "."
+				return nil
+			}
+			if !commit(cfg) {
+				finish(ErrConfiguredElsewhere)
+				sess.state = stChoose
+				return errors.New("este computador já está configurado")
+			}
+			return nil
+		})
+		if err != nil {
+			sess.errMsg = err.Error()
+			return
+		}
+		sess.phone, sess.state = pp, stPhoneQR
+	}
 	handlePost("choose", func(w http.ResponseWriter, r *http.Request) {
 		if sess.state != stChoose {
 			back(w, r)
@@ -651,6 +694,10 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 				sess.errMsg = "Escolha uma das opções."
 			} else {
 				sess.state = stPhone
+				if phone.CommonRelay != "" && s.Phone.Relay == "" {
+					sess.relayIn = ""
+					pairPhone() // straight to the QR (doc 06 §49.1)
+				}
 			}
 			back(w, r)
 		case "google":
@@ -691,9 +738,13 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			sess.totpOK = sess.pending
 		}
 		if sess.state == stPhoneQR && sess.phone != nil {
+			common := phone.IsCommon(sess.phone.relay)
 			sess.phone.stop()
 			sess.phone = nil
 			sess.state = stPhone
+			if common { // the QR came right after the choice
+				sess.state = stChoose
+			}
 			back(w, r)
 			return
 		}
@@ -715,7 +766,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 	})
 	// commit saves the device; false when this computer was configured in
 	// another window meanwhile (the page then says so and the setup ends).
-	commit := func(cfg keystore.Config) bool {
+	commit = func(cfg keystore.Config) bool {
 		cfg.VaultRemote = sess.vaultURL
 		if sess.connectURL != "" {
 			cfg.VaultRemote = sess.connectURL
@@ -873,50 +924,18 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		back(w, r)
 	})
-	// The phone (doc 06 §40.3): the relay, then the QR that renews itself
-	// until the phone pairs; the device is made with the phone as the method.
-	// Pairing needs no approval here: this is the first configuration, as
-	// the code of the app is.
 	handlePost("celular", func(w http.ResponseWriter, r *http.Request) {
-		if sess.state != stPhone || s.Phone == nil {
-			back(w, r)
-			return
+		if sess.state == stPhone && s.Phone != nil {
+			sess.relayIn = strings.TrimSpace(r.PostFormValue("retransmissor"))
+			pairPhone()
 		}
-		sess.relayIn = strings.TrimSpace(r.PostFormValue("retransmissor"))
-		relay, err := phone.NormalizeRelay(sess.relayIn)
-		if err != nil {
-			sess.errMsg = "Confira o retransmissor: cole o subdomínio da sua conta da Cloudflare ou o endereço https do worker."
-			back(w, r)
-			return
+		back(w, r)
+	})
+	handlePost("celular/meu", func(w http.ResponseWriter, r *http.Request) { // from the QR of the common relay
+		if sess.state == stPhoneQR && sess.phone != nil {
+			sess.phone.stop()
+			sess.phone, sess.state = nil, stPhone
 		}
-		pp, err := startPhone(ctx, s.Phone, relay, timeout, now, func(ph keystore.Phone, userID []byte) error {
-			sess.mu.Lock()
-			defer sess.mu.Unlock()
-			if sess.state != stPhoneQR {
-				return errors.New("a configuração mudou")
-			}
-			sess.touched = time.Now()
-			cfg := keystore.Config{Method: keystore.MethodPhone, Phones: []keystore.Phone{ph}, PhoneRelay: relay,
-				PasskeyUser: userID, DefaultMethod: keystore.DefaultPhone, ReauthWindowSec: sess.reauth}
-			sess.phone = nil
-			if s.TestVault != nil {
-				sess.pending, sess.state = &cfg, stVault
-				sess.notice = "Celular pareado: " + ph.Name + "."
-				return nil
-			}
-			if !commit(cfg) {
-				finish(ErrConfiguredElsewhere)
-				sess.state = stChoose
-				return errors.New("este computador já está configurado")
-			}
-			return nil
-		})
-		if err != nil {
-			sess.errMsg = err.Error()
-			back(w, r)
-			return
-		}
-		sess.phone, sess.state = pp, stPhoneQR
 		back(w, r)
 	})
 	mux.HandleFunc(base+"/celular/estado", func(w http.ResponseWriter, r *http.Request) {

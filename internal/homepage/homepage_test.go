@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"io"
 	"net"
 	"net/http"
@@ -1695,13 +1696,13 @@ func TestHomePhones(t *testing.T) {
 	var mu sync.Mutex
 	var paired, removed []string
 	phones := []PhoneView{}
-	relay, def := "", ""
+	relay, def, common := "", "", false
 	status := s.Status
 	s.Status = func() Status {
 		st := status()
 		mu.Lock()
 		defer mu.Unlock()
-		st.Phones, st.PhoneRelay, st.DefaultMethod = phones, relay, def
+		st.Phones, st.PhoneRelay, st.HasRelay, st.DefaultMethod = phones, relay, relay != "" || common, def
 		return st
 	}
 	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
@@ -1723,7 +1724,7 @@ func TestHomePhones(t *testing.T) {
 
 	body, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
 	csrf := csrfRe.FindStringSubmatch(body)[1]
-	for _, want := range []string{`id="celular-parear"`, "Parear celular", "envguard-retransmissor", "env.RELAY.put", `name="retransmissor"`} {
+	for _, want := range []string{`id="celular-parear"`, "Parear celular", phone.RelayGuideURL, `name="retransmissor" required`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("configuração sem %q", want)
 		}
@@ -1745,8 +1746,39 @@ func TestHomePhones(t *testing.T) {
 			t.Fatalf("configuração sem %q", want)
 		}
 	}
-	if strings.Contains(body, "env.RELAY.put") {
-		t.Fatal("com o retransmissor já salvo, o guia não precisa aparecer")
+	// T291 (doc 06 §49.1): the address has a row of its own, and Parear uses it
+	// without asking again.
+	for _, want := range []string{`href="#celular-retransmissor">Trocar`, `<input type="hidden" name="retransmissor" value="ana">`, "Trocar o retransmissor"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configuração sem %q", want)
+		}
+	}
+	if strings.Contains(body, "Usar o do EnvGuard") {
+		t.Fatal("esta versão não tem o retransmissor comum")
+	}
+	phone.CommonRelay = "https://retransmissor.example"
+	t.Cleanup(func() { phone.CommonRelay = "" })
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, "Usar o do EnvGuard") {
+		t.Fatal("com o comum, dá para trocar para ele")
+	}
+	postPK(t, u+"/config/celular/parear", http.StatusOK, url.Values{"csrf": {csrf}})
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(paired) == 2 && paired[1] == "" })
+	mu.Lock()
+	relay, common = "", true
+	mu.Unlock()
+	body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	if !strings.Contains(body, "Do EnvGuard. Leva a resposta do celular, cifrada.") || strings.Contains(body, "Usar o do EnvGuard") {
+		t.Fatal("a linha diz qual retransmissor está em uso")
+	}
+	if d := os.Getenv("EG_TELAS"); d != "" {
+		_ = os.WriteFile(filepath.Join(d, "49-config.html"), []byte(body), 0o600)
+	}
+	mu.Lock()
+	phones, common = nil, false
+	mu.Unlock()
+	if body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK); !strings.Contains(body, "Usar o meu retransmissor") || strings.Contains(body, `id="retransmissor"`) {
+		t.Fatal("o primeiro celular usa o comum, com o próprio num link")
 	}
 	postPK(t, u+"/config/celular/remover", http.StatusOK, url.Values{"csrf": {csrf}, "id": {"Aw"}})
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(removed) == 1 && removed[0] == "Aw" })

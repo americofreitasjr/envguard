@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -16,13 +17,14 @@ import (
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/phone/phonetest"
 	"github.com/americofreitasjr/envguard/internal/release"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/totp"
 )
 
-var pairCodeRE = regexp.MustCompile(`<span class="codigo" id="codigo">[^<]* ([0-9A-Z]{4}-[0-9A-Z]{4})</span>`)
+var pairCodeRE = regexp.MustCompile(`<span class="codigo" id="codigo">(?:[^<]* )?([0-9A-Z-]{24})</span>`)
 
 // pairByPage plays the person: the phone reads the QR page, which opens
 // first (doc 06 §45), and the code approves the page that follows.
@@ -101,9 +103,6 @@ func TestPhonePairAndApprove(t *testing.T) {
 	}
 	if v := phoneViews(keystore.Config{Phones: cfg.Phones, DefaultMethod: keystore.DefaultPhone}); len(v) != 1 || !v[0].Default {
 		t.Fatalf("Configuração: %+v", v)
-	}
-	if shortRelay("https://envguard-retransmissor.ana.workers.dev") != "ana" {
-		t.Fatal("o retransmissor aparece pelo subdomínio")
 	}
 
 	seen := make(chan phonetest.Notice, 4)
@@ -272,6 +271,23 @@ func TestT271SamePhoneAgain(t *testing.T) {
 	last := events[len(events)-1]
 	if last.Type != "config" || last.Fields["phone_relinked"] != "iPhone da Ana" {
 		t.Fatalf("auditoria: %+v", last)
+	}
+
+	// Another relay (T291, doc 06 §49.1): the same phone reads the QR of the new
+	// one, and that is the approval, even with the old relay down (T294: a
+	// phone paired before comes to have a key).
+	setConfig(t, app, func(c *keystore.Config) { c.PhoneRelay, c.Phones[0].Key = "https://127.0.0.1:1", nil })
+	app.OpenBrowser = pairPages(t, ph.Relink, nil)
+	if _, err := app.addPhone(relay.URL()); err != nil {
+		t.Fatal(err)
+	}
+	if cfg = setConfig(t, app, nil); cfg.PhoneRelay != relay.URL() || !bytes.Equal(cfg.Phones[0].Key, ph.Key) || len(ph.Key) != phone.KeySize {
+		t.Fatalf("troca de retransmissor: %+v", cfg)
+	}
+	// One that does not work is refused before the QR (T297).
+	app.OpenBrowser = func(string) error { t.Error("abriu o QR sem retransmissor"); return nil }
+	if _, err := app.addPhone("https://127.0.0.1:1"); err == nil || !strings.Contains(err.Error(), "não respondeu") {
+		t.Fatal(err)
 	}
 
 	// Removed while the QR was open: it does not come back.

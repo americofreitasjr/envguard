@@ -19,6 +19,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/phone/phonetest"
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/release"
@@ -278,6 +279,26 @@ func TestT277LostPhone(t *testing.T) {
 	g, err := r.win.baseReleaser(r.device(r.win).Config, nil, false).Release(context.Background(), &request.Request{ID: "x", Op: "run", File: "/x.enc"})
 	if err != nil || g.PasskeyName != "Pixel" {
 		t.Fatalf("%+v %v", g, err)
+	}
+}
+
+// T277 (doc 06 §49.3): the person's own relay is gone together with the
+// phone: the change goes on through the common one, and keeps it.
+func TestT277LostPhoneAndRelay(t *testing.T) {
+	r := newLostRig(t)
+	setConfig(t, r.win, func(c *keystore.Config) { c.PhoneRelay = "https://127.0.0.1:1" })
+	if _, err := r.win.lostPhone(context.Background()); err == nil || !strings.Contains(err.Error(), "não respondeu") {
+		t.Fatal(err)
+	}
+	phone.CommonRelay = r.relay.URL()
+	defer func() { phone.CommonRelay = "" }()
+	pages := r.person(string(r.rec))
+	if msg, err := r.win.lostPhone(context.Background()); err != nil || !strings.Contains(msg, "Pixel aprova os pedidos") {
+		t.Fatalf("%q %v", msg, err)
+	}
+	pages()
+	if c := setConfig(t, r.win, nil); c.PhoneRelay != r.relay.URL() || len(c.Phones) != 1 || c.Phones[0].Name != "Pixel" {
+		t.Fatalf("%+v", c)
 	}
 }
 

@@ -562,6 +562,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{range $i, $p := .Status.Phones}}<div class="crow"><div class="grow"><b>{{$p.Name}}</b>{{if $p.Default}} <span class="tag ok">padrão na aprovação</span>{{end}}<div>Celular · pareado em {{$p.Created}}</div></div>
 {{if not $p.Default}}<form method="post" action="{{$.Base}}/config/metodo-padrao"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="metodo" value="celular"><button class="btn ghost" type="submit">Usar como padrão</button></form>{{end}}
 <a class="btn" href="#celular-remover-{{$i}}">Remover</a></div>{{end}}
+{{if and .Status.Phones .Status.HasRelay}}<div class="crow" id="retransmissor"><div class="grow"><b>Retransmissor</b><div>{{if .Status.PhoneRelay}}O seu: <span class="mono">{{.Status.PhoneRelay}}</span>. Leva a resposta do celular.{{else}}Do EnvGuard. Leva a resposta do celular, cifrada.{{end}}</div></div><a class="btn" href="#celular-retransmissor">Trocar</a></div>{{end}}
 {{if .Status.PhoneLost}}<div class="crow"><div class="grow"><b>Trocou de celular, ou ele não aprova mais?</b><div>Com a chave de recuperação, outro celular passa a aprovar, sem refazer a configuração.</div></div><a class="btn" href="#celular-perdi">Perdi o celular</a></div>{{end}}{{end}}
 </section>
 {{if .WSL.Distros}}<section id="wsl"><h2>WSL</h2>
@@ -650,18 +651,20 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if .CanPhone}}<div class="modal" id="celular-parear" role="dialog" aria-labelledby="celular-t"><div class="box">
 <div class="top"><div><h2 id="celular-t">Parear um celular</h2><p>O EnvGuard mostra um QR para ler no celular.{{if .Status.Phones}} Um celular que já aprovava aqui volta a receber os pedidos só com isso.{{end}} Um celular novo pede depois {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{.Base}}/config/celular/parear" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<p style="margin:0">A resposta do celular volta por um <b>retransmissor</b> seu: um worker gratuito na sua conta da Cloudflare, que guarda cada mensagem por 5 minutos e apaga ao entregar. O EnvGuard não tem servidor.</p>
-{{if not .Status.PhoneRelay}}<ol class="note" style="margin:0;padding-left:18px">
-<li>Entre em <span class="mono">dash.cloudflare.com</span> (a conta gratuita basta) e abra <b>Workers</b> → <b>Criar</b> → <b>Começar com Hello World</b>.</li>
-<li>Dê o nome <span class="mono">envguard-retransmissor</span>, crie e clique em <b>Editar código</b>.</li>
-<li>Apague o código de exemplo, cole o código abaixo e clique em <b>Implantar</b>.</li>
-<li>Em <b>Configurações</b> → <b>Associações</b>, adicione um <b>KV namespace</b> com o nome de variável <span class="mono">RELAY</span>.</li>
-<li>Copie o subdomínio do endereço (<span class="mono">envguard-retransmissor.<b>seu-subdominio</b>.workers.dev</span>) e cole aqui.</li>
-</ol>
-<details><summary>Código do retransmissor</summary><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">{{.RelayCode}}</pre></details>{{end}}
-<label class="field">Retransmissor<input type="text" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="seu-subdominio" value="{{.Status.PhoneRelay}}"></label>
+{{if or .Status.HasRelay .CommonRelay}}<input type="hidden" name="retransmissor" value="{{.Status.PhoneRelay}}">
+{{if not .Status.HasRelay}}<p class="note" style="margin:0">A resposta volta pelo retransmissor do EnvGuard, cifrada. Ele não lê o pedido nem aprova. <a href="#celular-retransmissor" style="color:inherit"><b>Usar o meu retransmissor</b></a></p>{{end}}
+{{else}}<p style="margin:0">A resposta do celular volta por um <b>retransmissor</b> seu, cifrada. Ele não lê o pedido nem aprova. Ainda não tem um? <a href="{{.RelayGuide}}" style="color:var(--primary)" target="_blank" rel="noreferrer"><b>Como criar o seu retransmissor</b></a></p>
+<label class="field">Endereço do retransmissor<input type="text" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="https://envguard-retransmissor.seu-subdominio.workers.dev"></label>{{end}}
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Parear</button></div></form>
 </div></div>
+{{if or .Status.HasRelay .CommonRelay}}<div class="modal" id="celular-retransmissor" role="dialog" aria-labelledby="celular-retransmissor-t"><div class="box">
+<div class="top"><div><h2 id="celular-retransmissor-t">{{if .Status.HasRelay}}Trocar o retransmissor{{else}}Usar o meu retransmissor{{end}}</h2><p>{{if .Status.Phones}}O EnvGuard testa o novo e mostra um QR: leia com {{.Status.PhoneNames}} para religar. Os segredos não mudam.{{else}}O EnvGuard testa o endereço e mostra o QR para parear.{{end}}</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+{{if gt (len .Status.Phones) 1}}<p class="note" style="margin:0">Cada celular precisa ler o QR uma vez: depois do primeiro, use <b>Parear outro</b>.</p>{{end}}
+<form method="post" action="{{.Base}}/config/celular/parear" id="celular-retransmissor-meu" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<label class="field">Endereço do seu retransmissor<input type="text" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="https://envguard-retransmissor.seu-subdominio.workers.dev" value="{{.Status.PhoneRelay}}"></label>
+<p style="margin:0">Ainda não tem um? <a href="{{.RelayGuide}}" style="color:var(--primary)" target="_blank" rel="noreferrer"><b>Como criar o seu retransmissor</b></a></p></form>
+<div class="actions"><a class="btn ghost" href="#">Cancelar</a>{{if and .CommonRelay .Status.HasRelay .Status.PhoneRelay}}<form method="post" action="{{.Base}}/config/celular/parear"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Usar o do EnvGuard</button></form>{{end}}<button class="btn primary" type="submit" form="celular-retransmissor-meu">Testar e mostrar o QR</button></div>
+</div></div>{{end}}
 {{range $i, $p := .Status.Phones}}<div class="modal" id="celular-remover-{{$i}}" role="dialog" aria-labelledby="celular-remover-t-{{$i}}"><div class="box">
 <div class="top"><div><h2 id="celular-remover-t-{{$i}}">Remover o celular {{$p.Name}}</h2><p>Pede {{$.AuthAsk}}. Ele deixa de receber os pedidos deste computador.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <form method="post" action="{{$.Base}}/config/celular/remover" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{$p.ID}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Remover</button></form>

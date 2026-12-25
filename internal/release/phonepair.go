@@ -152,7 +152,7 @@ func (pp PhonePairing) Run(ctx context.Context) error {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", buildCSP(""))
 	}
-	short := strings.TrimPrefix(strings.TrimSuffix(pp.Relay, ".workers.dev"), "https://"+phone.RelayWorkerName+".")
+	short := phone.ShortRelay(pp.Relay)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		writeNotFound(w)

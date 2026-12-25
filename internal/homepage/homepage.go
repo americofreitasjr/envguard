@@ -88,9 +88,10 @@ type Status struct {
 	PasskeyComputer string
 	// Phones are the phones that approve by notice (doc 06 §39.5), with the
 	// relay they answer through (its subdomain on workers.dev, or the
-	// address).
+	// address; "" with HasRelay is the common one, doc 06 §49.1).
 	Phones     []PhoneView
 	PhoneRelay string
+	HasRelay   bool
 	// PhoneLost: the phones are the only way to approve, so losing them has a
 	// way out of its own (doc 06 §46.1).
 	PhoneLost bool
@@ -671,9 +672,11 @@ type pageData struct {
 	// CanPasskey shows the Passkeys row and its modals (doc 06 §21.2).
 	CanPasskey bool
 	// CanPhone shows the Celular row and its modals (doc 06 §39.5);
-	// RelayCode is the code of the relay, to paste in the person's worker.
-	CanPhone  bool
-	RelayCode string
+	// CommonRelay: this version has the relay of the project; RelayGuide is
+	// the documentation of who uses their own (doc 06 §49).
+	CanPhone    bool
+	CommonRelay bool
+	RelayGuide  string
 
 	// seconds until the closing warning and the end of the home (CSS, no script)
 	WarnIn, EndIn int
@@ -1151,7 +1154,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", errNotFound
 		}
 		relay := strings.TrimSpace(r.PostFormValue("retransmissor"))
-		if relay == "" {
+		if relay == "" && phone.CommonRelay == "" {
 			return "", fmt.Errorf("informe o retransmissor")
 		}
 		return s.lend(r.Context(), w, base, "/configuracao", "O QR para o celular abriu numa nova janela.", opKind{what: "parear um celular"}, func(win *Window) (string, error) {
@@ -2414,7 +2417,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Gh = d.CanRepo && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		d.CanPhone = st.Configured && s.PhoneAdd != nil
-		d.RelayCode = phone.RelayCode
+		d.CommonRelay, d.RelayGuide = phone.CommonRelay != "", phone.RelayGuideURL
 		if s.WSL != nil && st.Configured {
 			d.WSL = s.WSL()
 		}

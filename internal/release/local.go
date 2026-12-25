@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -164,6 +165,8 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	// final is the decision taken away from the page (by the phone), for
 	// …/estado to hand to it.
 	var final *decision
+	// remoteNote says, on the page, why the phone cannot answer (doc 06 §49.3).
+	remoteNote := ""
 	var startRemote func()
 
 	render := func(w http.ResponseWriter, data approveData, errMsg string) {
@@ -188,7 +191,7 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 		data := pageData(req, pathID, csrf)
 		data.Want = want
 		data.Resent = resent
-		render(w, data, "")
+		render(w, data, remoteNote) // mu is held
 	}
 	checkPost := func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Method != http.MethodPost {
@@ -244,9 +247,9 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	mux.HandleFunc(pathBase+notifyStatusSuffix, func(w http.ResponseWriter, r *http.Request) {
 		setHeaders(w)
 		mu.Lock()
-		waiting, d := !decided, final
+		waiting, d, note := !decided, final, remoteNote
 		mu.Unlock()
-		writeStatus(w, r, waiting, d)
+		writeStatus(w, r, waiting, d, note)
 		if d != nil {
 			deliverOnce.Do(func() { close(delivered) })
 		}
@@ -394,6 +397,12 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 	var failOnce sync.Once
 	failRemote := func() { failOnce.Do(func() { close(remoteFailed) }) }
 	rctx = context.WithValue(rctx, noNoticeKey{}, failRemote)
+	rctx = context.WithValue(rctx, relayDownKey{}, func(err error) {
+		mu.Lock()
+		remoteNote = err.Error() + " Use outro método, se tiver, ou troque o retransmissor na Configuração."
+		mu.Unlock()
+		failRemote()
+	})
 	startRemote = func() {
 		if o.remote == nil {
 			return
@@ -459,7 +468,13 @@ func (o *localApproval) run(ctx context.Context, req *request.Request) (*Grant, 
 			case <-qctx.Done():
 				return
 			case <-remoteFailed:
-				fmt.Fprintln(out, "EnvGuard: o aviso não chegou ao celular; abrindo no computador.")
+				mu.Lock()
+				note := remoteNote
+				mu.Unlock()
+				if note == "" {
+					note = "o aviso não chegou ao celular"
+				}
+				fmt.Fprintf(out, "EnvGuard: %s; abrindo no computador.\n", strings.TrimSuffix(note, "."))
 			case <-t.C:
 				fmt.Fprintln(out, "EnvGuard: ainda sem resposta do celular; abrindo também no computador.")
 			}

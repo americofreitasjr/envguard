@@ -84,7 +84,4 @@ func TestT267RelayErrorNamesAddress(t *testing.T) {
 	if !IsCanceled(err) {
 		t.Fatal(err)
 	}
-	if got := relayError("https://x.invalid", &net.DNSError{IsNotFound: true}).Error(); !strings.Contains(got, "O endereço x.invalid não existe") {
-		t.Error(got)
-	}
 }

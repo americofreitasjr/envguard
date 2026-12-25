@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"filippo.io/age"
@@ -67,6 +66,9 @@ func (a *App) addPhone(relayIn string) (string, error) {
 		return "", errors.New("este computador ainda não foi configurado")
 	}
 	if err := a.checkPhonePage(); err != nil {
+		return "", err
+	}
+	if err := (phone.Relay{Base: relay, HTTP: a.PhoneHTTP}).Check(a.baseCtx()); err != nil {
 		return "", err
 	}
 	userID := dev.Config.PasskeyUser
@@ -144,7 +146,7 @@ func (a *App) relinkPhone(p keystore.Phone, userID []byte, relay string) error {
 	err := a.changePhones(userID, relay, func(c *keystore.Config) error {
 		for i := range c.Phones {
 			if bytes.Equal(c.Phones[i].Passkey.ID, p.Passkey.ID) {
-				c.Phones[i].Subscription, c.Phones[i].VAPIDPublic, c.Phones[i].VAPIDPrivate = p.Subscription, p.VAPIDPublic, p.VAPIDPrivate
+				c.Phones[i].Subscription, c.Phones[i].VAPIDPublic, c.Phones[i].VAPIDPrivate, c.Phones[i].Key = p.Subscription, p.VAPIDPublic, p.VAPIDPrivate, p.Key
 				return nil
 			}
 		}
@@ -273,16 +275,6 @@ func phoneViews(cfg keystore.Config) []homepage.PhoneView {
 		})
 	}
 	return out
-}
-
-// shortRelay is the relay as the person typed it: the subdomain, for the
-// worker named as the guide says.
-func shortRelay(relay string) string {
-	pre, suf := "https://"+phone.RelayWorkerName+".", ".workers.dev"
-	if strings.HasPrefix(relay, pre) && strings.HasSuffix(relay, suf) {
-		return strings.TrimSuffix(strings.TrimPrefix(relay, pre), suf)
-	}
-	return relay
 }
 
 func findPhone(cfg keystore.Config, id string) (keystore.Phone, bool) {

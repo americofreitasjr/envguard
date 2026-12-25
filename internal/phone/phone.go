@@ -2,8 +2,9 @@
 // goes to the phone as an encrypted notice (Web Push), the person sees it in
 // the EnvGuard app of the phone (a page installed on the home screen, served
 // by the site of the project) and signs the request hash with a passkey of
-// that phone. The signature comes back through the relay of the person (a
-// free worker in their own account) and is checked here with go-webauthn.
+// that phone. The signature comes back through a relay (the one of the
+// project or the person's own, doc 06 §49), encrypted, and is checked here
+// with go-webauthn.
 //
 // Nothing here is trusted to approve except the signature: the relay and
 // the push service only carry the notice and the answer. A relay that drops
@@ -21,7 +22,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -53,10 +53,14 @@ var (
 
 // NormalizeRelay accepts the relay as the person pastes it: the full https
 // address of the worker or only the subdomain of the account (the worker
-// named RelayWorkerName on workers.dev).
+// named RelayWorkerName on workers.dev). Empty is the common one, if this
+// version has it.
 func NormalizeRelay(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
+		if CommonRelay != "" {
+			return CommonRelay, nil
+		}
 		return "", ErrRelay
 	}
 	if !strings.Contains(s, "/") && !strings.Contains(s, ".") {
@@ -72,7 +76,7 @@ func NormalizeRelay(s string) (string, error) {
 	return "https://" + u.Host + strings.TrimRight(u.Path, "/"), nil
 }
 
-// Relay talks to the relay of the person: the phone leaves a message in a
+// Relay talks to the relay: the phone leaves a message in a
 // topic, this program takes it (and the relay deletes it), and back.
 type Relay struct {
 	Base string
@@ -119,7 +123,7 @@ func (r Relay) Take(ctx context.Context, topic string) (string, error) {
 	case http.StatusNoContent:
 		return "", nil
 	}
-	return "", fmt.Errorf("o retransmissor respondeu %d", resp.StatusCode)
+	return "", statusError(resp.StatusCode)
 }
 
 // Leave leaves msg in topic, as the page of the phone would (the relay takes
@@ -140,7 +144,7 @@ func (r Relay) Leave(ctx context.Context, topic, msg string) error {
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("o retransmissor respondeu %d", resp.StatusCode)
+		return statusError(resp.StatusCode)
 	}
 	return nil
 }
@@ -148,9 +152,24 @@ func (r Relay) Leave(ctx context.Context, topic, msg string) error {
 // Wait asks the relay for topic every poll until a message comes or ctx
 // ends. Failures of the relay are retried: only the deadline ends it.
 func (r Relay) Wait(ctx context.Context, topic string, poll time.Duration) (string, error) {
+	return r.wait(ctx, topic, poll, nil)
+}
+
+// downAfter is how many failures in a row say the relay is down.
+const downAfter = 3
+
+// wait is Wait; down hears, once, that the relay keeps failing.
+func (r Relay) wait(ctx context.Context, topic string, poll time.Duration, down func(error)) (string, error) {
+	fails := 0
 	for {
-		if m, err := r.Take(ctx, topic); err == nil && m != "" {
+		m, err := r.Take(ctx, topic)
+		if err == nil && m != "" {
 			return m, nil
+		}
+		if err == nil {
+			fails = 0
+		} else if fails++; fails == downAfter && down != nil {
+			down(err)
 		}
 		t := time.NewTimer(poll)
 		select {

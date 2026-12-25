@@ -103,23 +103,17 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{if .Left}}{{else if .InWindow}}<p class="sub">Esta janela fecha sozinha em <span data-eg="fechar-em" data-segundos="{{.CloseIn}}">{{.CloseIn}}</span> s.</p>{{else}}<p class="sub">Pode fechar esta aba.</p>{{end}}
 <div class="foot"><span class="grow"></span><form method="post" action="{{.Base}}/desinstalar/fechar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">{{if .Left}}Fechar{{else}}Fechar agora{{end}}</button></form></div>
 {{else if eq .State "celular"}}
-<div><h1>Aprovar pelo celular</h1><p class="sub">A resposta do celular volta por um <b>retransmissor</b> seu: um worker gratuito na sua conta da Cloudflare, que guarda cada mensagem por 5 minutos e apaga ao entregar. Ele nunca vê um segredo e não consegue aprovar nada.</p></div>
-<form method="post" action="{{.Base}}/celular" id="celular" style="display:flex;flex-direction:column;gap:12px"><input type="hidden" name="csrf" value="{{.Csrf}}">
-<details{{if not .Relay}} open{{end}}><summary>Criar o retransmissor (uma vez, uns 3 minutos)</summary>
-<ol style="font-size:13px;padding-left:18px">
-<li>Entre em <code>dash.cloudflare.com</code> (a conta gratuita basta) e abra <b>Workers</b> → <b>Criar</b> → <b>Começar com Hello World</b>.</li>
-<li>Dê o nome <code>envguard-retransmissor</code>, crie e clique em <b>Editar código</b>.</li>
-<li>Apague o código de exemplo, cole o código abaixo e clique em <b>Implantar</b>.</li>
-<li>Em <b>Configurações</b> → <b>Associações</b>, adicione um <b>KV namespace</b> com o nome de variável <code>RELAY</code>.</li>
-<li>Copie o subdomínio do endereço (<code>envguard-retransmissor.<b>seu-subdominio</b>.workers.dev</code>) e cole abaixo.</li>
-</ol>
-<details><summary>Código do retransmissor</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">{{.RelayGuide}}</pre></details></details>
-<label class="lbl" for="retransmissor">Retransmissor</label>
-<input id="retransmissor" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="seu-subdominio" value="{{.Relay}}"{{if not .Relay}} autofocus{{end}}>
+<div><h1>{{if .Common}}Usar o meu retransmissor{{else}}Aprovar pelo celular{{end}}</h1><p class="sub">{{if .Common}}Para quem prefere não depender do serviço do EnvGuard. Ele fica na sua conta ou no seu servidor.{{else}}A resposta do celular volta por um <b>retransmissor</b> seu, cifrada. Ele não lê o pedido nem aprova.{{end}}</p></div>
+<div class="note"><b>Ainda não tem um?</b> Crie pelo botão da Cloudflare, pelo terminal ou em outro servidor: <a href="{{.RelayGuide}}" style="color:var(--primary)" target="_blank" rel="noreferrer"><b>Como criar o seu retransmissor</b></a></div>
+<form method="post" action="{{.Base}}/celular" id="celular" style="display:flex;flex-direction:column;gap:6px"><input type="hidden" name="csrf" value="{{.Csrf}}">
+<label class="lbl" for="retransmissor">Endereço do retransmissor</label>
+<input id="retransmissor" name="retransmissor" required autocomplete="off" spellcheck="false" placeholder="https://envguard-retransmissor.seu-subdominio.workers.dev" value="{{.Relay}}"{{if not .Relay}} autofocus{{end}}>
+<p class="sub" style="font-size:13px;margin:0">O EnvGuard testa o endereço antes de mostrar o QR.</p>
 </form>
 <div class="foot">
 <form method="post" action="{{.Base}}/back"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
-<span class="grow"></span><button class="btn primary" type="submit" form="celular">Continuar</button>
+{{if .Common}}<form method="post" action="{{.Base}}/celular"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Usar o do EnvGuard</button></form>{{end}}
+<span class="grow"></span><button class="btn primary" type="submit" form="celular">Testar e continuar</button>
 </div>
 {{else if eq .State "celular-qr"}}
 <div class="card-celular" data-eg="parear-celular" data-estado="{{.Base}}/celular/estado" data-retransmissor="{{.Relay}}" data-seguir="1" style="display:flex;flex-direction:column;gap:16px">
@@ -127,12 +121,13 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <div class="enroll">{{.QR}}
 <ol><li>Aponte a câmera do celular para o QR.</li><li>Sem o app: o celular ensina a instalar. Depois, abra o EnvGuard pelo ícone e toque em <b>Ler o QR</b>. Este QR continua aqui.</li><li>Com o app: toque em <b>Ler o QR</b>, depois em <b>Parear</b> e em <b>Ligar os avisos</b>.</li></ol></div>
 <div class="note" id="espera"><span>Esperando o celular. O QR se renova sozinho; esta página segue quando o celular parear.</span></div>
-<div class="note">Sem câmera? No app, toque em <b>Digitar o código</b>: <b id="codigo">{{.Relay}} {{.Code}}</b></div>
+<div class="note">Sem câmera? No app, toque em <b>Digitar o código</b>: <b id="codigo">{{.Relay}}{{if .Relay}} {{end}}{{.Code}}</b></div>
+{{if .OnCommon}}<p class="sub" style="font-size:13px;margin:0">A resposta volta pelo retransmissor do EnvGuard, cifrada. Ele não lê o pedido nem aprova.</p>{{end}}
 <noscript><div class="note err">Depois de parear no celular, recarregue esta página.</div></noscript>
 </div>
 <div class="foot">
 <form method="post" action="{{.Base}}/back"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Voltar</button></form>
-<span class="grow"></span>
+<span class="grow"></span>{{if .OnCommon}}<form method="post" action="{{.Base}}/celular/meu"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Usar o meu retransmissor</button></form>{{end}}
 </div>
 {{else if eq .State "totp"}}
 <div><h1>Cadastrar o app autenticador</h1><p class="sub">Use um app autenticador: Google Authenticator, Microsoft Authenticator ou o app Senhas do iPhone. Não é o app do EnvGuard no celular.</p></div>

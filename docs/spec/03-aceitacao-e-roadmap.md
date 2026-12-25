@@ -376,6 +376,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T288 | Sem configuração, **Desinstalar** tira o programa e mantém cofre e auditoria; com configuração, mesmo ilegível, é recusado (doc 06 §48) | implementado (24/12/2026) |
 | T289 | No Windows, com o programa em uso, tudo sai depois que ele fecha; a outra instalação continua (doc 06 §48) | implementado (24/12/2026) |
 | T290 | A limpeza só apaga os caminhos da lista; nomes com espaço, acento ou aspas não viram comando (doc 06 §48) | implementado (24/12/2026) |
+| T291 | Escolher **Celular** leva direto ao QR com o retransmissor comum; **Usar o meu retransmissor** e **Trocar** aceitam outro, e o mesmo celular religa sem outra aprovação (doc 06 §49) | implementado (25/12/2026) |
+| T292 | Nada legível passa pelo retransmissor no pareamento, no pedido e na resposta; o pedido buscado nele traz o comando (doc 06 §49) | implementado (25/12/2026) |
+| T293 | Resposta de pareamento em claro, de outra chave, de outro tópico ou alterada: nenhum celular é salvo (doc 06 §49) | implementado (25/12/2026) |
+| T294 | Celular pareado antes: continua no retransmissor da pessoa e passa a ter chave ao religar; no comum, nada legível é deixado e resposta em claro não vale (doc 06 §49) | implementado (25/12/2026) |
+| T295 | O worker de verdade, no node: entrega uma vez, apaga em 5 minutos, recusa origem e tamanho, limita as chamadas, e o programa pareia por ele (doc 06 §49) | implementado (25/12/2026) |
+| T296 | Retransmissor parado ou sem cota: a página diz o motivo e mantém os outros métodos; nada é liberado (doc 06 §49) | implementado (25/12/2026) |
+| T297 | O teste antes do QR diz a causa: endereço, outro serviço, armazenamento, cota ou conexão (doc 06 §49) | implementado (25/12/2026) |
+| T298 | `docs/retransmissor.md` numa conta vazia da Cloudflare, pelo botão e pelo terminal (doc 06 §49) | manual, pendente |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

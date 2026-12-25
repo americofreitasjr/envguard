@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"net"
 	"strings"
 	"sync"
 	"time"
@@ -86,22 +85,8 @@ func (p *phonePairing) failure() error {
 
 func (p *phonePairing) stop() { p.cancel() }
 
-// relayError says which address was tried and what happened there: a typing
-// mistake is seen at once.
-func relayError(relay string, err error) error {
-	host := strings.TrimPrefix(relay, "https://")
-	var dns *net.DNSError
-	switch {
-	case errors.As(err, &dns) && dns.IsNotFound:
-		return fmt.Errorf("O endereço %s não existe. Confira se foi digitado certo.", host)
-	case err != nil && strings.Contains(err.Error(), "respondeu "):
-		return fmt.Errorf("O retransmissor %s respondeu com erro (%s). Confira o worker na Cloudflare e tente de novo.", host, err.Error()[strings.LastIndex(err.Error(), "respondeu ")+len("respondeu "):])
-	}
-	return fmt.Errorf("O retransmissor %s não respondeu. Confira a conexão e o endereço e tente de novo.", host)
-}
-
-// startPhone checks the published page of the phone (R40) and starts the
-// pairing; it returns once the first QR exists. saved is called (from
+// startPhone checks the published page of the phone (R40) and the relay
+// (doc 06 §49.1), and starts the pairing; it returns once the first QR exists. saved is called (from
 // another goroutine) with the phone that checked and the user handle of its
 // passkey; an error there leaves the phone unpaired.
 func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.Duration, now func() time.Time,
@@ -114,6 +99,10 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 		if err := phone.CheckPage(ctx, ps.HTTP, page); err != nil {
 			return nil, fmt.Errorf("O app do celular publicado não confere com esta versão do EnvGuard: %v", err)
 		}
+	}
+	r := phone.Relay{Base: relay, HTTP: ps.HTTP}
+	if err := r.Check(ctx); err != nil {
+		return nil, err
 	}
 	userID, err := passkey.NewUserID()
 	if err != nil {
@@ -140,7 +129,7 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 	}
 	go func() {
 		defer cancel()
-		ph, err := phone.Pair(pctx, phone.Relay{Base: relay, HTTP: ps.HTTP}, computer, userID, nil, now, poll, ps.Renew, show,
+		ph, err := phone.Pair(pctx, r, computer, userID, nil, now, poll, ps.Renew, show,
 			func(pd *phone.Paired) error { return saved(pd.Phone, userID) })
 		p.mu.Lock()
 		p.st.Waiting = false
@@ -159,22 +148,7 @@ func startPhone(ctx context.Context, ps *PhoneSetup, relay string, timeout time.
 	<-first
 	if st := p.snapshot(); st.Gen == 0 {
 		cancel()
-		if strings.Contains(st.Error, "respondeu 404") {
-			// A worker that answers, but not with the code of the guide (the
-			// worker of the spike, in the test of the rc.17).
-			return nil, fmt.Errorf("Esse worker respondeu, mas não é o retransmissor do EnvGuard. Abra o worker na Cloudflare, troque o código pelo do passo a passo e implante.")
-		}
-		return nil, relayError(relay, p.failure())
+		return nil, errors.New(st.Error)
 	}
 	return p, nil
-}
-
-// shortRelay is the relay as the person typed it: the subdomain of the
-// worker named as the guide says.
-func shortRelay(relay string) string {
-	pre, suf := "https://"+phone.RelayWorkerName+".", ".workers.dev"
-	if strings.HasPrefix(relay, pre) && strings.HasSuffix(relay, suf) {
-		return strings.TrimSuffix(strings.TrimPrefix(relay, pre), suf)
-	}
-	return relay
 }
