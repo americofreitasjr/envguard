@@ -2,6 +2,21 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.26 — 27/12/2026
+
+### O que mudou
+
+#### Correções
+* No Linux, abrir o EnvGuard pelo menu de aplicativos não fazia nada. Agora abre, também com o atalho criado por uma versão anterior.
+* No Linux, o ícone do EnvGuard aparece no menu e na barra logo depois de instalar, sem sair da sessão.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.25. Para testar, prefira a instalação de teste.
+* A correção do ícone vem pelo instalador, não pela atualização na janela. Se o ícone faltar, rode o instalador de novo.
+* A partir da rc.25, atualizar pela janela não pede aprovação.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.26
+
 ## v0.5.0-rc.25 — 27/12/2026
 
 ### O que mudou
