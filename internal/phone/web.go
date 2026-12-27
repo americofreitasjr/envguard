@@ -53,7 +53,7 @@ func CheckPage(ctx context.Context, c *http.Client, base string) error {
 		got, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		resp.Body.Close()
 		if err != nil || resp.StatusCode != http.StatusOK || !bytes.Equal(got, want) {
-			return fmt.Errorf("a página do celular publicada (%s) não é a desta versão do EnvGuard", name)
+			return fmt.Errorf("a página do celular publicada (%s) não é a desta versão do EnvGuard. Atualize o EnvGuard neste computador e tente de novo; se ele já for o mais novo, não pareie agora", name)
 		}
 	}
 	return nil

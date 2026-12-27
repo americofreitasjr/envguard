@@ -37,7 +37,7 @@ func TestT237PageIntegrity(t *testing.T) {
 		t.Fatalf("página igual: %v", err)
 	}
 	changed = "app.js"
-	if err := CheckPage(context.Background(), srv.Client(), base); err == nil || !strings.Contains(err.Error(), "app.js") {
+	if err := CheckPage(context.Background(), srv.Client(), base); err == nil || !strings.Contains(err.Error(), "app.js") || !strings.Contains(err.Error(), "Atualize o EnvGuard") {
 		t.Fatalf("página alterada: %v", err)
 	}
 	if err := CheckPage(context.Background(), srv.Client(), srv.URL+"/outro/"); err == nil {
