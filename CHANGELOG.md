@@ -2,6 +2,19 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.28 — 27/12/2026
+
+### O que mudou
+
+#### Correções
+* **Parear depois que a página do celular mudar.** O EnvGuard passa a aceitar também uma página mais nova, desde que assinada pelo projeto. Antes, qualquer mudança na página impedia de parear quem ainda não tinha atualizado (doc 06 §52).
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.27. Para testar, prefira a instalação de teste.
+* Celular já pareado continua valendo; não é preciso parear de novo.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.28
+
 ## v0.5.0-rc.27 — 27/12/2026
 
 ### O que mudou
