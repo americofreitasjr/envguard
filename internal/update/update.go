@@ -199,11 +199,23 @@ func Verify(version string, sums, sig []byte) error {
 	if err != nil || len(pub) != ed25519.PublicKeySize {
 		return errors.New("chave de verificação embutida inválida")
 	}
-	s, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
-	if err != nil || !ed25519.Verify(ed25519.PublicKey(pub), SignedMessage(version, sums), s) {
+	if !SignedByProject(SignedMessage(version, sums), sig) {
 		return errors.New("assinatura inválida: a versão não foi publicada pelo EnvGuard; nada foi trocado")
 	}
 	return nil
+}
+
+// SignedByProject reports whether sig (base64) is the signature of message by
+// the release key. Each use has its own first line, so a signature of one
+// never serves another: "envguard <version>" for a release (SignedMessage),
+// "envguard-pagina-celular" for the page of the phone (phone.PageManifest).
+func SignedByProject(message, sig []byte) bool {
+	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(PublicKey))
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return false
+	}
+	s, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
+	return err == nil && ed25519.Verify(ed25519.PublicKey(pub), message, s)
 }
 
 func sumFor(sums []byte, name string) (string, error) {

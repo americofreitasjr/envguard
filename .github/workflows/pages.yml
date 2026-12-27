@@ -10,7 +10,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: ["site/**", "internal/phone/web/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "internal/phone/web/**", "internal/phone/web.go", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,21 @@ jobs:
         run: |
           rm -rf site/celular
           cp -r internal/phone/web site/celular
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # A página é uma só para todas as versões do EnvGuard: a assinatura deixa
+      # uma versão anterior parear com uma página mais nova (doc 06 §52).
+      - name: Assinar a página do celular
+        env:
+          ENVGUARD_RELEASE_PUBLIC_KEY: ${{ vars.ENVGUARD_RELEASE_PUBLIC_KEY }}
+          ENVGUARD_RELEASE_SIGNING_KEY: ${{ secrets.ENVGUARD_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$ENVGUARD_RELEASE_SIGNING_KEY" ]; then
+            go run ./cmd/releasesign pagina site/celular
+          else
+            echo "::warning::chave de assinatura ausente: só a versão com esta mesma página consegue parear"
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

@@ -2713,3 +2713,31 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 - Em Configuração e Desinstalar, só a marca no menu: a própria Configuração já tem o botão.
 - Uma busca que falha não apaga a versão já encontrada.
 - **Não verificado:** a janela do EnvGuard no Windows, no Ubuntu e no macOS, com uma versão nova de verdade.
+
+## 52. A página do celular é uma só, assinada (issue #46)
+
+> Status: **aprovado e implementado em 27/12/2026**, decisão 121. Revisa o §39.5 e o R40 do doc 01.
+
+**O problema.** Antes de parear, o EnvGuard recusava qualquer página do celular diferente da que veio com ele. Mas a página é uma só, para versões de teste e finais: uma versão de teste que mudasse a página impediria de parear quem está na última versão final, e atualizar não resolveria.
+
+**Como fica.** Parear aceita a página:
+- **idêntica** à que veio com o programa, como antes; ou
+- **assinada pelo projeto**, com a mesma chave das atualizações (R26), com cada arquivo conferido e que não seja mais antiga que a do programa.
+
+O endereço, o app no celular e as telas não mudam.
+
+**Em troca.** Toda página nova precisa funcionar com as versões finais já publicadas. O que cada uma manda fica congelado em `internal/phone/testdata/contrato/`, e o teste do app roda com todos os arquivos.
+
+**Fora:** celular já pareado. Ele não passa por essa conferência e continua aprovando.
+
+**Testes:** T307 a T309; T237 continua.
+
+**Decisão do autor (27/12/2026):** 121. Uma página só para todas as versões, aceita pela assinatura do projeto.
+
+**Notas de implementação.**
+- `pagina.txt` (número da página e hash de cada arquivo) e `pagina.txt.sig`, feitos na publicação do site por `releasesign pagina`. A primeira linha é própria: a assinatura de um release não serve para a página, nem o contrário.
+- **Número da página:** `phone.PageNumber`. Mudou a página, o número sobe; `testdata/pagina.txt` obriga.
+- **Versões até a rc.27:** seguem a regra antiga (só a página idêntica). A página não mudou desde a rc.24.
+- **Sem a chave no programa** (compilado fora do release): só a página idêntica.
+- **Logo depois de publicar,** o site pode misturar arquivos por uns minutos; o parear pede para tentar de novo.
+- **Não verificado:** a assinatura no site de verdade, que só vai ao ar quando o `main` tiver esta mudança.

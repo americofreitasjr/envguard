@@ -1,0 +1,4 @@
+{
+  "oferta": {"v": 2, "t": "r-0123456789", "ch": "AAAA", "u": "dXN1", "us": ["dXN1"], "c": "NOTE-ANA", "x": 0, "n": ["iPhone da Ana"], "k": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"},
+  "pedido": {"v": 1, "id": "pedido", "o": "Liberar os segredos?", "p": "loja-api", "e": "produção", "c": "NOTE-ANA", "m": "npm start", "d": "/home/ana/api", "f": true, "ch": "AA", "t": "a-00000000", "r": "https://r", "k": ["AA"], "x": 0, "s": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"}
+}

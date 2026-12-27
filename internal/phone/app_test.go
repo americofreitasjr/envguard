@@ -36,10 +36,14 @@ func TestT268PhoneAppBehavior(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if out, err := exec.CommandContext(ctx, node, filepath.Join("testdata", "app_test.js"), dir, relinkVector, fromHere).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	// With what each published version sends (T309): the page is one for all.
+	for _, c := range contracts(t) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		out, err := exec.CommandContext(ctx, node, filepath.Join("testdata", "app_test.js"), dir, relinkVector, fromHere, c).CombinedOutput()
+		cancel()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", filepath.Base(c), err, out)
+		}
 	}
 }
 

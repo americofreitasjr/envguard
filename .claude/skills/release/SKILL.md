@@ -13,6 +13,7 @@ Toda versão publicada traz notas de versão. Elas ficam no `CHANGELOG.md`, na r
 2. `main` com o `go vet`, os testes e a CI verdes no commit que vai na tag.
 3. Escreva a seção da versão no topo do `CHANGELOG.md`, no formato abaixo, e faça o commit (`docs: notas da versão vX.Y.Z`) e o push **antes** da tag.
 4. Confira: `sh scripts/release-notes.sh vX.Y.Z` imprime as notas, sem erro.
+5. Versão final em que mudou o que o computador manda ao celular: crie antes `internal/phone/testdata/contrato/vX.Y.Z.json`. Os arquivos das finais já publicadas nunca mudam (doc 06 §52).
 
 ## Formato (padrão das notas de release do GitHub, em português)
 

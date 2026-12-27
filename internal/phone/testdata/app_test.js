@@ -55,7 +55,12 @@ const wait = async (ms) => {
   for (let i = 0; i < 1000 && (els["parear-botao"].disabled || els.continuar.disabled); i++) await dorme(10);
 };
 const check = (ok, msg) => { if (!ok) { console.error("FALHOU: " + msg); process.exit(1); } };
-const req = (t, more) => Object.assign({ v: 1, t: "a-" + t, r: "https://r", ch: "AA", k: ["AA"], x: Date.now() / 1000 + 100, o: "Liberar os segredos?", p: "loja-api" }, more);
+// O que uma versão publicada do EnvGuard manda (T309). Opcionais (comando,
+// pasta, conferir, chave) entram em cada caso.
+const contrato = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
+const base = Object.assign({}, contrato.pedido);
+["m", "d", "f", "s"].forEach((k) => delete base[k]);
+const req = (t, more) => Object.assign({}, base, { t: "a-" + t, x: Date.now() / 1000 + 100 }, more);
 const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
 (async () => {
   store["envguard.pareados"] = JSON.stringify([{ computador: "NOTE-ANA", relay: "https://r", topico: "c-0123456789" }]);
@@ -87,7 +92,8 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   // O mesmo celular, com o app reinstalado (T274): liga os avisos e assina
   // com a chave que já tem, sem o desafio cru; o computador confirma.
   delete store["envguard.pareados"];
-  const oferta = { v: 2, k: CHAVE.toString("base64url"), t: "r-0123456789", ch: "AAAA", u: "dXN1", c: "NOTE-ANA", x: Date.now() / 1000 + 100, n: ["iPhone da Ana"] };
+  const oferta = Object.assign({}, contrato.oferta, { x: Date.now() / 1000 + 100 });
+  check(oferta.k === CHAVE.toString("base64url"), "chave do contrato");
   poe(oferta, '{"ok":true}');
   net = async (u) => { const k = u.replace("https://r", ""), m = fila[k]; delete fila[k]; return m ? { status: 200, text: async () => m } : { status: 204 }; };
   store["envguard.vapid"] = JSON.stringify({ pub: "PUB", priv: "PRIV" });
@@ -110,6 +116,8 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   check(Buffer.from(assinou.challenge).toString("hex") === process.argv[3], "o que assina é o mesmo que o computador confere");
   check(!assinou.allowCredentials && criou === 0, "usa a chave que já tem");
   check(posts.length === 1 && lido().get && !lido().reg && !els.pronto.hidden, "o computador confirmou");
+  const avisos = () => lido().sub.endpoint === "https://push.example/ana" && lido().sub.keys.p256dh === "x" && lido().sub.keys.auth === "y" && lido().vk.pub === "PUB" && lido().vk.priv === "PRIV";
+  check(avisos() && lido().get.rawId && lido().get.response.signature, "a resposta tem o que a versão publicada lê");
   check(JSON.parse(store["envguard.pareados"])[0].computador === "NOTE-ANA", "a lista voltou");
 
   // Pareado com chave (T292): o pedido buscado no retransmissor abre com ela,
@@ -165,6 +173,7 @@ const saved = (r) => { cache["pedido/" + r.t] = JSON.stringify(r); };
   check(!els["campo-nome-linha"].hidden && els["parear-outro"].hidden, "passos de um celular novo");
   els["parear-botao"].fire("click"); await wait();
   els["parear-botao"].fire("click"); await wait();
+  check(avisos() && lido().reg.rawId && lido().reg.response.attestationObject && typeof lido().n === "string", "o celular novo manda o que a versão publicada lê");
   check(criou === 1 && lido().reg && !els.parear.hidden && els["parear-erro"].textContent.includes("não confirmou") && !store["envguard.pareados"], "a recusa não parece pareado");
   check(/^EnvGuard · NOTE-ANA · \d\d\/\d\d\/\d{4} \d\d:\d\d$/.test(nomeChave), "o nome da chave tem o computador e a data (T282): " + nomeChave);
 
