@@ -2068,6 +2068,7 @@ Proposta de 21/12/2026, a partir do spike S13 (`docs/spikes/S13-wails.md`) e de 
   - **Fechar:** a janela confere a porta da página a cada segundo e fecha duas conferências depois de o servidor parar. Isso fecha a janela da aprovação depois da decisão e a do app quando ele fecha pelo terminal.
   - **O app acompanha a janela** por arquivos `janela-<pid>.pid` numa pasta ao lado do perfil do §18 (no Windows, o arquivo fica aberto e não pode ser apagado; no Linux e no macOS, conta o processo vivo). **Limpar a janela** apaga essa pasta também.
   - **Distribuição:** o release traz `envguard-janela-<sistema>-<arquitetura>`, no `SHA256SUMS` assinado. O Windows é compilado no job do release; Linux e macOS, no job `janela`, na máquina de cada sistema. Se uma máquina faltar, o release sai sem a janela daquele sistema. O instalador, a atualização pelo app e a desinstalação cuidam do programa da janela.
+  - **Ícone (27/12/2026):** no Windows, vem dos recursos `janela/icone_windows_<arquitetura>.syso`, feitos por `go run ./cmd/iconesyso` a partir de `janela/icone/`. No Linux, a janela leva o ícone e usa o nome do atalho da instalação dela (`envguard` ou `envguard-rc`), que é como a barra do Ubuntu o acha no Wayland. No macOS falta: sem um `.app`, o Dock mostra o ícone genérico.
   - **Testado no Windows (22/12/2026, daqui pelo WSL):** a janela carrega a página do endereço com a marca e fecha um segundo depois de o servidor parar. Falta o teste do autor (aprovação real, trazer para a frente, Linux e macOS).
 
 ### 39.3 WSL: a janela é do Windows

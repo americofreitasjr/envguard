@@ -180,6 +180,17 @@ func WindowProgramFor(cli string) string {
 	return strings.TrimSuffix(cli, ext) + strings.TrimPrefix(WindowProgramName, "envguard") + ext
 }
 
+// LauncherName is the launcher install.sh made for the window program exe:
+// envguard-rc-janela → envguard-rc (envguard-rc.desktop). The window takes
+// this name on Linux, and the dock finds the icon by it.
+func LauncherName(exe string) string {
+	i := strings.LastIndexAny(exe, `/\`)
+	if name, ok := strings.CutSuffix(exe[i+1:], strings.TrimPrefix(WindowProgramName, "envguard")); ok && name != "" {
+		return name
+	}
+	return "envguard"
+}
+
 // PidFile is the file a window keeps while it is open, in dir.
 func PidFile(dir string, pid int) string {
 	return filepath.Join(dir, "janela-"+strconv.Itoa(pid)+".pid")

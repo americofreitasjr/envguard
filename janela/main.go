@@ -41,6 +41,12 @@ import (
 //go:embed front
 var front embed.FS
 
+// icon is the shield, for the taskbar on Linux. On Windows it comes from the
+// resources in icone_windows_*.syso (cmd/iconesyso).
+//
+//go:embed icone/256.png
+var icon []byte
+
 // version is set by the release build (scripts/build-janela.sh).
 var version = "dev"
 
@@ -63,6 +69,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer release()
+
+	exe, _ := os.Executable()
 
 	stop := make(chan struct{})
 	goTo := func(ctx context.Context, url string) {
@@ -115,7 +123,7 @@ func main() {
 			DisableFramelessWindowDecorations: false,
 		},
 		Mac:   &mac.Options{About: &mac.AboutInfo{Title: o.Title}},
-		Linux: &linux.Options{ProgramName: "envguard"},
+		Linux: &linux.Options{Icon: icon, ProgramName: appwindow.LauncherName(exe)},
 	}
 	if err := wails.Run(app); err != nil {
 		fmt.Fprintln(os.Stderr, appwindow.WindowProgramName+":", err)

@@ -345,3 +345,26 @@ func TestT230WSLAsksWindowsApp(t *testing.T) {
 		t.Error(WSLTitle("wsl:Ubuntu"))
 	}
 }
+
+// T301: the window has the name of the launcher of its installation; with
+// another name, the Linux dock shows no icon.
+func TestT301LauncherName(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/home/ana/.local/bin/envguard-janela":    "envguard",
+		"/home/ana/.local/bin/envguard-rc-janela": "envguard-rc",
+		"/tmp/outro": "envguard",
+		"-janela":    "envguard",
+		"":           "envguard",
+	} {
+		if got := LauncherName(exe); got != want {
+			t.Errorf("LauncherName(%q) = %q, quero %q", exe, got, want)
+		}
+	}
+	src, err := os.ReadFile("../../janela/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "Linux: &linux.Options{Icon: icon, ProgramName: appwindow.LauncherName(exe)}") {
+		t.Error("a janela não leva o ícone e o nome do atalho no Linux")
+	}
+}
