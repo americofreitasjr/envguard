@@ -2683,3 +2683,25 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 **Testes:** T299 e T300; T205 revisto.
 
 **Decisão do autor (27/12/2026):** 119. Atualizar não pede aprovação.
+
+## 51. Avisar da versão nova ao abrir (issue #45)
+
+> Status: **proposta** (27/12/2026), com o caminho aceito pelo autor; falta aprovar o desenho. Revisa o §10.
+
+**O problema.** O EnvGuard procura versão nova ao abrir, mas só diz o resultado em Configuração → Versão. Quem não entra lá não fica sabendo.
+
+**Como fica.**
+- **Aviso no topo das telas do EnvGuard:** "Versão X disponível", com **Atualizar** e **Agora não**. **Atualizar** abre a confirmação do §50. Num EnvGuard que não troca a si mesmo (sem a chave de assinatura), o botão é **Ver como** e leva a Configuração → Versão.
+- **Agora não** esconde o aviso dessa versão até o EnvGuard ser aberto de novo; outra versão, ainda mais nova, avisa outra vez. Fica só na memória: nada novo é gravado.
+- **Marca no menu:** enquanto houver versão nova, o item **Configuração** mostra a marca **nova**, também depois de **Agora não**.
+- **Sem esperar:** o EnvGuard abre na hora, e a consulta corre em segundo plano. O aviso entra na página já aberta, sem recarregá-la, para não perder o que a pessoa digitou. Sem internet ou com erro, nenhum aviso aparece; o erro continua só em Configuração.
+- **Janela aberta por muito tempo:** procura de novo a cada 6 horas.
+- **Desligar:** a opção de Configuração passa a se chamar **Procurar versão nova** ("Ao abrir e a cada 6 horas"). Desligada, não há consulta nem aviso. A consulta continua revelando o IP ao GitHub, e a tela continua dizendo isso.
+- **Uma coisa por vez:** com uma operação aberta ou em andamento, o aviso não aparece.
+- **Fora:** o terminal, as telas de aprovação e o setup.
+
+**Segurança.** A troca continua protegida como no R26 e no §50. O aviso mostra só o número da versão, já validado; nenhum texto vindo do GitHub entra na página.
+
+**Testes previstos:** T304 (aviso em todas as telas, some com **Agora não**, a marca fica, volta com versão mais nova), T305 (surge sem recarregar a página; nada com erro, operação aberta ou busca desligada), T306 (procura de novo a cada 6 horas, e só com a opção ligada).
+
+**Decisão pendente:** 120. O aviso e a busca a cada 6 horas, como acima. Recomendado: **sim**.
