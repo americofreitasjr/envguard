@@ -40,8 +40,17 @@ func TestT237PageIntegrity(t *testing.T) {
 	if err := CheckPage(context.Background(), srv.Client(), base); err == nil || !strings.Contains(err.Error(), "app.js") || !strings.Contains(err.Error(), "Atualize o EnvGuard") {
 		t.Fatalf("página alterada: %v", err)
 	}
-	if err := CheckPage(context.Background(), srv.Client(), srv.URL+"/outro/"); err == nil {
-		t.Fatal("página ausente deveria falhar")
+	if err := CheckPage(context.Background(), srv.Client(), srv.URL+"/outro/"); err == nil || !strings.Contains(err.Error(), "respondeu 404") || strings.Contains(err.Error(), "Atualize") {
+		t.Fatalf("página ausente: %v", err)
+	}
+	// Cut in the middle: a network failure, not another version.
+	cut := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write([]byte("metade"))
+	}))
+	defer cut.Close()
+	if err := CheckPage(context.Background(), cut.Client(), cut.URL+"/"); err == nil || !strings.Contains(err.Error(), "não chegou inteira") || strings.Contains(err.Error(), "Atualize") {
+		t.Fatalf("página cortada: %v", err)
 	}
 }
 

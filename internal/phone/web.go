@@ -52,7 +52,14 @@ func CheckPage(ctx context.Context, c *http.Client, base string) error {
 		}
 		got, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		resp.Body.Close()
-		if err != nil || resp.StatusCode != http.StatusOK || !bytes.Equal(got, want) {
+		// A network failure is not a changed page: each has its own remedy.
+		if err != nil {
+			return fmt.Errorf("a página do celular (%s) não chegou inteira; confira a internet deste computador e tente de novo: %w", name, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("a página do celular (%s) não abriu: o site respondeu %d. Tente de novo em alguns minutos", name, resp.StatusCode)
+		}
+		if !bytes.Equal(got, want) {
 			return fmt.Errorf("a página do celular publicada (%s) não é a desta versão do EnvGuard. Atualize o EnvGuard neste computador e tente de novo; se ele já for o mais novo, não pareie agora", name)
 		}
 	}
