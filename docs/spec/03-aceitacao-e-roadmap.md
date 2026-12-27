@@ -395,6 +395,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T307 | Parear aceita a página do celular idêntica à do programa ou uma assinada pelo projeto e não mais antiga; recusa página trocada, sem assinatura, de outra chave, com a assinatura de um release ou mais antiga; sem a chave no programa, só a idêntica (doc 06 §52, R40) | implementado (27/12/2026) |
 | T308 | Toda mudança da página do celular aumenta o número dela; a publicação do site assina a pasta publicada, e só com o par da chave dos programas (doc 06 §52, R40) | implementado (27/12/2026) |
 | T309 | A página do celular funciona com o que cada versão final publicada manda e responde o que ela lê (`testdata/contrato/`); o que o programa manda é o do contrato mais novo (doc 06 §52) | implementado (27/12/2026) |
+| T310 | A busca por versão nova lê uma lista de versões bem maior que a de hoje (doc 06 §10) | implementado (27/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

@@ -41,6 +41,8 @@ const (
 	sigName  = "SHA256SUMS.sig"
 	maxBin   = 200 << 20
 	maxText  = 1 << 20
+	// The list of releases grows with their files: about 38 KB each, 30 a page.
+	maxList = 16 << 20
 )
 
 // Release is one published version.
@@ -92,7 +94,7 @@ func WindowAssetNameFor(goos, goarch string) string {
 // newest. A test version (with a hyphen) or the test installation follows
 // test versions; a stable one, only stable versions.
 func Latest(ctx context.Context, c *http.Client, current string) (*Release, error) {
-	body, err := get(ctx, c, API, maxText)
+	body, err := get(ctx, c, API, maxList)
 	if err != nil {
 		return nil, err
 	}
