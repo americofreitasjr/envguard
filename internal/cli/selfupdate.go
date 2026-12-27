@@ -50,15 +50,28 @@ func newHomeUpdate(a *App) *homeUpdate {
 	return &homeUpdate{a: a, client: &http.Client{Timeout: 60 * time.Second}, done: make(chan struct{})}
 }
 
-// checkOnOpen runs one check in the background unless turned off.
-func (u *homeUpdate) checkOnOpen() {
-	if dev := u.a.loadDeviceQuiet(); dev != nil && dev.Config.NoUpdateCheck {
-		return
-	}
+// updateEvery is how often an open home looks again (doc 06 §51).
+var updateEvery = 6 * time.Hour
+
+// watch looks for a new version when the home opens and every updateEvery,
+// until stop closes. The option of Configuração is read each time: turned
+// off, nothing goes to GitHub.
+func (u *homeUpdate) watch(stop <-chan struct{}) {
 	if strings.Contains(Version, "dev") {
 		return
 	}
-	go u.check()
+	t := time.NewTicker(updateEvery)
+	defer t.Stop()
+	for {
+		if dev := u.a.loadDeviceQuiet(); dev == nil || !dev.Config.NoUpdateCheck {
+			u.check()
+		}
+		select {
+		case <-t.C:
+		case <-stop:
+			return
+		}
+	}
 }
 
 func (u *homeUpdate) check() {
@@ -74,10 +87,12 @@ func (u *homeUpdate) check() {
 	rel, err := latestRelease(ctx, u.client, Version)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.busy, u.checked, u.rel, u.err = false, true, rel, ""
+	u.busy, u.checked, u.err = false, true, ""
 	if err != nil {
-		u.err = err.Error()
+		u.err = err.Error() // the version already found stays (doc 06 §51)
+		return
 	}
+	u.rel = rel
 }
 
 func (u *homeUpdate) view() homepage.UpdateView {

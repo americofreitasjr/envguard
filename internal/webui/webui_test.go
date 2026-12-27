@@ -13,7 +13,7 @@ import (
 
 // T113: one script, allowed by its hash; each file registers a behavior and
 // none uses what doc 06 §25.3 forbids. fetch only in the behaviors listed in
-// FetchFiles ("aprovar" and "mais-tempo", whose pages have connect-src 'self').
+// FetchFiles (such as "aprovar" and "mais-tempo", whose pages have connect-src 'self').
 func TestScriptRules(t *testing.T) {
 	sum := sha256.Sum256([]byte(string(Script())))
 	if Source() != "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
@@ -281,7 +281,7 @@ func TestMaisTempoBehavior(t *testing.T) {
 	if strings.Contains(src, "FormData") || strings.Contains(src, "querySelector") {
 		t.Error("mais-tempo não pode mandar campos do formulário")
 	}
-	if !FetchFiles["js/35-mais-tempo.js"] || len(FetchFiles) != 3 {
+	if !FetchFiles["js/35-mais-tempo.js"] || len(FetchFiles) != 4 {
 		t.Errorf("FetchFiles: %v", FetchFiles)
 	}
 }

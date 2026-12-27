@@ -205,7 +205,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 	hv.startSync()
 	a.ghReady() // asked once, by the git queue, before the modal of connecting opens (doc 06 §32.5)
 	hu := newHomeUpdate(a)
-	hu.checkOnOpen()
+	go hu.watch(ctx.Done())
 	if a.OpenBrowser == nil && a.HomePort >= 0 { // not in tests
 		go a.healShortcut()
 	}

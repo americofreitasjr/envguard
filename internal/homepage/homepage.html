@@ -96,6 +96,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
   td.path, .path { word-break:normal; overflow-wrap:anywhere; }
 }
 @media (max-width: 900px) { .where { margin:0; padding:0 8px 0 0; } }
+.novav { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; background:var(--primary-bg); border:1px solid #99f6e4; border-radius:12px; padding:12px 16px; margin:0 0 20px; } .novav .grow { flex:1 1 260px; min-width:0; } .novav b { color:var(--primary); } .novav .grow div { color:var(--ink2); font-size:13px; } .novav form { margin:0; } .novav .btn { align-self:center; } @media (max-width:760px) { .novav .grow { flex-basis:100%; } }
+.nova { margin-left:auto; font-size:11px; font-weight:600; color:var(--primary); background:var(--primary-bg); border:1px solid #99f6e4; border-radius:999px; padding:1px 8px; white-space:nowrap; }
 .opbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; } .opbar .grow { flex:1 1 260px; min-width:0; }
 .opbar form { margin:0; }
 .opcard { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin:0 0 18px; } .opcard.ok { background:#ecfdf5; border-color:#a7f3d0; } .opcard.bad { background:#fff1f2; border-color:#fecdd3; }
@@ -163,7 +165,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
 {{if .Install}}<div class="where" title="Esta instalação do EnvGuard">{{.Install}}</div>{{end}}
-{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (eq $.Page "ssh"))}} class="on"{{end}}>{{.Label}}</a>{{end}}
+{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (eq $.Page "ssh"))}} class="on"{{end}}>{{.Label}}{{if eq .Key "configuracao"}}{{with $.NewVersion}}<span class="nova" title="Há uma versão nova do EnvGuard" data-eg="versao-nova" data-url="{{$.Base}}/atualizacao/aviso"{{if not .Latest}} hidden{{end}}>nova</span>{{end}}{{end}}</a>{{end}}
 <div class="foot">{{if .InWindow}}Fechar esta janela fecha o EnvGuard{{else if .NoTerminal}}127.0.0.1 · encerra às {{.Expires}}{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal fecha o EnvGuard{{end}}{{if .Nav}}<form method="post" action="{{.Base}}/encerrar" style="margin-top:6px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Fechar o EnvGuard</button></form>{{end}}</div>
 </aside>
 <main>
@@ -174,6 +176,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else}}<div class="alert opbar" role="status"{{if .Watch}} data-eg="acompanhar"{{end}}><div class="grow"><b>Operação aberta{{if .What}}: {{.What}}{{end}}</b> ({{.State}}).{{if .Until}} Ela se encerra sozinha até cerca de {{.Until}}.{{end}}{{if and (not .CanCancel) (eq .State "esperando a aprovação")}} Aprove ou negue na janela dela{{if not .URL}}; se ela foi fechada, espere a operação se encerrar{{end}}.{{end}}</div>
 {{if .URL}}<a class="btn primary" href="{{.URL}}">Voltar à operação aberta</a>{{end}}
 {{if .CanCancel}}<form method="post" action="{{$.Base}}/operacao/cancelar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><button class="btn" type="submit">Cancelar essa operação</button></form>{{end}}</div>{{end}}{{end}}
+{{if and .NewVersion .Nav (not .Open) (not .Ended) (ne .Page "configuracao") (ne .Page "desinstalar")}}{{with .NewVersion}}<div class="novav" role="status" data-versao-aviso{{if not .Show}} hidden{{end}}><div class="grow"><b>Versão <span data-versao>{{.Latest}}</span> disponível</b><div>Você usa a {{.Current}}.{{if .CanInstall}} A nova abre nesta mesma janela.{{end}}</div></div>
+<form method="post" action="{{$.Base}}/atualizacao/agora-nao"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="pagina" value="{{$.Here}}"><input type="hidden" name="versao" value="{{.Latest}}"><button class="btn ghost" type="submit">Agora não</button></form>
+{{if .CanInstall}}<a class="btn primary" href="{{$.Base}}/configuracao#atualizar">Atualizar</a>{{else}}<a class="btn primary" href="{{$.Base}}/configuracao#versao">Ver como</a>{{end}}</div>{{end}}{{end}}
 {{if eq .Page "inicio"}}
 <h1>Início</h1>
 <p class="sub">O que falta para os seus segredos ficarem seguros neste computador. Nada aqui libera valores.</p>
@@ -590,7 +595,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <div class="crow"><div class="grow"><b>EnvGuard {{.Current}}</b><div>Executável do {{.Which}}.{{if .Checking}} Verificando…{{else if .Error}} {{.Error}}{{else if .Latest}} A versão <b>{{.Latest}}</b> está disponível.{{else if .Checked}} Esta é a versão mais nova.{{end}}</div></div>
 {{if and .Latest .CanInstall}}<a class="btn primary" href="#atualizar">Atualizar para {{.Latest}}</a>{{else}}<form method="post" action="{{$.Base}}/atualizacao/verificar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><button class="btn" type="submit">Verificar atualização</button></form>{{end}}</div>
 {{if and .Latest (not .CanInstall)}}<div class="crow"><div class="grow"><b>Para atualizar</b><div>Esta versão não confere assinatura sozinha. Rode num terminal fora do agente de IA:</div><pre>{{.Command}}</pre></div></div>{{end}}
-<div class="crow"><div class="grow"><b>Verificar ao abrir o EnvGuard</b><div>A consulta vai ao GitHub e revela a ele o seu IP e que você usa o EnvGuard. Nada é guardado.</div></div>
+<div class="crow"><div class="grow"><b>Procurar versão nova</b><div>Ao abrir e a cada 6 horas. A consulta vai ao GitHub e revela a ele o seu IP e que você usa o EnvGuard. Nada é guardado.</div></div>
 <form method="post" action="{{$.Base}}/atualizacao/ao-abrir"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="ligar" value="{{if .CheckOnOpen}}0{{else}}1{{end}}"><button class="btn ghost" type="submit">{{if .CheckOnOpen}}Desligar{{else}}Ligar{{end}}</button></form></div>
 </section>
 {{if and .Latest .CanInstall}}<div class="modal" id="atualizar" role="dialog" aria-labelledby="atualizar-t"><div class="box">

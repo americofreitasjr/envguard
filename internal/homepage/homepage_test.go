@@ -111,7 +111,7 @@ func TestHomeIndex(t *testing.T) {
 		if strings.Contains(body, canary) || strings.Contains(body, "envguard:v1:") {
 			t.Fatalf("%s mostra valor ou cifra", p)
 		}
-		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != webui.CSP() || h.Get("Referrer-Policy") != "no-referrer" {
+		if h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != pageCSP || h.Get("Referrer-Policy") != "no-referrer" {
 			t.Errorf("%s: cabeçalhos = %v", p, h)
 		}
 		// T113: the only script is the webui bundle, allowed by its hash.

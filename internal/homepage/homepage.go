@@ -516,7 +516,9 @@ type Server struct {
 	handed  *handedAction
 	result  *actionResult
 	endOnce sync.Once
-	ended   *endedView // how the last operation with steps ended (doc 06 §47)
+	// versionLater is the version of Agora não (doc 06 §51), in memory only.
+	versionLater string
+	ended        *endedView // how the last operation with steps ended (doc 06 §47)
 	// conflicts of the last sync, shown once on the Cofre page.
 	conflicts []VaultConflict
 	// syncFail is the error of the last Sincronizar, until one works.
@@ -659,11 +661,13 @@ type pageData struct {
 	// Configuração
 	MissingRecovery int
 
-	Windows   []WindowChoice
-	Update    *UpdateView
-	AppWindow *AppWindowView
-	Notices   *NoticesView
-	Uninstall *UninstallView
+	Windows []WindowChoice
+	Update  *UpdateView
+	// NewVersion is on every page (doc 06 §51).
+	NewVersion *newVersion
+	AppWindow  *AppWindowView
+	Notices    *NoticesView
+	Uninstall  *UninstallView
 	// Protected is the box after Proteger (doc 06 §30.7), on Projetos.
 	Protected *ProtectedBox
 	Done      string
@@ -855,6 +859,7 @@ func (s *Server) Run(ctx context.Context) error {
 		})
 	}
 	s.sshRoutes(mux, host, base)
+	s.newVersionRoutes(mux, host, base)
 	mux.HandleFunc(base+"/projetos/ligar-todas", s.action(host, base, "/projetos", s.linkAll))
 
 	mux.HandleFunc(base+"/cofre/sincronizar", s.action(host, base, "/cofre", func(r *http.Request) (string, error) {
@@ -1262,9 +1267,9 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", err
 		}
 		if on {
-			return "O EnvGuard vai verificar atualização ao abrir.", nil
+			return "O EnvGuard vai procurar versão nova ao abrir e a cada 6 horas.", nil
 		}
-		return "O EnvGuard não vai mais verificar atualização ao abrir.", nil
+		return "O EnvGuard não vai mais procurar versão nova sozinho.", nil
 	}))
 	mux.HandleFunc(base+"/janela/abrir-em", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.AppWindowSet == nil {
@@ -2107,6 +2112,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	}
 	s.mu.Unlock()
+	d.NewVersion = s.newVersion()
 	d.Notice, d.Error = inHome(d.Notice), inHome(d.Error)
 	if box, ok := parseProtected(d.Notice); ok {
 		d.Notice = box.Text()
@@ -2697,7 +2703,7 @@ func containsString(list []string, s string) bool {
 // only the script of internal/webui (doc 06 §25.3).
 func setHeaders(w http.ResponseWriter) {
 	logpage.SetHeaders(w)
-	w.Header().Set("Content-Security-Policy", webui.CSP())
+	w.Header().Set("Content-Security-Policy", pageCSP)
 }
 
 func (s *Server) inWindow() bool {

@@ -2686,7 +2686,7 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 
 ## 51. Avisar da versão nova ao abrir (issue #45)
 
-> Status: **proposta** (27/12/2026), com o caminho aceito pelo autor; falta aprovar o desenho. Revisa o §10.
+> Status: **aprovado e implementado em 27/12/2026**, decisão 120. Revisa o §10.
 
 **O problema.** O EnvGuard procura versão nova ao abrir, mas só diz o resultado em Configuração → Versão. Quem não entra lá não fica sabendo.
 
@@ -2702,6 +2702,14 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 
 **Segurança.** A troca continua protegida como no R26 e no §50. O aviso mostra só o número da versão, já validado; nenhum texto vindo do GitHub entra na página.
 
-**Testes previstos:** T304 (aviso em todas as telas, some com **Agora não**, a marca fica, volta com versão mais nova), T305 (surge sem recarregar a página; nada com erro, operação aberta ou busca desligada), T306 (procura de novo a cada 6 horas, e só com a opção ligada).
+**Testes:** T304 (aviso em todas as telas, some com **Agora não**, a marca fica, volta com versão mais nova), T305 (surge sem recarregar a página; nada com erro, operação aberta ou busca desligada), T306 (procura de novo a cada 6 horas, e só com a opção ligada).
 
-**Decisão pendente:** 120. O aviso e a busca a cada 6 horas, como acima. Recomendado: **sim**.
+**Decisão do autor (27/12/2026):** 120. O aviso ao abrir e a busca a cada 6 horas, como acima.
+
+**Notas de implementação.**
+- `homepage/newversion.go` (aviso, marca e as rotas `…/atualizacao/aviso` e `…/atualizacao/agora-nao`), `js/52-versao-nova.js` e `(*homeUpdate).watch`.
+- **CSP:** as telas do EnvGuard ganham `connect-src 'self'` (§25.3), para a página já aberta perguntar ao próprio EnvGuard se há versão nova. A resposta traz só a versão e se o aviso aparece; a versão entra como texto.
+- A página pergunta a cada 2 segundos no primeiro minuto e, depois, a cada 5 minutos. Essas perguntas não saem do computador.
+- Em Configuração e Desinstalar, só a marca no menu: a própria Configuração já tem o botão.
+- Uma busca que falha não apaga a versão já encontrada.
+- **Não verificado:** a janela do EnvGuard no Windows, no Ubuntu e no macOS, com uma versão nova de verdade.

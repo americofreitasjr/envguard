@@ -92,7 +92,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-24 | Remover um projeto do cofre | Segredos → Projetos → Remover do cofre… | sim |
 | UC-25 | Mudar o intervalo sem novo código | Configuração | sim |
 | UC-26 | Criar outra chave de recuperação | Configuração | sim |
-| UC-27 | Verificar atualização e atualizar | Configuração | não |
+| UC-27 | Saber da versão nova e atualizar | aviso no topo das telas ou Configuração → Versão | não |
 | UC-28 | Consultar a auditoria | Auditoria | não |
 | UC-29 | Barrar `.env` em commits | hook de pre-commit / `envguard check` | não |
 | UC-30 | Windows com WSL: instalar e configurar os dois lados | instaladores + setup do WSL + Cofre do Windows | sim (dar acesso) |
@@ -666,7 +666,17 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique, c
 
 ![Chave nova criada](img/114-recuperacao-nova.png)
 
-**UC-27 · Versão e atualização.** O EnvGuard verifica atualização ao abrir; dá para desligar, porque a consulta revela o seu IP ao GitHub. Sem conexão, a seção diz que não foi possível verificar. **Atualizar** baixa a versão nova e confere a assinatura do EnvGuard; não pede aprovação, porque só entra uma versão mais nova e assinada pelo projeto. O programa é trocado, a troca fica na auditoria e **a versão nova abre na mesma janela**, na Configuração, com o aviso "Atualizado para vX.Y.Z"; o EnvGuard da versão anterior se encerra sozinha, sem deixar outra janela aberta. Enquanto isso, as páginas dizem "Em andamento: atualizar o EnvGuard" e não oferecem **Cancelar**. Se a versão nova não abrir, o EnvGuard continua na versão anterior e diz o erro na Configuração; feche o EnvGuard e abra o EnvGuard de novo. Se ninguém voltar à janela em 2 minutos, a versão nova abre a própria janela. Quem usa o EnvGuard no terminal recebe o terminal de volta: a versão nova continua separada dele (feche com `envguard --fechar`). A versão anterior fica como `envguard.old`. *A tela deste caso de uso ainda não foi refeita para a atualização na mesma janela e sem aprovação (27/12/2026).*
+**UC-27 · Versão e atualização.** O EnvGuard procura versão nova ao abrir e a cada 6 horas. Quando há uma, as telas mostram no topo "Versão X disponível", com **Atualizar** e **Agora não**. **Agora não** esconde o aviso até o EnvGuard ser aberto de novo; a marca **nova** continua no item Configuração do menu.
+
+![O aviso de versão nova ao abrir](img/208-versao-nova.png)
+
+![Depois de Agora não, só a marca no menu](img/209-versao-nova-depois.png)
+
+Dá para desligar em **Configuração → Versão → Procurar versão nova**, porque a consulta revela o seu IP ao GitHub; sem ela, não há aviso.
+
+![Versão e a busca, na Configuração](img/210-versao-config.png)
+
+ Sem conexão, a seção diz que não foi possível verificar. **Atualizar** baixa a versão nova e confere a assinatura do EnvGuard; não pede aprovação, porque só entra uma versão mais nova e assinada pelo projeto. O programa é trocado, a troca fica na auditoria e **a versão nova abre na mesma janela**, na Configuração, com o aviso "Atualizado para vX.Y.Z"; o EnvGuard da versão anterior se encerra sozinha, sem deixar outra janela aberta. Enquanto isso, as páginas dizem "Em andamento: atualizar o EnvGuard" e não oferecem **Cancelar**. Se a versão nova não abrir, o EnvGuard continua na versão anterior e diz o erro na Configuração; feche o EnvGuard e abra o EnvGuard de novo. Se ninguém voltar à janela em 2 minutos, a versão nova abre a própria janela. Quem usa o EnvGuard no terminal recebe o terminal de volta: a versão nova continua separada dele (feche com `envguard --fechar`). A versão anterior fica como `envguard.old`. *A tela deste caso de uso ainda não foi refeita para a atualização na mesma janela e sem aprovação (27/12/2026).*
 
 **UC-31 · Janela.** A seção **Janela** mostra onde as páginas do EnvGuard abrem. O padrão é a **janela própria**. Desde a v0.5.0-rc.16, ela é o programa `envguard-janela`, que o instalador e a atualização põem ao lado do `envguard` no Windows, no Linux e no macOS (no WSL, não: a janela é a do EnvGuard do Windows). Ela só abre páginas do EnvGuard neste computador; o login do Google abre no navegador, e a página diz "O login abriu no seu navegador". A janela de uma aprovação fecha sozinha depois de aprovar ou negar. No Linux, sem a biblioteca WebKitGTK, o terminal diz como instalar (`sudo apt install libwebkit2gtk-4.1-0` no Ubuntu e no Debian) e a página abre como antes. Sem o programa da janela, vale o comportamento anterior: o Edge (no Windows e no WSL; o Chrome, se faltar o Edge) ou o Chrome, o Chromium ou o Edge (no Mac e no Linux), em modo aplicativo e com uma pasta só do EnvGuard, longe das extensões do navegador do dia a dia. **Usar o navegador padrão** volta ao comportamento antigo, numa aba; **Usar a janela própria** desfaz. A troca vale na próxima página aberta, não pede aprovação e fica na auditoria. Se a janela própria não puder abrir, a página vai para o navegador padrão e o aviso "Abrimos no navegador padrão; a janela própria precisa do Edge ou do Chrome." aparece no terminal, na página e nesta seção.
 

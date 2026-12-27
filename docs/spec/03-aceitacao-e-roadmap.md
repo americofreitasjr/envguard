@@ -389,6 +389,9 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T301 | O `envguard-janela.exe` leva o escudo do EnvGuard (amd64 e arm64), igual aos desenhos do repositório; no Linux, a janela leva o ícone e o nome do atalho da instalação dela, `envguard` ou `envguard-rc` (doc 06 §39.2) | implementado (27/12/2026); conferido no Ubuntu pelo autor |
 | T302 | No Linux, o atalho do menu de aplicativos abre o EnvGuard: o instalador grava `envguard app`, e o atalho antigo, com `home`, também abre; `envguard home` digitado no terminal continua recusado (doc 06 §39.1) | implementado (27/12/2026); falta conferir no Ubuntu |
 | T303 | No Linux, o instalador muda a data da pasta dos ícones depois de gravar o escudo, para a sessão já aberta encontrá-lo sem sair e entrar de novo (doc 06 §39.2) | implementado (27/12/2026); conferido no Ubuntu pelo autor |
+| T304 | O aviso de versão nova aparece no topo das telas do EnvGuard, com a marca no menu; **Agora não** (com CSRF) esconde o aviso daquela versão e mantém a marca; uma versão mais nova avisa outra vez; em Configuração, só a marca; com a busca desligada, nada (doc 06 §51) | implementado (27/12/2026) |
+| T305 | O aviso entra na página já aberta sem recarregá-la, com a versão escrita como texto; nada com erro, busca em andamento ou operação aberta; a consulta só responde no próprio endereço, por GET (doc 06 §51) | implementado (27/12/2026) |
+| T306 | O EnvGuard procura versão nova ao abrir e a cada 6 horas, só com a opção ligada; um erro não apaga a versão já encontrada; a busca termina com o EnvGuard (doc 06 §51) | implementado (27/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código
