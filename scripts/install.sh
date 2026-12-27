@@ -162,6 +162,8 @@ if [ "$os" = linux ] && ! grep -qi microsoft /proc/version 2>/dev/null; then
   icons="$HOME/.local/share/icons/hicolor/128x128/apps"
   apps="$HOME/.local/share/applications"
   if mkdir -p "$icons" "$apps" && "$dir/$cmd" __icone png "$icons/$cmd.png" 2>/dev/null; then
+    # A sessão aberta só procura ícones novos quando a data desta pasta muda.
+    touch "$HOME/.local/share/icons/hicolor" 2>/dev/null || :
     cat > "$apps/$cmd.desktop" <<EOF
 [Desktop Entry]
 Type=Application

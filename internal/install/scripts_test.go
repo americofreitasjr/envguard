@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // T87 (install.sh): inside the WSL, the end of the installer points to the
@@ -377,5 +378,49 @@ func TestT302InstallShLauncher(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("o lançador não tem %q:\n%s", want, b)
 		}
+	}
+}
+
+// T303 (install.sh, doc 06 §39.2): the desktop only looks for new icons when
+// the date of the theme folder changes; writing the shield inside a folder
+// that was already there does not change it.
+func TestT303InstallShIconSeen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, j := strings.Index(string(src), "  icons=\"$HOME/.local/share/icons"), strings.Index(string(src), "fi\n# ---- fim da seção 19")
+	if i < 0 || j < i {
+		t.Fatal("install.sh sem a seção 19")
+	}
+	home, bin := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "envguard-rc"), []byte("#!/bin/sh\necho escudo > \"$3\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	theme := filepath.Join(home, ".local", "share", "icons", "hicolor")
+	if err := os.MkdirAll(filepath.Join(theme, "128x128", "apps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-240 * time.Hour)
+	if err := os.Chtimes(theme, old, old); err != nil {
+		t.Fatal(err)
+	}
+	c := exec.Command("sh", "-c", "set -eu\ncmd=envguard-rc\nnome='EnvGuard RC'\ndir='"+bin+"'\n"+string(src[i:j]))
+	c.Env = append(os.Environ(), "HOME="+home)
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(theme, "128x128", "apps", "envguard-rc.png")); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(info.ModTime()) > time.Hour {
+		t.Error("a pasta dos ícones ficou com a data antiga: a sessão aberta não vê o escudo")
 	}
 }
