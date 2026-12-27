@@ -26,7 +26,7 @@ O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala e
 
 ## Homebrew e Scoop
 
-Uma alternativa aos scripts, para quem já usa um gerenciador de pacotes. Os pacotes chegam a partir da próxima versão estável (as versões de teste não entram).
+Uma alternativa aos scripts, para quem já usa um gerenciador de pacotes. Os pacotes ainda não foram publicados; por enquanto, use o instalador. Quando saírem, só as versões estáveis entram.
 
 macOS e Linux, com [Homebrew](https://brew.sh):
 

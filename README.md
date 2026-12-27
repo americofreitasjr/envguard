@@ -43,7 +43,7 @@ Windows (PowerShell, sem administrador):
 irm https://github.com/americofreitasjr/envguard/releases/latest/download/install.ps1 | iex
 ```
 
-Prefere um gerenciador de pacotes? A partir da próxima versão estável: `brew install americofreitasjr/tap/envguard` (macOS e Linux) ou `scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket` e `scoop install envguard` (Windows). Detalhes em [instalação](docs/instalacao.md#homebrew-e-scoop).
+Prefere um gerenciador de pacotes? Em breve (os pacotes ainda não foram publicados): `brew install americofreitasjr/tap/envguard` (macOS e Linux) ou `scoop bucket add envguard https://github.com/americofreitasjr/scoop-bucket` e `scoop install envguard` (Windows). Detalhes em [instalação](docs/instalacao.md#homebrew-e-scoop).
 
 **2. Configure este computador** (uma vez, num terminal fora do agente de IA)
 
@@ -51,7 +51,7 @@ Prefere um gerenciador de pacotes? A partir da próxima versão estável: `brew 
 envguard
 ```
 
-Abre uma página com três passos: como você vai aprovar (app autenticador ou login Google), onde ficam seus segredos (primeiro computador, outro que você já usa, ou "perdi meu computador") e a chave de recuperação.
+Abre uma página com três passos: como você vai aprovar (celular, app autenticador ou login Google), onde ficam seus segredos (primeiro computador, outro que você já usa, ou "perdi meu computador") e a chave de recuperação.
 
 **3. Proteja um projeto e rode**
 

@@ -2,6 +2,40 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0 — 27/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Aprovar pelo celular.** Pareie o celular com um QR e aprove com o rosto ou a digital. O celular mostra o projeto, o comando e a pasta, e a janela do computador nem precisa abrir (doc 06 §40 e §43).
+* **Retransmissor pronto para usar.** Os pedidos chegam ao celular pelo retransmissor do EnvGuard, sem criar conta. Tudo passa cifrado, e nenhum valor passa por ele. Quem preferir pode usar o próprio (doc 06 §49).
+* **Perdeu o celular ou o computador?** A chave de recuperação libera um celular novo ou traz o cofre para outro computador, sem refazer a configuração (doc 06 §46).
+* **Passkey.** Aprove também com o Windows Hello, o Touch ID ou uma chave física (doc 06 §21).
+* **Janela própria.** O EnvGuard abre na janela dele, e as aprovações do que começa ali acontecem nela mesma (doc 06 §39).
+* **Avisos de aprovação** no Windows, no WSL e no Linux: o clique abre o pedido (doc 06 §19).
+* **Chaves SSH no cofre.** `envguard ssh servidor` conecta depois da sua aprovação, com uma chave que não fica em arquivo (doc 06 §41).
+* **Projetos com nome.** Cada projeto tem nome, pastas por computador e um arquivo padrão, iguais em todos os seus computadores (doc 06 §24).
+* **Windows e WSL juntos.** O EnvGuard do Windows instala e configura o do WSL com uma aprovação (doc 06 §44).
+* **Mais rápido.** Abrir telas e salvar não espera mais o repositório: o envio corre em segundo plano (doc 06 §25).
+* **Atualizar ficou simples.** O EnvGuard avisa quando há versão nova e atualiza sem pedir aprovação. A troca continua protegida pela assinatura do projeto (doc 06 §50 e §51).
+* **Desinstalar num pedido só**, também tirando o acesso do computador ao cofre (doc 06 §34 e §48).
+* **Atalho `eg`** no lugar de `envguard`, se o nome estiver livre (doc 06 §42).
+
+#### Correções
+* No segundo computador, proteger uma pasta com um `.env` antigo podia trocar valores novos do cofre pelos antigos. Agora o EnvGuard mostra antes quais variáveis mudam.
+* Renomear um arquivo protegido não faz mais o projeto perder o arquivo padrão.
+* A busca por versão nova deixaria de funcionar quando a lista de versões publicadas crescesse.
+
+#### Atenção ao atualizar
+* **Quem vem da v0.4.2: rode o instalador de novo** depois de atualizar, ou no lugar de atualizar. A v0.4.2 troca só o programa principal; o instalador traz também a janela própria. Sem ela, as telas abrem no navegador.
+* **Projetos:** na primeira abertura, confira e grave os seus projetos no novo formato, em cada computador. Nada é decifrado, e os arquivos do cofre não mudam de lugar.
+* **`envguard home` não existe mais:** use `envguard` ou `envguard app`.
+* **Linux:** a janela precisa da biblioteca WebKitGTK (no Ubuntu e no Debian, `sudo apt install libwebkit2gtk-4.1-0`).
+* **`envguard ssh`** precisa do OpenSSH 8.9 ou mais novo e ainda não serve para git, scp e VS Code.
+* **Ainda beta.** Guarde a chave de recuperação e uma cópia dos segredos fora do computador. A aprovação pelo celular foi testada no iPhone; no Android, ainda não. No Mac, o ícone da janela aparece genérico.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0
+
 ## v0.5.0-rc.28 — 27/12/2026
 
 ### O que mudou
