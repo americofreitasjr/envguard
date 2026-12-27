@@ -263,24 +263,9 @@ func (h *homeVault) removeFrom(a *App, entry string) int {
 	return code
 }
 
-// authorizeNoFile asks for a full authentication (like a configuration change)
-// and then runs fn, recording the result in the audit.
-func (a *App) authorizeNoFile(op, event string, argv []string, fn func() (map[string]any, error)) int {
-	stderr := a.stderr()
-	dev := a.loadDevice()
-	if dev == nil {
-		return 1
-	}
-	req, err := a.pageReq(request.NewNoFile(op, argv))
-	if err != nil {
-		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
-		return 1
-	}
-	return a.authorizeRequest(req, event, fn)
-}
-
-// authorizeRequest is authorizeNoFile for a request already made (one that
-// lists files, so the approval shows them).
+// authorizeRequest asks for a full authentication for req (like a
+// configuration change; the approval shows the files it lists) and then runs
+// fn, recording the result in the audit.
 func (a *App) authorizeRequest(req *request.Request, event string, fn func() (map[string]any, error)) int {
 	stderr := a.stderr()
 	dev := a.loadDevice()

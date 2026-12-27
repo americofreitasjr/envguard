@@ -360,10 +360,10 @@ type Server struct {
 	WSLHintOff  func() error
 	Update      func() UpdateView
 	UpdateCheck func()
-	// UpdateInstall asks for the code or the login in the home's window, like
-	// the other items of Configuração (doc 06 §29.2). Once the new version
-	// is serving, it calls Follow before returning: the window goes there.
-	UpdateInstall func(w *Window) (string, error)
+	// UpdateInstall asks for no approval: only a newer version signed by the
+	// project gets in (doc 06 §50). Once the new version is serving, it calls
+	// Follow before returning: the window goes there.
+	UpdateInstall func() (string, error)
 	UpdateAuto    func(on bool) error
 	// AppWindow* are the Janela section (doc 06 §18.4): no approval, because
 	// they do not change who can release the secrets.
@@ -1242,9 +1242,8 @@ func (s *Server) Run(ctx context.Context) error {
 		go s.UpdateCheck()
 		return "Verificando. Recarregue a página em alguns segundos.", nil
 	}))
-	// Atualizar asks for the code or the login in the home's window, like the
-	// other items of Configuração; the new version then opens in this same
-	// window and this home closes (doc 06 §29.2, follow.go).
+	// Atualizar asks for no approval (doc 06 §50); the new version then opens
+	// in this same window and this home closes (doc 06 §29.2, follow.go).
 	mux.HandleFunc(base+"/atualizacao/instalar", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.UpdateInstall == nil || s.Update == nil {
 			return "", errNotFound
@@ -1252,7 +1251,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if u := s.Update(); !u.CanInstall || u.Latest == "" {
 			return "", errNotFound
 		}
-		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela. Depois de aprovar, recarregue esta página: a versão nova abre nela.", opKind{what: "atualizar o EnvGuard", wait: updateWait, back: updateBackWait}, s.UpdateInstall)
+		return s.lend(r.Context(), w, base, "/configuracao", "A atualização continua. A versão nova abre nesta janela.", opKind{what: "atualizar o EnvGuard", wait: updateWait, free: true}, func(*Window) (string, error) { return s.UpdateInstall() })
 	}))
 	mux.HandleFunc(base+"/atualizacao/ao-abrir", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateAuto == nil {

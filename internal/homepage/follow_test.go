@@ -36,23 +36,22 @@ func portFree(port int) bool {
 
 var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// T205 (doc 06 §29.2, the old home): Atualizar asks for the approval in the
-// home's window, like the other items of Configuração (no window of its
-// own); the fixed port can be let go and taken again; once the new version
-// serves (Follow), /volta goes there by a 303 and every page of the old
-// secret address goes there by itself, without script.
-func TestT205UpdateInHomeWindowThenFollow(t *testing.T) {
+// T205 and T300 (doc 06 §29.2 and §50, the old home): Atualizar asks for no
+// approval; while it goes on, every page says so and does not offer
+// Cancelar; the fixed port can be let go and taken again; once the new
+// version serves (Follow), /volta goes there by a 303 and every page of the
+// old secret address goes there by itself, without script.
+func TestT205UpdateThenFollow(t *testing.T) {
 	s, _, _ := setup(t)
 	port := followFreePort(t)
 	s.SinglePort = port
-	const page = "http://127.0.0.1:41011/a/0abc"
+	oldWait := updateWait
+	updateWait = 20 * time.Millisecond
+	t.Cleanup(func() { updateWait = oldWait })
 	next := "http://127.0.0.1:" + strconv.Itoa(port) + "/seguir/" + strings.Repeat("ab", 32)
 	decided := make(chan struct{})
 	s.Update = func() UpdateView { return UpdateView{Current: "0.4.0", Latest: "0.5.0", CanInstall: true} }
-	s.UpdateInstall = func(w *Window) (string, error) {
-		if !w.Open(page) {
-			t.Error("a aprovação da atualização não foi para a janela da home")
-		}
+	s.UpdateInstall = func() (string, error) {
 		<-decided
 		s.Follow("https://evil.example/seguir/x", "x") // not local: ignored
 		if n, _ := s.nextURL(); n != "" {
@@ -99,8 +98,19 @@ func TestT205UpdateInHomeWindowThenFollow(t *testing.T) {
 	}
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `content="0;url=`+page+`"`) {
-		t.Fatalf("Atualizar não levou a janela à aprovação (%d): %s", resp.StatusCode, b)
+	if resp.StatusCode >= 400 || strings.Contains(string(b), "Abrindo a aprovação") {
+		t.Fatalf("Atualizar pediu aprovação (%d): %s", resp.StatusCode, b)
+	}
+	const underWay = "Em andamento: atualizar o EnvGuard."
+	if body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK); !strings.Contains(body, underWay) || strings.Contains(body, "Cancelar essa operação") || strings.Contains(body, "Operação aberta") {
+		t.Fatal("a página não disse que a atualização está em andamento")
+	}
+	if resp, err = noRedirect.PostForm(u+"/operacao/cancelar", url.Values{"csrf": {csrf}}); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if body, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK); !strings.Contains(body, underWay) {
+		t.Fatal("a atualização foi cancelada no meio")
 	}
 	close(decided)
 	r, err := noRedirect.Get(u + "/volta")

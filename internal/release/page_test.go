@@ -45,7 +45,7 @@ func TestApprovePageCommandArgs(t *testing.T) {
 
 // QA 68: the title and the details name the operation in Portuguese.
 func TestApprovePageOperationName(t *testing.T) {
-	for op, want := range map[string]string{"edit": "Aprovar edição", "export": "Aprovar exportação", "run": "Aprovar uso dos segredos", "update": "Aprovar atualização", "uninstall": "Aprovar desinstalação"} {
+	for op, want := range map[string]string{"edit": "Aprovar edição", "export": "Aprovar exportação", "run": "Aprovar uso dos segredos", "uninstall": "Aprovar desinstalação"} {
 		page := renderPage(t, pageData(&request.Request{Op: op, File: "/c/a/.env.enc", Argv: []string{op, "x"}}, "x", "y"))
 		if !strings.Contains(page, "<title>EnvGuard · "+want+"</title>") {
 			t.Errorf("%s: título sem %q", op, want)
@@ -207,7 +207,6 @@ func TestDenyText(t *testing.T) {
 		"config": "Nada mudou.", "recipients-add": "Nada mudou.", "recipients-remove": "Nada mudou.", "recipients-recover": "Nada mudou.",
 		"recovery-new": "Nada mudou.", "passkey-add": "Nada mudou.", "passkey-remove": "Nada mudou.", "projects": "Nada mudou.", "vault-remove": "Nada mudou.",
 		"uninstall": "Nada foi removido; o EnvGuard continua instalado.",
-		"update":    "Nada mudou; a versão instalada continua.",
 	} {
 		if s := denyText(&DenyError{Reason: ReasonUser}, op); s != want {
 			t.Errorf("%s: %q, quer %q", op, s, want)

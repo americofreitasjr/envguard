@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/update"
 )
 
@@ -43,11 +42,11 @@ func updateHomeOn(t *testing.T, tmp string, swapErr error, port int) (*App, stri
 	latestRelease = func(context.Context, *http.Client, string) (*update.Release, error) {
 		return &update.Release{Version: "9.9.9", Tag: "v9.9.9"}, nil
 	}
-	swapUpdate = func(u *homeUpdate, w *homepage.Window) (string, string, string, error) {
+	swapUpdate = func(*homeUpdate) (string, string, error) {
 		if swapErr != nil {
-			return "", "", "", swapErr
+			return "", "", swapErr
 		}
-		return "9.9.9", "/home/ana/.local/bin/envguard", "", nil
+		return "9.9.9", "/home/ana/.local/bin/envguard", nil
 	}
 	app, _, _ := newTestApp(t, tmp)
 	app.HomePort = port

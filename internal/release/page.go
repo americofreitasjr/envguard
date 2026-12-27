@@ -80,7 +80,6 @@ var opNames = map[string]string{
 	"phone-remove":       "remoção de celular",
 	"phone-lost":         "troca do celular",
 	"wsl":                "uso no WSL",
-	"update":             "atualização",
 	"uninstall":          "desinstalação",
 	"ssh":                "conexão SSH",
 	"ssh-test":           "teste de conexão SSH",

@@ -319,11 +319,6 @@ func subject(req *request.Request) string {
 			return "Usar o EnvGuard também no WSL (" + req.Argv[2] + ")"
 		}
 		return "Usar o EnvGuard também no WSL"
-	case "update":
-		if len(req.Argv) > 1 {
-			return "Atualizar o EnvGuard para " + req.Argv[1]
-		}
-		return "Atualizar o EnvGuard"
 	case "uninstall":
 		if UninstallRevokeKey(req) != "" {
 			return "Desinstalar o EnvGuard deste computador e tirar o acesso dele ao cofre"

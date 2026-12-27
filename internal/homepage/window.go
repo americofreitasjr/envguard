@@ -43,13 +43,9 @@ var approvalWait = 30 * time.Second
 // backWait is how long /volta waits for the action to end after the decision.
 var backWait = 10 * time.Second
 
-// updateWait and updateBackWait are approvalWait and backWait for Atualizar
-// (doc 06 §29.2): the download and its signature come before the approval,
-// and the new version starts after it, before the window goes there.
-var (
-	updateWait     = 90 * time.Second
-	updateBackWait = 60 * time.Second
-)
+// updateWait is approvalWait for Atualizar (doc 06 §29.2 and §50): the
+// download, its signature and the start of the new version.
+var updateWait = 90 * time.Second
 
 // Window is the home's window lent to one action that asks for approval.
 type Window struct {
@@ -232,9 +228,9 @@ type handedAction struct {
 	cancelled bool
 	// approvedAt is when the home first saw the approval decided.
 	approvedAt time.Time
-	kind       string        // opKind.kind
-	flow       *opFlow       // opKind.flow
-	backWait   time.Duration // opKind.back
+	kind       string  // opKind.kind
+	flow       *opFlow // opKind.flow
+	free       bool    // opKind.free
 }
 
 // actionResult is the result of an action that ended away from the click:
@@ -254,7 +250,7 @@ type actionResult struct {
 // the loan ends and a page handed meanwhile opens in a window of its own,
 // so that the approval is never lost.
 func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, later string, op opKind, fn func(win *Window) (string, error)) (string, error) {
-	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind, backWait: op.back, flow: op.flow}
+	h := &handedAction{win: newWindow(s.backURL), page: page, done: make(chan struct{}), cont: op.cont, kind: op.kind, flow: op.flow, free: op.free}
 	wait := approvalWait
 	if op.wait > 0 {
 		wait = op.wait
@@ -358,9 +354,6 @@ func (s *Server) back(host, base string) http.HandlerFunc {
 		if h != nil {
 			page = h.page
 			wait := backWait
-			if h.backWait > wait {
-				wait = h.backWait
-			}
 			if h.flow != nil {
 				wait = min(wait, flowWait) // the page of the home shows the steps
 			}
@@ -434,8 +427,11 @@ type opKind struct {
 	kind string
 	// flow is what the home shows while the approved operation goes on.
 	flow *opFlow
-	// wait and back replace approvalWait and backWait when longer (Atualizar).
-	wait, back time.Duration
+	// wait replaces approvalWait when longer (Atualizar).
+	wait time.Duration
+	// free: it asks for no approval and is not cancelled in the middle
+	// (Atualizar, doc 06 §50).
+	free bool
 }
 
 // opFlow is an operation that takes a while after the approval (doc 06 §47):
@@ -512,6 +508,7 @@ type opView struct {
 	Title, Hint string
 	Steps       []stepView
 	Watch       bool // the page reloads by itself
+	Free        bool // under way, with no approval (opKind.free)
 }
 
 // stuckAfter is when Cancelar comes back to an approved operation that did
@@ -581,6 +578,11 @@ func (s *Server) openView(ctx context.Context) *opView {
 	}
 	if h == nil {
 		v.Until = until.Format("15:04")
+		return v
+	}
+	if h.free {
+		v.State, v.Working, v.Free = "em andamento", true, true
+		v.CanCancel = time.Since(op.since) > stuckAfter
 		return v
 	}
 	v.CanCancel = true
@@ -660,6 +662,9 @@ func (s *Server) cancelOp(ctx context.Context) (string, error) {
 		return "", s.busyErr()
 	}
 	h := op.h
+	if h.free && time.Since(op.since) <= stuckAfter {
+		return "", errUnderWay
+	}
 	// Was it approved? Then the values were already shown (editor) or
 	// downloaded (export): the notice says what ending it does, and not
 	// that nothing was released (achados novos 5 e 22).
@@ -701,6 +706,8 @@ func (s *Server) cancelOp(ctx context.Context) (string, error) {
 }
 
 var errApproved = errors.New("Essa operação já foi aprovada e está terminando. Espere um pouco: esta página mostra o resultado.")
+
+var errUnderWay = errors.New("Essa operação está terminando. Espere um pouco: esta página mostra o resultado.")
 
 // waitingPhone is the state of an operation when only the phone approves.
 const waitingPhone = "esperando você aprovar no celular"

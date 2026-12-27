@@ -101,8 +101,6 @@ func NothingText(op string) string {
 		return "Nada mudou."
 	case "uninstall":
 		return "Nada foi removido; o EnvGuard continua instalado."
-	case "update":
-		return "Nada mudou; a versão instalada continua."
 	case "config", "projects", "recipients-add", "recipients-remove", "recovery-new",
 		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove", "phone-add", "phone-remove", "phone-lost", "wsl":
 		return "Nada mudou."

@@ -11,13 +11,14 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
+	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/notify"
+	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/update"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 )
@@ -113,24 +114,24 @@ var swapUpdate = (*homeUpdate).swap
 
 // install swaps the executables (swap) and hands the home's window over to
 // the new version (handOver, doc 06 §29.2). Its result is the home's.
-func (u *homeUpdate) install(w *homepage.Window) (string, error) {
-	version, exe, msg, err := swapUpdate(u, w)
-	if version == "" {
-		return msg, err
+func (u *homeUpdate) install() (string, error) {
+	version, exe, err := swapUpdate(u)
+	if err != nil {
+		return "", err
 	}
 	return u.handOver(version, exe)
 }
 
-// swap downloads and verifies the new binary, asks for the code or the login
-// in the home's window w (doc 06 §29.2) and swaps the executable. version is
-// the version installed, "" when nothing was (msg and err say why).
-func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err error) {
+// swap downloads and verifies the new binary and swaps the executable. It
+// asks for no approval (doc 06 §50): what protects the swap is the signature
+// of the project over a newer version (R26), not who clicked.
+func (u *homeUpdate) swap() (version, exe string, err error) {
 	stderr := u.a.stderr()
 	u.mu.Lock()
 	rel := u.rel
 	u.mu.Unlock()
 	if rel == nil {
-		return "", "", "", fmt.Errorf("nenhuma versão nova conhecida; clique em Verificar atualização")
+		return "", "", fmt.Errorf("nenhuma versão nova conhecida; clique em Verificar atualização")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -140,7 +141,7 @@ func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err err
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "EnvGuard: não foi possível achar o executável: %v\n", err)
-		return "", "", "", fmt.Errorf("não foi possível achar o executável: %v", err)
+		return "", "", fmt.Errorf("não foi possível achar o executável: %v", err)
 	}
 	names, paths := updateTargets(runtime.GOOS, exe, winmode.On(), rel)
 	names, paths = withWindowProgram(runtime.GOOS, notify.IsWSL(), exe, rel, names, paths)
@@ -149,34 +150,46 @@ func (u *homeUpdate) swap(w *homepage.Window) (version, exe, msg string, err err
 	if err != nil {
 		fmt.Fprintf(stderr, "EnvGuard: atualização cancelada: %v\n", err)
 		u.fail(err)
-		return "", "", "", fmt.Errorf("atualização cancelada: %v", err)
+		return "", "", fmt.Errorf("atualização cancelada: %v", err)
 	}
-	var installed atomic.Bool
-	msg, err = u.a.withHomeWindow(w, "", "a atualização não foi concluída", func(b *App) int {
-		return b.authorizeNoFile("update", "updated", []string{"update", rel.Tag}, func() (map[string]any, error) {
-			targets := make([]update.Target, len(names))
-			for i, n := range names {
-				targets[i] = update.Target{Path: paths[i], Data: files[n]}
-			}
-			targets = withShortcut(targets)
-			olds, err := update.InstallAll(targets)
-			if err != nil {
-				return nil, err
-			}
-			installed.Store(true)
-			fmt.Fprintf(stderr, "EnvGuard: atualizado para %s (%s: %s). A versão anterior ficou em %s.\n", rel.Version, whichExecutable(), strings.Join(paths, ", "), strings.Join(olds, ", "))
-			return map[string]any{"from": Version, "to": rel.Version, "executable": exe}, nil
-		})
-	})
-	if !installed.Load() {
-		return "", "", msg, err
+	targets := make([]update.Target, len(names))
+	for i, n := range names {
+		targets[i] = update.Target{Path: paths[i], Data: files[n]}
+	}
+	if err := u.a.installUpdate(rel, exe, withShortcut(targets)); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return "", "", err
 	}
 	if runtime.GOOS == "windows" {
 		refreshWindowsRegistration(paths[0], stderr)
 	} else if notify.IsWSL() {
 		refreshWSLRegistration(paths[0], stderr)
 	}
-	return rel.Version, exe, "", nil
+	return rel.Version, exe, nil
+}
+
+// installUpdate writes the verified files in place, with the request and the
+// result in the audit: if the audit cannot be written, nothing is swapped.
+func (a *App) installUpdate(rel *update.Release, exe string, targets []update.Target) error {
+	stderr := a.stderr()
+	req, err := request.NewNoFile("update", []string{"update", rel.Tag})
+	if err != nil {
+		return fmt.Errorf("a atualização não foi concluída: %v", err)
+	}
+	log := audit.Open(a.auditPath())
+	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
+		return fmt.Errorf("a atualização não foi feita: não foi possível gravar na auditoria: %v", err)
+	}
+	olds, err := update.InstallAll(targets)
+	if err != nil {
+		_ = log.Append("error", req.ID, map[string]any{"error": err.Error()})
+		return fmt.Errorf("a atualização não foi concluída: %v", err)
+	}
+	fmt.Fprintf(stderr, "EnvGuard: atualizado para %s (%s: %s). A versão anterior ficou em %s.\n", rel.Version, whichExecutable(), exe, strings.Join(olds, ", "))
+	if err := log.Append("updated", req.ID, map[string]any{"from": Version, "to": rel.Version, "executable": exe}); err != nil {
+		fmt.Fprintf(stderr, "aviso: auditoria: %v\n", err)
+	}
+	return nil
 }
 
 // withShortcut keeps eg.exe at the version of envguard.exe (doc 06 §42): on

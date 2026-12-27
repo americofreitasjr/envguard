@@ -204,7 +204,7 @@ Regras: o glossário do §4 vale para o README; cada bloco de comando tem no má
 
 **Proposta.**
 - **Verificar:** a página Configuração mostra a versão instalada e o botão **Verificar atualização**. A consulta vai ao GitHub (lista de releases) só quando a pessoa clica ou ao abrir a home (decisão 7). Uma versão de teste (com hífen) segue as versões de teste; uma estável, só as estáveis.
-- **Atualizar:** botão **Atualizar para vX.Y.Z**, que pede **login ou código** (como mudar a configuração: troca o programa que protege os segredos). A home baixa o binário do sistema, confere o hash no `SHA256SUMS` e a **assinatura** (decisão 6), troca o executável e mostra "Atualizado. Feche e abra a home de novo". O executável anterior fica como `envguard.old` para voltar atrás.
+- **Atualizar:** botão **Atualizar para vX.Y.Z**, que pede **login ou código** (como mudar a configuração: troca o programa que protege os segredos). *Desde 27/12/2026, não pede (§50).* A home baixa o binário do sistema, confere o hash no `SHA256SUMS` e a **assinatura** (decisão 6), troca o executável e mostra "Atualizado. Feche e abra a home de novo". O executável anterior fica como `envguard.old` para voltar atrás.
 - **Windows:** o executável em uso não pode ser apagado; ele é renomeado para `envguard.old.exe` e o novo é gravado no lugar. No WSL e no Windows há dois binários; cada home atualiza o seu e diz qual é.
 - **Onde a home não pode gravar** (pasta sem permissão, instalado por gerenciador de pacotes no futuro): mostra o comando de instalação para copiar.
 - **Nada em segundo plano:** sem serviço, sem tarefa agendada (doc 02).
@@ -259,7 +259,7 @@ Caminho comum resultante: instalar → `envguard` (configurar em 2 passos) → *
 
 1. **Dar acesso pode ser usado pelo agente**: ele abre a home, cola a chave dele e dispara a aprovação. A aprovação de dar acesso mostra a chave com o final em destaque ("Confira o final da chave: …a7k3") e diz "Só autorize se você acabou de colar a chave do seu outro computador". O nome digitado não vale como prova.
 2. **A recuperação expõe a chave de recuperação** (o pendrive ligado a um computador novo). O fluxo de recuperar tem a caixa **"Trocar a chave de recuperação" já marcada** e termina mostrando os computadores com acesso, com o perdido em destaque para **Tirar acesso**.
-3. **O que pede aprovação fica explícito.** Pedem login ou código: dar e tirar acesso, repositório do cofre, método, contas, intervalo sem novo código, atualização, desinstalação, exportação. Não pedem: sincronizar, escolher a pasta, procurar projetos, proteger um projeto, criar cofre, verificar atualização ao abrir a home.
+3. **O que pede aprovação fica explícito.** Pedem login ou código: dar e tirar acesso, repositório do cofre, método, contas, intervalo sem novo código, desinstalação, exportação (a atualização deixou de pedir em 27/12/2026, §50). Não pedem: sincronizar, escolher a pasta, procurar projetos, proteger um projeto, criar cofre, verificar atualização ao abrir a home.
 
 **Jornadas que não fechavam**
 
@@ -2663,3 +2663,22 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 - **Consumo (parte medida, parte estimada):** o computador busca a cada 2 segundos (11 buscas em 20 segundos, medido), e o app aberto, a cada 4. Uma aprovação de 30 segundos gasta umas 20 chamadas. No plano gratuito (100 mil chamadas e 13 mil GB-s por dia, por conta, somando os outros workers dela), isso dá entre 2 mil e 5 mil aprovações por dia, e não os 8 mil do §49.3: o tempo ativo dos Durable Objects pode ser o primeiro limite. Um pedido sem resposta por 5 minutos gasta umas 150 chamadas. Ao passar do limite no plano gratuito, as chamadas falham; não há cobrança.
 - **Conferido pelo autor (27/12/2026, rc.24):** o celular pareado de novo pelo retransmissor comum e o acesso entre dois computadores, testado dos dois lados.
 - **Não verificado:** o botão da Cloudflare, os limites atingidos de verdade e o Android com a cifra.
+
+## 50. Atualizar sem aprovação (issue #44)
+
+> Status: **aprovado e implementado em 27/12/2026**, decisão 119. Revisa o §10, o §29.2 e o R26 do doc 01.
+
+**O problema.** Atualizar pela janela pedia a mesma aprovação de liberar segredos. No celular, ela não diz se a versão é boa; o instalador do terminal nunca pediu; e, se a aprovação tiver um defeito, a correção fica atrás dela.
+
+**Como fica.**
+- **Atualizar para vX.Y.Z** abre o mesmo modal, sem a frase que pedia aprovação. **Atualizar** baixa, confere e troca; a versão nova abre na mesma janela, como no §29.2.
+- **O que protege a troca não muda:** assinatura do projeto, hash e só versão mais nova (R26, T63–T65).
+- **Auditoria:** o pedido é gravado antes da troca e o resultado depois. Se o pedido não puder ser gravado, nada é trocado.
+- **Sem Cancelar no meio:** parar uma troca pela metade é pior que esperar. As páginas dizem "Em andamento: atualizar o EnvGuard. O resultado aparece aqui.". Passados 10 minutos, **Cancelar** volta, como nas operações aprovadas (§47).
+- **Continua pedindo aprovação:** liberar segredos, mudar quem aprova ou tem acesso, e desinstalar.
+
+**Residual aceito:** um programa no computador pode acionar a atualização. No pior caso, o EnvGuard vai para uma versão mais nova e assinada e reabre fora de hora.
+
+**Testes:** T299 e T300; T205 revisto.
+
+**Decisão do autor (27/12/2026):** 119. Atualizar não pede aprovação.
