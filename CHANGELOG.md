@@ -2,6 +2,21 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.27 — 27/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Aviso de versão nova.** Quando há uma versão nova, o EnvGuard avisa no topo das telas, com **Atualizar** e **Agora não**. A marca **nova** fica no item Configuração do menu (doc 06 §51).
+* **Procura também com a janela aberta.** A busca acontece ao abrir e a cada 6 horas. Para desligar: **Configuração → Versão → Procurar versão nova**.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.26. Para testar, prefira a instalação de teste.
+* O aviso aparece pela primeira vez quando sair uma versão depois desta.
+* Quem já tinha desligado a verificação continua sem busca e sem aviso.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.27
+
 ## v0.5.0-rc.26 — 27/12/2026
 
 ### O que mudou
