@@ -157,7 +157,7 @@ if (-not $env:ENVGUARD_NO_SHORTCUT) {
         $lnk.Arguments = 'app'
       } else {
         $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
-        $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" home || pause'
+        $lnk.Arguments = '/c title ' + $title + ' & "' + $target + '" app || pause'
       }
       $lnk.WorkingDirectory = $env:USERPROFILE
       $lnk.WindowStyle = 1

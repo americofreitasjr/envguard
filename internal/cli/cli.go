@@ -24,6 +24,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/install"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/logpage"
 	"github.com/americofreitasjr/envguard/internal/notify"
@@ -310,6 +311,13 @@ func legacyHomeCall(window bool, rest []string) bool {
 	return false
 }
 
+// fromLauncher tells whether the Linux applications menu started this from the
+// launcher of this installation: those made up to v0.5.0-rc.25 call `home`.
+// The desktop sets launched (GIO_LAUNCHED_DESKTOP_FILE) for what it starts.
+func fromLauncher(launched string) bool {
+	return filepath.Base(launched) == instance.Command()+".desktop"
+}
+
 func (a *App) Main(args []string) int {
 	if a.Window && !winmode.Allowed(args) {
 		fmt.Fprintln(a.stderr(), "erro: "+winmode.TerminalOnly())
@@ -387,7 +395,7 @@ func (a *App) Main(args []string) int {
 		// arrives as `home` is not a person: a shortcut made by an older
 		// version (no terminal, or --janela) or the older version handing
 		// over after an update (--seguir-atualizacao).
-		if legacyHomeCall(a.Window, args[1:]) {
+		if legacyHomeCall(a.Window, args[1:]) || fromLauncher(os.Getenv("GIO_LAUNCHED_DESKTOP_FILE")) {
 			return a.cmdHome(args[1:])
 		}
 		fmt.Fprintln(a.stderr(), "erro: o comando envguard home não existe mais; use envguard app (ou só envguard)")

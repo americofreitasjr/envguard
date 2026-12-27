@@ -349,3 +349,33 @@ func TestT256InstallPs1Shortcut(t *testing.T) {
 		t.Fatalf("eg em outra pasta do PATH: %s", out)
 	}
 }
+
+// T302 (install.sh, doc 06 §39.1): the launcher of the applications menu calls
+// a command that exists, and carries the name of the window.
+func TestT302InstallShLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, j := strings.Index(string(src), "    cat > \"$apps/$cmd.desktop\""), strings.Index(string(src), "    echo \"Atalho $nome criado")
+	if i < 0 || j < i {
+		t.Fatal("install.sh sem o lançador")
+	}
+	dir := t.TempDir()
+	c := exec.Command("sh", "-c", "set -eu\ncmd=envguard-rc\nnome='EnvGuard RC'\ndir=/home/ana/.local/bin\napps='"+dir+"'\n"+string(src[i:j]))
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "envguard-rc.desktop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Exec=\"/home/ana/.local/bin/envguard-rc\" app\n", "Icon=envguard-rc\n", "StartupWMClass=envguard-rc-janela\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("o lançador não tem %q:\n%s", want, b)
+		}
+	}
+}

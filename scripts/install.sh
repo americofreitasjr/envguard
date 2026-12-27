@@ -166,9 +166,10 @@ if [ "$os" = linux ] && ! grep -qi microsoft /proc/version 2>/dev/null; then
 [Desktop Entry]
 Type=Application
 Name=$nome
-Comment=Home do $nome no navegador
-Exec="$dir/$cmd" home
+Comment=Abrir o $nome
+Exec="$dir/$cmd" app
 Icon=$cmd
+StartupWMClass=$cmd-janela
 Terminal=false
 Categories=Utility;Security;
 EOF

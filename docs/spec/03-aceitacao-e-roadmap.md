@@ -387,6 +387,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T299 | Atualizar troca o programa sem pedir aprovação, com o pedido e o resultado na auditoria; sem poder gravar nela, nada é trocado (doc 06 §50, R26) | implementado (27/12/2026) |
 | T300 | Durante a atualização, toda página diz "Em andamento: atualizar o EnvGuard", sem **Cancelar**, e cancelar por fora não a interrompe (doc 06 §50) | implementado (27/12/2026) |
 | T301 | O `envguard-janela.exe` leva o escudo do EnvGuard (amd64 e arm64), igual aos desenhos do repositório; no Linux, a janela leva o ícone e o nome do atalho da instalação dela, `envguard` ou `envguard-rc` (doc 06 §39.2) | implementado (27/12/2026); falta conferir no Ubuntu |
+| T302 | No Linux, o atalho do menu de aplicativos abre o EnvGuard: o instalador grava `envguard app`, e o atalho antigo, com `home`, também abre; `envguard home` digitado no terminal continua recusado (doc 06 §39.1) | implementado (27/12/2026); falta conferir no Ubuntu |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código
