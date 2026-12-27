@@ -2573,7 +2573,7 @@ A página final diz o que saiu e fecha a janela em 10 segundos, com **Fechar ago
 
 ## 49. Retransmissor: o do EnvGuard ou o seu (issue #43)
 
-> Status: **aprovado e implementado em 25/12/2026**, decisões 115–118 aprovadas pelo autor. Completa a decisão 88 (§40.4). O retransmissor comum ainda não está no ar: falta o domínio e a publicação na conta do autor. Até lá, `phone.CommonRelay` fica vazio e o setup pede o da pessoa. Notas no §49.8.
+> Status: **aprovado e implementado em 25/12/2026**, decisões 115–118 aprovadas pelo autor. Completa a decisão 88 (§40.4). O retransmissor comum está no ar desde 27/12/2026, em `https://retransmissor-envguard.americofreitas.dev`. Notas no §49.8.
 
 **Problema.** Quem escolhe o Celular precisa criar um worker na Cloudflare e colar código nele. É o passo mais pesado da configuração (`docs/atritos.md`).
 
@@ -2659,4 +2659,6 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 - **Vários celulares:** o endereço é um por computador. Depois de trocar, cada celular lê o QR uma vez; enquanto não lê, ele aprova pelo aviso, mas não acha o pedido ao abrir o app sem aviso.
 - **Perdi o celular** com o retransmissor da pessoa também parado: a troca segue pelo comum, se houver.
 - **Computador com versão anterior:** aprova como antes, mas só pareia celular novo depois de atualizar (a página publicada já é a nova, R40).
-- **Não verificado:** publicação na Cloudflare de verdade (botão, terminal e limites), iPhone e Android com a cifra.
+- **O comum (27/12/2026):** worker `envguard-comum`, publicado pelo terminal com `relay/wrangler.comum.jsonc` (`npm run deploy:comum`), só no domínio próprio, sem `workers.dev`. O endereço está em `phone.CommonRelay` e em `COMUM` do `app.js`. Conferido no ar: envio, entrega única, recusa de outra origem e de mais de 4 KB, e o teste do endereço com a cifra, pelo código do EnvGuard. Os testes automáticos nunca o usam (`TestMain` esvazia o endereço).
+- **Consumo (parte medida, parte estimada):** o computador busca a cada 2 segundos (11 buscas em 20 segundos, medido), e o app aberto, a cada 4. Uma aprovação de 30 segundos gasta umas 20 chamadas. No plano gratuito (100 mil chamadas e 13 mil GB-s por dia, por conta, somando os outros workers dela), isso dá entre 2 mil e 5 mil aprovações por dia, e não os 8 mil do §49.3: o tempo ativo dos Durable Objects pode ser o primeiro limite. Um pedido sem resposta por 5 minutos gasta umas 150 chamadas. Ao passar do limite no plano gratuito, as chamadas falham; não há cobrança.
+- **Não verificado:** o botão da Cloudflare, os limites atingidos de verdade, iPhone e Android com a cifra.

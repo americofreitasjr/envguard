@@ -280,12 +280,13 @@ func TestT297RelayCheck(t *testing.T) {
 
 // The app of the phone has the same common relay as this program.
 func TestCommonRelayInApp(t *testing.T) {
-	if !strings.Contains(string(PageFiles()["app.js"]), `var COMUM = "`+CommonRelay+`";`) {
+	if !strings.Contains(string(PageFiles()["app.js"]), `var COMUM = "`+publishedRelay+`";`) {
 		t.Fatal("COMUM do app.js e CommonRelay são diferentes")
 	}
-	if CommonRelay != "" {
-		if got, err := NormalizeRelay(CommonRelay); err != nil || got != CommonRelay {
-			t.Fatal(got, err)
-		}
+	if publishedRelay == "" {
+		t.Fatal("esta versão não traz o retransmissor do EnvGuard")
+	}
+	if got, err := NormalizeRelay(publishedRelay); err != nil || got != publishedRelay {
+		t.Fatal(got, err)
 	}
 }

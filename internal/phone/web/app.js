@@ -10,7 +10,7 @@
   var WORKER = "envguard-retransmissor";
   // O retransmissor do EnvGuard (doc 06 §49), o mesmo de phone.CommonRelay.
   // Vazio: só há o da própria pessoa.
-  var COMUM = "";
+  var COMUM = "https://retransmissor-envguard.americofreitas.dev";
   var $ = function (id) { return document.getElementById(id); };
   var telas = ["instalar", "ler", "camera-tela", "mesmo", "parear", "esperando", "pronto", "pedido", "lista", "feito", "vazio"];
   function mostrar(id) { telas.forEach(function (t) { $(t).hidden = t !== id; }); }

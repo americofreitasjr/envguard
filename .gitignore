@@ -35,3 +35,4 @@ recuperacao-envguard*.txt
 video/.hyperframes/
 # Efeitos da licença Pixabay: podem ir no vídeo, não soltos no repositório (veja video/SCRIPT.md)
 video/assets/sfx/
+.wrangler/

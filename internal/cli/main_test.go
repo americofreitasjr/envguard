@@ -12,6 +12,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/notify"
+	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/testinv"
 )
 
@@ -20,6 +21,7 @@ import (
 // throwaway folder. Nor to the real profile of the EnvGuard window.
 func TestMain(m *testing.M) {
 	audit.MirrorEnabled = false
+	phone.CommonRelay = "" // nor the published relay (doc 06 §49.3)
 	// Nor show real approval notices or touch their registration (doc 06 §19).
 	systemNotify = func(context.Context, notify.Notice, func(string) error) error { return notify.ErrUnsupported }
 	noticeRegistrationFor = func() noticeReg { return noticeReg{} }

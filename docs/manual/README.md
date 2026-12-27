@@ -732,8 +732,8 @@ Em **Configuração → Avisos**:
 **UC-39 · Aprovar pelo celular.** O pedido chega como aviso no celular; você toca, vê o que está aprovando e confirma com o rosto ou a digital. O app do EnvGuard no celular é uma página instalada na tela de início, sem loja de aplicativos. A página de aprovação do computador continua abrindo em todo pedido: o celular nunca é o único caminho.
 
 - **Retransmissor:** leva o pedido e a resposta entre o computador e o celular, cifrados. Ele não lê nem aprova nada.
+  - **O do EnvGuard:** já vem escolhido e não pede nada.
   - **O seu:** crie pelo botão da Cloudflare, pelo terminal ou em outro servidor, com as instruções em [Usar o seu retransmissor](../retransmissor.md), e informe o endereço ao parear. O EnvGuard testa e, se falhar, diz a causa.
-  - **O do EnvGuard:** ainda não está no ar. Quando estiver, já vem escolhido e não pede nada.
   - **Trocar:** em **Configuração → Como aprovar → Retransmissor**. O EnvGuard mostra um QR; leia com cada celular que aprova neste computador. Ler o QR com um celular já pareado basta como aprovação.
 
 ![Usar o meu retransmissor, no setup](img/205-retransmissor-meu.png)

@@ -1,0 +1,17 @@
+{
+  // Retransmissor do EnvGuard, comum a todos. Só o autor publica: npm run deploy:comum
+  // Para ter o seu, use o wrangler.jsonc (docs/retransmissor.md).
+  "name": "envguard-comum",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  // Só o endereço próprio: em workers.dev, o limite do domínio não vale.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "retransmissor-envguard.americofreitas.dev", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "TOPICOS", "class_name": "Topico" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Topico"] }],
+  // Chamadas por minuto de cada endereço de rede. O número é outro para não somar com o do wrangler.jsonc.
+  "ratelimits": [{ "name": "LIMITE", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } }],
+  // Nenhum registro das chamadas.
+  "observability": { "enabled": false }
+}

@@ -14,7 +14,7 @@ import (
 // comes chosen, and asks nothing. Empty: this version offers only the
 // person's own. The app of the phone has the same address (COMUM in app.js;
 // a test compares them).
-var CommonRelay = ""
+var CommonRelay = "https://retransmissor-envguard.americofreitas.dev"
 
 // RelayGuideURL is the documentation of who uses their own relay.
 const RelayGuideURL = "https://github.com/americofreitasjr/envguard/blob/main/docs/retransmissor.md"
