@@ -2,6 +2,27 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.24 — 27/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Aprovar pelo celular sem criar nada antes.** O EnvGuard já vem com um retransmissor, o serviço que leva o pedido ao celular e traz a resposta. Ao escolher o celular, o QR aparece direto (doc 06 §49).
+* **Ou use o seu retransmissor.** Está em **Usar o meu retransmissor**, com [instruções](https://github.com/americofreitasjr/envguard/blob/main/docs/retransmissor.md). O EnvGuard testa o endereço antes do QR e, se falhar, diz a causa.
+* **Trocar de retransmissor.** Em **Configuração → Como aprovar → Retransmissor**, lendo um QR com o celular.
+* **Tudo cifrado no caminho.** O retransmissor não lê o pedido nem a resposta, e não aprova nada.
+
+#### Correções
+* No Windows, `envguard --fechar` às vezes parava de funcionar depois de atualizar pela janela.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.23. Para testar, prefira a instalação de teste.
+* Um celular já pareado continua aprovando com o retransmissor que usa hoje. Para passar ao do EnvGuard e cifrar tudo, use **Trocar** e leia o QR com ele.
+* Para parear um celular novo, atualize antes o EnvGuard no computador. No celular, feche o app e abra de novo antes de ler o QR.
+* O código do QR ficou maior: 20 caracteres, para quem digita.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.24
+
 ## v0.5.0-rc.23 — 24/12/2026
 
 ### O que mudou
