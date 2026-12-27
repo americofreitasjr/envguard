@@ -2,6 +2,23 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.5.0-rc.25 — 27/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Atualizar sem aprovar.** Atualizar pela janela do EnvGuard não pede mais o celular, o código ou a passkey. O que protege a troca continua igual: só entra uma versão mais nova, assinada pelo projeto (doc 06 §50).
+
+#### Correções
+* A janela do EnvGuard aparece com o ícone na barra de tarefas do Windows e na barra do Ubuntu. No macOS, ela ainda aparece com o ícone genérico.
+* Ao parear um celular com o EnvGuard desatualizado no computador, a mensagem agora diz para atualizar. Falha de rede ou do site aparece com a causa certa.
+
+#### Atenção ao atualizar
+* Versão de teste, com as novidades da v0.5.0-rc.1 à rc.24. Para testar, prefira a instalação de teste.
+* Atualizar da rc.24 para esta ainda pede a aprovação, pela última vez.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.4.2...v0.5.0-rc.25
+
 ## v0.5.0-rc.24 — 27/12/2026
 
 ### O que mudou
