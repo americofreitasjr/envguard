@@ -2,6 +2,22 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.6.0-rc.2 — 28/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Herdar variáveis de outro projeto.** Guarde as variáveis comuns num projeto só. Em **Mais ações → Herdar variáveis de…**, cada ambiente passa a receber também as do ambiente de mesmo nome, só para leitura. No editor, elas aparecem em azul (doc 06 §54).
+* **Herança à vista na aprovação.** A página mostra de onde o ambiente herda. No primeiro uso depois de uma mudança, ela avisa e pede a autenticação completa. Se a origem sumir ou for alterada por fora, o comando para e diz qual é.
+* **Gerar valor.** No editor, o ícone de dado cria um valor forte, com 32 letras e números. Num endereço de banco, só a senha muda (doc 06 §55).
+
+#### Atenção ao atualizar
+* Versão de teste. Para testar, prefira a instalação de teste.
+* Depois da primeira herança, as versões anteriores do EnvGuard não leem mais os projetos daquele cofre. Se a instalação normal usa o mesmo cofre, não ligue uma herança antes de atualizá-la.
+* Gerar um valor não troca a senha no banco nem no serviço: troque lá também.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.5.0...v0.6.0-rc.2
+
 ## v0.6.0-rc.1 — 28/12/2026
 
 ### O que mudou
