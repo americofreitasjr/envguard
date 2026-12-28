@@ -151,14 +151,12 @@ func TestProjectsFilterHidesEmpty(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(page, `<span class="name">Vazio</span>`) || !strings.Contains(page, "Nenhum arquivo neste projeto") {
+	if !strings.Contains(page, `<div class="name">Vazio</div>`) || !strings.Contains(openProject(t, u, page, "Vazio"), "Nenhum ambiente neste projeto") {
 		t.Error("projeto vazio sem a frase de vazio")
 	}
-	for _, q := range []string{"?q=xyz", "?filtro=aviso"} {
-		page, _ = do(t, http.MethodGet, u+"/projetos"+q, http.StatusOK)
-		if strings.Contains(page, `<span class="name">Vazio</span>`) || !strings.Contains(page, "Nenhum arquivo com esses filtros.") {
-			t.Errorf("%s: projeto vazio aparece ou falta a frase de vazio", q)
-		}
+	page, _ = do(t, http.MethodGet, u+"/projetos?q=xyz", http.StatusOK)
+	if strings.Contains(page, `<div class="name">Vazio</div>`) || !strings.Contains(page, "Nenhum projeto com essa busca.") {
+		t.Error("a busca mostra o projeto vazio, ou falta a frase de vazio")
 	}
 }
 
@@ -213,7 +211,7 @@ func TestUploadNamesAndFolders(t *testing.T) {
 	}
 	form.Set("projeto-1", "")
 	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusOK || !strings.Contains(page, "✓ qa.env.enc ligado a Painel Web") || strings.Contains(page, "local/painel-web") {
+	if code != http.StatusOK || !strings.Contains(page, "✓ qa.env.enc guardado em Painel Web") || strings.Contains(page, "local/painel-web") {
 		t.Fatalf("tela final (%d) sem o nome do projeto", code)
 	}
 	mu.Lock()
@@ -250,7 +248,7 @@ func TestOrganizeFilteredAndNamed(t *testing.T) {
 	_, _, _ = s.UploadStore("dev.env", []byte("A="+canary+"\n"))
 	_, _, _ = s.UploadStore("prd.env", []byte("A="+canary+"\n"))
 	page, _ := do(t, http.MethodGet, u+"/projetos?q=prd", http.StatusOK)
-	if !strings.Contains(page, "A organizar · 1") || strings.Contains(page, "dev.env.enc") {
+	if !strings.Contains(page, "1 arquivo sem projeto") || strings.Contains(page, "dev.env.enc") {
 		t.Error("a busca não filtrou A organizar nem o Excluir")
 	}
 	if !strings.Contains(page, "Marcados: ") {

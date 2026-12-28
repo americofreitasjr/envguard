@@ -102,7 +102,7 @@ func TestRunByTag(t *testing.T) {
 		t.Fatal("tag ausente sem a lista de tags")
 	}
 	mustRun(t, app, 1, "run", "--", "cmd")
-	if !strings.Contains(out.String(), "envguard run <tag>") || seen.file != "" {
+	if !strings.Contains(out.String(), "envguard run <ambiente>") || seen.file != "" {
 		t.Fatal("run sem tag escolheu sozinho ou não sugeriu a tag")
 	}
 	mustRun(t, app, 2, "run", "dev", "-f", "dev.env.enc", "--", "cmd")

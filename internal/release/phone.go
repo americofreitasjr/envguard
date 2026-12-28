@@ -23,7 +23,7 @@ func phoneQuestion(req *request.Request) (op, project string) {
 	case "edit":
 		return "Abrir os segredos no editor?", projectName(req)
 	case "export", "export_all":
-		return "Exportar os segredos?", projectName(req)
+		return "Baixar uma cópia dos segredos?", projectName(req)
 	}
 	if s := req.SSH; s != nil && s.Server != "" {
 		switch req.Op {

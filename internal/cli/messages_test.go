@@ -78,6 +78,52 @@ func TestNoJargonInUserText(t *testing.T) {
 	}
 }
 
+// oldWords are the names the actions of Projetos had before doc 06 §53: one
+// thing has one name in every screen and message. "tag" is the environment;
+// git tags and field names are not words for the user.
+var oldWords = regexp.MustCompile(`\b([Aa]|uma|esta|essa|outra|sem|da|pela|mesma) tag\b|\[tag\]|<tag>|&lt;tag&gt;|Trocar tag|A organizar|Ligar a um projeto|Ligar todas|Exportar|[Ee]xportação|Usar como padrão|Remover do cofre|Adicionar arquivo…`)
+
+// T314 (doc 06 §53): the old words are in no screen nor message.
+func TestT314OldWordsGone(t *testing.T) {
+	var files []string
+	for _, dir := range []string{".", "../homepage", "../release", "../logpage", "../export", "../editor", "../envfile", "../notify", "../setup", "../vault", "../registry"} {
+		for _, ext := range []string{"*.go", "*.html", "*.js"} {
+			m, _ := filepath.Glob(filepath.Join(dir, ext))
+			files = append(files, m...)
+		}
+	}
+	js, _ := filepath.Glob("../webui/js/*.js")
+	files = append(files, js...)
+	if len(files) < 60 {
+		t.Fatalf("só %d arquivos conferidos", len(files))
+	}
+	comment := regexp.MustCompile(`^\s*//|\{\{/\*`)
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if comment.MatchString(line) {
+				continue
+			}
+			if strings.HasSuffix(name, ".go") {
+				line, _, _ = strings.Cut(line, " // ")
+			}
+			// The approval method keeps its own "Usar como padrão".
+			if strings.HasSuffix(name, ".html") && !strings.Contains(line, "/padrao") {
+				line = strings.ReplaceAll(line, "Usar como padrão", "")
+			}
+			if m := oldWords.FindString(line); m != "" {
+				t.Errorf("%s:%d: palavra antiga %q", name, i+1, m)
+			}
+		}
+	}
+}
+
 func TestReadErr(t *testing.T) {
 	missing := readErr(".env.enc", fs.ErrNotExist)
 	if !strings.Contains(missing, "não existe") || !strings.Contains(missing, "no EnvGuard: envguard") {

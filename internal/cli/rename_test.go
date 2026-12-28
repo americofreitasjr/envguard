@@ -67,7 +67,7 @@ func TestT210RenameVaultFile(t *testing.T) {
 	}
 
 	msg, err := app.renameFile(src, ".env")
-	if err != nil || msg != ".env.example.enc agora se chama .env.enc. Ele continua o padrão: envguard run -- <comando>, sem tag, usa este arquivo." {
+	if err != nil || msg != ".env.example.enc agora se chama .env.enc. Ele continua o ambiente padrão: envguard run -- <comando>, sem ambiente, usa este arquivo." {
 		t.Fatalf("renomear: %q %v", msg, err)
 	}
 	dst := filepath.Join(vdir, ".env.enc")
@@ -119,7 +119,7 @@ func TestT215RenameImplicitDefault(t *testing.T) {
 	}
 	src := filepath.Join(app.VaultPath, "local", "loja", ".env.enc")
 	msg, err := app.renameFile(src, "loja.env")
-	if err != nil || !strings.Contains(msg, "continua o padrão") {
+	if err != nil || !strings.Contains(msg, "continua o ambiente padrão") {
 		t.Fatalf("renomear: %q %v", msg, err)
 	}
 	// One file, one name in the vault's commit: never "renomear 2 arquivos".

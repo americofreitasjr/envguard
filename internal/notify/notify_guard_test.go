@@ -52,7 +52,7 @@ func TestLinesWording(t *testing.T) {
 	}{
 		{Notice{File: "dev.env.enc", URL: "u"}, "Um pedido para os valores de dev.env.enc"},
 		{Notice{Project: "loja", URL: "u"}, "loja pede os valores de um arquivo"},
-		{Notice{Project: "loja", URL: "u", Tag: "prod"}, "loja pede os valores de um arquivo (tag prod)"},
+		{Notice{Project: "loja", URL: "u", Tag: "prod"}, "loja pede os valores de um arquivo (ambiente prod)"},
 		{Notice{Project: "  ", File: "f"}, "Um pedido para os valores de f"},
 	}
 	for _, c := range cases {

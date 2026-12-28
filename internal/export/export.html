@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EnvGuard · Exportar segredos</title>
+<title>EnvGuard · Baixar uma cópia</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
 {{egStyle}}
@@ -42,7 +42,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 <button type="submit" class="padrao" tabindex="-1" aria-hidden="true" data-eg-baixar-fim>Baixar</button>
 <section class="head">
 <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>Exportar segredos de {{len .Files}} arquivo{{if gt (len .Files) 1}}s{{end}}</h1><div class="sub">aprovado; escolha o formato e baixe uma vez</div></div>
+<div><h1>Baixar os segredos de {{len .Files}} arquivo{{if gt (len .Files) 1}}s{{end}}</h1><div class="sub">aprovado; escolha o formato e baixe uma vez</div></div>
 </section>
 <section>
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
@@ -69,7 +69,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 <ul>
 <li>O arquivo volta a ser um .env em texto puro no disco, exatamente o que o EnvGuard remove.</li>
 <li>Qualquer programa do seu usuário lê o arquivo, sem aprovação e sem registro.</li>
-<li>Com o login Google, um agente com automação de navegador consegue pedir esta exportação. Com o app autenticador, não.</li>
+<li>Com o login Google, um agente com automação de navegador consegue pedir esta cópia. Com o app autenticador, não.</li>
 <li>Apague o arquivo assim que terminar e não o coloque em pastas sincronizadas.</li>
 </ul>
 <label><input type="checkbox" name="entendo" value="sim"> Entendo que os segredos ficarão legíveis no disco.</label>

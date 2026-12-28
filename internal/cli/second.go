@@ -176,7 +176,7 @@ func (a *App) linkAll(pairs []homepage.LinkPair) (string, error) {
 	}
 	sort.Strings(names)
 	if len(names) == 1 {
-		return fmt.Sprintf("%s ligado a uma pasta deste computador: envguard run usa os arquivos do projeto ali.", names[0]), nil
+		return fmt.Sprintf("%s agora tem uma pasta neste computador: envguard run usa os arquivos do projeto ali.", names[0]), nil
 	}
-	return fmt.Sprintf("%d projetos ligados a pastas deste computador: envguard run usa os arquivos de cada um ali.", len(names)), nil
+	return fmt.Sprintf("%d projetos agora têm pasta neste computador: envguard run usa os arquivos de cada um ali.", len(names)), nil
 }

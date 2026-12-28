@@ -233,7 +233,7 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 			if err != nil {
 				return "", err
 			}
-			return s.lend(r.Context(), w, base, sshPage, "A aprovação da exportação abriu numa nova janela.", opKind{what: "exportar a chave " + k.Name, cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
+			return s.lend(r.Context(), w, base, sshPage, "A aprovação para baixar a cópia abriu numa nova janela.", opKind{what: "baixar uma cópia da chave " + k.Name, cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
 		}
 		return "", errors.New("esta chave não está mais no cofre")
 	})

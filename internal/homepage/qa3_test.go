@@ -126,7 +126,7 @@ func TestJoinSaysWhichDefaultStays(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos?juntar=1111111111111111", http.StatusOK)
-	if !strings.Contains(page, "Só um padrão fica.") || !strings.Contains(page, "Fica o de painel: <code>stage.env.enc</code>") || !strings.Contains(page, "padrão: nenhum") {
+	if !strings.Contains(page, "Só um ambiente padrão fica.") || !strings.Contains(page, "Fica o de painel: <code>stage.env.enc</code>") || !strings.Contains(page, "ambiente padrão: nenhum") {
 		t.Error("o modal Juntar não diz qual padrão fica")
 	}
 }
@@ -265,11 +265,11 @@ func TestVaultLinkConflictAndSyncFail(t *testing.T) {
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
 	csrf := csrfRe.FindStringSubmatch(page)[1]
-	if b := postFollow(t, u+"/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/painel"}, "outra": {painel}}); !strings.Contains(b, "Painel Web já estava ligado à pasta "+painel) || len(linked) != 0 {
+	if b := postFollow(t, u+"/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/painel"}, "outra": {painel}}); !strings.Contains(b, "Painel Web já ficava na pasta "+painel) || len(linked) != 0 {
 		t.Errorf("mesma pasta ligada de novo: %v", linked)
 	}
 	b := postFollow(t, u+"/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/painel"}, "outra": {extra}})
-	if !strings.Contains(b, "Painel Web ligado também à pasta "+extra+". Neste computador, o projeto tem 2 pastas.") {
+	if !strings.Contains(b, "Painel Web agora fica também na pasta "+extra+". Neste computador, o projeto tem 2 pastas.") {
 		t.Error("ligar não diz que o projeto tem duas pastas")
 	}
 	// Achado 93.

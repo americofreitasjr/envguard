@@ -173,7 +173,7 @@ func (s *Server) joinProject(host, base string) http.HandlerFunc {
 // now: the marked one, else its .env.enc listed on the page.
 func (d *pageData) setJoin(p *RegProject, all []RegProject) {
 	enc := map[string]bool{}
-	for _, g := range d.Groups {
+	for _, g := range d.AllGroups {
 		if g.Project == nil {
 			continue
 		}
@@ -264,7 +264,7 @@ func (s *Server) migrate(host, base string) http.HandlerFunc {
 					ok = ok || d == c
 				}
 				if !ok {
-					return "", errors.New("escolha o padrão de " + row.Name)
+					return "", errors.New("escolha o ambiente padrão de " + row.Name)
 				}
 				choice[row.Entry] = c
 			}
@@ -279,6 +279,6 @@ func (s *Server) resign(host, base string) http.HandlerFunc {
 			return "", errNotFound
 		}
 		// Inside the lock of the home, in its window (doc 06 §29.2, §29.3).
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação abriu numa nova janela. Depois de aprovar, as pastas deste computador voltam a valer.", opKind{what: "gravar de novo as pastas deste computador"}, s.Resign)
+		return s.lend(r.Context(), w, base, projectsPage(r), "A aprovação abriu numa nova janela. Depois de aprovar, as pastas deste computador voltam a valer.", opKind{what: "gravar de novo as pastas deste computador"}, s.Resign)
 	})
 }

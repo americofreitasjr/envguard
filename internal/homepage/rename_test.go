@@ -30,7 +30,8 @@ func TestT210RenameFileFromHome(t *testing.T) {
 	}
 	u, stop := serve(t, s)
 	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	page := openProject(t, u, list, "app")
 	// The page escapes the path as html/template does: lowercase %xx.
 	hexRe := regexp.MustCompile(`%[0-9A-F]{2}`)
 	esc := func(p string) string {
@@ -39,7 +40,7 @@ func TestT210RenameFileFromHome(t *testing.T) {
 	if !strings.Contains(page, esc(vaultFile)) {
 		t.Fatal("arquivo do cofre sem Renomear…")
 	}
-	if strings.Contains(page, esc(filepath.Join(loja, "dev.env.enc"))) {
+	if page := openProject(t, u, list, "loja"); strings.Contains(page, esc(filepath.Join(loja, "dev.env.enc"))) {
 		t.Fatal("Renomear… num arquivo fora do cofre")
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]

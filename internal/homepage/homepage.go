@@ -612,6 +612,7 @@ type pageData struct {
 	Protect    string // folder chosen in the Proteger modal
 	Plan       *ProtectPlan
 	PlanError  string
+	PlanNote   string // what the search for a folder found
 	CanProtect bool
 	CanUpload  bool
 	UploadOpen bool // reopen "Enviar arquivos" after an error
@@ -637,22 +638,35 @@ type pageData struct {
 	// "excluir N" hint starts from it (B8 do manual).
 	DeleteChecked int
 	Rows          []row
-	Groups        []group     // Rows by project, or by folder of this computer (doc 06 §22.1, §24.6)
-	Reg           RegView     // the registry of the vault (doc 06 §24)
-	Picker        *pickerView // "Adicionar pasta…", "Procurar a pasta" (doc 06 §24.7)
-	Rename        *RegProject // "Renomear" modal
-	Join          *RegProject // "Juntar com outro projeto…" modal
-	JoinOthers    []RegProject
-	CanDefault    bool
-	Query         string
-	Filter        string
-	Folder        string
-	Scanned       []string
-	Notes         []string
-	Total         int
-	Shown         int  // distinct files listed: a vault file under two clones counts once
-	Missing       int  // files from the audit that no longer exist
-	ShowMissing   bool // ?ausentes=1 lists them; hidden by default
+	// AllGroups are the projects without the search; Proj is the one whose
+	// page this is (ProjKey, ?projeto=), nil in the list (doc 06 §53).
+	AllGroups []group
+	Proj      *group
+	ProjKey   string
+	// WarnProjects counts the projects with something to solve ("Com aviso").
+	WarnProjects int
+	// PageURL, Qs and ListURL: see setPageURL.
+	PageURL, Qs, ListURL string
+	// Found are the folders with a plain .env found by "Não lembra onde
+	// está?", in Proteger um projeto; FoundIn, the folder searched.
+	Found       []plainFound
+	FoundIn     string
+	Groups      []group     // Rows by project, or by folder of this computer (doc 06 §22.1, §24.6)
+	Reg         RegView     // the registry of the vault (doc 06 §24)
+	Picker      *pickerView // "Adicionar pasta…", "Procurar a pasta" (doc 06 §24.7)
+	Rename      *RegProject // "Renomear" modal
+	Join        *RegProject // "Juntar com outro projeto…" modal
+	JoinOthers  []RegProject
+	CanDefault  bool
+	Query       string
+	Filter      string
+	Folder      string
+	Scanned     []string
+	Notes       []string
+	Total       int
+	Shown       int  // distinct files listed: a vault file under two clones counts once
+	Missing     int  // files from the audit that no longer exist
+	ShowMissing bool // ?ausentes=1 lists them; hidden by default
 
 	// Início: what is left to do, pending first
 	Checklist []checkItem
@@ -971,7 +985,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return "", fmt.Errorf("entrada inválida")
 		}
 		name := s.entryName(entry)
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) {
+		return s.lend(r.Context(), w, base, projectsPage(r), "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) {
 			msg, err := s.VaultRemove(win, entry)
 			// The name is read before: the project may leave the registry.
 			return strings.ReplaceAll(msg, entry, name), err
@@ -1016,15 +1030,15 @@ func (s *Server) Run(ctx context.Context) error {
 			// The same folder again changes nothing and records nothing
 			// (achado novo 32).
 			if mine := s.entryFolders(entry); containsPath(mine, folder) {
-				return fmt.Sprintf("%s já estava ligado à pasta %s.", name, filepath.Clean(expandHome(folder))), nil
+				return fmt.Sprintf("%s já ficava na pasta %s.", name, filepath.Clean(expandHome(folder))), nil
 			}
 			if err := s.VaultLink(entry, folder); err != nil {
 				return "", err
 			}
 			if mine := s.entryFolders(entry); len(mine) > 1 {
-				return fmt.Sprintf("%s ligado também à pasta %s. Neste computador, o projeto tem %d pastas.", name, folder, len(mine)), nil
+				return fmt.Sprintf("%s agora fica também na pasta %s. Neste computador, o projeto tem %d pastas.", name, folder, len(mine)), nil
 			}
-			return fmt.Sprintf("%s ligado à pasta %s.", name, folder), nil
+			return fmt.Sprintf("%s agora fica na pasta %s.", name, folder), nil
 		})(w, r)
 	})
 	mux.HandleFunc(base+"/projetos/esquecer", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
@@ -1057,7 +1071,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
-		return s.lend(r.Context(), w, base, "/projetos", "A aprovação da exportação abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", opKind{what: "exportar", cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
+		return s.lend(r.Context(), w, base, projectsPage(r), "A aprovação para baixar a cópia abriu numa nova janela. O formato (cifrado com senha ou texto puro) é escolhido depois de aprovar.", opKind{what: "baixar uma cópia", cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
 	}))
 	mux.HandleFunc(base+"/config/recuperacao/pasta", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.RecoveryFolder == nil {
@@ -1390,9 +1404,9 @@ func (s *Server) Run(ctx context.Context) error {
 		// way back is kept by the server with the operation, always
 		// /projetos, with only these two values (§27.3).
 		back := "/projetos"
-		if v := listQuery(r.PostFormValue("q"), r.PostFormValue("filtro")); v != "" {
-			back += "?" + v
-			r.URL.RawQuery = v // the result before the approval, too
+		if enc := editBack(r); enc != "" {
+			back += "?" + enc
+			r.URL.RawQuery = enc // the result before the approval, too
 		}
 		return s.lend(r.Context(), w, base, back, "A aprovação da edição abriu numa nova janela.", opKind{what: "editar " + s.fileLabel(file), cont: true, kind: "editar"}, func(win *Window) (string, error) { return s.Edit(win, file, key) })
 	}))
@@ -1962,7 +1976,7 @@ func validFiles(in []string) ([]string, error) {
 		return nil, fmt.Errorf("marque pelo menos um arquivo")
 	}
 	if len(out) > 200 {
-		return nil, fmt.Errorf("no máximo 200 arquivos por exportação")
+		return nil, fmt.Errorf("no máximo 200 arquivos por cópia")
 	}
 	return out, nil
 }
@@ -2031,7 +2045,7 @@ func uninstallChecks(base string, st Status, v *VaultView) []checkItem {
 	items := []checkItem{rec}
 	if v != nil && v.Exists {
 		c := checkItem{Title: "Cofre com cópia em dia no repositório privado", Done: v.Remote != "" && v.Pending == 0 && len(v.Dirty) == 0,
-			Text: "Remover tudo apaga o cofre deste computador.", Link: base + "/projetos#exportar", Label: "Exportar antes"}
+			Text: "Remover tudo apaga o cofre deste computador.", Link: base + "/projetos#exportar", Label: "Baixar uma cópia antes"}
 		if v.Remote == "" {
 			c.Text = "O cofre não tem cópia fora deste computador. Exporte antes ou conecte um repositório."
 		}
@@ -2241,31 +2255,28 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		s.summarize(&d, list)
 		d.ShowMissing = q.Get("ausentes") == "1"
 		d.Reg = s.regView()
+		var all []row
+		total := map[string]bool{}
 		for _, p := range list {
-			rw := toRow(p)
 			if p.Missing {
 				d.Missing++
 				if !d.ShowMissing {
 					continue
 				}
 			}
-			if d.Filter == "aviso" && len(rw.Warn) == 0 {
-				continue
-			}
-			if d.Query != "" && !matches(p, d.Query) && !regNameMatches(d.Reg.Projects, rw, d.Query) {
-				continue
-			}
-			d.Rows = append(d.Rows, rw)
-		}
-		total := map[string]bool{}
-		for _, p := range list {
-			if !p.Missing || d.ShowMissing {
-				total[p.File] = true
-			}
+			total[p.File] = true
+			all = append(all, toRow(p))
 		}
 		d.Total = len(total)
-		d.Groups = s.buildGroups(d.Rows)
-		d.VisibleGroups = showGroups(d.Groups, d.Query, d.Filter)
+		d.AllGroups = s.buildGroups(all)
+		for _, g := range d.AllGroups {
+			if g.State().Warn {
+				d.WarnProjects++
+			}
+		}
+		d.Groups = filterGroups(d.AllGroups, d.Query, d.Filter)
+		d.fillProject(projectKey(q))
+		d.setPageURL()
 		d.Picker = s.buildPicker(q)
 		if p := s.regProject(q.Get("renomear")); p != nil {
 			d.Rename = p
@@ -2273,7 +2284,6 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if p := s.regProject(q.Get("juntar")); p != nil {
 			d.setJoin(p, d.Reg.Projects)
 		}
-		d.Rows = d.Rows[:0]
 		shown := map[string]bool{}
 		for _, g := range d.Groups {
 			d.Rows = append(d.Rows, g.Rows...)
@@ -2292,8 +2302,18 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		s.fillOrganize(&d, r, nil)
 		s.fillDelete(&d, r, nil)
 		s.fillExport(&d, r)
-		if extra != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" && r.Method == http.MethodGet {
-			d.Notice = searchResult(d.Folder, extra, d.Groups)
+		// "Não lembra onde está?" (doc 06 §53): the search answers inside
+		// Proteger um projeto, with the folders that have a plain .env.
+		if d.Folder != "" && q.Get("entrada") == "" && q.Get("ligar") == "" && r.Method == http.MethodGet && d.CanProtect {
+			d.FoundIn = d.Folder
+			if extra != "" {
+				d.Found = s.searchPlain(extra)
+				d.PlanNote = searchNote(d.Folder, d.Found, d.AllGroups, extra)
+			} else {
+				d.PlanError, d.Error = d.Error, ""
+			}
+		} else if extra != "" && q.Get("entrada") == "" && d.Notice == "" && d.Error == "" && r.Method == http.MethodGet {
+			d.Notice = searchResult(d.Folder, extra, d.AllGroups)
 		}
 		// Ligar todas (doc 06 §35.3): after Procurar, or opened by the wait
 		// for the access, when projects have no folder here.
@@ -2528,9 +2548,9 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 			Link: base + "/projetos?filtro=aviso", Label: "Proteger"})
 	}
 	if d.Organizing > 0 {
-		add(checkItem{Title: plural(d.Organizing, "arquivo", "arquivos") + " em A organizar",
-			Text: "Enviados sem projeto: já estão cifrados no cofre, mas o envguard run só usa um arquivo ligado a um projeto.",
-			Link: base + "/projetos#org-t", Label: "Organizar"})
+		add(checkItem{Title: plural(d.Organizing, "arquivo", "arquivos") + " sem projeto",
+			Text: "Já estão cifrados no cofre, mas o envguard run só usa um arquivo que tem projeto.",
+			Link: base + "/projetos#org-t", Label: "Escolher o projeto"})
 	}
 	if d.VerifyOK {
 		add(checkItem{Done: true, Title: "Auditoria íntegra", Text: d.VerifyMsg + "."})
@@ -2681,7 +2701,7 @@ func lastOpLabel(op string) string {
 	case "edited":
 		return "editado"
 	case "export", "export_all":
-		return "exportado"
+		return "cópia baixada"
 	case "delete":
 		return "excluído"
 	case "recipients-add", "recipients-remove", "recipients-recover", "recovery-new":

@@ -273,8 +273,10 @@ func (s *Server) fillLigar(d *pageData, r *http.Request, extra string, force boo
 	if len(free) == 0 {
 		return
 	}
+	// Only when asked: a search in Proteger um projeto does not open it
+	// (doc 06 §53).
 	open := force || r.URL.Query().Get("ligar") == "todas"
-	if !open && extra == "" {
+	if !open {
 		return
 	}
 	scan := s.SearchFolders()
@@ -290,8 +292,7 @@ func (s *Server) fillLigar(d *pageData, r *http.Request, extra string, force boo
 	}
 	d.LigarIn = scan
 	d.Proposals = s.proposals(d.Reg, s.FoundFolders(scan))
-	// After a plain Procurar, the list opens only when it found something.
-	d.LigarOpen = open || len(d.Proposals) > 0
+	d.LigarOpen = true
 	for _, p := range d.Proposals {
 		if p.Checked {
 			d.LigarChecked++

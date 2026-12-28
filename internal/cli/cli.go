@@ -597,7 +597,7 @@ func (a *App) cmdInit(args []string) int {
 	yes := fs.Bool("yes", false, "remove o arquivo em texto puro sem perguntar")
 	noVault := fs.Bool("no-cofre", false, "grava o .env.enc no projeto (modelo antigo), não no cofre")
 	nome := fs.String("nome", "", "nome do projeto no cofre, para projeto fora de um repositório git com endereço (padrão: nome da pasta)")
-	tagFlag := fs.String("tag", "", "tag do arquivo (dev, prd...); padrão: sugerida pelo nome")
+	tagFlag := fs.String("tag", "", "ambiente do arquivo (dev, prd...); padrão: sugerido pelo nome")
 	var recipients stringList
 	fs.Var(&recipients, "recipient", "recipient age adicional (pode repetir)")
 	if err := a.parseFlags(fs, args); err != nil {
@@ -653,7 +653,7 @@ func (a *App) cmdInit(args []string) int {
 				return 2
 			}
 			if f := a.localEntryTaken(entry, vt.ProjectDir); f != "" {
-				fmt.Fprintf(stderr, "erro: %s já está ligado a %s; escolha outro nome com --nome\n", entry, f)
+				fmt.Fprintf(stderr, "erro: %s já tem a pasta %s; escolha outro nome com --nome\n", entry, f)
 				return 1
 			}
 			rel := projects.RelPath(vt.ProjectDir, projectFile)
@@ -686,7 +686,7 @@ func (a *App) cmdInit(args []string) int {
 	// already used in the project is dropped, a chosen one is an error.
 	if tag != "" {
 		if other := a.tagOwner(a.cwd(), tag, filepath.Base(target)); other != "" {
-			fmt.Fprintf(stderr, "erro: a tag %s já é de %s neste projeto; escolha outra\n", tag, other)
+			fmt.Fprintf(stderr, "erro: o ambiente %s já é de %s neste projeto; escolha outro\n", tag, other)
 			return 1
 		}
 	} else if !flagSet(fs, "tag") {
@@ -694,7 +694,7 @@ func (a *App) cmdInit(args []string) int {
 			if other := a.tagOwner(a.cwd(), t, filepath.Base(target)); other == "" {
 				tag = t
 			} else {
-				fmt.Fprintf(stderr, "aviso: a tag %s já é de %s; %s fica sem tag (troque no EnvGuard: Segredos → Projetos → Trocar tag)\n", t, other, filepath.Base(target))
+				fmt.Fprintf(stderr, "aviso: o ambiente %s já é de %s; %s fica sem ambiente (troque no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente)\n", t, other, filepath.Base(target))
 			}
 		}
 	}
@@ -943,7 +943,7 @@ func (a *App) cmdRun(args []string) int {
 		if err := a.parseFlags(fs, args); err != nil {
 			return 2
 		}
-		fmt.Fprintln(stderr, "erro: falta o -- antes do comando; uso: envguard run [tag] -- <comando> [argumentos...]")
+		fmt.Fprintln(stderr, "erro: falta o -- antes do comando; uso: envguard run [ambiente] -- <comando> [argumentos...]")
 		return 2
 	}
 	pre := args[:idx]
@@ -966,11 +966,11 @@ func (a *App) cmdRun(args []string) int {
 	if fs.NArg() == 1 {
 		t, err := envfile.NormalizeTag(fs.Arg(0))
 		if err != nil || t == "" {
-			fmt.Fprintf(stderr, "erro: %q não é uma tag; uso: envguard run [tag] -- <comando>\n", fs.Arg(0))
+			fmt.Fprintf(stderr, "erro: %q não é um ambiente; uso: envguard run [ambiente] -- <comando>\n", fs.Arg(0))
 			return 2
 		}
 		if flagSet(fs, "f") {
-			fmt.Fprintln(stderr, "erro: use a tag ou -f, não os dois")
+			fmt.Fprintln(stderr, "erro: use o ambiente ou -f, não os dois")
 			return 2
 		}
 		tag = t
@@ -1727,7 +1727,7 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			if from == "" {
 				from = "nenhum"
 			}
-			return fmt.Sprintf("padrão de %s: %s → %s", filepath.Base(dir), from, to)
+			return fmt.Sprintf("ambiente padrão de %s: %s → %s", filepath.Base(dir), from, to)
 		}
 		if k, ok := ev.Fields["passkey_added"].(string); ok {
 			return "passkey cadastrada: " + fmt.Sprint(ev.Fields["passkey_name"]) + " (" + k + ")"
@@ -1831,7 +1831,7 @@ func joinAny(v any) string {
 func vaultRelLabel(rel, name string) string {
 	parts := strings.Split(rel, "/")
 	if parts[0] == projects.OrganizeDir && len(parts) > 1 {
-		return "A organizar · " + strings.Join(parts[1:], "/")
+		return "Arquivos sem projeto · " + strings.Join(parts[1:], "/")
 	}
 	n := 3
 	if parts[0] == "local" {
@@ -1853,10 +1853,10 @@ const connectVaultLabel = "conectar o repositório do cofre"
 // opSummary names a request by what it asks, for the audit summary.
 func opSummary(op string, f map[string]any, label func(rel, name string) string) string {
 	labels := map[string]string{
-		"edit": "editar", "export": "exportar", "export_all": "exportar", "delete": "excluir",
+		"edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 		"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 		"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
-		"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
+		"recovery-new": "trocar a chave de recuperação", "vault-remove": "excluir um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
 		"phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL",

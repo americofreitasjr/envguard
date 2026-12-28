@@ -84,9 +84,9 @@ func (a *App) renameFile(file, typed string) (string, error) {
 	a.captured(func(sub *App) int { sub.commitMove(dev, "renomear", dst, file); return 0 })
 	msg := fmt.Sprintf("%s agora se chama %s.", old, name)
 	if a.followDefault(dev, file, old, name) {
-		msg += " Ele continua o padrão: envguard run -- <comando>, sem tag, usa este arquivo."
+		msg += " Ele continua o ambiente padrão: envguard run -- <comando>, sem ambiente, usa este arquivo."
 	} else if name == ".env.enc" {
-		msg += " Sem padrão marcado no projeto, envguard run -- <comando>, sem tag, usa este arquivo."
+		msg += " Sem ambiente padrão marcado no projeto, envguard run -- <comando>, sem ambiente, usa este arquivo."
 	}
 	return msg, nil
 }

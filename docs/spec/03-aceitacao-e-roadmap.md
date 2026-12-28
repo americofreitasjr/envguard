@@ -396,6 +396,11 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T308 | Toda mudança da página do celular aumenta o número dela; a publicação do site assina a pasta publicada, e só com o par da chave dos programas (doc 06 §52, R40) | implementado (27/12/2026) |
 | T309 | A página do celular funciona com o que cada versão final publicada manda e responde o que ela lê (`testdata/contrato/`); o que o programa manda é o do contrato mais novo (doc 06 §52) | implementado (27/12/2026) |
 | T310 | A busca por versão nova lê uma lista de versões bem maior que a de hoje (doc 06 §10) | implementado (27/12/2026) |
+| T311 | A lista de Projetos mostra, em cada linha, o estado mais grave e só o botão que resolve; Com aviso conta e mostra os mesmos projetos (doc 06 §53) | implementado (28/12/2026) |
+| T312 | Toda ação que Projetos tinha continua ao alcance, no lugar da tabela do §53, e o modal abre e fecha sobre a página do projeto | implementado (28/12/2026) |
+| T313 | O comando da página do projeto: com e sem ambiente padrão, sem ambiente e sem pasta; concluir ou recusar uma ação volta para o projeto | implementado (28/12/2026) |
+| T314 | "Tag", "A organizar", "Exportar", "Ligar a um projeto" e "Remover do cofre" não aparecem nas telas nem nas mensagens | implementado (28/12/2026) |
+| T315 | Os menus fecham com Esc e devolvem o foco, têm nome para leitor de tela, e nem a lista nem a página do projeto mostram valor | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

@@ -104,7 +104,7 @@ func (n Notice) Lines() (title, line1, line2 string) {
 		line1 = project + " pede os valores de um arquivo"
 	}
 	if tag != "" {
-		line1 += " (tag " + tag + ")"
+		line1 += " (ambiente " + tag + ")"
 	}
 	return Title, line1, clean(n.Op, 100)
 }

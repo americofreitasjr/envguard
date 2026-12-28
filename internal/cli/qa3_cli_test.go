@@ -198,7 +198,7 @@ func TestJoinSaysWhichDefaultStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(msg, "O arquivo padrão do projeto continua .env.enc; o dev.env.enc de painel deixou de ser o padrão") {
+	if !strings.Contains(msg, "O ambiente padrão do projeto continua .env.enc; o dev.env.enc de painel deixou de ser o padrão") {
 		t.Fatalf("mensagem: %q", msg)
 	}
 	if lk := app.regFind(tmp); lk.Project == nil || lk.Project.Default != "" {

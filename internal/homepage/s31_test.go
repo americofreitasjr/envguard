@@ -36,9 +36,7 @@ func regApp(cloneA string) func() RegView {
 	}
 }
 
-// T176 (doc 06 §31.1, decision 69): without a search the cards come closed
-// (unless there is one project only); the search finds the name given in
-// Renomear and opens the cards that match; the search field is bound to the
+// T176 (doc 06 §31.1, §53): the search finds the name given in Renomear; the search field is bound to the
 // script that filters while typing, which compares only names on the page.
 func TestSearchAndClosedCards(t *testing.T) {
 	s, _, _, cloneA, _, _, _ := groupServer(t)
@@ -46,9 +44,6 @@ func TestSearchAndClosedCards(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if strings.Count(page, `<details class="grp" open`) != 0 || strings.Count(page, `<details class="grp"`) < 2 {
-		t.Error("sem busca, os cartões deveriam vir recolhidos")
-	}
 	if !strings.Contains(page, `name="q" value="" placeholder="Buscar projeto, arquivo ou variável" data-eg="buscar"`) {
 		t.Error("o campo de busca não está ligado ao filtro ao digitar")
 	}
@@ -59,23 +54,16 @@ func TestSearchAndClosedCards(t *testing.T) {
 	}
 	// The registry name: "Aplicativo" is in no path nor file name.
 	page, _ = do(t, http.MethodGet, u+"/projetos?q=aplicativo", http.StatusOK)
-	at := strings.Index(page, `<span class="name">Aplicativo</span>`)
-	if at < 0 || !open2(page, at) || !strings.Contains(page, ">dev.env.enc<") {
-		t.Error("a busca pelo nome do registro não achou o projeto aberto")
+	if line := listLine(t, page, "Aplicativo"); !strings.Contains(line, ">dev<") {
+		t.Error("a busca pelo nome do registro não achou o projeto")
 	}
-	if strings.Contains(page, ">prd.env.enc<") {
-		t.Error("a busca pelo nome trouxe arquivos de outro projeto")
+	if strings.Contains(page, `<div class="name">loja</div>`) {
+		t.Error("a busca pelo nome trouxe outro projeto")
 	}
-}
-
-// T176: a single project comes open.
-func TestSingleProjectOpen(t *testing.T) {
-	s, _, _ := setup(t)
-	u, stop := serve(t, s)
-	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if strings.Count(page, `<details class="grp"`) != 1 || strings.Count(page, `<details class="grp" open`) != 1 {
-		t.Error("com um projeto só, o cartão deveria vir aberto")
+	// Abrir and ← Projetos keep the search (T312).
+	proj := openProject(t, u, page, "Aplicativo")
+	if !strings.Contains(proj, `<a class="volta" href="`+pathOf(u)+`/projetos?q=aplicativo">← Projetos</a>`) {
+		t.Error("← Projetos não volta com a busca")
 	}
 }
 
@@ -85,6 +73,8 @@ func TestSingleProjectOpen(t *testing.T) {
 func TestForgottenEnvInProjectFolder(t *testing.T) {
 	s, _, _, cloneA, _, _, _ := groupServer(t)
 	s.Registry = regApp(cloneA)
+	withProtect(s)
+	withUpload(s)
 	u, stop := serve(t, s)
 	defer stop()
 	home, _ := do(t, http.MethodGet, u, http.StatusOK)
@@ -108,11 +98,11 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 	if !strings.Contains(home, "<b>.env sem proteção em Aplicativo</b>") || !strings.Contains(home, "Um agente de IA consegue ler esse arquivo (.env.local).") {
 		t.Errorf("Início sem o aviso do .env esquecido: %s", between(home, ".env sem", "</div>"))
 	}
-	if !strings.Contains(home, "Use Adicionar arquivo… e escolha .env.local.") {
-		t.Error("sem a dica de Adicionar arquivo…")
+	if !strings.Contains(home, "Use Adicionar ambiente e escolha .env.local.") {
+		t.Error("sem a dica de Adicionar ambiente")
 	}
-	if !strings.Contains(home, `enviar_para=0123456789abcdef#enviar">Adicionar arquivo…`) {
-		t.Error("o aviso não leva a Adicionar arquivo…")
+	if !strings.Contains(home, `enviar_para=0123456789abcdef#enviar">Adicionar ambiente`) {
+		t.Error("o aviso não leva a Adicionar ambiente")
 	}
 	for _, bad := range []string{".env.example", ".env.prod", "sub/.env"} {
 		if strings.Contains(between(home, ".env sem proteção", "</div>"), bad) {
@@ -120,8 +110,8 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 		}
 	}
 	page, _ := do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(page, `<span class="name">Aplicativo</span>`) || !strings.Contains(page, "<b>.env sem proteção nesta pasta</b>") {
-		t.Error("Com aviso não mostra o projeto com .env esquecido")
+	if !strings.Contains(listLine(t, page, "Aplicativo"), "Há um arquivo sem proteção nesta pasta: .env.local") || !strings.Contains(listLine(t, page, "Aplicativo"), "Adicionar ambiente</a>") {
+		t.Errorf("Com aviso não mostra o projeto com .env esquecido: %s", listLine(t, page, "Aplicativo"))
 	}
 	if strings.Contains(page, `Com aviso · 0`) {
 		t.Error("a contagem de Com aviso não inclui o .env esquecido")
@@ -135,13 +125,13 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 		t.Errorf("com .env, o aviso deveria levar a Proteger: %s", between(home, ".env sem", "</a>"))
 	}
 	// Proteger takes only the .env: .env.local still goes by Adicionar
-	// arquivo….
-	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Adicionar arquivo… no projeto.") {
+	// ambiente.
+	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Adicionar ambiente no projeto.") {
 		t.Errorf("com .env e .env.local, falta a dica do .env.local: %s", between(home, ".env sem", "</a>"))
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(between(page, "<b>.env sem proteção nesta pasta</b>", "</div>"), "Para .env.local, use Adicionar arquivo… no projeto.") {
-		t.Error("o cartão com .env e .env.local não diz como proteger o .env.local")
+	if !strings.Contains(listLine(t, page, "Aplicativo"), ">Proteger</a>") || !strings.Contains(between(openProject(t, u, page, "Aplicativo"), "<b>Há um .env sem proteção nesta pasta.</b>", "</div>"), "Para .env.local, use Adicionar ambiente.") {
+		t.Errorf("o projeto com .env e .env.local não diz como proteger o .env.local: %s", listLine(t, page, "Aplicativo"))
 	}
 }
 
@@ -175,7 +165,7 @@ func cardUpload(t *testing.T, fields [][2]string) (*bytes.Buffer, string) {
 	return &buf, w.FormDataContentType()
 }
 
-// T177 (doc 06 §31.2): "Adicionar arquivo…" on the card opens the upload
+// T177 (doc 06 §31.2): "Adicionar ambiente" on the project opens the upload
 // with the project: titled with its name, without the tabs, the project
 // right after the anti-CSRF field. The upload comes to Conferir with it
 // chosen; an unknown project is refused; the anti-CSRF field is still the
@@ -192,13 +182,14 @@ func TestAddFileToProject(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(page, `projetos?enviar_para=aaaa1111aaaa1111#enviar">Adicionar arquivo…</a>`) {
-		t.Fatal("o cartão não tem Adicionar arquivo…")
+	page = openProject(t, u, page, "loja-api")
+	if !strings.Contains(page, `projetos?projeto=aaaa1111aaaa1111&amp;enviar_para=aaaa1111aaaa1111#enviar">Adicionar ambiente</a>`) {
+		t.Fatal("o projeto não tem Adicionar ambiente")
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]
 	page, _ = do(t, http.MethodGet, u+"/projetos?enviar_para=aaaa1111aaaa1111", http.StatusOK)
 	modal := between(page, `id="enviar"`, "</form>")
-	if !strings.Contains(modal, "Adicionar arquivos a <b>loja-api</b>") || strings.Contains(modal, "Pasta do projeto</a>") {
+	if !strings.Contains(modal, "Adicionar ambiente a <b>loja-api</b>") || strings.Contains(modal, "Pasta do projeto</a>") {
 		t.Error("o envio pelo cartão deveria ter o nome do projeto e nenhuma aba")
 	}
 	if !strings.Contains(modal, `<input type="hidden" name="csrf" value="`+csrf+`"><input type="hidden" name="projeto" value="aaaa1111aaaa1111">`) {
@@ -228,7 +219,7 @@ func TestAddFileToProject(t *testing.T) {
 	if id == nil || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>loja-api</option>`) {
 		t.Fatal("Conferir não veio com o projeto escolhido")
 	}
-	// Guardar: 4 steps in all (Adicionar arquivo… → escolher → Continuar → Guardar).
+	// Guardar: 4 steps in all (Adicionar ambiente → escolher → Continuar → Guardar).
 	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"prd"}}
 	if code, _ := postForm(t, u+"/enviar/destino?envio="+id[1], form); code != http.StatusOK {
 		t.Fatalf("guardar = %d", code)
@@ -259,7 +250,7 @@ func TestEditBackKeepsSearch(t *testing.T) {
 	defer stop()
 	hu, _ := url.Parse(u)
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	body, _ := do(t, http.MethodGet, u+"/projetos?q=pagamentos&filtro=aviso", http.StatusOK)
+	body, _ := do(t, http.MethodGet, u+"/projetos?q=pagamentos&filtro=aviso&projeto="+url.QueryEscape(filepath.Dir(enc)), http.StatusOK)
 	if !strings.Contains(body, `<input type="hidden" name="q" value="pagamentos"><input type="hidden" name="filtro" value="aviso">`) {
 		t.Fatal("o Editar não leva a busca e o filtro")
 	}
@@ -342,8 +333,8 @@ func TestUploadNewProjectFolderByPicker(t *testing.T) {
 	if m := regexp.MustCompile(`<button[^>]*type="submit"[^>]*>`).FindString(conferir); !strings.Contains(m, `value="guardar"`) {
 		t.Errorf("o primeiro botão de Conferir (o do Enter) é %s", m)
 	}
-	if !strings.Contains(page, "<b>Tag</b>: o ambiente (dev, prd…) usado em <code>envguard run &lt;tag&gt;</code>.</p>") || !strings.Contains(page, "<summary>Mais sobre tag e padrão</summary>") {
-		t.Error("a ajuda da tag deveria ser uma linha, com o resto em Mais sobre tag e padrão")
+	if !strings.Contains(page, "<b>Ambiente</b>: dev, prd…, o nome usado em <code>envguard run &lt;ambiente&gt;</code>.</p>") || !strings.Contains(page, "<summary>Mais sobre o ambiente</summary>") {
+		t.Error("a ajuda do ambiente deveria ser uma linha, com o resto em Mais sobre o ambiente")
 	}
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"escolher-1"},

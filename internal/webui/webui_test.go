@@ -287,10 +287,10 @@ func TestMaisTempoBehavior(t *testing.T) {
 }
 
 // T176 (doc 06 §31.1): the filter while typing reads only the names the
-// page shows (data-busca, data-arquivo) and keeps ?q= in the address.
+// page shows (data-busca) and keeps ?q= in the address.
 func TestBuscarBehavior(t *testing.T) {
 	src := Files()["js/45-buscar.js"]
-	for _, want := range []string{`EG.comportamento("buscar"`, `"data-busca"`, `"data-arquivo"`, "history.replaceState", `searchParams.set("q"`, "[data-eg-mostrados]"} {
+	for _, want := range []string{`EG.comportamento("buscar"`, `"data-busca"`, "history.replaceState", `searchParams.set("q"`, "a[data-abrir]", "[data-eg-vazio]"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("buscar sem %q", want)
 		}
@@ -300,11 +300,23 @@ func TestBuscarBehavior(t *testing.T) {
 	}
 }
 
+// T315 (doc 06 §53): the menus are a <details>, which opens with the
+// keyboard and without script; Esc closes and gives the focus back, a click
+// outside closes, and opening one closes the others.
+func TestMenuBehavior(t *testing.T) {
+	src := Files()["js/47-menu.js"]
+	for _, want := range []string{`EG.comportamento("menu"`, `ev.key === "Escape"`, "botao.focus()", "ev.stopPropagation()", `querySelectorAll("details.mais[open]")`, "!menu.contains(ev.target)"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("menu sem %q", want)
+		}
+	}
+}
+
 // T203 (doc 06 §35.3): Ligar todas counts the projects checked on the
 // button, and turns it off with none.
 func TestLigarTodasBehavior(t *testing.T) {
 	src := Files()["js/27-ligar-todas.js"]
-	if !strings.Contains(src, `EG.comportamento("ligar-todas"`) || !strings.Contains(src, "input[name=ligar]:checked") || !strings.Contains(src, "Ligar 1 projeto") || !strings.Contains(src, "disabled") {
+	if !strings.Contains(src, `EG.comportamento("ligar-todas"`) || !strings.Contains(src, "input[name=ligar]:checked") || !strings.Contains(src, "Usar 1 pasta") || !strings.Contains(src, "disabled") {
 		t.Error("comportamento ligar-todas ausente ou incompleto")
 	}
 }

@@ -3,7 +3,6 @@ package homepage
 import (
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -12,9 +11,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 )
 
-var countRe = regexp.MustCompile(`<span class="count">([^<]*)</span>`)
-
-// The count of a project in Projetos: "1 arquivo" for one, "2 arquivos" for two.
+// The count of variables of an environment: "1 variável" for one.
 func TestHomeProjectFileCount(t *testing.T) {
 	s, dir, _ := setup(t)
 	id, _ := age.GenerateX25519Identity()
@@ -30,12 +27,9 @@ func TestHomeProjectFileCount(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	got := map[string]int{}
-	for _, m := range countRe.FindAllStringSubmatch(page, -1) {
-		got[m[1]]++
-	}
-	if got["1 arquivo"] == 0 || got["2 arquivos"] == 0 || got["1 arquivos"] != 0 || got["2 arquivo"] != 0 {
-		t.Fatalf("contagens dos projetos: %v", got)
+	proj := openProject(t, u, page, "painel")
+	if strings.Count(proj, "<summary>1 variável</summary>") != 2 || strings.Contains(proj, "1 variáveis") {
+		t.Fatal("contagem das variáveis do projeto")
 	}
 }
 

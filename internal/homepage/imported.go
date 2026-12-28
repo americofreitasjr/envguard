@@ -38,7 +38,7 @@ var (
 )
 
 // errExportOpen never says which part failed, nor shows any value.
-var errExportOpen = errors.New("Senha errada, ou o arquivo não é uma exportação do EnvGuard.")
+var errExportOpen = errors.New("Senha errada, ou o arquivo não é uma cópia baixada do EnvGuard.")
 
 var errPlainZip = errors.New("Este é um zip em texto puro; descompacte e envie os arquivos.")
 
@@ -58,7 +58,7 @@ type exportedFile struct {
 // nothing is kept.
 func openExport(data, pass []byte, sent string, room int) ([]exportedFile, error) {
 	if len(pass) == 0 {
-		return nil, errors.New("Este arquivo foi exportado com senha: escreva a senha no campo acima e envie de novo.")
+		return nil, errors.New("Esta cópia foi baixada com senha: escreva a senha no campo acima e envie de novo.")
 	}
 	id, err := age.NewScryptIdentity(string(pass))
 	if err != nil {
@@ -75,11 +75,11 @@ func openExport(data, pass []byte, sent string, room int) ([]exportedFile, error
 		return nil, errExportOpen
 	}
 	if len(plain) > maxExportAge {
-		return nil, fmt.Errorf("a exportação passa do limite de %d arquivos de até %d KB", maxUploadFiles, maxUploadSize>>10)
+		return nil, fmt.Errorf("a cópia passa do limite de %d arquivos de até %d KB", maxUploadFiles, maxUploadSize>>10)
 	}
 	if !isZipFile(plain) {
 		if len(plain) > maxUploadSize {
-			return nil, fmt.Errorf("o arquivo exportado tem mais de %d KB; um .env costuma ter poucos KB", maxUploadSize>>10)
+			return nil, fmt.Errorf("a cópia baixada tem mais de %d KB; um .env costuma ter poucos KB", maxUploadSize>>10)
 		}
 		project, name := splitExportName(sent)
 		return []exportedFile{{name: name, project: project, data: bytes.Clone(plain)}}, nil
@@ -89,7 +89,7 @@ func openExport(data, pass []byte, sent string, room int) ([]exportedFile, error
 		return nil, errExportOpen
 	}
 	if len(zr.File) > maxUploadFiles {
-		return nil, fmt.Errorf("a exportação tem mais de %d arquivos; envie no máximo %d por vez", maxUploadFiles, maxUploadFiles)
+		return nil, fmt.Errorf("a cópia tem mais de %d arquivos; envie no máximo %d por vez", maxUploadFiles, maxUploadFiles)
 	}
 	var out []exportedFile
 	drop := func() {
@@ -104,7 +104,7 @@ func openExport(data, pass []byte, sent string, room int) ([]exportedFile, error
 		name := path.Base(strings.ReplaceAll(f.Name, `\`, "/"))
 		if f.UncompressedSize64 > maxUploadSize {
 			drop()
-			return nil, fmt.Errorf("%s, na exportação, tem mais de %d KB", cleanName(name), maxUploadSize>>10)
+			return nil, fmt.Errorf("%s, na cópia, tem mais de %d KB", cleanName(name), maxUploadSize>>10)
 		}
 		if len(out) == room {
 			drop()
@@ -124,7 +124,7 @@ func openExport(data, pass []byte, sent string, room int) ([]exportedFile, error
 			if err != nil {
 				return nil, errExportOpen
 			}
-			return nil, fmt.Errorf("%s, na exportação, tem mais de %d KB", cleanName(name), maxUploadSize>>10)
+			return nil, fmt.Errorf("%s, na cópia, tem mais de %d KB", cleanName(name), maxUploadSize>>10)
 		}
 		project := ""
 		if p := strings.Split(strings.Trim(strings.ReplaceAll(f.Name, `\`, "/"), "/"), "/"); len(p) > 1 {

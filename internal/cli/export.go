@@ -135,7 +135,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	var result string
 	cont := func(ctx context.Context, g *release.Grant, mount release.Mount, base string) (string, <-chan error, error) {
 		if g == nil || g.Method == release.MethodConfirm {
-			return "", nil, &release.DenyError{Reason: "exportação exige autenticação completa"}
+			return "", nil, &release.DenyError{Reason: "baixar uma cópia exige autenticação completa"}
 		}
 		if err := log.Append("approved", req.ID, g.AuditFields()); err != nil {
 			return "", nil, errors.New("auditoria indisponível")
@@ -180,7 +180,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	switch {
 	case errors.Is(err, export.ErrCancelled):
 		_ = log.Append("cancelled", req.ID, nil)
-		return "exportação cancelada; nada foi baixado", nil
+		return "cópia cancelada; nada foi baixado", nil
 	case errors.Is(err, export.ErrExpired):
 		_ = log.Append("expired", req.ID, map[string]any{"reason": err.Error()})
 		return "", err
@@ -191,7 +191,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 	if result == "" {
 		return "nada foi baixado", nil
 	}
-	return "exportado " + result, nil
+	return "cópia baixada: " + result, nil
 }
 
 // recordReleaseError writes the audit event for a failed release, like releaseFailed,
@@ -224,7 +224,7 @@ func formatLabel(f string) string {
 // A vault file takes the name of its project.
 func (a *App) zipPath(file string) string {
 	if name, ok := a.organizeName(file); ok {
-		// A file waiting in "A organizar" (doc 06 §33.2): no vault path.
+		// A file waiting in "Arquivos sem projeto" (doc 06 §33.2): no vault path.
 		return organizeLabel + "/" + strings.TrimSuffix(name, ".enc")
 	}
 	if vf, ok := a.vaultFileOf(file); ok {
@@ -240,9 +240,9 @@ func (a *App) zipPath(file string) string {
 }
 
 // organizeLabel names the vault's folder of files without a project.
-const organizeLabel = "A organizar"
+const organizeLabel = "Arquivos sem projeto"
 
-// organizeName is the name of file when it waits in "A organizar".
+// organizeName is the name of file when it waits in "Arquivos sem projeto".
 func (a *App) organizeName(file string) (string, bool) {
 	rel, ok := (&vault.Repo{Dir: a.vaultDir()}).Contains(file)
 	if !ok {
@@ -318,7 +318,7 @@ func (a *App) vaultFileOf(file string) (vaultFile, bool) {
 func (a *App) exportRequest(op string, abs []string, g request.Git) (*request.Request, error) {
 	if op == opExport {
 		if len(abs) != 1 {
-			return nil, errors.New("a exportação de um arquivo é de um arquivo só")
+			return nil, errors.New("a cópia de um arquivo é de um arquivo só")
 		}
 		req, err := request.NewWith(op, abs[0], nil, g)
 		if err != nil {

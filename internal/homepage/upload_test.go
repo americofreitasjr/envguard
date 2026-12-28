@@ -225,7 +225,7 @@ func TestUploadToOrganize(t *testing.T) {
 	}
 	form.Set("tag-1", "Dev")
 	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusOK || !strings.Contains(page, "1 arquivo ligado a projeto") || !strings.Contains(page, "2 ficaram em A organizar") ||
+	if code != http.StatusOK || !strings.Contains(page, "1 arquivo guardado") || !strings.Contains(page, "2 ficaram sem projeto") ||
 		!strings.Contains(page, "o projeto já tem .env.enc") || !strings.Contains(page, "Apague os arquivos originais") {
 		t.Fatalf("tela final inesperada (%d)", code)
 	}
@@ -237,8 +237,8 @@ func TestUploadToOrganize(t *testing.T) {
 		t.Fatalf("ligações inesperadas: %v", f.linked)
 	}
 	f.mu.Unlock()
-	if !strings.Contains(page, "A organizar · 2") || !strings.Contains(page, "Ligar a um projeto…") {
-		t.Fatal("bloco A organizar ausente")
+	if !strings.Contains(page, "2 arquivos sem projeto") || !strings.Contains(page, ">Escolher o projeto</a>") {
+		t.Fatal("bloco dos arquivos sem projeto ausente")
 	}
 	// The id is gone after the final screen.
 	if code, page = postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "expirou") {
@@ -254,7 +254,7 @@ func TestOrganizeLink(t *testing.T) {
 	defer stop()
 	_, _, _ = s.UploadStore(".env", []byte("A="+canary+"\n"))
 	body, _ := do(t, http.MethodGet, u+"/projetos?ligar=a-organizar/.env.enc", http.StatusOK)
-	if !strings.Contains(body, `id="ligar-projeto"`) || !strings.Contains(body, "Ligar .env.enc a um projeto") {
+	if !strings.Contains(body, `id="ligar-projeto"`) || !strings.Contains(body, "De qual projeto é .env.enc?") {
 		t.Fatal("modal Ligar ausente")
 	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
@@ -279,14 +279,14 @@ func TestOrganizeLink(t *testing.T) {
 	if code, page = postForm(t, u+"/organizar/ligar", form); code != http.StatusOK || !strings.Contains(page, "ligado a api-pagamentos") {
 		t.Fatalf("juntar = %d", code)
 	}
-	if strings.Contains(page, "A organizar · ") || strings.Contains(page, canary) {
-		t.Fatal("arquivo continua em A organizar, ou valor na página")
+	if strings.Contains(page, `id="org-t"`) || strings.Contains(page, canary) {
+		t.Fatal("arquivo continua sem projeto, ou valor na página")
 	}
 	// "Trocar tag" opens from the list and saves.
 	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
 	body, _ = do(t, http.MethodGet, u+"/projetos?tag="+url.QueryEscape(enc), http.StatusOK)
-	if !strings.Contains(body, `id="trocar-tag"`) || !strings.Contains(body, "sem tag") {
-		t.Fatal("modal Trocar tag ausente")
+	if !strings.Contains(body, `id="trocar-tag"`) || !strings.Contains(body, "Trocar o nome do ambiente de ") {
+		t.Fatal("modal Trocar o nome do ambiente ausente")
 	}
 	if code, page = postForm(t, u+"/tag", url.Values{"csrf": {csrf}, "arquivo": {enc}, "tag": {"dev"}}); code != http.StatusOK || !strings.Contains(page, "agora tem a tag dev") {
 		t.Fatalf("trocar tag = %d", code)
@@ -373,7 +373,7 @@ func TestUploadDiscarded(t *testing.T) {
 
 	id, p := send("a.env")
 	code, page := postForm(t, u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"deixar"}})
-	if code != http.StatusOK || !strings.Contains(page, "ficaram em A organizar") || !strings.Contains(page, "a.env.enc") {
+	if code != http.StatusOK || !strings.Contains(page, "ficaram no cofre, cifrados e sem projeto") || !strings.Contains(page, "a.env.enc") {
 		t.Fatal("deixar em A organizar não avisou")
 	}
 	wiped(p)
@@ -428,7 +428,7 @@ func TestUploadMarksDefault(t *testing.T) {
 	}
 	proj := t.TempDir()
 	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {proj}, "pasta-1": {proj}, "tag-0": {"dev"}, "tag-1": {"prd"}, "padrao-0": {"1"}, "padrao-1": {"1"}}
-	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "só um padrão por pasta") {
+	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "só um ambiente padrão por pasta") {
 		t.Fatalf("dois padrões na mesma pasta = %d", code)
 	}
 	form.Del("padrao-1")

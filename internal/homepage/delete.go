@@ -9,7 +9,7 @@ import (
 )
 
 // Excluir arquivos protegidos (doc 06 §16, R29): the page lists files from the
-// index and "A organizar" only; nothing comes checked; more than one file needs
+// index and "Arquivos sem projeto" only; nothing comes checked; more than one file needs
 // "excluir N" typed; the CLI then asks for a full authentication.
 
 type deleteItem struct {
@@ -35,7 +35,7 @@ func (s *Server) deleteItemFor(file, project, name, tag string) deleteItem {
 }
 
 // deletable lists every file that may be deleted: the whole index (not only the
-// rows the filters show) and "A organizar".
+// rows the filters show) and "Arquivos sem projeto".
 func (s *Server) deletable(st Status) map[string]bool {
 	ok := map[string]bool{}
 	list, _, _ := s.index(st, "")
@@ -88,7 +88,7 @@ func (s *Server) deleteAction(w http.ResponseWriter, r *http.Request, base strin
 		what, name = fmt.Sprintf("os %d arquivos saem", len(list)), fmt.Sprintf("excluir %d arquivos", len(list))
 	}
 	later := "A aprovação abriu numa nova janela. Depois de aprovar, " + what + ". Para reimportar, use Proteger um projeto → Enviar arquivos."
-	return s.lend(r.Context(), w, base, "/projetos", later, opKind{what: name}, func(win *Window) (string, error) {
+	return s.lend(r.Context(), w, base, projectsPage(r), later, opKind{what: name}, func(win *Window) (string, error) {
 		return s.Delete(win, list)
 	})
 }
@@ -131,11 +131,11 @@ func (s *Server) fillDelete(d *pageData, r *http.Request, err error) {
 	}
 	head := true
 	for _, f := range d.Organize {
-		it := s.deleteItemFor(f.File, "A organizar", f.Name, f.Tag)
+		it := s.deleteItemFor(f.File, "Arquivos sem projeto", f.Name, f.Tag)
 		it.Organize = true
 		it.Checked = checked[filepath.Clean(f.File)]
 		if head {
-			it.Head, head = "A organizar", false
+			it.Head, head = "Arquivos sem projeto", false
 		}
 		d.DeleteList = append(d.DeleteList, it)
 	}

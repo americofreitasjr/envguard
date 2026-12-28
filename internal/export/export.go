@@ -39,10 +39,10 @@ const (
 const MinPassphrase = 10
 
 // ErrCancelled is returned when the user cancels on the export page.
-var ErrCancelled = errors.New("exportação cancelada")
+var ErrCancelled = errors.New("cópia cancelada")
 
 // ErrExpired is returned when the page stays open longer than the timeout.
-var ErrExpired = errors.New("exportação expirou sem baixar")
+var ErrExpired = errors.New("a cópia expirou sem baixar")
 
 // Item is one decrypted file. Values live only in memory.
 type Item struct {
@@ -134,7 +134,7 @@ func (s *Session) finish(err error) { s.once.Do(func() { s.done <- err }) }
 // Continue implements release.Continuation.
 func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.Mount, base string) (string, <-chan error, error) {
 	if len(s.Items) == 0 {
-		return "", nil, errors.New("nada para exportar")
+		return "", nil, errors.New("nada para baixar")
 	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -187,7 +187,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 				return
 			}
 			if closed {
-				http.Error(w, "exportação encerrada", http.StatusGone)
+				http.Error(w, "cópia encerrada", http.StatusGone)
 				return
 			}
 			h(w, r)
@@ -236,7 +236,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		closed = true
 		timer.Stop()
 		if err != nil {
-			http.Error(w, "Não foi possível exportar: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, "Não foi possível baixar a cópia: "+err.Error(), http.StatusInternalServerError)
 			s.finish(err)
 			return
 		}
@@ -271,7 +271,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		}
 		closed = true
 		timer.Stop()
-		s.writeEnd(w, "Exportação cancelada. Nada foi baixado.")
+		s.writeEnd(w, "Cópia cancelada. Nada foi baixado.")
 		s.finish(ErrCancelled)
 	}))
 	return base, s.done, nil
@@ -298,7 +298,7 @@ func (s *Session) renderDone(w http.ResponseWriter, base, name, at string, statu
 }
 
 var endTmpl = template.Must(template.New("end").Funcs(webui.Funcs()).Parse(`<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{{if .Back}}<meta http-equiv="refresh" content="1;url={{.Back}}">{{end}}<title>EnvGuard · Exportação</title>` + appwindow.HeadTags + `
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{{if .Back}}<meta http-equiv="refresh" content="1;url={{.Back}}">{{end}}<title>EnvGuard · Cópia dos segredos</title>` + appwindow.HeadTags + `
 <style>
 {{egStyle}}
 .card { max-width:520px; margin:72px auto; padding:32px; text-align:center; box-shadow:var(--shadow-lg); }

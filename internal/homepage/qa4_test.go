@@ -70,7 +70,7 @@ func TestQA4LongNameWraps(t *testing.T) {
 func TestQA4Join(t *testing.T) {
 	into := RegProject{ID: "a", Name: "pagamentos"}
 	from := RegProject{ID: "b", Name: "novo-a", Default: "dev.env.enc"}
-	d := &pageData{Groups: []group{{Project: &into, Rows: []row{{Project: projects.Project{}, Base: ".env.enc"}}}}}
+	d := &pageData{AllGroups: []group{{Project: &into, Rows: []row{{Project: projects.Project{}, Base: ".env.enc"}}}}}
 	d.setJoin(&into, []RegProject{into, from})
 	if d.Join.Effective != ".env.enc" || len(d.JoinOthers) != 1 || d.JoinOthers[0].Effective != "dev.env.enc" {
 		t.Errorf("padrões: %+v %+v", d.Join, d.JoinOthers)

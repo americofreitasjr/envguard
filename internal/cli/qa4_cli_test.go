@@ -111,7 +111,7 @@ func TestRenameTwiceSaysOldName(t *testing.T) {
 }
 
 // B3 e B6: the files of an approval and the lines of the terminal name the
-// project ("site-institucional · .env.enc", "A organizar · dev.env.enc"),
+// project ("site-institucional · .env.enc", "Arquivos sem projeto · dev.env.enc"),
 // never the vault's folder.
 func TestFilesNamedByProject(t *testing.T) {
 	app, tmp := vaultProject(t, "", "SECRET=EGCAN-qa4-b3aa\n")
@@ -129,10 +129,10 @@ func TestFilesNamedByProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.Files[0].Label != "site-institucional · .env.enc" || req.Files[1].Label != "A organizar · dev.env.enc" {
+	if req.Files[0].Label != "site-institucional · .env.enc" || req.Files[1].Label != "Arquivos sem projeto · dev.env.enc" {
 		t.Fatalf("rótulos: %+v", req.Files)
 	}
-	if got := app.vaultLabel("a-organizar/dev.env.enc"); got != "A organizar · dev.env.enc" {
+	if got := app.vaultLabel("a-organizar/dev.env.enc"); got != "Arquivos sem projeto · dev.env.enc" {
 		t.Fatalf("vaultLabel: %q", got)
 	}
 	// The audit names the project by its name now (item 12).
@@ -208,7 +208,7 @@ func TestAuditSummaryWords(t *testing.T) {
 	}{
 		{ev("requested", map[string]any{"op": "edit", "vault": "local/loja-api/.env.enc"}), "editar · loja-api · .env.enc"},
 		{ev("requested", map[string]any{"op": "edit", "vault": "github.com/voce/api/dev.env.enc", "project_name": "API"}), "editar · API · dev.env.enc"},
-		{ev("requested", map[string]any{"op": "delete", "vault": "a-organizar/x.env.enc"}), "excluir · A organizar · x.env.enc"},
+		{ev("requested", map[string]any{"op": "delete", "vault": "a-organizar/x.env.enc"}), "excluir · Arquivos sem projeto · x.env.enc"},
 		{ev("config", map[string]any{"reauth_window_sec": float64(0)}), "nova autenticação a cada pedido"},
 		{ev("config", map[string]any{"reauth_window_sec": float64(300)}), "sem nova autenticação por 5 minutos"},
 		{ev("projects", map[string]any{"action": "join", "project_name": "pagamentos", "from_name": "novo-a"}), "novo-a juntado a pagamentos"},
@@ -226,8 +226,8 @@ func TestAuditSummaryWords(t *testing.T) {
 // CLI keeps; the home shows this text as it is.
 func TestJoinDefaultNoteCases(t *testing.T) {
 	cases := []struct{ own, lost, want string }{
-		{".env.enc", "dev.env.enc", " O arquivo padrão do projeto continua .env.enc; o dev.env.enc de novo-a deixou de ser o padrão (troque em Usar como padrão)."},
-		{"", "dev.env.enc", " O padrão do projeto passa a ser dev.env.enc, que era o de novo-a."},
+		{".env.enc", "dev.env.enc", " O ambiente padrão do projeto continua .env.enc; o dev.env.enc de novo-a deixou de ser o padrão (troque em Usar como ambiente padrão)."},
+		{"", "dev.env.enc", " O ambiente padrão do projeto passa a ser dev.env.enc, que era o de novo-a."},
 		{".env.enc", ".env.enc", ""},
 		{".env.enc", "", ""},
 	}
@@ -309,7 +309,7 @@ func TestVaultRecoveryCannotHideComputer(t *testing.T) {
 func TestExportSummaryNamesProject(t *testing.T) {
 	ev := audit.Event{Type: "requested", Fields: map[string]any{"op": "export", "file": "/c/x/.env.enc",
 		"files": []any{map[string]any{"path": "/c/x/.env.enc", "label": "loja-api · .env.enc"}}}}
-	if got := summaryOf(ev, vaultRelLabel); got != "exportar · loja-api · .env.enc" {
+	if got := summaryOf(ev, vaultRelLabel); got != "baixar uma cópia · loja-api · .env.enc" {
 		t.Errorf("resumo = %q", got)
 	}
 }

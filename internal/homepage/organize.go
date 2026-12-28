@@ -142,7 +142,7 @@ func (s *Server) setTag(host, base string) http.HandlerFunc {
 			return "", err
 		}
 		if msg == "" {
-			msg = "A tag continua a mesma."
+			msg = "O ambiente continua o mesmo."
 		}
 		return msg, nil
 	})
@@ -162,7 +162,8 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 	// (doc 06 §16.1): its files have no warning, so "Com aviso" hides them.
 	d.Organize = nil
 	for _, f := range all {
-		if organizeMatches(f, d.Query, d.Filter) {
+		// The page of a project has only its files (doc 06 §53).
+		if d.Proj == nil && organizeMatches(f, d.Query, d.Filter) {
 			d.Organize = append(d.Organize, f)
 		}
 	}

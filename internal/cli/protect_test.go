@@ -113,7 +113,7 @@ func TestOrganizeFromHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The final name and the project's name, never local/… (achados 44 e 105).
-	if msg != "dev.env.enc ligado a loja" {
+	if msg != "dev.env.enc guardado em loja" {
 		t.Fatalf("mensagem do Ligar: %q", msg)
 	}
 	dst := filepath.Join(app.VaultPath, "local", "loja", "dev.env.enc")

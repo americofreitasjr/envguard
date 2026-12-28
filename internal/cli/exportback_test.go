@@ -18,9 +18,9 @@ import (
 
 // T163 (doc 06 §29.9): Exportar on the home ends the home's operation right
 // after the download; the export page's "Voltar ao EnvGuard" is a link to the
-// home's way back; the home shows "Exportado" from the export's own result
+// home's way back; the home shows "Cópia baixada" from the export's own result
 // (the exported event), never from the address; going back without
-// exporting (here, Negar) does not show "Exportado".
+// exporting (here, Negar) does not show "Cópia baixada".
 func TestExportFromHomeEndsWithDownload(t *testing.T) {
 	tmp := t.TempDir()
 	app, _, _ := newTestApp(t, tmp)
@@ -78,11 +78,11 @@ func TestExportFromHomeEndsWithDownload(t *testing.T) {
 		return body
 	}
 
-	// Back without exporting: no "Exportado".
+	// Back without exporting: no "Cópia baixada".
 	approval := toApproval()
 	_, apCSRF := getPage(t, c, approval)
 	post(t, c, approval+"/deny", url.Values{"csrf": {apCSRF}})
-	if body := homeAfter(); strings.Contains(body, "Exportado") || !strings.Contains(body, "Negado.") {
+	if body := homeAfter(); strings.Contains(body, "Cópia baixada") || !strings.Contains(body, "Negado.") {
 		t.Fatal("voltar sem exportar mostrou Exportado ou não disse Negado")
 	}
 
@@ -109,8 +109,8 @@ func TestExportFromHomeEndsWithDownload(t *testing.T) {
 	resp.Body.Close()
 	start := time.Now()
 	body = homeAfter()
-	if time.Since(start) > 5*time.Second || !strings.Contains(body, "Exportado") || strings.Contains(body, "Operação aberta") || strings.Contains(body, "ENVGUARD_CANARY") {
-		t.Fatalf("a home não voltou livre com Exportado (%s)", time.Since(start))
+	if time.Since(start) > 5*time.Second || !strings.Contains(body, "Cópia baixada") || strings.Contains(body, "Operação aberta") || strings.Contains(body, "ENVGUARD_CANARY") {
+		t.Fatalf("a home não voltou livre com Cópia baixada (%s)", time.Since(start))
 	}
 	// The export's server is down: the link is the home's, which still answers.
 	if _, err := c.Get(page); err == nil {

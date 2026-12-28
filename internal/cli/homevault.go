@@ -644,7 +644,7 @@ func samePath(a, b string) bool {
 // e B6 do manual).
 func (a *App) vaultLabel(rel string) string {
 	if name, ok := strings.CutPrefix(rel, projects.OrganizeDir+"/"); ok && name != "" {
-		return "A organizar · " + name
+		return "Arquivos sem projeto · " + name
 	}
 	if vf, ok := a.vaultFileOf(filepath.Join(a.vaultDir(), filepath.FromSlash(rel))); ok && vf.Name != "" {
 		return vf.Name + " · " + vf.Rel

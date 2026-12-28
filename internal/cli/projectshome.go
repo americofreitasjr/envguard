@@ -455,9 +455,9 @@ func joinDefaultNote(from, own, lost string) string {
 	case lost == "" || own == lost:
 		return ""
 	case own == "":
-		return fmt.Sprintf(" O padrão do projeto passa a ser %s, que era o de %s.", lost, from)
+		return fmt.Sprintf(" O ambiente padrão do projeto passa a ser %s, que era o de %s.", lost, from)
 	}
-	return fmt.Sprintf(" O arquivo padrão do projeto continua %s; o %s de %s deixou de ser o padrão (troque em Usar como padrão).", own, lost, from)
+	return fmt.Sprintf(" O ambiente padrão do projeto continua %s; o %s de %s deixou de ser o padrão (troque em Usar como ambiente padrão).", own, lost, from)
 }
 
 func (a *App) addProjectFolder(id, dir string) (string, error) {

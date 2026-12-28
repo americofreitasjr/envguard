@@ -64,8 +64,8 @@ func runFolder(req *request.Request) string {
 var opNames = map[string]string{
 	"run":                "uso dos segredos",
 	"edit":               "edição",
-	"export":             "exportação",
-	"export_all":         "exportação",
+	"export":             "cópia dos segredos",
+	"export_all":         "cópia dos segredos",
 	"delete":             "exclusão",
 	"config":             "mudança de configuração",
 	"projects":           "registro de projetos",
@@ -298,7 +298,7 @@ func fileLabel(path string) string {
 		return visible(base)
 	}
 	if dir == "a-organizar" {
-		dir = "A organizar" // the vault's folder of files without a project
+		dir = "Arquivos sem projeto" // the vault's folder of files without a project
 	}
 	return visible(dir + " · " + base)
 }
@@ -322,7 +322,7 @@ func secondsLeft(deadline time.Time) int {
 }
 
 // homeVerbs start the "PEDIDO" line of a request that came from the home.
-var homeVerbs = map[string]string{"edit": "Editar", "export": "Exportar", "export_all": "Exportar", "delete": "Excluir", "vault-remove": "Remover do cofre"}
+var homeVerbs = map[string]string{"edit": "Editar", "export": "Baixar uma cópia de", "export_all": "Baixar uma cópia de", "delete": "Excluir", "vault-remove": "Excluir do cofre"}
 
 // requestLine is the "PEDIDO" line of a request from the home's window (doc
 // 06 §27.3): what is done, to which file, of which project ("Editar

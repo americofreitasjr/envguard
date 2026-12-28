@@ -45,7 +45,7 @@ func TestApprovePageCommandArgs(t *testing.T) {
 
 // QA 68: the title and the details name the operation in Portuguese.
 func TestApprovePageOperationName(t *testing.T) {
-	for op, want := range map[string]string{"edit": "Aprovar edição", "export": "Aprovar exportação", "run": "Aprovar uso dos segredos", "uninstall": "Aprovar desinstalação"} {
+	for op, want := range map[string]string{"edit": "Aprovar edição", "export": "Aprovar cópia dos segredos", "run": "Aprovar uso dos segredos", "uninstall": "Aprovar desinstalação"} {
 		page := renderPage(t, pageData(&request.Request{Op: op, File: "/c/a/.env.enc", Argv: []string{op, "x"}}, "x", "y"))
 		if !strings.Contains(page, "<title>EnvGuard · "+want+"</title>") {
 			t.Errorf("%s: título sem %q", op, want)
@@ -65,7 +65,7 @@ func TestApprovePageOperationName(t *testing.T) {
 func TestApprovePagePlurals(t *testing.T) {
 	one := &request.Request{Op: "export_all", Files: []request.FileRef{{Path: "/c/loja/.env.enc"}}}
 	page := renderPage(t, pageData(one, "x", "y"))
-	for _, want := range []string{"Exportar os segredos de 1 arquivo<", "os valores do arquivo acima", ">Arquivo</div>"} {
+	for _, want := range []string{"Baixar uma cópia dos segredos de 1 arquivo<", "os valores do arquivo acima", ">Arquivo</div>"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("1 arquivo: página sem %q", want)
 		}
@@ -75,7 +75,7 @@ func TestApprovePagePlurals(t *testing.T) {
 	}
 	two := &request.Request{Op: "export_all", Files: []request.FileRef{{Path: "/c/a/.env.enc"}, {Path: "/c/b/.env.enc"}}}
 	page = renderPage(t, pageData(two, "x", "y"))
-	for _, want := range []string{"Exportar os segredos de 2 arquivos", "todos os 2 arquivos acima", "Arquivos (2)"} {
+	for _, want := range []string{"Baixar uma cópia dos segredos de 2 arquivos", "todos os 2 arquivos acima", "Arquivos (2)"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("2 arquivos: página sem %q", want)
 		}
@@ -101,7 +101,7 @@ func TestApprovePageFileLabel(t *testing.T) {
 	req := &request.Request{Op: "export_all", Files: []request.FileRef{{Path: "/home/ana/cofre/local/loja-api/dev.env.enc", Tag: "dev"}}}
 	page := renderPage(t, pageData(req, "x", "y"))
 	facts, details, _ := strings.Cut(page, "<details>")
-	if !strings.Contains(facts, "loja-api · dev.env.enc · tag dev") || strings.Contains(facts, "local/loja-api") {
+	if !strings.Contains(facts, "loja-api · dev.env.enc · ambiente dev") || strings.Contains(facts, "local/loja-api") {
 		t.Errorf("lista com o caminho interno: %s", facts)
 	}
 	if !strings.Contains(details, "/home/ana/cofre/local/loja-api/dev.env.enc") {
@@ -292,11 +292,11 @@ func TestApprovePageAfterDecision(t *testing.T) {
 // T190 (doc 06 §33.1): the export of one file names the project and the file.
 func TestApproveSubjectExportOneFile(t *testing.T) {
 	req := &request.Request{Op: "export", File: "/home/ana/cofre/github.com/ana/loja-api/.env.prd.enc", Vault: "github.com/ana/loja-api/.env.prd.enc", Project: "loja-api", Tag: "prd"}
-	if s := subject(req); s != "Exportar os segredos de loja-api · .env.prd" {
+	if s := subject(req); s != "Baixar uma cópia dos segredos de loja-api · .env.prd" {
 		t.Errorf("assunto = %q", s)
 	}
-	req = &request.Request{Op: "export", File: "/home/ana/cofre/a-organizar/dev.env.enc", Vault: "a-organizar/dev.env.enc", Project: "A organizar"}
-	if s := subject(req); s != "Exportar os segredos de A organizar · dev.env" {
+	req = &request.Request{Op: "export", File: "/home/ana/cofre/a-organizar/dev.env.enc", Vault: "a-organizar/dev.env.enc", Project: "Arquivos sem projeto"}
+	if s := subject(req); s != "Baixar uma cópia dos segredos de Arquivos sem projeto · dev.env" {
 		t.Errorf("assunto = %q", s)
 	}
 }

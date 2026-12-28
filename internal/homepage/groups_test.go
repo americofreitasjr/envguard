@@ -80,9 +80,9 @@ func groupServer(t *testing.T) (s *Server, loja, site, cloneA, cloneB string, ca
 	return s, loja, site, cloneA, cloneB, calls, mu
 }
 
-// T96: Projetos groups by folder of this computer; two clones show apart;
-// files without a folder here go to "Sem pasta neste computador"; open up to 3
-// files; the search filters by file.
+// T96 and T311 (doc 06 §53): one line per project of this computer; two
+// clones show apart; files without a folder here go to "Sem pasta neste
+// computador"; the page of each project has its environments.
 func TestProjectsGrouped(t *testing.T) {
 	s, loja, site, cloneA, cloneB, _, _ := groupServer(t)
 	u, stop := serve(t, s)
@@ -91,97 +91,96 @@ func TestProjectsGrouped(t *testing.T) {
 	if strings.Contains(page, canary) {
 		t.Fatal("valor na página")
 	}
-	idx := func(s string) int {
-		i := strings.Index(page, s)
-		if i < 0 {
-			t.Fatalf("página sem %q", s)
+	// One line per folder, with its path once; two clones show apart.
+	last := -1
+	for _, d := range []string{cloneA, cloneB, loja, site} {
+		if strings.Count(page, `<span class="path">`+d+`</span>`) != 1 {
+			t.Errorf("pasta %s repetida ou ausente", d)
 		}
-		return i
 	}
-	// One header per folder, with its path once.
-	if strings.Count(page, `<span class="path">`+loja+`</span>`) != 1 || strings.Count(page, `<span class="path">`+site+`</span>`) != 1 {
-		t.Error("pasta repetida ou ausente")
+	for _, name := range []string{"loja", "site", "Sem pasta neste computador"} {
+		at := strings.Index(page, `<div class="name">`+name+`</div>`)
+		if at < last {
+			t.Errorf("%s fora de ordem", name)
+		}
+		last = at
 	}
-	// T176 (doc 06 §31.1, decision 69): without a search the cards come
-	// closed, whatever the number of files.
-	lojaAt, siteAt := idx(`<span class="path">`+loja+`</span>`), idx(`<span class="path">`+site+`</span>`)
-	open := func(at int) bool {
-		start := strings.LastIndex(page[:at], `<details class="grp"`)
-		return strings.HasPrefix(page[start:], `<details class="grp" open`)
-	}
-	if open(lojaAt) || open(siteAt) {
-		t.Error("sem busca, os cartões deveriam vir recolhidos")
-	}
-	// Files ordered by tag: dev, hml, prd, then without tag.
-	seg := page[lojaAt:siteAt]
-	if lojaAt > siteAt {
-		t.Fatal("ordem das pastas")
-	}
-	d, h, p, n := strings.Index(seg, ">dev.env.enc<"), strings.Index(seg, ">hml.env.enc<"), strings.Index(seg, ">prd.env.enc<"), strings.Index(seg, ">api.env.enc<")
+	// The environments in the order dev, hml, prd, then without one.
+	line := listLine(t, page, "loja")
+	d, h, p, n := strings.Index(line, ">dev<"), strings.Index(line, ">hml<"), strings.Index(line, ">prd<"), strings.Index(line, ">sem ambiente<")
 	if !(d >= 0 && d < h && h < p && p < n) {
-		t.Errorf("ordem dos arquivos: dev %d, hml %d, prd %d, sem tag %d", d, h, p, n)
+		t.Errorf("ordem dos ambientes: dev %d, hml %d, prd %d, sem ambiente %d", d, h, p, n)
 	}
-	// The default badge and its stale warning.
-	if !strings.Contains(seg, `dev.env.enc</span><div class="tagline"><span class="tag env">dev</span> <span class="tag ok">padrão</span>`) {
-		t.Error("selo padrão ausente em dev.env.enc")
+	// The page of the project: files, the default and its stale warning.
+	proj := openProject(t, u, page, "loja")
+	if !regexp.MustCompile(`(?s)<span class="tag env">dev</span>.{0,900}dev\.env\.enc</span></div>\s*<div class="est">Ambiente padrão: `).MatchString(proj) || strings.Count(proj, "Ambiente padrão: vale") != 1 {
+		t.Error("o ambiente padrão deveria ser só o dev")
 	}
-	if !strings.Contains(page, "<code>sumiu.env.enc</code>, não existe mais") {
-		t.Error("aviso do padrão inexistente ausente")
+	if strings.Contains(proj, "SITE_KEY") || strings.Contains(proj, canary) {
+		t.Error("a página do projeto mostra outro projeto, ou um valor")
 	}
-	// Two clones: two groups, each with the vault file.
-	if !strings.Contains(page, `<span class="path">`+cloneA+`</span>`) || !strings.Contains(page, `<span class="path">`+cloneB+`</span>`) {
-		t.Error("os dois clones deveriam aparecer separados")
+	if proj := openProject(t, u, page, "site"); !strings.Contains(proj, "<code>sumiu.env.enc</code>, não existe mais") {
+		t.Error("aviso do ambiente padrão inexistente ausente")
 	}
-	// The count is of files: the vault file under the two clones counts once.
-	// (9 rows: 8 files, one of them under both clones.)
-	if !strings.Contains(page, ">8</span> de 8 arquivos.") {
-		t.Errorf("contagem de arquivos: %q", regexp.MustCompile(`\d+</span> de \d+ arquivos?\.`).FindString(page))
-	}
-	// Vault file without a folder: last group, with Escolher a pasta.
-	none := idx("Sem pasta neste computador")
-	if none < lojaAt || none < siteAt || !strings.Contains(page[none:], `entrada=local%2fantigo#ligar">Escolher a pasta`) {
-		t.Error("grupo Sem pasta neste computador fora do lugar ou sem Escolher a pasta")
+	// Vault files without a folder here: Escolher a pasta.
+	if proj := openProject(t, u, page, "Sem pasta neste computador"); !strings.Contains(proj, `&amp;entrada=local%2fantigo#ligar">Escolher a pasta`) {
+		t.Error("arquivo sem pasta aqui sem Escolher a pasta")
 	}
 
-	// "Com aviso" also filters by file.
+	// "Com aviso" shows the projects with something to solve.
 	_ = os.WriteFile(filepath.Join(loja, "hml.env"), []byte("K=1\n"), 0o600)
 	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(page, ">hml.env.enc<") || strings.Contains(page, ">prd.env.enc<") || strings.Contains(page, `<span class="path">`+site+`</span>`) {
-		t.Error("Com aviso deveria mostrar só o arquivo com aviso")
+	if !strings.Contains(page, ">loja</div>") || strings.Contains(page, `<span class="path">`+cloneA+`</span>`) {
+		t.Error("Com aviso deveria mostrar só os projetos com aviso")
 	}
 
-	// Search by file: the folder shows only the matching file.
+	// The search by variable leaves only the environment that has it.
 	page, _ = do(t, http.MethodGet, u+"/projetos?q=K_PRD", http.StatusOK)
-	if !strings.Contains(page, ">prd.env.enc<") || strings.Contains(page, ">dev.env.enc<") || strings.Contains(page, `<span class="path">`+site+`</span>`) {
-		t.Error("a busca deveria mostrar só o arquivo que combina")
-	}
-	if !regexp.MustCompile(`>1</span> de \d+ arquivos\.`).MatchString(page) {
-		t.Error("a busca deveria contar 1 arquivo")
-	}
-	// During a search the cards that match come open.
-	if at := strings.Index(page, `<span class="path">`+loja+`</span>`); at < 0 || !open2(page, at) {
-		t.Error("durante a busca, o cartão que bate deveria vir aberto")
+	if line := listLine(t, page, "loja"); !strings.Contains(line, ">prd<") || strings.Contains(line, ">dev<") || strings.Contains(page, `<span class="path">`+site+`</span>`) {
+		t.Error("a busca deveria mostrar só o ambiente que combina")
 	}
 }
 
-// open2 says whether the card around position at of page comes open.
-func open2(page string, at int) bool {
-	start := strings.LastIndex(page[:at], `<details class="grp"`)
-	return start >= 0 && strings.HasPrefix(page[start:], `<details class="grp" open`)
+// listLine is the line of the project name in the list of Projetos.
+func listLine(t *testing.T, page, name string) string {
+	t.Helper()
+	at := strings.Index(page, `<div class="name">`+name+`</div>`)
+	if at < 0 {
+		t.Fatalf("a lista não tem %q", name)
+	}
+	start := strings.LastIndex(page[:at], `<div class="li"`)
+	end := strings.Index(page[at:], `aria-label="Abrir `)
+	if start < 0 || end < 0 {
+		t.Fatalf("a linha de %q não tem Abrir", name)
+	}
+	return page[start : at+end]
 }
 
-// T97/T99 (page): Usar como padrão changes the default without approval; a
+// openProject follows Abrir of the project name in the list.
+func openProject(t *testing.T, u, page, name string) string {
+	t.Helper()
+	m := regexp.MustCompile(`href="([^"]+)" aria-label="Abrir ` + regexp.QuoteMeta(name) + `"`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatalf("a lista não tem Abrir de %q", name)
+	}
+	p, _ := url.Parse(u)
+	body, _ := do(t, http.MethodGet, p.Scheme+"://"+p.Host+strings.ReplaceAll(m[1], "&amp;", "&"), http.StatusOK)
+	return body
+}
+
+// T97/T99 (page): Usar como ambiente padrão changes the default without approval; a
 // folder and file outside the index is refused.
 func TestProjectsSetDefault(t *testing.T) {
 	s, loja, _, _, _, calls, mu := groupServer(t)
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	page = openProject(t, u, page, "loja")
 	csrf := csrfRe.FindStringSubmatch(page)[1]
 	prd := filepath.Join(loja, "prd.env.enc")
 	pu, _ := url.Parse(u)
-	if !strings.Contains(page, `formaction="`+pu.Path+`/padrao" name="padrao" value="`+loja+"&#10;"+prd+`"`) {
-		t.Fatal("botão Usar como padrão ausente")
+	if !strings.Contains(page, `formaction="`+pu.Path+`/padrao?projeto=`+strings.ReplaceAll(url.QueryEscape(loja), "%5C", "%5C")+`" name="padrao" value="`+loja+"&#10;"+prd+`"`) {
+		t.Fatal("botão Usar como ambiente padrão ausente")
 	}
 	post := func(v string) (int, string) {
 		req, _ := http.NewRequest(http.MethodPost, u+"/padrao", strings.NewReader(url.Values{"csrf": {csrf}, "padrao": {v}}.Encode()))

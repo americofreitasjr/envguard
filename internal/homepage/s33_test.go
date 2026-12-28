@@ -59,9 +59,11 @@ func TestExportLinksMarkFileOrProject(t *testing.T) {
 	if strings.Contains(page, `class="modal open" id="exportar"`) {
 		t.Error("o modal abriu sem pedir")
 	}
-	rowLink := `href="` + pathOf(u) + `/projetos?exportar=` + strings.NewReplacer("/", "%2f", `\`, "%5c", ":", "%3a").Replace(prd) + `#exportar">Exportar…</a>`
+	esc := strings.NewReplacer("/", "%2f", `\`, "%5c", ":", "%3a")
+	rowLink := `href="` + pathOf(u) + `/projetos?projeto=` + esc.Replace(filepath.Dir(prd)) + `&amp;exportar=` + esc.Replace(prd) + `#exportar">Baixar uma cópia</a>`
+	page = openProject(t, u, page, "api-pagamentos")
 	if !strings.Contains(page, rowLink) {
-		t.Fatalf("linha sem Exportar…: %s", rowLink)
+		t.Fatalf("ambiente sem Baixar uma cópia: %s", rowLink)
 	}
 
 	page, _ = do(t, http.MethodGet, u+"/projetos?exportar="+prd, http.StatusOK)
@@ -73,7 +75,8 @@ func TestExportLinksMarkFileOrProject(t *testing.T) {
 		t.Error("Exportar… da linha não abre o modal")
 	}
 
-	m := regexp.MustCompile(`projetos\?exportar_projeto=([^"#]+)#exportar`).FindAllStringSubmatch(page, -1)
+	page = openProject(t, u, page, "api-pagamentos")
+	m := regexp.MustCompile(`&amp;exportar_projeto=([^"#]+)#exportar`).FindAllStringSubmatch(page, -1)
 	var key string
 	for _, x := range m {
 		if strings.Contains(x[1], "api-pagamentos") {
@@ -187,10 +190,10 @@ func TestUploadTakesExportedFile(t *testing.T) {
 
 	zipped := zipOf(t, part{"Loja/.env.prd", "API_KEY=" + canary + "z1\n"}, part{"A organizar/dev.env", "DB=" + canary + "z2\n"})
 	code, page := send(field{name: "senha", body: pass}, field{name: "arquivo", file: "envguard-export-20261220-1010.zip.age", body: sealed(t, pass, 10, zipped)})
-	if code != http.StatusOK || !strings.Contains(page, "Conferir: tag e projeto") {
+	if code != http.StatusOK || !strings.Contains(page, "Conferir: ambiente e projeto") {
 		t.Fatalf("zip exportado = %d", code)
 	}
-	if !strings.Contains(page, "na exportação: Loja") || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>Loja</option>`) {
+	if !strings.Contains(page, "na cópia: Loja") || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>Loja</option>`) {
 		t.Error("a primeira pasta do zip não vem como sugestão de projeto")
 	}
 	f.mu.Lock()
@@ -200,7 +203,7 @@ func TestUploadTakesExportedFile(t *testing.T) {
 	f.mu.Unlock()
 
 	code, page = send(field{name: "senha", body: pass}, field{name: "arquivo", file: "loja-api.env.hml.age", body: sealed(t, pass, 10, []byte("K="+canary+"s1\n"))})
-	if code != http.StatusOK || !strings.Contains(page, "na exportação: loja-api") {
+	if code != http.StatusOK || !strings.Contains(page, "na cópia: loja-api") {
 		t.Fatalf("um arquivo exportado = %d", code)
 	}
 	f.mu.Lock()
@@ -222,7 +225,7 @@ func TestUploadTakesExportedFile(t *testing.T) {
 		}
 	}
 	one := sealed(t, pass, 10, []byte("K="+canary+"\n"))
-	wrong := "Senha errada, ou o arquivo não é uma exportação do EnvGuard."
+	wrong := "Senha errada, ou o arquivo não é uma cópia baixada do EnvGuard."
 	refused("senha errada", wrong, field{name: "senha", body: pass + "x"}, field{name: "arquivo", file: "a.env.age", body: one})
 	refused("sem senha", "escreva a senha", field{name: "arquivo", file: "a.env.age", body: one})
 	refused("fator de custo acima do limite", wrong, field{name: "senha", body: pass}, field{name: "arquivo", file: "a.env.age", body: sealed(t, pass, 13, []byte("K="+canary+"\n"))})

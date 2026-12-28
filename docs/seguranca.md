@@ -15,7 +15,7 @@ O EnvGuard não tenta impedir o agente de usar os segredos. Barreiras que só at
 | Agente que lê o `.env` por erro | Agente que extrai deliberadamente a chave local (fica para a evolução com KMS ou hardware) |
 | Agente manipulado por prompt injection que tenta rodar comandos com os segredos | O que o processo autorizado faz com os segredos depois de recebê-los |
 | Segredos em texto puro no Git, na nuvem, em logs ou arquivos temporários | Leitura do ambiente de um processo em execução pelo mesmo usuário |
-| Exportação sem você ver: cada uma pede o código ou o login e fica na auditoria | A cópia em texto puro que você exportar, depois de baixada |
+| Baixar uma cópia sem você ver: cada uma pede o código ou o login e fica na auditoria | A cópia em texto puro, depois de baixada |
 | Reaproveitar uma aprovação para outra operação | Código do projeto alterado para vazar segredos no próximo `run` aprovado |
 | Atualização adulterada: o binário novo só é aceito com a assinatura do EnvGuard | Quem tiver a chave de assinatura dos releases |
 

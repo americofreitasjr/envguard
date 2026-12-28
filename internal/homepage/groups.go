@@ -26,9 +26,8 @@ type FolderDefault struct {
 type group struct {
 	Dir      string // "" for "Sem pasta neste computador"
 	Name     string
-	Tags     []string // summary: dev, hml, stg, prd, others, "sem tag"
+	Tags     []string // summary: dev, hml, stg, prd, others, "sem ambiente"
 	Rows     []row
-	Open     bool   // set by the page: during a search or a filter, or one project (doc 06 §31.1)
 	Stale    string // marked default that no longer exists
 	NoFolder bool
 	// Project is the project of the registry this group shows (doc 06 §24.6);
@@ -37,8 +36,8 @@ type group struct {
 	// Plain: the plain .env files left in the project's folders here
 	// (doc 06 §31.7); nil when none.
 	Plain *forgotten
-	// Hidden: during a search or a filter, a card with nothing to show.
-	Hidden bool
+	// shown is the state in the list when the search left out some rows.
+	shown *groupState
 }
 
 // tagRank orders tags: the known environments first, then the others in
@@ -194,7 +193,7 @@ func (s *Server) buildGroups(rows []row) []group {
 		}
 		sort.SliceStable(g.Tags, func(a, b int) bool { return tagLess(g.Tags[a], g.Tags[b]) })
 		if untagged {
-			g.Tags = append(g.Tags, "sem tag")
+			g.Tags = append(g.Tags, "sem ambiente")
 		}
 	}
 	return out
@@ -297,48 +296,4 @@ func (s *Server) setDefault(host, base string) http.HandlerFunc {
 		}
 		return s.SetDefault(dir, filepath.Base(file))
 	})
-}
-
-// showGroups decides which cards the Projetos page shows and which come open
-// (doc 06 §31.1, decision 69): closed by default; open during a search or a
-// filter, or when there is one project only. During a search or a filter, a
-// card without lines is hidden, unless the search finds its name (given in
-// Renomear) or "Com aviso" finds a .env left in its folder (§31.7).
-func showGroups(gs []group, query, filter string) int {
-	q := strings.ToLower(query)
-	searching := query != "" || filter != ""
-	visible := 0
-	for i := range gs {
-		g := &gs[i]
-		if searching && len(g.Rows) == 0 {
-			named := q != "" && g.Project != nil && strings.Contains(strings.ToLower(g.Project.Name), q)
-			show := named && filter == ""
-			if g.Plain != nil && filter == "aviso" && (q == "" || named) {
-				show = true
-			}
-			g.Hidden = !show
-		}
-		if !g.Hidden {
-			visible++
-		}
-	}
-	for i := range gs {
-		gs[i].Open = searching || visible == 1
-	}
-	return visible
-}
-
-// regNameMatches says whether the row belongs to a project of the registry
-// whose name has q (doc 06 §31.1).
-func regNameMatches(ps []RegProject, rw row, q string) bool {
-	id := projectOf(ps, rw)
-	if id == "" {
-		return false
-	}
-	for _, p := range ps {
-		if p.ID == id {
-			return strings.Contains(strings.ToLower(p.Name), strings.ToLower(q))
-		}
-	}
-	return false
 }

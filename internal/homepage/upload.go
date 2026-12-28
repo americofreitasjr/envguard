@@ -235,7 +235,7 @@ func (s *Server) dropAll() {
 	}
 }
 
-var errUploadGone = errors.New("esta tela expirou depois de 10 minutos ou já foi concluída. Os arquivos enviados estão em A organizar")
+var errUploadGone = errors.New("esta tela expirou depois de 10 minutos ou já foi concluída. Os arquivos enviados estão no cofre, em arquivos sem projeto")
 
 // receive reads the files of the "Enviar arquivos" form.
 func (s *Server) receive(host, base string) http.HandlerFunc {
@@ -337,7 +337,7 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 				if err != nil {
 					fail(fmt.Sprintf("o envio de %s foi interrompido", name))
 				} else if isAgeFile(data) {
-					fail(fmt.Sprintf("%s passa do limite de uma exportação: %d arquivos de até %d KB", name, maxUploadFiles, maxUploadSize>>10))
+					fail(fmt.Sprintf("%s passa do limite de uma cópia baixada: %d arquivos de até %d KB", name, maxUploadFiles, maxUploadSize>>10))
 				} else {
 					fail(fmt.Sprintf("%s tem mais de %d KB; um .env costuma ter poucos KB", name, maxUploadSize>>10))
 				}
@@ -408,7 +408,7 @@ func (s *Server) receive(host, base string) http.HandlerFunc {
 			p.originals = append(p.originals, exported...)
 		}
 		s.mu.Unlock()
-		http.Redirect(w, r, base+"/projetos?envio="+id+"#enviar-destino", http.StatusSeeOther)
+		http.Redirect(w, r, base+"/projetos?envio="+id+withProject(r)+"#enviar-destino", http.StatusSeeOther)
 	}
 }
 
@@ -433,7 +433,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		return "", nil
 	}
 	if r.PostFormValue("acao") == "deixar" {
-		return "Os arquivos ficaram em A organizar, cifrados. Ligue cada um ao projeto quando quiser.", nil
+		return "Os arquivos ficaram no cofre, cifrados e sem projeto. Escolha o projeto de cada um quando quiser.", nil
 	}
 	bad := false
 	for i, f := range p.files {
@@ -496,12 +496,12 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		dir := f.Dir
 		if f.Project != "" {
 			if dir = s.projectFolderHere(f.Project); dir == "" {
-				f.DirErr, bad = "para ser o padrão, o projeto precisa de uma pasta neste computador", true
+				f.DirErr, bad = "para ser o ambiente padrão, o projeto precisa de uma pasta neste computador", true
 				continue
 			}
 		}
 		if dir == "" {
-			f.DirErr, bad = "para ser o padrão, escolha o projeto", true
+			f.DirErr, bad = "para ser o ambiente padrão, escolha o projeto", true
 			continue
 		}
 		// The default is the project's (doc 06 §24.5; achado 103): one per
@@ -514,7 +514,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			}
 		}
 		if other, ok := marked[key]; ok {
-			f.DirErr, bad = "só um padrão por "+unit+" (já marcado: "+other+")", true
+			f.DirErr, bad = "só um ambiente padrão por "+unit+" (já marcado: "+other+")", true
 			continue
 		}
 		marked[key] = f.Name
@@ -540,7 +540,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			}
 			_, err := s.OrganizeLink(f.Rel, f.Project, f.Dir, name, f.Tag, false)
 			if err == nil {
-				p.done = append(p.done, fmt.Sprintf("✓ %s ligado a %s", final, s.projectLabel(f.Project, f.Dir)))
+				p.done = append(p.done, fmt.Sprintf("✓ %s guardado em %s", final, s.projectLabel(f.Project, f.Dir)))
 				p.ok++
 				dir := f.Dir
 				if f.Project != "" {
@@ -556,9 +556,9 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 						what = "do projeto"
 					}
 					if _, err := s.SetDefault(dir, final); err != nil {
-						p.done = append(p.done, fmt.Sprintf("  %s não virou o padrão: %v", final, err))
+						p.done = append(p.done, fmt.Sprintf("  %s não virou o ambiente padrão: %v", final, err))
 					} else {
-						p.done = append(p.done, fmt.Sprintf("  %s é o padrão %s", final, what))
+						p.done = append(p.done, fmt.Sprintf("  %s é o ambiente padrão %s", final, what))
 						run = "envguard run -- <comando>"
 					}
 				}
@@ -572,15 +572,15 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			}
 			var c *NameConflict
 			if errors.As(err, &c) {
-				err = fmt.Errorf("%s; escolha em Ligar a um projeto", c.Error())
+				err = fmt.Errorf("%s; resolva em Escolher o projeto", c.Error())
 			}
-			p.done = append(p.done, fmt.Sprintf("• %s ficou em A organizar: %v", f.Name, err))
+			p.done = append(p.done, fmt.Sprintf("• %s ficou sem projeto: %v", f.Name, err))
 		} else {
-			p.done = append(p.done, fmt.Sprintf("• %s ficou em A organizar", f.Name))
+			p.done = append(p.done, fmt.Sprintf("• %s ficou sem projeto", f.Name))
 		}
 		p.left++
 		if _, err := s.OrganizeTag(f.Rel, f.Tag); err != nil {
-			p.done = append(p.done, fmt.Sprintf("  a tag de %s não mudou: %v", f.Name, err))
+			p.done = append(p.done, fmt.Sprintf("  o ambiente de %s não mudou: %v", f.Name, err))
 		}
 	}
 	if p.done == nil {
@@ -762,7 +762,7 @@ func (s *Server) destinationsW(w http.ResponseWriter, r *http.Request) (string, 
 	s.keepLines(p, r)
 	p.files[line].New, p.files[line].Project = true, ""
 	s.put(p)
-	http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "/enviar/destino")+"/projetos?escolher=envio&envio="+id+"&linha="+strconv.Itoa(line)+"#seletor", http.StatusSeeOther)
+	http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "/enviar/destino")+"/projetos?escolher=envio&envio="+id+"&linha="+strconv.Itoa(line)+withProject(r)+"#seletor", http.StatusSeeOther)
 	return "", errAnswered
 }
 

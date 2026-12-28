@@ -295,7 +295,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			s.render(w, base, err.Error(), http.StatusConflict)
 			return
 		}
-		s.renderInfo(w, base, "A aprovação da exportação abriu numa nova janela. Aprovar a edição não aprova a exportação: ela pede autenticação de novo.")
+		s.renderInfo(w, base, "A aprovação para baixar a cópia abriu numa nova janela. Aprovar a edição não aprova a cópia: ela pede autenticação de novo.")
 	}))
 	mount("/save", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {

@@ -96,9 +96,9 @@ var typeLabels = map[string]string{
 	"recovery_created": "recuperação criada",
 	"reencrypted":      "acesso alterado",
 	"deleted":          "excluído",
-	"exported":         "exportado",
+	"exported":         "cópia baixada",
 	"organize":         "organizado",
-	"tag":              "tag trocada",
+	"tag":              "ambiente trocado",
 	"rename":           "renomeado",
 	"vault":            "cofre",
 	"projects":         "projetos",
@@ -125,7 +125,7 @@ var fieldLabels = map[string]string{
 	"pulled": "trazido", "pushed": "enviado", "reason": "motivo", "reauth_window_sec": "intervalo sem novo código (s)",
 	"recipient": "chave", "recipients": "chaves", "recovery": "recuperação", "removed": "removidas",
 	"replaced": "substituídas", "replaces_process": "substitui o processo", "request_hash": "hash do pedido",
-	"result": "resultado", "subject": "conta", "system_vars": "variáveis do sistema trocadas", "tag": "tag", "to": "para", "totp": "app autenticador",
+	"result": "resultado", "subject": "conta", "system_vars": "variáveis do sistema trocadas", "tag": "ambiente", "to": "para", "totp": "app autenticador",
 	"totp_step": "janela do código", "twin": "arquivo gêmeo", "var_count": "variáveis", "vars": "variáveis",
 	"vault": "no cofre", "vault_remote": "repositório do cofre", "version": "versão", "where": "onde",
 	// registro de projetos e configuração da home (achados 86 e 106)
@@ -157,10 +157,10 @@ var typeFieldLabels = map[string]map[string]string{
 
 // opLabels names the operations of a request ("op"), as the summary does.
 var opLabels = map[string]string{
-	"run": "rodar um comando", "edit": "editar", "export": "exportar", "export_all": "exportar", "delete": "excluir",
+	"run": "rodar um comando", "edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 	"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
-	"recovery-new": "trocar a chave de recuperação", "vault-remove": "remover um projeto do cofre",
+	"recovery-new": "trocar a chave de recuperação", "vault-remove": "excluir um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
 	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",
@@ -177,7 +177,7 @@ var keyValueLabels = map[string]map[string]string{
 // actionLabels names the values of the field "action" (achados 86 e 106).
 var actionLabels = map[string]string{
 	"add": "dar acesso", "remove": "remover", "sync": "sincronizar", "move": "mover para o cofre",
-	"link": "ligar pasta", "recover": "recuperar o computador", "recovery": "nova chave de recuperação",
+	"link": "escolher a pasta", "recover": "recuperar o computador", "recovery": "nova chave de recuperação",
 	"migrate": "migrar projetos", "rename": "renomear", "join": "juntar projetos", "add_folder": "pasta adicionada",
 	"remove_folder": "pasta removida", "resign": "gravar de novo",
 	"ssh_created": "chave criada", "ssh_brought": "chave trazida", "ssh_deleted": "chave excluída", "ssh_file_deleted": "arquivo da chave apagado", "ssh_server": "servidor cadastrado", "ssh_server_removed": "servidor removido",

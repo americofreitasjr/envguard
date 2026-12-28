@@ -75,7 +75,13 @@ func TestSameWindowFromHome(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b), resp.Header
 	}
-	page, csrf := getPage(t, c, home+"/projetos")
+	page, _ := getPage(t, c, home+"/projetos")
+	open := regexp.MustCompile(`href="([^"]+)" aria-label="Abrir `).FindStringSubmatch(page)
+	if open == nil {
+		t.Fatal("a lista não tem Abrir")
+	}
+	hu, _ := url.Parse(home)
+	page, csrf := getPage(t, c, "http://"+hu.Host+strings.ReplaceAll(open[1], "&amp;", "&"))
 	if !strings.Contains(page, "/editar") {
 		t.Fatal("a home não oferece Editar")
 	}

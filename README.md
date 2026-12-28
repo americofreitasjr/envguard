@@ -100,20 +100,20 @@ O EnvGuard garante que **nenhum processo recebe os segredos pelo EnvGuard sem qu
 |---|---|
 | `envguard` | Abre o EnvGuard (ou a configuração, na primeira vez) |
 | `envguard init` | Abre "Proteger um projeto" no EnvGuard, para a pasta atual |
-| `envguard run [tag] -- <cmd>` | Pede aprovação e roda o comando com os segredos (do arquivo com a tag, como `dev`; sem tag, do arquivo marcado como padrão da pasta em Projetos, senão do `.env.enc`) |
-| `envguard edit [tag]` | Editor visual dos valores, após aprovação |
+| `envguard run [ambiente] -- <cmd>` | Pede aprovação e roda o comando com os segredos (do ambiente dito, como `dev`; sem dizer, do ambiente padrão do projeto, senão do `.env.enc`) |
+| `envguard edit [ambiente]` | Editor visual dos valores, após aprovação |
 | `envguard ssh [servidor] [-- <cmd>]` | Conecta num servidor com uma chave SSH do cofre, depois da sua aprovação; sem servidor, lista os cadastrados |
 
 `eg` é um atalho de `envguard`, criado pelo instalador quando o nome está livre.
 | `envguard check` / `hook` | Usados pelo git (pre-commit) e pela CI |
 
-O resto (cofre, outros computadores, recuperação, auditoria, exportação, atualização, desinstalação) fica no EnvGuard.
+O resto (cofre, outros computadores, recuperação, auditoria, cópia dos segredos, atualização, desinstalação) fica no EnvGuard.
 
 ## Documentação
 
 | Documento | Para quem |
 |---|---|
-| [Guia de uso](docs/uso.md) | Dia a dia: o app, cofre, outro computador, exportação, recuperação |
+| [Guia de uso](docs/uso.md) | Dia a dia: o app, cofre, outro computador, cópia dos segredos, recuperação |
 | [Manual funcional](docs/manual/README.md) | Cada tela e cada caso de uso, com imagens |
 | [Instalação e desinstalação](docs/instalacao.md) | Instalação manual, versões de teste, código-fonte, cliente OAuth próprio |
 | [Segurança](docs/seguranca.md) | O que o EnvGuard garante e os ataques que funcionam de propósito |

@@ -143,12 +143,12 @@ func (a *App) organizeSource(rel string) (string, *envfile.File, error) {
 	rel = path.Clean(strings.ReplaceAll(rel, `\`, "/"))
 	dirPart, name := path.Split(rel)
 	if dirPart != projects.OrganizeDir+"/" || validFileName(name) != nil {
-		return "", nil, errors.New("este arquivo não está em A organizar")
+		return "", nil, errors.New("este arquivo já tem projeto ou não existe mais")
 	}
 	file := filepath.Join(a.vaultDir(), filepath.FromSlash(rel))
 	enc, _, err := readEnc(file)
 	if err != nil {
-		return "", nil, fmt.Errorf("%s não está mais em A organizar", name)
+		return "", nil, fmt.Errorf("%s já tem projeto ou não existe mais", name)
 	}
 	return file, enc, nil
 }
@@ -162,10 +162,10 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 	}
 	entry := vault.LocalEntry(filepath.Base(vt.ProjectDir))
 	if entry == "" {
-		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; ligue a pasta pelo Cofre")
+		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; escolha a pasta em Segredos → Projetos")
 	}
 	if f := a.localEntryTaken(entry, vt.ProjectDir); f != "" {
-		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, ligado a %s", filepath.Base(vt.ProjectDir), f)
+		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, na pasta %s", filepath.Base(vt.ProjectDir), f)
 	}
 	rel := projects.RelPath(vt.ProjectDir, projectFile)
 	vt.Path = (&vault.Repo{Dir: a.vaultDir()}).Path(entry, rel)
@@ -239,7 +239,7 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 		}
 	}
 	if other := a.tagOwnerIn(vt, dir, tag, name); other != "" {
-		return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, other)
+		return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, other)
 	}
 	out := enc
 	merged := false
@@ -267,7 +267,7 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 		return "", fmt.Errorf("erro ao gravar no cofre: %v", err)
 	}
 	if err := os.Remove(src); err != nil {
-		return "", fmt.Errorf("o arquivo foi copiado, mas não saiu de A organizar: %v", err)
+		return "", fmt.Errorf("o arquivo foi copiado, mas continua também sem projeto: %v", err)
 	}
 	if newLink != "" {
 		_, _ = a.registerFolder(dev, newLink, vt.ProjectDir, "")
@@ -293,7 +293,7 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	if merged {
 		return fmt.Sprintf("%s juntado em %s de %s", filepath.Base(src), name, pname), nil
 	}
-	return fmt.Sprintf("%s ligado a %s", name, pname), nil
+	return fmt.Sprintf("%s guardado em %s", name, pname), nil
 }
 
 // mergeCounts says how many variables of src are new in dst and how many
@@ -386,12 +386,12 @@ func (a *App) setTag(file, tag string) (string, error) {
 				continue
 			}
 			if f, _, err := readEnc(filepath.Join(filepath.Dir(file), n)); err == nil && f.Tag() == tag {
-				return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, n)
+				return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, n)
 			}
 		}
 		if !inVault {
 			if other := a.tagOwner(filepath.Dir(file), tag, name); other != "" {
-				return "", fmt.Errorf("a tag %s já é de %s neste projeto; escolha outra tag", tag, other)
+				return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, other)
 			}
 		}
 	}
@@ -414,9 +414,9 @@ func (a *App) setTag(file, tag string) (string, error) {
 		a.captured(func(sub *App) int { sub.commitVault(dev, "tag", file); return 0 })
 	}
 	if tag == "" {
-		return name + " ficou sem tag", nil
+		return name + " ficou sem ambiente", nil
 	}
-	return fmt.Sprintf("%s agora tem a tag %s", name, tag), nil
+	return fmt.Sprintf("%s agora é o ambiente %s", name, tag), nil
 }
 
 // tagOwnerIn is tagOwner for a project that may have no folder here: then the

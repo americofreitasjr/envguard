@@ -24,8 +24,8 @@ func postValues(t *testing.T, u string, form url.Values) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
-// T96 with the registry (doc 06 §24.6): one block per project with its
-// folders, this machine's first; files of the project's entry under it.
+// T96 with the registry (doc 06 §24.6): one line per project; its page has
+// the files, and Pastas e computadores the folders.
 func TestProjectsByRegistry(t *testing.T) {
 	s, _, _, cloneA, cloneB, _, _ := groupServer(t)
 	var mu sync.Mutex
@@ -46,20 +46,19 @@ func TestProjectsByRegistry(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	at := strings.Index(page, `<span class="name">Aplicativo</span>`)
-	if at < 0 {
-		t.Fatal("bloco do projeto ausente")
-	}
-	end := strings.Index(page[at:], "</details>") + at
-	block := page[at:end]
-	for _, want := range []string{"2 pastas em 2 computadores", "DEV · Windows", cloneA, "Notebook", "este computador", "Adicionar pasta deste computador", ">dev.env.enc<", `<span class="tag ok">padrão</span>`} {
-		if !strings.Contains(block, want) {
-			t.Errorf("bloco sem %q", want)
+	proj := openProject(t, u, page, "Aplicativo")
+	for _, want := range []string{"DEV · Windows", cloneA, "Notebook", "/home/ana/src/app", "este computador", "Adicionar pasta", ">dev.env.enc<", "Ambiente padrão: vale"} {
+		if !strings.Contains(proj, want) {
+			t.Errorf("página do projeto sem %q", want)
 		}
 	}
-	// The vault file appears once, under the project, not under each clone.
-	if strings.Count(page, ">dev.env.enc<") != 2 || strings.Contains(page, `<span class="path">`+cloneB+`</span>`) {
-		t.Error("o arquivo do projeto apareceu fora do bloco")
+	// Tirar da lista only for the folders of this computer.
+	if strings.Count(proj, ">Tirar da lista</button>") != 1 {
+		t.Error("Tirar da lista deveria aparecer só na pasta deste computador")
+	}
+	// The vault file appears under the project, not under each clone.
+	if strings.Contains(page, `<span class="path">`+cloneB+`</span>`) || strings.Count(proj, ">dev.env.enc<") != 1 {
+		t.Error("o arquivo do projeto apareceu fora dele")
 	}
 	if !strings.Contains(page, `href="#migrar"`) || !strings.Contains(page, `id="migrar"`) {
 		t.Error("aviso da migração ausente")

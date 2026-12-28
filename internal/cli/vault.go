@@ -880,11 +880,11 @@ func (a *App) vaultLink(args []string) int {
 	}
 	before := a.loadLinks()[entry]
 	if other, f := a.loadLinks().EntryFor(abs); other != "" && other != entry && f == abs {
-		fmt.Fprintf(stderr, "erro: %s já está ligada a %s\n", abs, other)
+		fmt.Fprintf(stderr, "erro: %s já é a pasta de %s\n", abs, other)
 		return 1
 	}
 	if lk := a.regFind(abs); lk.Project != nil && lk.Project.Entry != entry && samePath(lk.Folder, abs) {
-		fmt.Fprintf(stderr, "erro: %s já está ligada a %s\n", abs, lk.Project.Entry)
+		fmt.Fprintf(stderr, "erro: %s já é a pasta de %s\n", abs, lk.Project.Entry)
 		return 1
 	}
 	if _, err := a.registerFolder(nil, entry, abs, ""); err != nil {
@@ -892,7 +892,7 @@ func (a *App) vaultLink(args []string) int {
 		return 1
 	}
 	_ = audit.Open(a.auditPath()).Append("vault", "", map[string]any{"action": "link", "entry": entry, "folder": abs, "previous_folder": before})
-	fmt.Fprintf(out, "Ligado: %s → %s\n", a.projectLabel(abs), abs)
+	fmt.Fprintf(out, "Pasta escolhida: %s → %s\n", a.projectLabel(abs), abs)
 	if _, err := os.Stat(filepath.Join(a.vaultDir(), filepath.FromSlash(entry))); err != nil {
 		fmt.Fprintln(out, "aviso: essa entrada ainda não tem arquivos no cofre.")
 	}

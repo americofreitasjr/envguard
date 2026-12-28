@@ -27,7 +27,7 @@ func (a *App) deleteInfo(file string) (where, warn string) {
 	repo := &vault.Repo{Dir: a.vaultDir()}
 	if rel, ok := repo.Contains(file); ok {
 		if strings.HasPrefix(rel, projects.OrganizeDir+"/") {
-			return "no cofre (A organizar)", ""
+			return "no cofre, sem projeto", ""
 		}
 		return "no cofre", ""
 	}

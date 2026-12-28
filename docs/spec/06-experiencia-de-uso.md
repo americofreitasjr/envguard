@@ -2744,7 +2744,7 @@ O endereço, o app no celular e as telas não mudam.
 
 ## 53. Projetos: uma lista para escolher e uma página por projeto (issue #47)
 
-> Status: **proposta de 27/12/2026**, aguardando o autor. Revisa a apresentação dos §15, §16, §22, §24 e §31. Figma: página "#47 · Projetos: uma lista para escolher e uma página por projeto".
+> Status: **aprovado e implementado em 28/12/2026**, decisão 122. Revisa a apresentação dos §15, §16, §22, §24 e §31. Figma: página "#47 · Projetos: uma lista para escolher e uma página por projeto".
 
 **O problema.** Problemas 29 a 34 do `docs/atritos.md`: um projeto com 3 arquivos mostra 24 ações quase iguais, a tela não diz como usar o projeto, e um projeto com `.env` sem proteção parece normal na lista.
 
@@ -2816,4 +2816,13 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 **Testes propostos:** T311 (a lista mostra, em cada linha, o estado mais grave e o botão que resolve), T312 (toda ação da tabela acima continua ao alcance, com a mesma aprovação), T313 (a página do projeto mostra o comando certo com e sem ambiente padrão e sem pasta; concluir ou cancelar uma ação volta para ela), T314 (as palavras antigas não aparecem nas telas nem nas mensagens), T315 (menus pelo teclado; nenhum valor na página).
 
-**Decisão pedida ao autor:** 122. Projetos em lista e página por projeto, com as palavras acima.
+**Decisão do autor (28/12/2026):** 122. Projetos em lista e página por projeto, com as palavras acima.
+
+**Notas de implementação.**
+- `internal/homepage/projectpage.go`: o endereço é `?projeto=` com o identificador do projeto, a pasta (projeto fora da lista do cofre) ou `sem-pasta`. Ele vai em todo formulário e link da página, e a resposta volta para ela; um projeto que não existe mais leva à lista.
+- **Menus:** `<details>`, que abre sem script; `internal/webui/js/47-menu.js` fecha com Esc e com clique fora. No fim da página, a lista do menu rola para a vista.
+- **Escolher as pastas de vários projetos** não abre mais sozinho depois de procurar uma pasta: o resultado traz o link.
+- Um `.env.local` (ou outro nome) sem proteção tem a sua frase na lista, com **Adicionar ambiente**, porque Proteger só pega o `.env`.
+- As cópias baixadas em zip usam a pasta `Arquivos sem projeto`; as antigas, com `A organizar`, continuam aceitas no envio.
+- **Continuam iguais:** os comandos, os nomes de campos da auditoria e do cofre, e a página do celular.
+- **Falta:** teste do autor na janela real.

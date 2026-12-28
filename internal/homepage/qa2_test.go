@@ -222,15 +222,15 @@ func TestHomeOrganizeOnStart(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u, http.StatusOK)
-	if !strings.Contains(body, "2 arquivos em A organizar") || !strings.Contains(body, "/projetos#org-t") {
+	if !strings.Contains(body, "2 arquivos sem projeto") || !strings.Contains(body, "/projetos#org-t") {
 		t.Fatal("Início sem os arquivos de A organizar")
 	}
 	s.Organize = func() []OrganizeFile { return []OrganizeFile{{Rel: "a-organizar/dev.env.enc", Name: "dev.env.enc"}} }
-	if body, _ := do(t, http.MethodGet, u, http.StatusOK); !strings.Contains(body, "1 arquivo em A organizar") {
+	if body, _ := do(t, http.MethodGet, u, http.StatusOK); !strings.Contains(body, "1 arquivo sem projeto") {
 		t.Fatal("singular")
 	}
 	s.Organize = func() []OrganizeFile { return nil }
-	if body, _ := do(t, http.MethodGet, u, http.StatusOK); strings.Contains(body, "em A organizar") {
+	if body, _ := do(t, http.MethodGet, u, http.StatusOK); strings.Contains(body, "sem projeto") {
 		t.Fatal("A organizar vazio apareceu no Início")
 	}
 }
@@ -286,12 +286,12 @@ func TestHomeProjectNames(t *testing.T) {
 	// Remover do cofre is on Projetos, by the project's name (doc 06 §32.1).
 	base := s.Status
 	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
-	for entry, want := range map[string]string{"local/loja-api": "Remover Loja API do cofre", "local/relatorios": "Remover relatorios do cofre", "github.com/ana/site": "Remover site do cofre"} {
+	for entry, want := range map[string]string{"local/loja-api": "Excluir o projeto Loja API do cofre", "local/relatorios": "Excluir o projeto relatorios do cofre", "github.com/ana/site": "Excluir o projeto site do cofre"} {
 		page, _ := do(t, http.MethodGet, u+"/projetos?remover="+url.QueryEscape(entry), http.StatusOK)
 		if !strings.Contains(page, want) {
 			t.Errorf("Projetos sem %q", want)
 		}
-		if strings.Contains(page, "Remover local/") {
+		if strings.Contains(page, "projeto local/") {
 			t.Error("Projetos mostra local/…")
 		}
 	}

@@ -57,14 +57,14 @@ func theVars(n int) string {
 }
 
 // errAlreadyProtected: the folder has a protected file and no .env to add.
-var errAlreadyProtected = errors.New("este projeto já está protegido. Para mudar valores, use Editar na lista")
+var errAlreadyProtected = errors.New("este projeto já está protegido. Para mudar valores, use Editar valores no projeto")
 
 // taggedProtected: the folder has no .env.enc, but has files with a tag (from
 // Enviar): it counts as protected (doc 06 §30.13).
 type taggedProtected struct{ tags []string }
 
 func (e taggedProtected) Error() string {
-	return fmt.Sprintf("este projeto já está protegido (%s). Para mudar valores, use Editar na lista", strings.Join(e.tags, ", "))
+	return fmt.Sprintf("este projeto já está protegido (%s). Para mudar valores, use Editar valores no projeto", strings.Join(e.tags, ", "))
 }
 
 func (e taggedProtected) Is(target error) bool { return target == errAlreadyProtected }

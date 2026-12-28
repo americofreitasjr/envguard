@@ -83,7 +83,7 @@ func TestDeleteOrganizeFileText(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/projetos?excluir="+url.QueryEscape(f), http.StatusOK)
-	if !strings.Contains(body, `id="excluir-um"`) || !strings.Contains(body, "Os outros arquivos de A organizar ficam.") || strings.Contains(body, "Os outros arquivos do projeto ficam.") {
+	if !strings.Contains(body, `id="excluir-um"`) || !strings.Contains(body, "Os outros arquivos sem projeto ficam.") || strings.Contains(body, "Os outros ambientes do projeto ficam.") {
 		t.Fatal("modal Excluir de A organizar fala de projeto")
 	}
 }
@@ -105,11 +105,11 @@ func TestNoEllipsisAndPeriod(t *testing.T) {
 // single look (never the browser's blue link); so does "Ir para a home" at
 // the end of the setup.
 func TestLinksUseProductClasses(t *testing.T) {
-	org := regexp.MustCompile(`<span class="orgacts">.*?</span></td>`).FindString(pageHTML)
+	org := regexp.MustCompile(`(?s)<section class="bloco org".*?</section>`).FindString(pageHTML)
 	if org == "" {
 		t.Fatal("ações de A organizar não encontradas")
 	}
-	if regexp.MustCompile(`<a href=`).MatchString(org) {
+	if strings.Contains(regexp.MustCompile(`(?s)<div class="menu">.*?</div>`).ReplaceAllString(org, ""), `<a href=`) {
 		t.Errorf("link sem classe em A organizar: %s", org)
 	}
 	if !strings.Contains(setupHTML(t), `<a class="btn" href="{{.Base}}/seguir">Ir para o EnvGuard</a>`) {

@@ -131,8 +131,9 @@ func TestHomeIndex(t *testing.T) {
 		t.Error("a auditoria não abre dentro da home")
 	}
 
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	for _, want := range []string{"api-pagamentos", "DB_PASSWORD", "STRIPE_SECRET_KEY", "não encontrado", "envguard edit"} {
+	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	page := openProject(t, u, list, "api-pagamentos")
+	for _, want := range []string{"api-pagamentos", "DB_PASSWORD", "STRIPE_SECRET_KEY", "envguard edit"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("índice sem %q", want)
 		}
@@ -141,7 +142,7 @@ func TestHomeIndex(t *testing.T) {
 		t.Error("pasta não varrida apareceu no índice")
 	}
 	// Files that no longer exist are hidden by default, and listed on request.
-	if strings.Contains(page, ">legado<") || !strings.Contains(page, "1 arquivo que não existe mais está escondido") {
+	if strings.Contains(list, ">legado<") || !strings.Contains(list, "Mostrar arquivos que não existem mais") {
 		t.Error("linha \"não encontrado\" deveria vir escondida")
 	}
 	if all, _ := do(t, http.MethodGet, u+"/projetos?ausentes=1", http.StatusOK); !strings.Contains(all, ">legado<") {
@@ -154,7 +155,7 @@ func TestHomeIndex(t *testing.T) {
 		t.Error("busca por variável falhou")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if strings.Contains(page, "STRIPE_SECRET_KEY") || !strings.Contains(page, "não encontrado") {
+	if strings.Contains(page, "STRIPE_SECRET_KEY") || strings.Contains(page, ">api-pagamentos</div>") {
 		t.Error("filtro de aviso falhou")
 	}
 
@@ -428,7 +429,7 @@ func TestHomeVault(t *testing.T) {
 		t.Fatal("página de ligação sem a entrada ou os candidatos")
 	}
 	post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}}, http.StatusBadRequest)
-	if b := post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}, "pasta": {"/src/scripts"}}, http.StatusOK); !strings.Contains(b, "scripts ligado à pasta /src/scripts.") || strings.Contains(b, "local/scripts ligado") {
+	if b := post("/cofre/ligar", url.Values{"csrf": {csrf}, "entrada": {"local/scripts"}, "pasta": {"/src/scripts"}}, http.StatusOK); !strings.Contains(b, "scripts agora fica na pasta /src/scripts.") || strings.Contains(b, "local/scripts agora") {
 		t.Fatal("ligar sem a mensagem com o nome do projeto")
 	}
 	if len(linked) != 1 || linked[0] != "local/scripts=/src/scripts" {
@@ -1307,11 +1308,12 @@ func TestNamesOpenTheEditor(t *testing.T) {
 	defer stop()
 
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	btn := regexp.MustCompile(`<button type="submit" form="(ed-\d+-\d+)" name="chave" value="DB_PASSWORD" title="Editar DB_PASSWORD" data-eg-texto="Abrindo…">DB_PASSWORD</button>`).FindStringSubmatch(body)
+	body = openProject(t, u, body, "api-pagamentos")
+	btn := regexp.MustCompile(`<button type="submit" form="(ed-\d+)" name="chave" value="DB_PASSWORD" title="Editar DB_PASSWORD" data-eg-texto="Abrindo…">DB_PASSWORD</button>`).FindStringSubmatch(body)
 	if btn == nil {
 		t.Fatal("o nome não virou botão")
 	}
-	form := regexp.MustCompile(`<form id="` + btn[1] + `" method="post" action="[^"]*/editar" hidden><input type="hidden" name="csrf" value="([0-9a-f]+)"><input type="hidden" name="pasta_busca" value=""><input type="hidden" name="q" value=""><input type="hidden" name="filtro" value=""><input type="hidden" name="editar" value="([^"]+)"></form>`).FindStringSubmatch(body)
+	form := regexp.MustCompile(`<form id="` + btn[1] + `" method="post" action="[^"]*/editar\?projeto=[^"]*" hidden><input type="hidden" name="csrf" value="([0-9a-f]+)"><input type="hidden" name="q" value=""><input type="hidden" name="filtro" value=""><input type="hidden" name="editar" value="([^"]+)"></form>`).FindStringSubmatch(body)
 	if form == nil || form[2] != enc {
 		t.Fatalf("formulário do nome ausente ou de outro arquivo: %v", form)
 	}
@@ -1443,6 +1445,7 @@ func TestHomeVaultAccessChecks(t *testing.T) {
 // Projetos, "Procurar projetos em…" (doc 06 §32.1).
 func TestHomeProjectsSearch(t *testing.T) {
 	s, dir, _ := setup(t)
+	withProtect(s)
 	empty := filepath.Join(dir, "src")
 	if err := os.MkdirAll(empty, 0o700); err != nil {
 		t.Fatal(err)
@@ -1462,8 +1465,8 @@ func TestHomeProjectsSearch(t *testing.T) {
 		}
 	}
 	b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(b, "Procurar projetos em…") || !strings.Contains(b, "Pastas procuradas") {
-		t.Fatal("Projetos sem Procurar projetos em… e as pastas procuradas")
+	if !strings.Contains(b, "Não lembra onde está?") || !strings.Contains(b, "Pastas procuradas") {
+		t.Fatal("Proteger um projeto sem a busca de pastas e as pastas procuradas")
 	}
 	s.mu.Lock()
 	last := append([]string(nil), s.searched...)

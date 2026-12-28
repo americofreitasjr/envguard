@@ -79,7 +79,7 @@ func TestQA4WhoAskedAndDetails(t *testing.T) {
 // B3 do manual (parte da página): um arquivo de A organizar aparece como
 // "A organizar · arquivo", não pelo nome da pasta no cofre.
 func TestQA4FileLabelOrganize(t *testing.T) {
-	if got := fileLabel("/home/ana/.local/share/envguard/cofre/a-organizar/dev-2.env.enc"); got != "A organizar · dev-2.env.enc" {
+	if got := fileLabel("/home/ana/.local/share/envguard/cofre/a-organizar/dev-2.env.enc"); got != "Arquivos sem projeto · dev-2.env.enc" {
 		t.Errorf("fileLabel = %q", got)
 	}
 }

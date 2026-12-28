@@ -76,7 +76,7 @@ func TestDeleteFromHome(t *testing.T) {
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(*got) == 1 && len((*got)[0]) == 2 })
 
 	one, _ := do(t, http.MethodGet, u+"/projetos?excluir="+url.QueryEscape(api), http.StatusOK)
-	if !strings.Contains(one, `id="excluir-um"`) || !strings.Contains(one, "Excluir .env.enc de api-pagamentos") {
+	if !strings.Contains(one, `id="excluir-um"`) || !strings.Contains(one, "Excluir o arquivo .env.enc de api-pagamentos?") {
 		t.Fatal("modal de um arquivo ausente")
 	}
 	if code, _ = postDelete(t, u, "", url.Values{"csrf": {csrf}, "f": {api}, "um": {"1"}}); code != http.StatusOK {

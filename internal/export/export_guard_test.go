@@ -82,7 +82,7 @@ func items() []Item {
 
 func TestContinueWithoutItems(t *testing.T) {
 	_, _, err := (&Session{}).Continue(context.Background(), nil, func(string, http.HandlerFunc) {}, "/e/x")
-	if err == nil || err.Error() != "nada para exportar" {
+	if err == nil || err.Error() != "nada para baixar" {
 		t.Fatalf("sem itens: %v", err)
 	}
 }
@@ -279,7 +279,7 @@ func TestExportNotRecordedNotSent(t *testing.T) {
 	s.Done = func(string, string) error { return boom }
 	e := startExport(t, context.Background(), s)
 	resp, b := e.do(http.MethodPost, "/baixar", url.Values{"csrf": {s.csrf}, "formato": {FormatPlain}, "entendo": {"sim"}})
-	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(b), "Não foi possível exportar: auditoria indisponível") {
+	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(b), "Não foi possível baixar a cópia: auditoria indisponível") {
 		t.Fatalf("%d %s", resp.StatusCode, b)
 	}
 	if bytes.Contains(b, []byte("ENVGUARD_CANARY")) || resp.Header.Get("Content-Disposition") != "" {
@@ -313,7 +313,7 @@ func TestExportCancel(t *testing.T) {
 	s := &Session{Items: items()}
 	e := startExport(t, context.Background(), s)
 	resp, b := e.do(http.MethodPost, "/cancelar", url.Values{"csrf": {s.csrf}})
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "Exportação cancelada. Nada foi baixado.") || !strings.Contains(string(b), "Pode fechar esta janela") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "Cópia cancelada. Nada foi baixado.") || !strings.Contains(string(b), "Pode fechar esta janela") {
 		t.Fatalf("%d %s", resp.StatusCode, b)
 	}
 	if err := e.wait(); !errors.Is(err, ErrCancelled) {

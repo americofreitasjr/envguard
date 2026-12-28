@@ -31,7 +31,7 @@ func TestToastXMLEscapes(t *testing.T) {
 	if len(doc.Texts) != 3 || doc.Texts[0] != Title {
 		t.Fatalf("textos: %q", doc.Texts)
 	}
-	if want := `loja<b>&"x' pede os valores de dev&.env.enc (tag <dev>)`; doc.Texts[1] != want {
+	if want := `loja<b>&"x' pede os valores de dev&.env.enc (ambiente <dev>)`; doc.Texts[1] != want {
 		t.Errorf("linha 1 = %q, quer %q", doc.Texts[1], want)
 	}
 	if doc.Texts[2] != "run · npm run dev" {
@@ -60,7 +60,7 @@ func TestLinesCleanControlAndDirection(t *testing.T) {
 	}
 	// The WSL side follows the project (doc 06 §20.4, T90).
 	_, l1, _ = Notice{Project: "app-mobile", File: "dev.env.enc", Tag: "dev", Side: "WSL Ubuntu"}.Lines()
-	if l1 != "app-mobile (WSL Ubuntu) pede os valores de dev.env.enc (tag dev)" {
+	if l1 != "app-mobile (WSL Ubuntu) pede os valores de dev.env.enc (ambiente dev)" {
 		t.Errorf("com o lado: %q", l1)
 	}
 	_, l1, _ = Notice{File: "f", Side: "WSL Ubuntu"}.Lines()

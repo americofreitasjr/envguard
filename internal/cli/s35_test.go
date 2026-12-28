@@ -277,7 +277,7 @@ esac
 		}
 		values = append(values, v)
 	}
-	if !strings.Contains(page, "mesmo repositório") || !strings.Contains(page, "Ligar 2 projetos") {
+	if !strings.Contains(page, "mesmo repositório") || !strings.Contains(page, "Usar 2 pastas") {
 		t.Error("a lista não diz o porquê ou o botão não conta")
 	}
 	commitsBefore := vaultCommits(t, app.vaultDir())

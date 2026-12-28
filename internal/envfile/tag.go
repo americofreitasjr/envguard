@@ -24,10 +24,10 @@ func NormalizeTag(s string) (string, error) {
 		return "", nil
 	}
 	if len(t) > MaxTag {
-		return "", fmt.Errorf("a tag %q tem mais de %d caracteres", s, MaxTag)
+		return "", fmt.Errorf("o ambiente %q tem mais de %d caracteres", s, MaxTag)
 	}
 	if !tagRegex.MatchString(t) {
-		return "", fmt.Errorf("a tag %q só pode ter letras sem acento, números, - e _ (sem espaço)", s)
+		return "", fmt.Errorf("o ambiente %q só pode ter letras sem acento, números, - e _ (sem espaço)", s)
 	}
 	return t, nil
 }

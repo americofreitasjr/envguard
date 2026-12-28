@@ -580,11 +580,11 @@ func (a *App) exportFromHome(ctx context.Context, w *homepage.Window, files []st
 	}
 	msg, err := b.exportFiles(ctx, op, files, originHome)
 	if r := l.deniedText(); r != "" {
-		fmt.Fprintln(stderr, "EnvGuard: exportação negada.")
+		fmt.Fprintln(stderr, "EnvGuard: cópia dos segredos negada.")
 		return r, nil
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "exportação: %v\n", err)
+		fmt.Fprintf(stderr, "cópia dos segredos: %v\n", err)
 		return "", err
 	}
 	fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)

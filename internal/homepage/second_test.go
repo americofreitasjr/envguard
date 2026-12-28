@@ -163,6 +163,7 @@ func TestT203LigarTodasPage(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	withProtect(s)
 	loja, painel := filepath.Join(home, "source", "loja"), filepath.Join(home, "source", "painel")
 	_ = os.MkdirAll(loja, 0o755)
 	_ = os.MkdirAll(painel, 0o755)
@@ -191,10 +192,10 @@ func TestT203LigarTodasPage(t *testing.T) {
 	defer stop()
 
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(page, "/projetos?ligar=todas\">Ligar todas</a>") {
-		t.Error("sem o botão Ligar todas")
+	if !strings.Contains(page, "/projetos?ligar=todas\">Escolher as pastas de vários projetos</a>") {
+		t.Error("sem Escolher as pastas de vários projetos")
 	}
-	if !strings.Contains(page, `value="~/source" placeholder="~/source"`) {
+	if !strings.Contains(page, `value="~/source" placeholder="~/src"`) {
 		t.Error("o Procurar não sugere ~/source")
 	}
 	if strings.Contains(page, `id="ligar-todas"`) {
@@ -206,10 +207,10 @@ func TestT203LigarTodasPage(t *testing.T) {
 		t.Errorf("procurou em %v", scanned)
 	}
 	mu.Unlock()
-	if !strings.Contains(page, `id="ligar-todas"`) || !strings.Contains(page, "mesmo repositório") || !strings.Contains(page, "mesmo nome do projeto") || !strings.Contains(page, "Ligar 1 projeto") {
+	if !strings.Contains(page, `id="ligar-todas"`) || !strings.Contains(page, "mesmo repositório") || !strings.Contains(page, "mesmo nome do projeto") || !strings.Contains(page, "Usar 1 pasta") {
 		t.Fatalf("modal do Ligar todas incompleto: %.2000s", page[max(0, strings.Index(page, `id="ligar-todas"`)):])
 	}
-	if !strings.Contains(page, `value="aaaa1111aaaa1111:`+loja+`" aria-label="Ligar Loja a `+loja+`" checked`) || strings.Contains(page, `value="bbbb2222bbbb2222:`+painel+`" aria-label="Ligar painel a `+painel+`" checked`) {
+	if !strings.Contains(page, `value="aaaa1111aaaa1111:`+loja+`" aria-label="Usar `+loja+` em Loja" checked`) || strings.Contains(page, `value="bbbb2222bbbb2222:`+painel+`" aria-label="Usar `+painel+` em painel" checked`) {
 		t.Error("marcação das propostas errada")
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]
@@ -334,6 +335,7 @@ func TestT204SuggestAndSearchInLigar(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	_ = os.MkdirAll(filepath.Join(home, "source"), 0o755)
+	withProtect(s)
 	empty := filepath.Join(home, "vazia")
 	_ = os.MkdirAll(empty, 0o755)
 	var mu sync.Mutex
@@ -349,7 +351,7 @@ func TestT204SuggestAndSearchInLigar(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(page, `value="" placeholder="~/source"`) || strings.Contains(page, ">Ligar todas</a>") {
+	if !strings.Contains(page, `value="~/source" placeholder="~/src"`) || strings.Contains(page, ">Escolher as pastas de vários projetos</a>") {
 		t.Error("com tudo ligado, o Procurar não sugere ~/source ou oferece o Ligar todas")
 	}
 	mu.Lock()

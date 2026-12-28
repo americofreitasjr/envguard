@@ -36,12 +36,12 @@ func TestRunDefault(t *testing.T) {
 	out := app.Stdout.(interface{ String() string })
 
 	mustRun(t, app, 1, "run", "--", "cmd")
-	if req != nil || !strings.Contains(out.String(), "marque um padrão no EnvGuard: Segredos → Projetos → Usar como padrão") {
+	if req != nil || !strings.Contains(out.String(), "marque um ambiente padrão no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão") {
 		t.Fatal("sem padrão e sem .env.enc: deveria sugerir marcar um padrão")
 	}
 
 	msg, err := app.setDefault(tmp, "prd.env.enc")
-	if err != nil || !strings.Contains(msg, "prd.env.enc agora é o padrão") {
+	if err != nil || !strings.Contains(msg, "prd.env.enc agora é o ambiente padrão") {
 		t.Fatalf("marcar padrão: %q %v", msg, err)
 	}
 	if _, err := app.setDefault(tmp, "nao-existe.env.enc"); err == nil {

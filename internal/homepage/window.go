@@ -721,7 +721,7 @@ func cancelledText(approved bool, kind string) string {
 	case "editar":
 		return "Editor fechado. O que não foi salvo nele não foi gravado."
 	case "exportar":
-		return "Exportação encerrada. Se o arquivo já foi baixado, ele continua na pasta de downloads."
+		return "A cópia foi encerrada. Se o arquivo já foi baixado, ele continua na pasta de downloads."
 	}
 	return "Operação encerrada. Ela já tinha sido aprovada."
 }

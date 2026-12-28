@@ -30,11 +30,12 @@ func TestProjectsHasVaultActions(t *testing.T) {
 	}
 	u, stop := serve(t, s)
 	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
+	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	enc := filepath.Join(dir, "api-pagamentos", ".env.enc")
+	page := openProject(t, u, list, "api-pagamentos") + openProject(t, u, list, "Loja")
 	for _, want := range []string{
-		`formaction="` + pathOf(u) + `/cofre/mover" name="arquivo" value="` + enc + `"`,
-		`href="` + pathOf(u) + `/projetos?remover=github.com%2fana%2floja#remover-cofre"`,
+		`formaction="` + pathOf(u) + `/cofre/mover?projeto=` + url.QueryEscape(filepath.Dir(enc)) + `" name="arquivo" value="` + enc + `"`,
+		`href="` + pathOf(u) + `/projetos?projeto=aaaa1111aaaa1111&amp;remover=github.com%2fana%2floja#remover-cofre"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Projetos sem %q", want)
@@ -46,8 +47,8 @@ func TestProjectsHasVaultActions(t *testing.T) {
 	}
 	// Without the vault, neither shows.
 	s.Status = base
-	page, _ = do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if strings.Contains(page, "Mover para o cofre") || strings.Contains(page, "Remover do cofre") {
+	page = openProject(t, u, list, "api-pagamentos") + openProject(t, u, list, "Loja")
+	if strings.Contains(page, "Mover para o cofre") || strings.Contains(page, "Excluir o projeto do cofre") {
 		t.Error("sem cofre, Projetos oferece Mover ou Remover")
 	}
 }
@@ -57,6 +58,7 @@ func TestProjectsHasVaultActions(t *testing.T) {
 // disk (doc 06 §32.3). T185.
 func TestProjectsForgetSearchedFolder(t *testing.T) {
 	s, dir, _ := setup(t)
+	withProtect(s)
 	var forgot []string
 	s.ForgetSearch = func(d string) { forgot = append(forgot, d) }
 	u, stop := serve(t, s)

@@ -86,7 +86,7 @@ func (s *Server) fillExport(d *pageData, r *http.Request) {
 		listed[f] = true
 		it := exportItem{File: o.File, Name: strings.TrimSuffix(o.Name, ".enc"), Tag: o.Tag, Marked: one != "" && f == one}
 		if head {
-			it.Head, head = "A organizar", false
+			it.Head, head = "Arquivos sem projeto", false
 		}
 		d.ExportList = append(d.ExportList, it)
 	}

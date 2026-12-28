@@ -13,7 +13,7 @@ Pedem o código do app autenticador ou o login, numa nova aba:
 - usar os segredos (`run`) e editar (`edit`);
 - dar e tirar acesso de um computador, conectar o repositório do cofre, remover um projeto do cofre;
 - mudar o método, as contas ou o intervalo sem novo código; criar a chave de recuperação;
-- exportar, atualizar e desinstalar.
+- baixar uma cópia, atualizar e desinstalar.
 
 Não pedem: proteger um projeto (cifrar não revela nada), sincronizar o cofre, escolher a pasta de um projeto, procurar projetos e verificar atualização.
 
@@ -23,17 +23,19 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 
 ## Projetos
 
-- **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). O EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ela oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido.
-- **Enviar arquivos:** no mesmo modal, aba *Enviar arquivos*, escolha (ou arraste) um ou vários `.env`, até 20 de até 256 KB. Cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Na tela seguinte, confira a **tag** de cada um (sugerida pelo nome: `dev`, `hml`, `prd`…) e, se quiser, o projeto. Sem projeto, o arquivo fica em **A organizar**. Depois, apague os arquivos originais: o navegador não diz ao EnvGuard onde eles estão.
-- **A organizar:** os arquivos enviados que ainda não têm projeto, já cifrados. **Ligar a um projeto…** move o arquivo para a pasta do projeto no cofre, sem decifrar. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
-- **Excluir…:** na linha de um arquivo, exclui só aquele; no botão do topo, você marca vários (nada vem marcado) e digita "excluir N" para confirmar. Pede autenticação completa. Do cofre, os arquivos saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git. Para reimportar, use *Enviar arquivos*.
-- **Tag:** cada arquivo mostra a sua tag; **Trocar tag…** muda sem pedir aprovação (não revela valores) e fica na auditoria. Num projeto, duas tags não se repetem.
-- **Editar:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`.
-- **Exportar…:** escolha os arquivos e, depois da aprovação, o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
+A lista tem uma linha por projeto, com o estado e, quando algo depende de você, o botão que resolve. **Abrir** leva à página do projeto, com o comando para copiar e os ambientes.
+
+- **Proteger um projeto:** escolha a pasta (ou rode `envguard init` dentro dela). O EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ele oferece começar do `.env.example`. O mesmo botão junta variáveis novas coladas num `.env` a um projeto já protegido. Não lembra onde o projeto está? O mesmo modal procura.
+- **Enviar arquivos:** em *Proteger um projeto*, ou **Adicionar ambiente** na página do projeto. Escolha (ou arraste) até 20 arquivos de até 256 KB. Cada um é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Na tela seguinte, confira o **ambiente** (sugerido pelo nome: `dev`, `hml`, `prd`…) e o projeto. Depois, apague os originais.
+- **Arquivos sem projeto:** os enviados que ainda não têm projeto, já cifrados, abaixo da lista. **Escolher o projeto** resolve, sem decifrar. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar.
+- **Editar valores:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`.
+- **⋯ de cada ambiente:** copiar o comando, usar como ambiente padrão, trocar o nome, renomear o arquivo, baixar uma cópia, excluir. Trocar o nome não pede aprovação e fica na auditoria.
+- **Baixar uma cópia:** de um ambiente, de um projeto ou de vários (**Mais ações**). Depois da aprovação, escolha o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
+- **Excluir:** um ambiente, pelo ⋯; vários, em **Mais ações** da lista (nada vem marcado, e você digita "excluir N"). Pede autenticação completa. Do cofre, os arquivos saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git.
 
 ### Arquivos por ambiente
 
-`envguard run dev -- nest start --watch` usa o arquivo com a tag `dev` do projeto, seja qual for o nome dele; `envguard edit dev` abre esse arquivo no editor. Sem tag, `run` usa o `.env.enc`; se ele não existir, o erro lista as tags do projeto (o EnvGuard nunca escolhe sozinho). A página de aprovação mostra o arquivo e a tag usados. `envguard run -f .env.test.enc -- npm test` escolhe pelo nome. Veja o [guia para Node.js](node.md).
+`envguard run dev -- nest start --watch` usa o arquivo do ambiente `dev`, seja qual for o nome dele; `envguard edit dev` abre esse arquivo no editor. Sem dizer o ambiente, vale o ambiente padrão do projeto; sem um marcado, o `.env.enc`; se ele não existir, o erro lista os ambientes (o EnvGuard nunca escolhe sozinho). A página de aprovação mostra o arquivo e o ambiente usados. `envguard run -f .env.test.enc -- npm test` escolhe pelo nome. Veja o [guia para Node.js](node.md).
 
 ## Cofre
 
@@ -41,8 +43,8 @@ O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\co
 
 - **Repositório privado:** em **Cofre → Conectar repositório**. Cada mudança vira um commit (só a operação e o caminho, nunca nomes ou valores) e é enviada; o EnvGuard sincroniza ao abrir. Sem repositório, perder o computador leva os arquivos junto.
 - **Conflito:** se a mesma variável mudou em dois computadores, a sincronização para e mostra o arquivo e a variável, sem valores. Escolha o lado na página Cofre.
-- **Mover:** um `.env.enc` antigo dentro do projeto continua valendo e tem precedência; **Mover** o leva para o cofre.
-- **Remover do cofre:** para um projeto encerrado. Exporte antes, se ainda precisar dos valores.
+- **Mover para o cofre:** um `.env.enc` antigo dentro do projeto continua valendo e tem precedência; o ⋯ dele na página do projeto o leva para o cofre.
+- **Excluir o projeto do cofre:** para um projeto encerrado, em **Mais ações** do projeto. Baixe uma cópia antes, se ainda precisar dos valores.
 
 ## Outro computador
 

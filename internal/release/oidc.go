@@ -268,12 +268,12 @@ func subject(req *request.Request) string {
 	case "edit":
 		return "Abrir no editor os segredos de " + name
 	case "export":
-		return "Exportar os segredos de " + name
+		return "Baixar uma cópia dos segredos de " + name
 	case "export_all":
 		if len(req.Files) == 1 {
-			return "Exportar os segredos de 1 arquivo"
+			return "Baixar uma cópia dos segredos de 1 arquivo"
 		}
-		return fmt.Sprintf("Exportar os segredos de %d arquivos", len(req.Files))
+		return fmt.Sprintf("Baixar uma cópia dos segredos de %d arquivos", len(req.Files))
 	case "delete":
 		if len(req.Files) == 1 {
 			return "Excluir 1 arquivo"

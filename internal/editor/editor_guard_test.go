@@ -329,7 +329,7 @@ func TestEditorExport(t *testing.T) {
 	}
 	fail = false
 	code, page, _ = e.do(http.MethodPost, "/exportar", url.Values{"csrf": {s.csrf}})
-	if code != http.StatusOK || !strings.Contains(page, "Aprovar a edição não aprova a exportação") || !strings.Contains(page, `<div class="ok-msg">`) {
+	if code != http.StatusOK || !strings.Contains(page, "Aprovar a edição não aprova a cópia") || !strings.Contains(page, `<div class="ok-msg">`) {
 		t.Errorf("exportar: %d", code)
 	}
 	// The edit is still open.

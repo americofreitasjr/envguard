@@ -81,7 +81,7 @@ func TestApprovePageTag(t *testing.T) {
 	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Usar os segredos de api · prd", "Arquivo e tag", "prd.env.enc · tag prd"} {
+	for _, want := range []string{"Usar os segredos de api · prd", "Arquivo e ambiente", "prd.env.enc · ambiente prd"} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("página sem %q", want)
 		}
@@ -89,7 +89,7 @@ func TestApprovePageTag(t *testing.T) {
 	req.Tag = ""
 	b.Reset()
 	_ = approveTmpl.Execute(&b, pageData(req, "x", "y"))
-	if !strings.Contains(b.String(), "prd.env.enc · sem tag") {
+	if !strings.Contains(b.String(), "prd.env.enc · sem ambiente") {
 		t.Fatal("arquivo sem tag não indicado")
 	}
 }
@@ -104,7 +104,7 @@ func TestApprovePageDefault(t *testing.T) {
 	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"prd.env.enc · tag prd · padrão", "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc."} {
+	for _, want := range []string{"prd.env.enc · ambiente prd · padrão", "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc."} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("página sem %q", want)
 		}
@@ -125,7 +125,7 @@ func TestApprovePageDelete(t *testing.T) {
 	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Excluir 2 arquivos", "a · prd.env.enc · tag prd", "b · .env.enc", "vão ser excluídos", "histórico", "/cofre/a/prd.env.enc<br>"} {
+	for _, want := range []string{"Excluir 2 arquivos", "a · prd.env.enc · ambiente prd", "b · .env.enc", "vão ser excluídos", "histórico", "/cofre/a/prd.env.enc<br>"} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("página sem %q", want)
 		}

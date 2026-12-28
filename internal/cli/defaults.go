@@ -75,7 +75,7 @@ func (a *App) homeDefault(dir string) homepage.FolderDefault {
 
 // staleDefaultWarning is shown when the marked default was deleted or renamed.
 func staleDefaultWarning(name string) string {
-	return fmt.Sprintf("o arquivo padrão desta pasta (%s) não existe mais e foi ignorado; marque outro no EnvGuard: Segredos → Projetos → Usar como padrão", name)
+	return fmt.Sprintf("o ambiente padrão desta pasta (%s) não existe mais e foi ignorado; marque outro no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão", name)
 }
 
 // markDefault fills the default details of a run or edit request: the badge
@@ -164,10 +164,10 @@ func (a *App) setDefault(dir, file string) (string, error) {
 	}
 	old := defs.Set(dir, name)
 	if old == name {
-		return fmt.Sprintf("%s já é o padrão de %s.", name, filepath.Base(dir)), nil
+		return fmt.Sprintf("%s já é o ambiente padrão de %s.", name, filepath.Base(dir)), nil
 	}
 	if err := defs.Save(a.defaultsPath()); err != nil {
-		return "", fmt.Errorf("não foi possível gravar o padrão: %v", err)
+		return "", fmt.Errorf("não foi possível gravar o ambiente padrão: %v", err)
 	}
 	fields := map[string]any{"default_folder": dir, "from": old, "to": name}
 	if err := audit.Open(a.auditPath()).Append("config", "", fields); err != nil {
@@ -182,9 +182,9 @@ func (a *App) setDefault(dir, file string) (string, error) {
 			defs.Set(dir, old)
 		}
 		_ = defs.Save(a.defaultsPath())
-		return "", fmt.Errorf("não foi possível gravar a auditoria (%v); o padrão não mudou", err)
+		return "", fmt.Errorf("não foi possível gravar a auditoria (%v); o ambiente padrão não mudou", err)
 	}
-	return fmt.Sprintf("%s agora é o padrão de %s: envguard run -- <comando> e envguard edit, sem tag, usam este arquivo.", name, filepath.Base(dir)), nil
+	return fmt.Sprintf("%s agora é o ambiente padrão de %s: envguard run -- <comando> e envguard edit, sem ambiente, usam este arquivo.", name, filepath.Base(dir)), nil
 }
 
 // setProjectDefault marks name as the default of the project of dir in the
@@ -210,9 +210,9 @@ func (a *App) setProjectDefault(dir, entry, root, name string) (string, error) {
 		return "", err
 	}
 	if old == name {
-		return fmt.Sprintf("%s já é o padrão de %s.", name, pname), nil
+		return fmt.Sprintf("%s já é o ambiente padrão de %s.", name, pname), nil
 	}
 	fields := map[string]any{"default_folder": dir, "project_name": pname, "from": old, "to": name}
 	_ = audit.Open(a.auditPath()).Append("config", "", fields)
-	return fmt.Sprintf("%s agora é o padrão do projeto %s, em todas as pastas e computadores: envguard run -- <comando> e envguard edit, sem tag, usam este arquivo.", name, pname), nil
+	return fmt.Sprintf("%s agora é o ambiente padrão do projeto %s, em todas as pastas e computadores: envguard run -- <comando> e envguard edit, sem ambiente, usam este arquivo.", name, pname), nil
 }

@@ -58,11 +58,11 @@ func TestExportOneFileAndOrganizeNames(t *testing.T) {
 	if _, err := app.exportFiles(context.Background(), opExport, []string{org}, originHome); err != nil {
 		t.Fatal(err)
 	}
-	if seen == nil || seen.Op != opExport || seen.Project != "A organizar" || len(seen.Files) != 0 {
+	if seen == nil || seen.Op != opExport || seen.Project != "Arquivos sem projeto" || len(seen.Files) != 0 {
 		t.Fatalf("pedido = %+v", seen)
 	}
 	cd := header.Get("Content-Disposition")
-	if cd != `attachment; filename="A-organizar.env.prd.txt"` {
+	if cd != `attachment; filename="Arquivos-sem-projeto.env.prd.txt"` {
 		t.Errorf("nome do arquivo de um arquivo só: %s", cd)
 	}
 	if bytes.HasPrefix(body, []byte("PK")) || !strings.Contains(string(body), "API_KEY="+canary) {
@@ -87,7 +87,7 @@ func TestExportOneFileAndOrganizeNames(t *testing.T) {
 		_, _ = io.Copy(io.Discard, rc)
 		rc.Close()
 	}
-	if !names["A organizar/.env.prd"] || !names["loja-api/.env"] || len(names) != 2 {
+	if !names["Arquivos sem projeto/.env.prd"] || !names["loja-api/.env"] || len(names) != 2 {
 		t.Fatalf("nomes no zip: %v", names)
 	}
 	if strings.Contains(out.String(), canary) {

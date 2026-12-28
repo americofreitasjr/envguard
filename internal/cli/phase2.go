@@ -147,7 +147,7 @@ func (a *App) cmdEdit(args []string) int {
 	if fset.NArg() == 1 {
 		if looksLikeTag(fset.Arg(0)) {
 			if flagSet(fset, "f") {
-				fmt.Fprintln(stderr, "erro: use a tag ou -f, não os dois")
+				fmt.Fprintln(stderr, "erro: use o ambiente ou -f, não os dois")
 				return 2
 			}
 			if a.loadDevice() == nil {
@@ -296,7 +296,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 		s := &editor.Session{
 			Export: func() error {
 				if !exportBusy.CompareAndSwap(false, true) {
-					return errors.New("já existe uma exportação aberta para este arquivo")
+					return errors.New("já existe uma cópia aberta para este arquivo")
 				}
 				exports.Add(1)
 				// The export of the editor opens in a new window, even when
@@ -308,7 +308,7 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 					defer exportBusy.Store(false)
 					msg, err := own.exportFiles(ctx, opExport, []string{absFile}, originEditor)
 					if err != nil {
-						fmt.Fprintf(stderr, "exportação: %v\n", err)
+						fmt.Fprintf(stderr, "cópia dos segredos: %v\n", err)
 						return
 					}
 					fmt.Fprintf(stderr, "EnvGuard: %s\n", msg)

@@ -46,7 +46,7 @@ func TestDeleteFiles(t *testing.T) {
 	if where, warn := app.deleteInfo(velho); where != "na pasta do projeto" || warn == "" {
 		t.Fatalf("aviso de arquivo fora do git: %q %q", where, warn)
 	}
-	if where, _ := app.deleteInfo(hml); where != "no cofre (A organizar)" {
+	if where, _ := app.deleteInfo(hml); where != "no cofre, sem projeto" {
 		t.Fatalf("onde: %q", where)
 	}
 

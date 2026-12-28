@@ -18,9 +18,10 @@ const usageText = `EnvGuard — segredos do .env cifrados num cofre local e libe
 Uso:
   envguard                     abre o EnvGuard (ou a configuração, na primeira vez)
   envguard app [--fechar]      o mesmo; --fechar fecha o EnvGuard aberto
-  envguard run [tag] -- <cmd>  pede aprovação e roda o comando com os segredos
+  envguard run [ambiente] -- <cmd>
+                              pede aprovação e roda o comando com os segredos
   envguard init                abre "Proteger um projeto" no EnvGuard, para a pasta atual
-  envguard edit [tag]          abre o editor visual dos valores, após aprovação
+  envguard edit [ambiente]    abre o editor visual dos valores, após aprovação
   envguard ssh [servidor]      conecta num servidor com uma chave do cofre
 
 Repositório e CI:
@@ -61,8 +62,8 @@ funcionam, com aviso, e saem numa próxima versão: configure pela página.
   envguard init
 
 Abre "Proteger um projeto" no EnvGuard, para a pasta atual: lá você confere o que
-vai mudar e confirma. A tag (dev, prd...) se dá depois, em Segredos → Projetos → Trocar
-tag, ou ao enviar arquivos pelo EnvGuard. Os valores vão cifrados para o
+vai mudar e confirma. O ambiente (dev, prd...) se dá depois, em Segredos → Projetos →
+Abrir, ou ao enviar arquivos pelo EnvGuard. Os valores vão cifrados para o
 cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
 do EnvGuard vai para o repositório do projeto. Com o EnvGuard já aberto, ele
 abre nessa tela.
@@ -87,18 +88,19 @@ Opções (antes do nome do arquivo):
   -f <destino>     arquivo .env.enc de destino (padrão: nome do arquivo + .enc)
 `,
 	"run": `Uso:
-  envguard run [tag] -- <comando> [argumentos...]
+  envguard run [ambiente] -- <comando> [argumentos...]
   envguard run [-f <arquivo.enc>] -- <comando> [argumentos...]
 
 Abre a aprovação na janela do EnvGuard (ou no navegador, se você escolheu
-assim em Configuração) com o pedido: comando, arquivo e tag, pasta, projeto e
+assim em Configuração) com o pedido: comando, arquivo e ambiente, pasta, projeto e
 Git. Se você aprovar, decifra os valores só na memória e roda o comando com
 eles no ambiente. Cada execução pede aprovação de novo.
 
-A tag (dev, prd...) escolhe o arquivo do projeto com essa tag, seja qual for o
-nome dele. Sem tag, usa o arquivo padrão do projeto (EnvGuard: Segredos → Projetos → Usar
-como padrão) ou, sem padrão marcado, o .env.enc. A tag e o -f sempre vencem o
-padrão. Numa subpasta do projeto, vale o mesmo que na pasta do projeto. A tag
+O ambiente (dev, prd...) escolhe o arquivo do projeto que tem esse ambiente, seja
+qual for o nome dele. Sem ele, usa o ambiente padrão do projeto (EnvGuard: Segredos → Projetos →
+Abrir → ⋯ → Usar como ambiente padrão) ou, sem um marcado, o .env.enc. O ambiente
+e o -f sempre vencem o padrão. Numa subpasta do projeto, vale o mesmo que na
+pasta do projeto. O ambiente
 de cada arquivo aparece e se troca no EnvGuard (Projetos).
 
 Opções (antes do --):
@@ -111,10 +113,10 @@ Exemplos:
   envguard run -- npm start -- --port 3001    (o segundo -- passa argumentos ao script)
 `,
 	"edit": `Uso:
-  envguard edit [tag | arquivo.enc]
+  envguard edit [ambiente | arquivo.enc]
 
 Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
-salvar, grava o .env.enc cifrado; nada fica em texto puro no disco. Sem tag nem
+salvar, grava o .env.enc cifrado; nada fica em texto puro no disco. Sem ambiente nem
 arquivo, abre o mesmo arquivo que envguard run usaria: o padrão do projeto ou
 o .env.enc.
 
@@ -224,7 +226,7 @@ Opções:
   envguard app --fechar     (ou envguard --fechar)
 
 Abre o EnvGuard: projetos, cofre, auditoria e configuração. Ele mostra só
-nomes e estados, nunca valores; Editar e Exportar pedem uma aprovação
+nomes e estados, nunca valores; Editar e Baixar uma cópia pedem uma aprovação
 própria, que aparece na mesma janela. É o mesmo que envguard sem argumentos.
 
 O EnvGuard abre na janela dele (ou no navegador padrão, se você escolheu
