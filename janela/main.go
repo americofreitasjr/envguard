@@ -92,7 +92,7 @@ func main() {
 		OnDomReady: func(ctx context.Context) {
 			// Only the first page is ours; the local pages do not run the
 			// Wails runtime and do not call this.
-			first.Do(func() { goTo(ctx, o.URL) })
+			first.Do(func() { guardFocus(); goTo(ctx, o.URL) })
 		},
 		OnStartup: func(ctx context.Context) {
 			wctx = ctx

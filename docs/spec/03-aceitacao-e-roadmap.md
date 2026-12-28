@@ -420,6 +420,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T332 | WSL ligado pelo Windows: o item não aparece, e criar, conferir e mudar são recusados pelo código | implementado (28/12/2026) |
 | T333 | WSL sozinho: oferece e procura nas pastas do Windows | implementado (28/12/2026) |
 | T334 | Configuração e arquivo de uma versão anterior continuam valendo; só a conferência é pedida | implementado (28/12/2026) |
+| T335 | Janela no Windows: com a caixa de escolher arquivo aberta, o foco não encerra o programa; ele volta quando a janela é liberada (doc 06 §56.1) | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

@@ -2932,4 +2932,6 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 - **Perdi meu computador** (`recover --rotate`) continua gravando a chave nova em Downloads.
 - **Apagar a chave anterior** continua olhando só Downloads e a pasta pessoal.
 
+- **Caixa de escolher arquivo no Windows (correção depois da v0.6.0).** Com a caixa aberta, a janela fica bloqueada, e o Windows ainda pode dar o foco a ela. O Wails 2.17.4 encerra o programa quando a página recusa o foco (wails#6745, sem versão corrigida). `janela/foco_windows.go` segura o foco enquanto a janela está bloqueada e o entrega depois. Remover quando o Wails publicar a correção.
+
 **Versões já instaladas.** Atualizar não troca a chave, não move arquivos e não pede aprovação; só volta a pedir a conferência. Conferido com o código da v0.5.0 lendo e gravando a mesma configuração: ela abre normalmente. Se uma versão anterior gravar a configuração, a conferência se perde e é pedida de novo; a chave não muda. As versões anteriores acham os arquivos com os nomes novos, e a nova acha os antigos. A instalação normal e a de teste, lado a lado, só mexem na própria chave. A configuração enviada ao WSL ligado não mudou.
