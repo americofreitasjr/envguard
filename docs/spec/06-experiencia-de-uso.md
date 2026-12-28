@@ -2938,40 +2938,39 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 ## 57. Trocar todas as chaves (issue #51)
 
-> Status: **proposta de 28/12/2026**, a partir de um caso de uso do autor. Figma: página "#51 · Trocar todas as chaves".
+> Status: **proposta de 28/12/2026**, a partir de um caso de uso do autor, refeita no mesmo dia: o EnvGuard não classifica as chaves; a pessoa decide uma a uma. Figma: página "#51 · Trocar todas as chaves".
 
 **O problema.** Depois de uma invasão, a pessoa precisa trocar todos os segredos de todos os projetos. Hoje ela abre cada ambiente e gera um valor por vez, sem saber o que falta.
 
 **Como fica.** Em **Segredos → Mais ações → Trocar todas as chaves**:
 1. **Começar.** Escolhe os projetos (todos marcados) e aprova uma vez. Um aviso pede um computador limpo.
-2. **O roteiro.** Uma linha por chave, com a antiga e a nova lado a lado. O mesmo valor em vários lugares é uma linha só; a herdada aparece na origem.
-   - **O EnvGuard já gerou a nova:** senhas e segredos que a própria pessoa define.
-   - **Crie a nova no serviço:** chaves que só o serviço emite (Stripe, AWS, GitHub…). Um campo recebe a nova. Pares, como os da AWS, trocam juntos.
-   - **Não precisa:** endereço sem senha, porta, nome. Toda linha aceita gerar (dado) ou colar (lápis), qualquer que seja o grupo; o menu **⋯** marca **Não precisa**.
-3. **Troquei lá.** A pessoa troca no serviço e confirma. Só então a nova vale, em todos os ambientes da linha. **Voltar à antiga** desfaz, até encerrar.
-4. **Fim.** Lembra o que não fica nos projetos: computadores com acesso, chave de recuperação e chaves SSH.
+2. **Decidir uma a uma.** A lista traz **todas** as variáveis dos projetos escolhidos, sem palpite sobre o que é segredo nem sobre quem emite. O mesmo valor sob o mesmo nome é uma linha só, com os lugares; a herdada aparece na origem. Em cada linha, a pessoa escolhe:
+   - **Gerar:** a nova aparece ao lado da antiga.
+   - **Colar:** um campo recebe a nova, criada no serviço.
+   - **Não trocar:** fica a mesma.
+3. **Marcar a caixa.** Só libera depois da escolha. A pessoa troca no serviço e marca; só então a nova vale, em todos os lugares da linha. **Mudar** ou **Voltar à antiga** desfaz, até concluir.
+4. **Conferir tudo.** Com todas marcadas, a tela mostra as **não trocadas primeiro**, porque um segredo esquecido ali continuaria valendo. A caixa **Conferi todas as chaves** libera **Concluir**.
+5. **Fim.** Lembra o que não fica nos projetos: computadores com acesso, chave de recuperação e chaves SSH.
 
-**Formato da nova.** O tamanho e os caracteres da antiga (por exemplo, 64 letras de a–f e números). Se a antiga for curta, 32 letras e números. Em endereço, só a senha muda. Sorteio sem vício, como no §55.
+**Encerrar antes do fim** é possível: a tela lista o que não foi conferido e pede confirmação. O que já foi marcado continua valendo.
 
-**Reconhecer o tipo.** Pelo começo do valor (`sk_live_`, `AKIA`, `ghp_`…) e pelo nome, só na memória, sem rede. O grupo é só uma sugestão, e um erro não pode causar estrago (pergunta do autor):
-- **Chave do serviço que recebeu uma gerada:** o lápis permite colar a certa por cima. Nada mudou no projeto antes de **Troquei lá**; depois, **Voltar à antiga** desfaz.
-- **Senha da pessoa no grupo do serviço:** o dado gera ali mesmo.
-- **Segredo em "Não precisa":** é o erro pior, porque a chave vazada continuaria valendo. Só vai para lá o que é reconhecido com certeza: porta, número pequeno, sim ou não, endereço sem senha nem parâmetro secreto, nomes conhecidos. Cada um mostra o valor e o motivo, e o roteiro só encerra depois de a pessoa conferir essa lista. **Trocar também** traz de volta.
-- **Na dúvida**, a chave fica no grupo do serviço, sem valor gerado.
+**Formato da nova.** O tamanho e os caracteres da antiga (por exemplo, 64 letras de a–f e números). Se a antiga for curta, 32 letras e números. Em endereço, só a senha muda; sem senha, Gerar não muda nada, e a tela diz. Sorteio sem vício, como no §55.
 
-**Parar e continuar.** A nova é gravada cifrada no cofre **antes** de aparecer. Sem isso, fechar o EnvGuard depois de trocar no serviço perderia a senha. O arquivo do roteiro usa as mesmas chaves dos projetos e é apagado ao encerrar; o histórico do repositório continua com a versão cifrada. Ele não termina em `.enc`, para as versões anteriores não o tomarem por um projeto.
+**Parar e continuar.** As decisões e as novas são gravadas cifradas no cofre; a nova, **antes** de aparecer. Sem isso, fechar o EnvGuard depois de trocar no serviço perderia a senha. O arquivo do roteiro usa as mesmas chaves dos projetos e é apagado ao concluir; o histórico do repositório continua com a versão cifrada. Ele não termina em `.enc`, para as versões anteriores não o tomarem por um projeto.
 
 **Segurança.**
 - O pedido entrega todos os segredos de uma vez, como baixar uma cópia (§10.8 do doc 01): pede sempre a autenticação completa, também para continuar.
-- A página traz só os 4 últimos caracteres, menos em "Não precisa", que mostra o valor para a pessoa conferir. O valor inteiro vem ao clicar em ver ou copiar, um por vez. Valor curto não mostra nenhum caractere.
-- A auditoria guarda nomes e horas, nunca valores.
+- A página traz só os 4 últimos caracteres. O valor inteiro vem ao clicar em ver ou copiar, um por vez. Valor curto não mostra nenhum caractere.
+- A auditoria guarda nomes, decisões e horas, nunca valores.
 - Risco novo proposto: **R59**, roteiro aberto num computador invadido entrega as chaves antigas e as novas. Residual: o EnvGuard não sabe se o computador está limpo; a pessoa é avisada.
+- Residual: a pessoa pode gerar uma chave que só o serviço emite, ou não trocar um segredo. A tela de conferir reduz o segundo caso; Voltar à antiga cobre o primeiro, enquanto a antiga valer no serviço. A tela pede para apagá-la lá só com o projeto funcionando.
 
-**O que não faz.** Não entra nos serviços nem apaga a chave antiga lá. A rotação automática continua fora do escopo (doc 00).
+**O que não faz.** Não entra nos serviços, não apaga a chave antiga lá e não sugere o que é segredo. A rotação automática continua fora do escopo (doc 00).
 
-**Testes propostos:** T336 (a mesma chave vira uma linha; herdada só na origem), T337 (tipo e formato da nova, valor curto, endereço; na dúvida, nem gera nem dispensa; não encerra sem conferir os dispensados), T338 (nada muda nos projetos antes de Troquei lá; todos mudam juntos ou nenhum), T339 (fechar no meio não perde a nova), T340 (página, auditoria e saída sem valores; ver e copiar exigem o roteiro aprovado), T341 (Voltar à antiga e encerrar), T342 (versões anteriores ignoram o arquivo do roteiro).
+**Testes propostos:** T336 (todas as variáveis aparecem; mesmo nome e valor, uma linha; herdada só na origem), T337 (formato da nova, valor curto, endereço), T338 (nada muda nos projetos antes da caixa; os lugares da linha mudam juntos ou nenhum; a caixa exige uma escolha), T339 (fechar no meio não perde a nova nem as decisões), T340 (página, auditoria e saída sem valores; ver e copiar exigem o roteiro aprovado), T341 (Concluir exige todas as caixas e a geral, também no servidor; Voltar à antiga; encerrar antes), T342 (versões anteriores ignoram o arquivo do roteiro).
 
 **Decisões para o autor:**
-- **131. A nova só vale depois de Troquei lá, uma chave por vez.** Recomendado: **sim**. Revê a decisão 126 só neste roteiro.
+- **131. A nova só vale ao marcar a caixa, uma chave por vez, com uma conferência geral no fim.** Pedido do autor. Revê a decisão 126 só neste roteiro.
 - **132. Guardar as novas, cifradas, no cofre enquanto o roteiro está aberto.** Recomendado: **sim**. É um estado novo.
-- **133. Mostrar os 4 últimos caracteres sem clicar.** Recomendado: **sim**; é como os serviços identificam a chave.
+- **133. Mostrar os 4 últimos caracteres sem clicar.** Recomendado: **sim**; é como muitos serviços identificam a chave.
+- **134. O EnvGuard não classifica as chaves.** Pedido do autor.
