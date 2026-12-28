@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/signal"
@@ -208,6 +209,25 @@ func (a *App) editFile(path, origin string) int { return a.editWith(path, origin
 // chosen by edit without a tag (doc 06 §22.4). key, when set, is the variable
 // the editor opens at (doc 06 §27.4): a name, passed by the process.
 func (a *App) editWith(path, origin string, byDefault bool, key string) int {
+	// Editar em… and an export from the editor write while this editor does.
+	mu, b := new(sync.Mutex), *a
+	b.Stdout, b.Stderr = &lockedWriter{mu, a.stdout()}, &lockedWriter{mu, a.stderr()}
+	return b.editLocked(path, origin, byDefault, key)
+}
+
+// lockedWriter lets two operations of the same App write to w.
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func (a *App) editLocked(path, origin string, byDefault bool, key string) int {
 	stderr, stdout := a.stderr(), a.stdout()
 	dev := a.loadDevice()
 	if dev == nil {
