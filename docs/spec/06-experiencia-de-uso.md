@@ -2896,7 +2896,7 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 **Como fica.**
 1. **Onde guardar.** Ao criar a chave (na configuração, em **Criar outra** e em **Mudar de lugar**), a pessoa escolhe: os pendrives ligados, as pastas do Google Drive e do OneDrive que existirem, ou **Outra pasta…**, com o seletor de sempre. Só aparece o que o computador tem. Com pendrive, ele vem escolhido.
-2. **Nome do arquivo:** `recuperacao-envguard-<computador>-<lado>.txt`; na versão de teste, `recuperacao-envguard-rc-…`. Nunca grava por cima de outro.
+2. **Nome do arquivo**, sempre criado pelo EnvGuard (pedido do autor): `recuperacao-envguard-<release ou rc>-<computador>-<lado>-<data>-<hora>.txt`, por exemplo `recuperacao-envguard-release-NOTE-ANA-windows-2026-12-28-1016.txt`. A data e a hora são as da criação, no horário do computador. O nome do computador vai só com letras, números e hífen. Nunca grava por cima de outro: se o nome já existir, acrescenta `-2`. Os arquivos com nomes antigos, ou renomeados, continuam valendo: o que decide é a chave dentro do arquivo.
 3. **Leitura de volta.** O EnvGuard grava, lê o arquivo de novo e confere a chave antes de dizer que guardou. Num pendrive, pede para tirá-lo.
 4. **Conferir a chave.** A pessoa escolhe o arquivo ou cola a chave, e o EnvGuard diz se é a desta instalação. Se for outra, avisa para não apagar: ela pode abrir outro cofre.
 5. **O Início tem três estados:** *confira a chave* (nunca conferida e não encontrada), *ao alcance deste computador* (o arquivo abre agora, com o caminho e **Mudar de lugar**) e *guardada* (conferida, com a data, e não encontrada aqui).
@@ -2915,12 +2915,12 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
   2. **Criar outra** funciona no WSL, mas a mudança não vai para o Windows na hora: ele só passa a usar a chave nova depois de sincronizar o cofre. Se antes disso o Windows mandar a configuração dele, a chave antiga volta para o WSL.
 
   Proposta: quem cuida da chave é o Windows. O WSL mostra "Chave de recuperação cuidada no Windows", com uma marca neutra (nem verde nem amarela), porque ele não conferiu nada, e não tem Criar outra, Conferir nem Mudar de lugar. Um pedido desses feito no WSL é recusado pelo código, não só escondido na tela. Se o WSL achar o arquivo numa pasta que ele alcança, avisa mesmo assim.
-- **WSL configurado sozinho.** A chave é dele, e tudo desta seção vale lá. O seletor oferece as pastas do Windows (C:). Pendrive e Google Drive (G:) em geral não aparecem no WSL: a tela diz isso e sugere uma pasta do Windows. O nome do arquivo leva a distribuição (`…-wsl-ubuntu.txt`).
+- **WSL configurado sozinho.** A chave é dele, e tudo desta seção vale lá. O seletor oferece as pastas do Windows (C:). Pendrive e Google Drive (G:) em geral não aparecem no WSL: a tela diz isso e sugere uma pasta do Windows. O nome do arquivo leva a distribuição (`…-wsl-ubuntu-<data>-<hora>.txt`).
 - **Onde o WSL procura:** as pastas do Linux e, em `/mnt/c/Users`, as mesmas pastas do Windows do item 6. Só lê pastas; não chama programas do Windows.
 - **O Windows não procura dentro do WSL**, porque isso ligaria o WSL. Um arquivo esquecido lá é avisado pela janela do WSL.
 - **Permissão:** numa pasta do Windows, a restrição `0600` do Linux pode não valer. Por isso, o arquivo lá conta como "ao alcance deste computador".
 
-**Testes propostos:** T327 (lugares oferecidos conforme o que existe), T328 (nome por instalação, sem gravar por cima, leitura de volta), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação), T332 (WSL ligado pelo Windows: não afirma que a chave está guardada e recusa criar, conferir e mudar), T333 (WSL sozinho: oferece e procura nas pastas do Windows, sem chamar programas de lá).
+**Testes propostos:** T327 (lugares oferecidos conforme o que existe), T328 (nome com versão, computador, lado, data e hora, na normal e na de teste; sem gravar por cima; leitura de volta; nomes antigos aceitos), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação), T332 (WSL ligado pelo Windows: não afirma que a chave está guardada e recusa criar, conferir e mudar), T333 (WSL sozinho: oferece e procura nas pastas do Windows, sem chamar programas de lá).
 
 **Decisões para o autor:**
 - **128. Pasta sincronizada fica em amarelo enquanto abrir.** Recomendado: **sim**.
