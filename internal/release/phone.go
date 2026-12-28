@@ -23,6 +23,8 @@ func phoneQuestion(req *request.Request) (op, project string) {
 		return "Liberar os segredos?", projectName(req)
 	case "edit":
 		return "Abrir os segredos no editor?", projectName(req)
+	case "rotate":
+		return "Abrir o roteiro para trocar as chaves?", ""
 	case "export", "export_all":
 		return "Baixar uma cópia dos segredos?", projectName(req)
 	}

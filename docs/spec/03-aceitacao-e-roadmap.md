@@ -421,6 +421,13 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T333 | WSL sozinho: oferece e procura nas pastas do Windows | implementado (28/12/2026) |
 | T334 | Configuração e arquivo de uma versão anterior continuam valendo; só a conferência é pedida | implementado (28/12/2026) |
 | T335 | Janela no Windows: com a caixa de escolher arquivo aberta, o foco não encerra o programa; ele volta quando a janela é liberada (doc 06 §56.1) | implementado (28/12/2026) |
+| T336 | Roteiro de troca: todas as variáveis aparecem; mesmo nome e valor, uma linha; a herdada, só na origem (doc 06 §57) | implementado (28/12/2026) |
+| T337 | Valor novo com o tamanho e os caracteres do antigo; curto vira 32; em endereço, só a senha; o que não dá para gerar é recusado | implementado (28/12/2026) |
+| T338 | Nada muda nos projetos antes da caixa, que exige uma escolha; os lugares da linha mudam juntos ou nenhum; arquivo mudado fora é recusado | implementado (28/12/2026) |
+| T339 | Parar no meio não perde a nova nem as decisões; a nova é guardada antes de aparecer; uma troca pela metade é desfeita | implementado (28/12/2026) |
+| T340 | Só o clique não abre o roteiro; página, auditoria e arquivo sem valores à vista; roteiro alterado por outro programa é recusado | implementado (28/12/2026) |
+| T341 | Concluir exige todas as caixas e a geral, também no servidor; Voltar à antiga; Encerrar lista o que falta; a janela oferece Continuar e Descartar | implementado (28/12/2026) |
+| T342 | Nada do roteiro vai ao cofre nem ao repositório | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

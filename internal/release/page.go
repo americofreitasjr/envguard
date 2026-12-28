@@ -66,6 +66,7 @@ var opNames = map[string]string{
 	"edit":               "edição",
 	"export":             "cópia dos segredos",
 	"export_all":         "cópia dos segredos",
+	"rotate":             "troca das chaves",
 	"delete":             "exclusão",
 	"config":             "mudança de configuração",
 	"projects":           "registro de projetos",
@@ -322,7 +323,7 @@ func secondsLeft(deadline time.Time) int {
 }
 
 // homeVerbs start the "PEDIDO" line of a request that came from the home.
-var homeVerbs = map[string]string{"edit": "Editar", "export": "Baixar uma cópia de", "export_all": "Baixar uma cópia de", "delete": "Excluir", "vault-remove": "Excluir do cofre"}
+var homeVerbs = map[string]string{"edit": "Editar", "export": "Baixar uma cópia de", "export_all": "Baixar uma cópia de", "rotate": "Trocar as chaves de", "delete": "Excluir", "vault-remove": "Excluir do cofre"}
 
 // requestLine is the "PEDIDO" line of a request from the home's window (doc
 // 06 §27.3): what is done, to which file, of which project ("Editar

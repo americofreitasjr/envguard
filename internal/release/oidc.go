@@ -315,6 +315,11 @@ func subject(req *request.Request) string {
 			return "Baixar uma cópia dos segredos de 1 arquivo"
 		}
 		return fmt.Sprintf("Baixar uma cópia dos segredos de %d arquivos", len(req.Files))
+	case "rotate":
+		if len(req.Files) == 1 {
+			return "Trocar as chaves de 1 arquivo"
+		}
+		return fmt.Sprintf("Trocar as chaves de %d arquivos", len(req.Files))
 	case "delete":
 		if len(req.Files) == 1 {
 			return "Excluir 1 arquivo"

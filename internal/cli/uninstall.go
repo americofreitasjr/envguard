@@ -370,7 +370,7 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 				failed = append(failed, vdir+" (não parece o cofre; apague você)")
 			}
 		}
-		for _, p := range []string{a.linksPath(), a.defaultsPath(), a.devicePath(), a.auditPath()} {
+		for _, p := range []string{a.linksPath(), a.defaultsPath(), a.rotationFile(), a.rotationFile() + ".aberto", a.devicePath(), a.auditPath()} {
 			if p != "" && fileExists(p) {
 				rm(p, false)
 				_ = os.Remove(filepath.Dir(p)) // only if empty

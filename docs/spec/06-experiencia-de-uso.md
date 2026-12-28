@@ -2938,7 +2938,7 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 ## 57. Trocar todas as chaves (issue #51)
 
-> Status: **proposta de 28/12/2026**, a partir de um caso de uso do autor, refeita no mesmo dia: o EnvGuard não classifica as chaves; a pessoa decide uma a uma. Figma: página "#51 · Trocar todas as chaves".
+> Status: **aprovado em 28/12/2026** (decisões 131 a 134), a partir de um caso de uso do autor, refeito no mesmo dia: o EnvGuard não classifica as chaves; a pessoa decide uma a uma. Figma: página "#51 · Trocar todas as chaves".
 
 **O problema.** Depois de uma invasão, a pessoa precisa trocar todos os segredos de todos os projetos. Hoje ela abre cada ambiente e gera um valor por vez, sem saber o que falta.
 
@@ -2956,21 +2956,37 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 **Formato da nova.** O tamanho e os caracteres da antiga (por exemplo, 64 letras de a–f e números). Se a antiga for curta, 32 letras e números. Em endereço, só a senha muda; sem senha, Gerar não muda nada, e a tela diz. Sorteio sem vício, como no §55.
 
-**Parar e continuar.** As decisões e as novas são gravadas cifradas no cofre; a nova, **antes** de aparecer. Sem isso, fechar o EnvGuard depois de trocar no serviço perderia a senha. O arquivo do roteiro usa as mesmas chaves dos projetos e é apagado ao concluir; o histórico do repositório continua com a versão cifrada. Ele não termina em `.enc`, para as versões anteriores não o tomarem por um projeto.
+**Parar e continuar.** As decisões e as novas são gravadas cifradas neste computador; a nova, **antes** de aparecer. Sem isso, fechar o EnvGuard depois de trocar no serviço perderia a senha. O arquivo é apagado ao concluir, encerrar ou descartar, e nunca vai ao cofre (§57.1).
 
 **Segurança.**
 - O pedido entrega todos os segredos de uma vez, como baixar uma cópia (§10.8 do doc 01): pede sempre a autenticação completa, também para continuar.
 - A página traz só os 4 últimos caracteres. O valor inteiro vem ao clicar em ver ou copiar, um por vez. Valor curto não mostra nenhum caractere.
 - A auditoria guarda nomes, decisões e horas, nunca valores.
-- Risco novo proposto: **R59**, roteiro aberto num computador invadido entrega as chaves antigas e as novas. Residual: o EnvGuard não sabe se o computador está limpo; a pessoa é avisada.
+- Risco novo: **R59** (doc 01, tabela de riscos), roteiro aberto num computador invadido entrega as chaves antigas e as novas. Residual: o EnvGuard não sabe se o computador está limpo; a pessoa é avisada.
 - Residual: a pessoa pode gerar uma chave que só o serviço emite, ou não trocar um segredo. A tela de conferir reduz o segundo caso; Voltar à antiga cobre o primeiro, enquanto a antiga valer no serviço. A tela pede para apagá-la lá só com o projeto funcionando.
 
 **O que não faz.** Não entra nos serviços, não apaga a chave antiga lá e não sugere o que é segredo. A rotação automática continua fora do escopo (doc 00).
 
-**Testes propostos:** T336 (todas as variáveis aparecem; mesmo nome e valor, uma linha; herdada só na origem), T337 (formato da nova, valor curto, endereço), T338 (nada muda nos projetos antes da caixa; os lugares da linha mudam juntos ou nenhum; a caixa exige uma escolha), T339 (fechar no meio não perde a nova nem as decisões), T340 (página, auditoria e saída sem valores; ver e copiar exigem o roteiro aprovado), T341 (Concluir exige todas as caixas e a geral, também no servidor; Voltar à antiga; encerrar antes), T342 (versões anteriores ignoram o arquivo do roteiro).
+**Testes:** T336 (todas as variáveis aparecem; mesmo nome e valor, uma linha; herdada só na origem), T337 (formato da nova, valor curto, endereço), T338 (nada muda nos projetos antes da caixa; os lugares da linha mudam juntos ou nenhum; a caixa exige uma escolha), T339 (fechar no meio não perde a nova nem as decisões), T340 (página, auditoria e saída sem valores; ver e copiar exigem o roteiro aprovado), T341 (Concluir exige todas as caixas e a geral, também no servidor; Voltar à antiga; encerrar antes), T342 (nada do roteiro vai ao cofre nem ao repositório).
 
-**Decisões para o autor:**
+**Decisões (aprovadas em 28/12/2026):**
 - **131. A nova só vale ao marcar a caixa, uma chave por vez, com uma conferência geral no fim.** Pedido do autor. Revê a decisão 126 só neste roteiro.
-- **132. Guardar as novas, cifradas, no cofre enquanto o roteiro está aberto.** Recomendado: **sim**. É um estado novo.
+- **132. Guardar as novas, cifradas, enquanto o roteiro está aberto.** Aprovado como "no cofre"; na implementação, ficou só neste computador (§57.1). É um estado novo.
 - **133. Mostrar os 4 últimos caracteres sem clicar.** Recomendado: **sim**; é como muitos serviços identificam a chave.
 - **134. O EnvGuard não classifica as chaves.** Pedido do autor.
+
+### 57.1 Notas da implementação (28/12/2026)
+
+Código: `internal/rotate` (lista, valor novo e página), `internal/cli/rotate.go` (pedido, troca, arquivo do roteiro) e `internal/homepage/rotate.go` (escolha dos projetos).
+
+- **O roteiro fica no computador, não no cofre (muda a decisão 132).** É o `roteiro-de-troca.json`, ao lado da auditoria, cifrado com age para a chave deste computador e assinado por ela. No cofre, as versões anteriores recusariam o repositório inteiro ao ver um arquivo que não conhecem, e o histórico guardaria cada passo. Consequência: o roteiro continua só no computador em que começou. Se ele se perder no meio, perdem-se só as novas ainda não marcadas.
+- **O que se lê sem a chave:** os caminhos dos arquivos e as contagens, para a tela dizer "4 de 9". Nomes e valores ficam na parte cifrada.
+- **Assinatura:** um arquivo alterado por outro programa é recusado. Sem isso, ele poderia pôr no roteiro uma "nova" que já conhece. A tela oferece só **Descartar**.
+- **Perdi o celular** (§46) cifra o roteiro também para a chave nova do computador, antes da troca.
+- **Operação `rotate`:** aprovação em lote, como baixar uma cópia, sempre completa. A auditoria ganha `rotated` (nome, arquivos e se foi trocada ou voltou) e `rotation` (fim, com contagens e o que ficou sem conferir).
+- **Troca:** sob a trava do cofre, confere que cada arquivo é o aprovado e grava todos ou nenhum. Se a energia cair no meio, a próxima abertura volta a antiga em todos os lugares, e a pessoa marca de novo.
+- **Variável mudada fora do roteiro:** vira uma linha nova, por decidir, sem perder a nova já criada.
+- **Fora da lista:** chaves SSH e arquivos que este computador não abre. Os que não abrem aparecem num aviso, nunca em silêncio.
+- **Prazo:** a página fecha com 30 minutos sem uso, ou 4 horas no total. Nada se perde.
+- **Residual:** **Copiar** deixa a chave na área de transferência, que outros programas leem. A página funciona sem script; sem ele, copia-se do texto.
+- **Pendente:** o teste do autor na janela real.

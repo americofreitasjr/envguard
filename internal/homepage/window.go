@@ -720,6 +720,8 @@ func cancelledText(approved bool, kind string) string {
 	switch kind {
 	case "editar":
 		return "Editor fechado. O que não foi salvo nele não foi gravado."
+	case "trocar":
+		return "O roteiro fechou. O que você já decidiu está guardado; continue quando quiser."
 	case "exportar":
 		return "A cópia foi encerrada. Se o arquivo já foi baixado, ele continua na pasta de downloads."
 	}

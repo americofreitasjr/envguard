@@ -1716,6 +1716,12 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 		return argvLine(ev.Fields["argv"])
 	case "executed":
 		return argvLine(ev.Fields["argv"])
+	case "rotation":
+		how, _ := ev.Fields["result"].(string)
+		return "roteiro " + how
+	case "rotated":
+		how, _ := ev.Fields["result"].(string)
+		return joinAny(ev.Fields["vars"]) + " · " + how
 	case "edited", "exported", "deleted", "init", "tag", "rename", "organize", "vault", "encrypt":
 		if n, ok := ev.Fields["files"].([]any); ok {
 			return count(len(n), "arquivo", "arquivos")
@@ -1886,7 +1892,7 @@ const connectVaultLabel = "conectar o repositório do cofre"
 // opSummary names a request by what it asks, for the audit summary.
 func opSummary(op string, f map[string]any, label func(rel, name string) string) string {
 	labels := map[string]string{
-		"edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
+		"rotate": "trocar todas as chaves", "edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 		"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 		"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
 		"recovery-new": "trocar a chave de recuperação", "vault-remove": "excluir um projeto do cofre",

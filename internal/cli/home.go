@@ -403,6 +403,11 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		Export: func(w *homepage.Window, files []string) (string, error) {
 			return a.exportFromHome(ctx, w, files)
 		},
+		Rotation: a.rotationView,
+		Rotate: func(w *homepage.Window, files []string) (string, error) {
+			return a.rotateFromHome(ctx, w, files)
+		},
+		RotateDrop:   a.dropRotation,
 		Edit:         a.editFromHome,
 		FoundFolders: a.foundFolders,
 		LinkAll:      sure.linkAll,

@@ -223,7 +223,7 @@ func Build(opt Options) ([]Project, []string) {
 					reqOp[ev.RequestID] = op
 					reqFiles[ev.RequestID] = eventFiles(ev.Fields)
 				}
-			case ev.Type == "requested" && (op == "export" || op == "export_all"):
+			case ev.Type == "requested" && (op == "export" || op == "export_all" || op == "rotate"):
 				// Only the download marks a file as exported, never a
 				// request denied or cancelled (achado 65 da bateria de QA).
 				when = time.Time{}

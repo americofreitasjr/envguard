@@ -107,6 +107,8 @@ var typeLabels = map[string]string{
 	"original_removed": "original apagado",
 	"reverted":         "desfeito",
 	"ssh":              "chave SSH",
+	"rotated":          "chave trocada",
+	"rotation":         "troca das chaves",
 }
 
 // fieldLabels names the audit fields in the details (achado A9 do manual);
@@ -136,6 +138,7 @@ var fieldLabels = map[string]string{
 	"passkey_added": "passkey cadastrada", "passkey_removed": "passkey removida", "passkey_preferred": "passkey padrão", "default_method": "padrão na aprovação",
 	"phone_added": "celular pareado", "phone_relinked": "celular religado", "phone_removed": "celular removido", "phone_swapped": "celular trocado", "phones_removed": "celulares que saíram",
 	"passkey_name": "nome da passkey", "keys": "chaves", "status": "estado",
+	"rotated_count": "trocadas", "kept_count": "mantidas", "left": "sem conferir",
 	// achado novo 35
 	"prefer": "manteve", "project_ids": "projetos (identificadores)", "moved_from": "movidos de",
 	"passkey_kind": "tipo da passkey",
@@ -157,7 +160,7 @@ var typeFieldLabels = map[string]map[string]string{
 
 // opLabels names the operations of a request ("op"), as the summary does.
 var opLabels = map[string]string{
-	"run": "rodar um comando", "edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
+	"run": "rodar um comando", "edit": "editar", "rotate": "trocar todas as chaves", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 	"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
 	"recovery-new": "trocar a chave de recuperação", "vault-remove": "excluir um projeto do cofre",

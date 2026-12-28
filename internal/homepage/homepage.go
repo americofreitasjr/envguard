@@ -52,7 +52,7 @@ var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	// cmd is this installation's command (envguard or envguard-rc, §23).
 	"cmd":    instance.Command,
 	"sshRow": sshRow,
-}).Parse(pageHTML + logpage.Fragments + sshHTML))
+}).Parse(pageHTML + logpage.Fragments + sshHTML + rotateHTML))
 
 // Status is the device state shown on the page. It never carries secrets.
 type Status struct {
@@ -300,6 +300,11 @@ type Server struct {
 	// "▸ nomes", §27.4). Nil hides the action.
 	Export func(w *Window, files []string) (string, error)
 	Edit   func(w *Window, file, key string) (string, error)
+	// Rotation, Rotate and RotateDrop are Trocar todas as chaves (doc 06
+	// §57): without files, Rotate continues the list already open.
+	Rotation   func() RotationView
+	Rotate     func(w *Window, files []string) (string, error)
+	RotateDrop func() (string, error)
 	// RecoveryFolder opens the folder of the recovery key still on this
 	// computer; RecoveryDelete removes it (doc 06 §30.9). The CLI finds the
 	// file and checks it is the current recovery key; the form never names
@@ -553,7 +558,7 @@ type Server struct {
 }
 
 // homePages are the pages of the home (GET).
-var homePages = []string{"", "/projetos", "/ssh", "/cofre", "/auditoria", "/configuracao", "/desinstalar"}
+var homePages = []string{"", "/projetos", rotatePage, "/ssh", "/cofre", "/auditoria", "/configuracao", "/desinstalar"}
 
 // uninstallForm is what was typed in "Remover tudo", kept after an error.
 type uninstallForm struct {
@@ -598,6 +603,10 @@ type checkItem struct {
 }
 
 type pageData struct {
+	// CanRotate, Rotation and RotateList are Trocar todas as chaves.
+	CanRotate  bool
+	Rotation   *RotationView
+	RotateList []rotateItem
 	// SSH is Segredos → Chaves SSH (doc 06 §41); SSHOpen, its open modal.
 	SSH      *SSHView
 	SSHOpen  *sshReopen
@@ -1100,6 +1109,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.VaultMove(files[0])
 	}))
+	s.rotateRoutes(mux, host, base)
 	mux.HandleFunc(base+"/exportar", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.Export == nil {
 			return "", errNotFound
@@ -2029,7 +2039,7 @@ func validFiles(in []string) ([]string, error) {
 		return nil, fmt.Errorf("marque pelo menos um arquivo")
 	}
 	if len(out) > 200 {
-		return nil, fmt.Errorf("no máximo 200 arquivos por cópia")
+		return nil, fmt.Errorf("no máximo 200 arquivos por vez")
 	}
 	return out, nil
 }
@@ -2141,6 +2151,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		CanExport:       s.Export != nil && st.Configured,
 		CanUninstall:    s.UninstallRun != nil && st.Configured,
 		CanEdit:         s.Edit != nil && st.Configured,
+		CanRotate:       s.Rotate != nil && s.Rotation != nil && st.Configured,
 		HasSSH:          s.SSH != nil && st.Configured,
 		Nav: []nav{
 			{"inicio", "Início", base},
@@ -2272,6 +2283,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				d.Pending++
 			}
 		}
+	case rotatePage:
+		s.fillRotate(&d, st)
 	case sshPage:
 		d.Page, d.Title = "ssh", "Chaves SSH"
 		if s.SSH != nil && st.Configured {
@@ -2785,6 +2798,8 @@ func lastOpLabel(op string) string {
 		return "aberto"
 	case "edited":
 		return "editado"
+	case "rotated":
+		return "chave trocada"
 	case "export", "export_all":
 		return "cópia baixada"
 	case "delete":

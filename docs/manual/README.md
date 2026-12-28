@@ -32,6 +32,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - [19. Achados do teste](#19-achados-do-teste)
 - [20. Chaves SSH](#20-chaves-ssh)
 - [21. Atalho eg](#21-atalho-eg)
+- [22. Trocar todas as chaves](#22-trocar-todas-as-chaves)
 
 ## Como este manual foi feito
 
@@ -113,6 +114,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-44 | Conectar num servidor | `envguard ssh` | sim, completa |
 | UC-46 | Herdar variáveis de outro projeto | Projeto → Mais ações → Herdar variáveis de… | não; o primeiro uso depois da mudança, sim, completa |
 | UC-47 | Gerar um valor forte | editor, ícone de dado | a da edição |
+| UC-48 | Trocar todas as chaves | Segredos → Mais ações → Trocar todas as chaves | sim, completa, também para continuar |
 
 ---
 
@@ -1071,3 +1073,35 @@ A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é 
 ## 21. Atalho eg
 
 `eg` faz o mesmo que `envguard` (`eg run dev -- npm start`). O instalador só o cria se o nome estiver livre e avisa quando não está. Na instalação de teste, o atalho é `eg-rc`. Desinstalar tira só o atalho do EnvGuard. Homebrew e Scoop ainda não criam o atalho.
+
+## 22. Trocar todas as chaves
+
+**UC-48 · Trocar todas as chaves depois de uma invasão.** Em **Segredos → Mais ações → Trocar todas as chaves**, escolha os projetos e aprove uma vez. Se o computador foi invadido, faça isto em outro, limpo: num invadido, quem invadiu vê também as chaves novas.
+
+![Escolher os projetos](img/225-trocar-comecar.png)
+
+A lista traz todas as variáveis. O EnvGuard não adivinha qual é segredo: em cada linha, você escolhe.
+
+- **Gerar** cria uma nova no formato da antiga e mostra as duas lado a lado. Num endereço de banco, só a senha muda.
+- **Colar** guarda a que você criou no serviço.
+- **Não trocar** deixa como está.
+
+Depois, troque no serviço e marque a caixa. **Só então a nova vale**, em todos os projetos daquela linha. **Voltar à antiga** desfaz. Só apague a antiga no serviço quando o projeto estiver funcionando com a nova.
+
+![O roteiro](img/226-trocar-roteiro.png)
+
+**Continuar depois** guarda tudo, cifrado, neste computador, e o EnvGuard oferece **Continuar** na próxima vez. Sem uso, a página fecha sozinha em 30 minutos, e nada se perde. O roteiro não aparece em outro computador.
+
+![Continuar um roteiro](img/227-trocar-continuar.png)
+
+Com todas marcadas, a conferência geral mostra primeiro as que você não trocou. Marque **Conferi todas as chaves** e **Concluir**.
+
+![Conferência geral](img/228-trocar-conferir.png)
+
+No fim, o EnvGuard lembra o que não fica nos projetos: tirar o acesso do computador invadido, criar outra chave de recuperação e trocar as chaves SSH. Reinicie os programas que estiverem rodando.
+
+![O que falta no fim](img/229-trocar-fim.png)
+
+**Encerrar** antes do fim lista o que não foi conferido. O que você já marcou continua valendo; as novas não marcadas são apagadas.
+
+![Encerrar antes do fim](img/230-trocar-encerrar.png)
