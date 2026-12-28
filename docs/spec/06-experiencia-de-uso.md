@@ -2712,7 +2712,7 @@ O site e a página de privacidade deixam de dizer "não existe servidor do EnvGu
 - A página pergunta a cada 2 segundos no primeiro minuto e, depois, a cada 5 minutos. Essas perguntas não saem do computador.
 - Em Configuração e Desinstalar, só a marca no menu: a própria Configuração já tem o botão.
 - Uma busca que falha não apaga a versão já encontrada.
-- **Não verificado:** a janela do EnvGuard no Windows, no Ubuntu e no macOS, com uma versão nova de verdade.
+- **Conferido pelo autor em 27/12/2026:** a rc.27 mostrou o aviso da v0.5.0, já publicada. **Não verificado:** a troca do programa a partir do aviso, e o aviso em cada sistema (Windows, Ubuntu e macOS).
 
 ## 52. A página do celular é uma só, assinada (issue #46)
 
