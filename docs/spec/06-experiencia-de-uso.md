@@ -2741,3 +2741,79 @@ O endereço, o app no celular e as telas não mudam.
 - **Sem a chave no programa** (compilado fora do release): só a página idêntica.
 - **Logo depois de publicar,** o site pode misturar arquivos por uns minutos; o parear pede para tentar de novo.
 - **Não verificado:** a assinatura no site de verdade, que só vai ao ar quando o `main` tiver esta mudança.
+
+## 53. Projetos: uma lista para escolher e uma página por projeto (issue #47)
+
+> Status: **proposta de 27/12/2026**, aguardando o autor. Revisa a apresentação dos §15, §16, §22, §24 e §31. Figma: página "#47 · Projetos: uma lista para escolher e uma página por projeto".
+
+**O problema.** Problemas 29 a 34 do `docs/atritos.md`: um projeto com 3 arquivos mostra 24 ações quase iguais, a tela não diz como usar o projeto, e um projeto com `.env` sem proteção parece normal na lista.
+
+**Como fica.**
+
+1. **A lista.** Uma linha por projeto: nome, estado em uma frase, ambientes e **Abrir**. Quando algo precisa da pessoa, a linha mostra também o botão que resolve. Com mais de um aviso, vale o primeiro desta ordem; a página do projeto mostra todos:
+
+| Estado | Frase | Botão |
+|---|---|---|
+| `.env` na pasta | Há um .env sem proteção nesta pasta | **Proteger** |
+| Sem pasta aqui | Escolha onde ele fica neste computador | **Escolher a pasta** |
+| Outro aviso do arquivo ou do projeto | O aviso, em uma frase | **Abrir** |
+| Nenhum | Protegido · último uso | **Abrir** |
+
+2. **A página do projeto**, com endereço próprio. Voltar, recarregar e concluir uma ação mantêm a pessoa nela.
+   - **Usar no terminal:** o comando com o ambiente padrão, pronto para copiar. Sem pasta neste computador, o aviso toma o lugar do comando. Sem ambiente padrão, o comando leva o primeiro ambiente da lista.
+   - **Ambientes:** nome, número de variáveis, nome do arquivo e **Editar valores**. O número abre os nomes das variáveis, como hoje.
+   - **Mais ações** (do projeto) e **⋯** (de cada ambiente): o resto, com o nome completo.
+3. **Uma busca só**, por projeto, arquivo ou variável. Procurar projetos numa pasta passa para dentro de **Proteger um projeto**.
+4. **Avisos do cofre** (registro alterado fora do EnvGuard, projetos no formato antigo) continuam no topo da lista e também aparecem na página do projeto.
+
+**Palavras**, em todas as telas do EnvGuard, inclusive a de aprovação e a do envio:
+
+| Hoje | Passa a ser |
+|---|---|
+| tag; sem tag | ambiente; sem ambiente |
+| padrão | ambiente padrão |
+| A organizar | arquivos sem projeto |
+| Ligar | escolher a pasta, ou escolher o projeto |
+| Exportar | baixar uma cópia |
+
+O comando não muda: `envguard run dev` continua igual. As mensagens do terminal passam a usar as mesmas palavras.
+
+**Para onde vai cada ação de hoje.** Nenhuma sai.
+
+| Hoje | Passa a ficar em |
+|---|---|
+| Proteger um projeto; Enviar arquivos | Lista → **Proteger um projeto** |
+| Procurar projetos em…; pastas procuradas | **Proteger um projeto** → Não lembra onde está? |
+| Ligar todas | Lista → Mais ações → **Escolher as pastas de vários projetos** |
+| Exportar… (da página) | Lista → Mais ações → **Baixar uma cópia de vários projetos** |
+| Excluir… (da página) | Lista → Mais ações → **Excluir vários arquivos** |
+| Mostrar os arquivos que não existem mais | Lista → Mais ações → **Mostrar arquivos que não existem mais**, só quando houver |
+| Adicionar arquivo… | Projeto → **Adicionar ambiente** |
+| Exportar… (do projeto) | Projeto → Mais ações → **Baixar uma cópia dos segredos** |
+| Renomear (o projeto) | Projeto → Mais ações → **Renomear o projeto** |
+| Pastas; Adicionar pasta; Remover (a pasta) | Projeto → Mais ações → **Pastas e computadores**; Remover vira **Tirar da lista** |
+| Juntar com outro… | Projeto → Mais ações → **Juntar com outro projeto**, só com outro projeto no cofre |
+| Remover do cofre… | Projeto → Mais ações → **Excluir o projeto do cofre** |
+| Editar | Ambiente → **Editar valores** |
+| Usar como padrão | Ambiente → ⋯ → **Usar como ambiente padrão** |
+| Trocar tag… | Ambiente → ⋯ → **Trocar o nome do ambiente** |
+| Renomear… (o arquivo) | Ambiente → ⋯ → **Renomear o arquivo** |
+| Mover para o cofre | Ambiente → ⋯ → **Mover para o cofre**, só no arquivo que ainda está na pasta |
+| Exportar… (do arquivo) | Ambiente → ⋯ → **Baixar uma cópia** |
+| Excluir… (do arquivo) | Ambiente → ⋯ → **Excluir este ambiente** |
+| Ligar a um projeto… | Arquivos sem projeto → **Escolher o projeto** |
+| Exportar… e Excluir… (de um arquivo sem projeto) | Arquivos sem projeto → ⋯ → **Baixar uma cópia** e **Excluir o arquivo** |
+
+Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
+
+**Excluir diz o que se perde.** A confirmação nomeia o projeto ou o ambiente, diz o que sai do cofre e o que fica, e lembra de baixar uma cópia antes.
+
+**Uso sem mouse.** Os menus abrem com o teclado, fecham com Esc e devolvem o foco ao botão. O **⋯** tem nome para leitor de tela ("Mais ações do ambiente dev").
+
+**Segurança.** Nenhuma garantia ou risco muda: as mesmas ações, com as mesmas aprovações. A página nova mostra só nomes e estados, nunca valores.
+
+**Fora:** Chaves SSH (problema 35) e Cofre/Configuração (problema 36), numa próxima issue, com o mesmo padrão.
+
+**Testes propostos:** T311 (a lista mostra, em cada linha, o estado mais grave e o botão que resolve), T312 (toda ação da tabela acima continua ao alcance, com a mesma aprovação), T313 (a página do projeto mostra o comando certo com e sem ambiente padrão e sem pasta; concluir ou cancelar uma ação volta para ela), T314 (as palavras antigas não aparecem nas telas nem nas mensagens), T315 (menus pelo teclado; nenhum valor na página).
+
+**Decisão pedida ao autor:** 122. Projetos em lista e página por projeto, com as palavras acima.
