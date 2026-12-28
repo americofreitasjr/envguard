@@ -274,7 +274,7 @@ func TestConfigPreviousRecoveryKey(t *testing.T) {
 		"Ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório.",
 		`action="` + pathOf(u) + `/config/recuperacao/apagar-anterior"`,
 		">Apagar a chave anterior</button>",
-		"A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.",
+		"A de hoje continua abrindo o cofre até você conferir a nova e fechar a anterior.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Configuração sem %q", want)

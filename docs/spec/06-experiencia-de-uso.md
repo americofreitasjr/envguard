@@ -2993,7 +2993,7 @@ Código: `internal/rotate` (lista, valor novo e página), `internal/cli/rotate.g
 
 ## 58. Só entra quem você aprovou
 
-> Status: **primeira entrega aprovada e implementada em 28/12/2026** (decisões 135 a 139). A segunda (§58.8) ainda não começou. A issue e a página do Figma são abertas junto com a publicação da correção.
+> Status: **as duas entregas aprovadas e implementadas em 28/12/2026** (decisões 135 a 145). A issue e a página do Figma são abertas junto com a publicação da correção.
 
 **O problema.** A lista de chaves de cada `.env.enc` vem do repositório e não é assinada. Quem escreve no repositório do cofre, ou nos arquivos dele neste computador, podia acrescentar a própria chave. Ela não abria nada na hora, mas recebia o que fosse cifrado depois: trocar uma chave entregava o valor novo; dar acesso a outro computador entregava o arquivo inteiro. Reproduzido em 28/12/2026 com valores fictícios. A aprovação não avisava.
 
@@ -3047,6 +3047,26 @@ Código: `internal/cli/doors.go`. `recipientsOf` e `reencryptTo` são as únicas
 
 **Testes:** T343 a T354.
 
-### 58.8 Segunda entrega (aprovada, por fazer)
+### 58.8 O prédio inteiro (segunda entrega)
 
-Toda chave aprovada abre o cofre inteiro, inclusive o que for criado depois; nenhuma perde o acesso sozinha; trocar cria a nova, testa e só então fecha a antiga; a última nunca é fechada, e o Início avisa quem tem uma só.
+A regra completa: toda porta dá para o prédio inteiro, também para as salas novas; nenhuma fecha sozinha; para trocar, cria a nova, testa e só então fecha a antiga; a última nunca é fechada.
+
+1. **Arquivo novo abre em todos.** Antes, um projeto novo, um arquivo enviado ou uma chave SSH só abria neste computador, no WSL dele e com a chave de recuperação. Agora abre com todas as chaves aprovadas.
+2. **Completar o acesso.** Se uma chave aprovada não abre algum arquivo (os criados antes desta versão, por exemplo), o Início e o Cofre dizem qual e quantos. Um botão, uma aprovação.
+3. **Criar outra chave de recuperação** só acrescenta. A anterior continua abrindo até a pessoa **conferir a nova**, que agora também abre, em memória, cada arquivo do cofre. Só então aparece **Fechar a chave anterior**. O arquivo da anterior não pode ser apagado pelo EnvGuard antes disso. Uma chave não aprovada continua saindo na hora.
+4. **Perdi meu computador** segue o mesmo: a chave usada na recuperação continua até a nova ser conferida.
+5. **A última porta.** Tirar o acesso deste computador, ou removê-lo ao desinstalar, exige outra chave que abra tudo e que se saiba que funciona: a de recuperação já conferida, ou outro computador que já usou o cofre. **Remover tudo** sem isso exige marcar "Quero remover mesmo assim e perder os segredos".
+6. **Falha no meio.** A chave nova é guardada neste computador antes de os arquivos mudarem, e cada resultado é aberto em memória antes de ser gravado. Se uma gravação falha, os arquivos e a configuração voltam ao que eram.
+
+Código: `internal/cli/building.go`.
+
+**Decisões (28/12/2026):** **140.** Arquivo novo é cifrado para todas as chaves aprovadas. **141.** O que falta é completado com uma aprovação, nunca em silêncio. **142.** Criar outra chave só acrescenta. **143.** Fechar a anterior exige conferir a nova. **144.** A última porta conferida não fecha. **145.** Perder os segredos de propósito só em Remover tudo, com uma caixa própria.
+
+**Limites:**
+- Se faltar luz entre dois arquivos, parte deles fica com a mudança. Ao dar acesso, a chave já é conhecida, e o Início oferece completar. Ao tirar, repita Tirar acesso.
+- Enquanto a chave anterior não é fechada, quem a tiver ainda abre o cofre. Se ela vazou, confira a nova e feche a anterior logo.
+- Um computador com versão anterior continua criando arquivos só para ele e a recuperação; o Início oferece completar.
+- Dar acesso a um arquivo só, pelo terminal (`recipients add`), também vale para os arquivos novos do cofre se esse arquivo estiver nele.
+- Se todas as chaves se perderem, ninguém abre o cofre, nem o EnvGuard.
+
+Risco: R61. **Testes:** T355 a T362.

@@ -211,6 +211,9 @@ type Door struct {
 	Signer string `json:"assina,omitempty"`
 	At     int64  `json:"em"` // Unix milliseconds of the last change
 	Closed bool   `json:"fechada,omitempty"`
+	// Recovery is a recovery key: the current one, or a previous one that
+	// opens the vault until the person closes it (doc 06 §58.9).
+	Recovery bool `json:"recuperacao,omitempty"`
 }
 
 // Renew is a copy of d with a new age key.

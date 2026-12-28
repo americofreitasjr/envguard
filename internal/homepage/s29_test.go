@@ -95,7 +95,7 @@ func TestHomeOperationsLendWindow(t *testing.T) {
 	s.IncludeRecovery = lent
 	s.Delete = func(w *Window, _ []string) (string, error) { return lent(w) }
 	s.Resign = lent
-	s.UninstallRun = func(w *Window, _, _ bool) error { _, _ = lent(w); return nil }
+	s.UninstallRun = func(w *Window, _, _, _ bool) error { _, _ = lent(w); return nil }
 	u, stop := serve(t, s)
 	defer stop()
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -106,7 +106,7 @@ func TestHomeOperationsLendWindow(t *testing.T) {
 		{"/config/passkey/cadastrar", "/configuracao", "cadastrar uma passkey", url.Values{"tipo": {"celular"}}},
 		{"/config/passkey/remover", "/configuracao", "remover uma passkey", url.Values{"id": {"AQ"}}},
 		{"/config/recuperacao", "/configuracao", "criar a chave de recuperação", url.Values{}},
-		{"/config/incluir-recuperacao", "/configuracao", "incluir a chave de recuperação no cofre", url.Values{}},
+		{"/config/incluir-recuperacao", "/configuracao", "completar o acesso ao cofre", url.Values{}},
 		{"/excluir", "/projetos", "excluir 1 arquivo", url.Values{"f": {api}, "um": {"1"}}},
 		{"/projetos/regravar", "/projetos", "gravar de novo as pastas deste computador", url.Values{}},
 		{"/desinstalar/remover", "/desinstalar", "desinstalar o EnvGuard", url.Values{"modo": {"programa"}}},

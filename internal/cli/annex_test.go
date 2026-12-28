@@ -215,15 +215,15 @@ func TestT261AnnexOneApproval(t *testing.T) {
 
 	// What is created on one side opens on the other.
 	win := r.device(r.win)
-	if got := r.win.besides(win, recipientsForNew(win)); !slices.Contains(got, wsl.Recipient()) {
+	if got := r.win.doorsForNew(win, recipientsForNew(win)); !slices.Contains(got, wsl.Recipient()) {
 		t.Fatal("arquivo novo do Windows não abre no WSL")
 	}
-	if got := r.wsl.besides(wsl, recipientsForNew(wsl)); !slices.Contains(got, win.Recipient()) {
+	if got := r.wsl.doorsForNew(wsl, recipientsForNew(wsl)); !slices.Contains(got, win.Recipient()) {
 		t.Fatal("arquivo novo do WSL não abre no Windows")
 	}
 	// Until the access is taken.
 	mustRun(t, r.win, 0, "recipients", "remove", wsl.Recipient(), "--cofre")
-	if got := r.win.besides(win, recipientsForNew(win)); slices.Contains(got, wsl.Recipient()) {
+	if got := r.win.doorsForNew(win, recipientsForNew(win)); slices.Contains(got, wsl.Recipient()) {
 		t.Fatal("acesso tirado voltou num arquivo novo")
 	}
 	r.win.forgetWSL(wsl.Recipient())

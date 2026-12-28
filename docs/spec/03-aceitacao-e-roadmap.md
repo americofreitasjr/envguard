@@ -440,6 +440,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T352 | As notas são texto no `computadores.json`, e nenhuma chave secreta vai junto | implementado (28/12/2026) |
 | T353 | Páginas de conferir e de reconhecer: nada marcado, chave inteira só para comparar, colar exige a chave inteira | implementado (28/12/2026) |
 | T354 | A aprovação e o celular mostram quem entra, sai e fica | implementado (28/12/2026) |
+| T355 | Projeto, arquivo enviado e chave SSH novos abrem em todos os computadores aprovados; quem perdeu o acesso não volta (doc 06 §58.8) | implementado (28/12/2026) |
+| T356 | Completar o acesso: a tela diz quem e quantos; uma aprovação; negar não muda nada | implementado (28/12/2026) |
+| T357 | Criar outra chave mantém a anterior; fechar só depois de conferir a nova, que precisa abrir todos os arquivos | implementado (28/12/2026) |
+| T358 | Uma falha no meio devolve os arquivos e a configuração; a chave nova é guardada antes de os arquivos mudarem | implementado (28/12/2026) |
+| T359 | A última porta conferida não fecha: tirar o acesso, desinstalar e Remover tudo; perder de propósito exige marcar | implementado (28/12/2026) |
+| T360 | Perdi meu computador mantém a chave usada até a nova ser conferida | implementado (28/12/2026) |
+| T361 | As telas e as aprovações da segunda entrega; o botão de fechar só aparece depois da conferência | implementado (28/12/2026) |
+| T362 | Perdi o celular com a chave anterior não a põe no lugar da nova | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

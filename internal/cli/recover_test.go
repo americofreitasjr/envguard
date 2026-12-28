@@ -11,8 +11,8 @@ import (
 )
 
 // Perdi meu computador (doc 06 J5, §13.2-2): the new computer opens the vault
-// with the recovery key in one approval; with rotation, the old recovery key no
-// longer opens anything and the new one does.
+// with the recovery key in one approval; with rotation, the old recovery key goes
+// on opening until the new one is checked (doc 06 §58.8).
 func TestRecoverVaultRotates(t *testing.T) {
 	canary := "EGCAN-71rv00aa11bb22cc"
 	app, tmp := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
@@ -62,14 +62,14 @@ func TestRecoverVaultRotates(t *testing.T) {
 		t.Fatal("a nova chave não foi para Downloads")
 	}
 	data, _ := os.ReadFile(filepath.Join(appB.VaultPath, "github.com", "voce", "api", ".env.enc"))
-	if strings.Contains(string(data), oldRec) || !strings.Contains(string(data), newRec) {
-		t.Fatal("o cofre ainda abre com a chave antiga ou não abre com a nova")
+	if !strings.Contains(string(data), oldRec) || !strings.Contains(string(data), newRec) {
+		t.Fatal("a anterior saiu antes da conferência, ou o cofre não abre com a nova")
 	}
 	assertNoCanaryInAudit(t, appB, canary)
 }
 
 // Criar outra chave de recuperação (Configuração): one approval, the vault opens
-// with the new key and no longer with the old one; denied, nothing changes.
+// with the new key and still with the old one (doc 06 §58.8); denied, nothing changes.
 func TestNewRecoveryKeyFromHome(t *testing.T) {
 	canary := "EGCAN-72nr00aa11bb22cc"
 	app, _ := vaultProject(t, "git@github.com:voce/api.git", "SECRET="+canary+"\n")
@@ -96,13 +96,12 @@ func TestNewRecoveryKeyFromHome(t *testing.T) {
 	if filepath.Dir(p) != filepath.Join(home, "Downloads") || !fileExists(p) || !strings.Contains(msg, p) {
 		t.Fatalf("chave fora de Downloads: %s", msg)
 	}
-	// Achado 89: o resultado pede para apagar a anterior e diz onde ela está.
-	if !strings.Contains(msg, "Chave anterior em "+filepath.Join(home, "recuperacao-envguard.txt")+":") || !strings.Contains(msg, "histórico") || strings.Contains(msg, "envguard-9") {
+	if !strings.Contains(msg, "A anterior continua abrindo o cofre") {
 		t.Fatalf("resultado: %s", msg)
 	}
 	newRec := mustDevice(t, app).Config.RecoveryRecipient
 	data, _ := os.ReadFile(filepath.Join(app.VaultPath, "github.com", "voce", "api", ".env.enc"))
-	if newRec == oldRec || strings.Contains(string(data), oldRec) || !strings.Contains(string(data), newRec) {
+	if newRec == oldRec || !strings.Contains(string(data), oldRec) || !strings.Contains(string(data), newRec) {
 		t.Fatal("o cofre não trocou a chave de recuperação")
 	}
 	app.Releaser = countingReleaser(new(int), errors.New("negado"))

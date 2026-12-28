@@ -154,7 +154,7 @@ func TestDetailsInPortuguese(t *testing.T) {
 		t.Errorf("campos: %v", got)
 	}
 	rw = s.row(audit.Event{Type: "requested", Fields: map[string]any{"op": "recovery-new"}})
-	if rw.Fields[0].Value != "trocar a chave de recuperação" {
+	if rw.Fields[0].Value != "criar outra chave de recuperação" {
 		t.Errorf("operação: %v", rw.Fields)
 	}
 	rw = s.row(audit.Event{Type: "approved", Fields: map[string]any{"method": "totp"}})

@@ -717,6 +717,17 @@ func (a *App) recipientsChange(action string, args []string) int {
 			acc.Stay = append(acc.Stay, a.holders(dev, a.strangersOf(dev, files)...)...)
 		}
 	}
+	if *wholeVault && action == "remove" && pub == dev.Recipient() && a.lastDoor(dev) {
+		fmt.Fprintf(stderr, "erro: %v\n", errLastDoor)
+		return 1
+	}
+	var before func() error
+	if action == "add" && pub != dev.Recipient() {
+		before = func() error {
+			openDoor(dev, pub, a.signerSeen(pub), time.Now().UnixMilli())
+			return keystore.Update(a.devicePath(), dev)
+		}
+	}
 	code := a.reencrypt(dev, id, "recipients-"+action, argv, files,
 		map[string]any{"action": action, "recipient": pub},
 		func(cur []string) []string {
@@ -727,14 +738,14 @@ func (a *App) recipientsChange(action string, args []string) int {
 				return append(slices.Clone(cur), pub)
 			}
 			return slices.DeleteFunc(slices.Clone(cur), func(r string) bool { return slices.Contains(out, r) })
-		}, acc)
+		}, acc, before)
 	if code != 0 || pub == dev.Recipient() {
 		return code
 	}
 	now := time.Now().UnixMilli()
 	switch {
 	case action == "add":
-		openDoor(dev, pub, a.signerSeen(pub), now)
+		openDoor(dev, pub, a.signerSeen(pub), now) // also when no file needed it
 	case *wholeVault:
 		for _, k := range out {
 			closeDoor(dev, k, now)
@@ -753,8 +764,11 @@ func (a *App) recipientsChange(action string, args []string) int {
 // list for each file (the same list means nothing to do). id decrypts; nil means
 // this computer's key. Everything is re-encrypted in memory before writing.
 // acc is what the approval shows about who opens them: with the keys approved
-// before, the only ones that may be in the new lists (doc 06 §58).
-func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, files []string, auditFields map[string]any, edit func([]string) []string, acc *request.Access) int {
+// before, the only ones that may be in the new lists (doc 06 §58). before, when
+// given, saves the keys that come in, after the approval and before any file
+// changes: if the computer stops in between, a file never has a key this
+// computer does not know. An error puts the configuration back.
+func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, files []string, auditFields map[string]any, edit func([]string) []string, acc *request.Access, before func() error) int {
 	granted := acc.Granted()
 	stderr, stdout := a.stderr(), a.stdout()
 	var plans []recipientPlan
@@ -845,6 +859,11 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta chave (%v); nada foi gravado\n", pl.path, err)
 			return 1
 		}
+		if err := opensNow(dev, enc); err != nil {
+			_ = log.Append("error", req.ID, map[string]any{"error": "o resultado não abre neste computador", "file": pl.path})
+			fmt.Fprintf(stderr, "erro: %s não abriria neste computador; nada foi gravado\n", a.labelOf(pl.path))
+			return 1
+		}
 		outputs[i] = enc.MarshalEnc()
 	}
 	fields := map[string]any{"files": paths}
@@ -854,12 +873,29 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 	if err := log.Append("reencrypted", req.ID, fields); err != nil {
 		return auditFailed(stderr, err)
 	}
-	for i, pl := range plans {
-		if err := writeFileAtomic(pl.path, outputs[i], 0o644); err != nil {
-			_ = log.Append("error", req.ID, map[string]any{"error": err.Error(), "file": pl.path})
-			fmt.Fprintf(stderr, "erro ao gravar %s: %v\n", pl.path, err)
+	was := *dev
+	was.Doors = slices.Clone(dev.Doors)
+	if before != nil {
+		if err := before(); err != nil {
+			*dev = was
+			fmt.Fprintf(stderr, "erro: %v; nada foi gravado\n", err)
 			return 1
 		}
+	}
+	originals := make([][]byte, len(plans))
+	for i, pl := range plans {
+		originals[i] = pl.data
+	}
+	if err := writeAll(paths, originals, outputs); err != nil {
+		if before != nil {
+			*dev = was
+			_ = keystore.Update(a.devicePath(), dev)
+		}
+		_ = log.Append("error", req.ID, map[string]any{"error": err.Error(), "files": paths})
+		fmt.Fprintf(stderr, "erro ao gravar: %v\n", err)
+		return 1
+	}
+	for _, pl := range plans {
 		label := pl.path
 		if l := a.pathLabel(pl.path); l != "" {
 			label = l // never the vault's folder (B6 do manual)

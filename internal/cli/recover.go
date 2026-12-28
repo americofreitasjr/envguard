@@ -128,10 +128,10 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	acc := &request.Access{Add: []request.Holder{{Name: a.machineName(), Key: self}}, Stay: a.holders(dev, mine...)}
 	if newRec != "" {
 		acc.Add = append(acc.Add, request.Holder{Name: recoveryKeyName + " nova", Key: newRec})
-		acc.Leave = append(acc.Leave, request.Holder{Name: recoveryKeyName + " antiga", Key: oldRec})
-	} else {
-		acc.Stay = append(acc.Stay, request.Holder{Name: recoveryKeyName, Key: oldRec})
 	}
+	// It just proved it opens the vault: it stays until the new one is
+	// checked and the person closes it (doc 06 §58.8).
+	acc.Stay = append(acc.Stay, request.Holder{Name: recoveryKeyName + map[bool]string{true: " anterior"}[newRec != ""], Key: oldRec})
 	var lost []string
 	for _, k := range a.strangersOf(dev, files) {
 		if k != self && k != oldRec && !slices.Contains(mine, k) {
@@ -139,6 +139,21 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 		}
 	}
 	acc.Leave = append(a.holders(dev, lost...), acc.Leave...)
+	keep := func() error {
+		// The key given here (a pendrive, or pasted) is never kept as a path
+		// of this computer, nor registered as a key this installation created
+		// (doc 06 §33.5): "Apagar a chave anterior" never reaches it.
+		newRecovery(dev, oldRec, "")
+		recoveryChecked(&dev.Config) // it just opened the vault
+		if newRec != "" {
+			newRecovery(dev, newRec, newPath)
+		}
+		now := time.Now().UnixMilli()
+		for _, k := range mine { // the person has just said who stays
+			openDoor(dev, k, a.signerSeen(k), now)
+		}
+		return keystore.Update(a.devicePath(), dev)
+	}
 	fmt.Fprintln(stdout, "Abrindo o cofre para este computador com a chave de recuperação (pede aprovação).")
 	code := a.reencrypt(dev, id, "recipients-recover", []string{"recovery", "restore"}, files,
 		map[string]any{"action": "recover", "recipient": self, "new_recovery": newRec},
@@ -146,7 +161,7 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 			var out []string
 			hasSelf, hasNew := false, newRec == ""
 			for _, r := range cur {
-				if newRec != "" && r == oldRec || slices.Contains(lost, r) {
+				if slices.Contains(lost, r) {
 					continue
 				}
 				hasSelf = hasSelf || r == self
@@ -160,38 +175,21 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 				out = append(out, newRec)
 			}
 			return out
-		}, acc)
+		}, acc, keep)
 	if code != 0 {
 		if newPath != "" {
 			fmt.Fprintf(stderr, "aviso: o cofre não mudou e a chave antiga continua valendo; apague o arquivo não usado %s\n", newPath)
 		}
 		return code
 	}
-	// The key given here (a pendrive, or pasted) is never kept as a path of
-	// this computer, nor registered as a key this installation created
-	// (doc 06 §33.5): "Apagar a chave anterior" never reaches it.
-	dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = oldRec, ""
-	if newRec != "" {
-		dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = newRec, newPath
-	}
-	dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient // approved above
-	if newRec == "" {
-		recoveryChecked(&dev.Config) // it just opened the vault
-	}
-	// The person has just said who stays.
 	now := time.Now().UnixMilli()
-	for _, k := range mine {
-		openDoor(dev, k, a.signerSeen(k), now)
-	}
-	openDoor(dev, dev.Config.RecoveryRecipient, "", now)
 	changed := append([]string{dev.Config.RecoveryRecipient}, mine...)
+	if newRec != "" {
+		changed = append(changed, oldRec)
+	}
 	for _, k := range lost {
 		closeDoor(dev, k, now)
 		changed = append(changed, k)
-	}
-	if newRec != "" {
-		closeDoor(dev, oldRec, now)
-		changed = append(changed, oldRec)
 	}
 	dev.DoorsSeen = true
 	if err := a.saveDoors(dev, changed...); err != nil {
@@ -204,7 +202,7 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	a.setVaultRecovery(a.vaultRepo(dev), dev.Config.RecoveryRecipient)
 	fmt.Fprintln(stdout, "Seus segredos voltaram: este computador abre o cofre.")
 	if newPath != "" {
-		fmt.Fprintf(stdout, "Nova chave de recuperação em %s; a antiga deixou de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico. Copie a nova para fora deste computador e apague daqui.\n", newPath)
+		fmt.Fprintf(stdout, "Nova chave de recuperação em %s. Copie para fora deste computador, apague daqui e confira a cópia; a anterior continua abrindo até você fechar em Configuração.\n", newPath)
 	}
 	fmt.Fprintln(stdout, afterRecovery(len(lost)))
 	return 0

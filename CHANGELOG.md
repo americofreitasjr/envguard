@@ -10,8 +10,12 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * **Trocar todas as chaves.** Um roteiro para depois de uma invasão, em **Segredos → Mais ações**. Ele lista todas as variáveis dos projetos, e você decide uma a uma: gerar, colar ou não trocar. A nova só vale quando você marca a caixa, e uma conferência geral fecha o roteiro. Dá para parar e continuar depois (doc 06 §57).
 * **Quem tem acesso, com a sua aprovação.** Os seus segredos só são cifrados para as chaves que você aprovou. Se aparecer outra no cofre, o Início avisa, e você decide: tirar ou reconhecer. A aprovação mostra a chave inteira, quem entra, quem sai e quem continua (doc 06 §58).
 * **Perdi meu computador** pergunta quais dos outros computadores ainda são seus. Os que você não marcar perdem o acesso na mesma aprovação.
+* **Todo computador aprovado abre o cofre inteiro**, também os projetos novos. O que faltar aparece no Início, com **Completar o acesso**.
+* **Trocar a chave de recuperação sem susto.** A anterior continua abrindo até você conferir a nova e escolher **Fechar a chave anterior** (doc 06 §58.8).
+* **A última chave nunca é fechada.** Antes de tirar o acesso deste computador, o EnvGuard exige outra chave que já funcione.
 
 #### Correções
+* Um projeto novo não abria nos seus outros computadores, mesmo com acesso ao cofre.
 * **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
 * Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.
 

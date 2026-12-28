@@ -58,7 +58,9 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{if .RecoveryNote}}<div class="warnbox">{{visible .RecoveryNote}}</div>{{end}}{{end}}
 {{if .WindowNotice}}<div class="note">{{.WindowNotice}}</div>{{end}}
 {{if and (eq .Op "recovery-new") (not .Files)}}<div class="warnbox"><b>Tudo o que você proteger daqui em diante abre também com esta chave.</b> Autorize só se foi você que pediu.</div>
-{{else if eq .Op "recovery-new"}}<div class="warnbox"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo. A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.</b> Nenhum outro computador ganha acesso.</div>
+{{else if eq .Op "recovery-new"}}<div class="warnbox"><b>A chave de recuperação nova, criada agora neste computador, passa a abrir os arquivos abaixo.</b> Quem já abre continua abrindo. Nenhum outro computador ganha acesso.</div>
+{{else if eq .Op "recovery-close"}}<div class="warnbox"><b>A chave de recuperação anterior deixa de abrir os arquivos de agora.</b> Ela ainda abre as versões antigas do histórico.</div>
+{{else if eq .Op "recipients-complete"}}<div class="warnbox"><b>Estas chaves, que você já aprovou, passam a abrir também os arquivos que faltam.</b></div>
 {{else if eq .Op "access-check"}}<div class="warnbox"><b>Só estas chaves, além da deste computador, vão receber os seus segredos.</b> Confira cada uma no computador dela. Nenhum arquivo muda agora.</div>
 {{else if or .KeysIn .KeysOut}}{{if eq .Op "recipients-add"}}<div class="warnbox"><b>Esta chave vai abrir o cofre inteiro.</b> Só autorize se ela é do seu outro computador: confira o começo e o fim com o que aparece nele.</div>
 {{else if eq .Op "recipients-recover"}}{{if .KeysOut}}<div class="warnbox"><b>Quem está em Perde o acesso deixa de abrir os arquivos de agora.</b> Se um deles ainda é seu, clique em Negar.</div>{{end}}{{end}}

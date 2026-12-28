@@ -401,6 +401,10 @@ func (a *App) holders(dev *keystore.Device, keys ...string) []request.Holder {
 			h.Name = a.machineName() + " (este computador)"
 		case dev.Config.RecoveryRecipient:
 			h.Name = recoveryKeyName
+		default:
+			if d := findDoor(dev, k); d != nil && d.Recovery {
+				h.Name = recoveryKeyName + " anterior"
+			}
 		}
 		out = append(out, h)
 	}
@@ -440,13 +444,13 @@ func (a *App) approveAccess(dev *keystore.Device, op string, argv []string, acc 
 // approveRecovery is the approval of a recovery key made by the terminal.
 func (a *App) approveRecovery(dev *keystore.Device, create func() error) int {
 	return a.approveAccess(dev, "recovery-new", []string{"recovery", "create"}, nil, func() error {
-		old := dev.Config.RecoveryRecipient
+		old, was := dev.Config.RecoveryRecipient, *dev
 		if err := create(); err != nil {
 			return err
 		}
-		now := time.Now().UnixMilli()
-		dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient
-		openDoor(dev, dev.Config.RecoveryRecipient, "", now)
+		pub, file := dev.Config.RecoveryRecipient, dev.Config.RecoveryFile
+		dev.Config = was.Config
+		newRecovery(dev, pub, file) // the previous one goes on opening
 		return a.saveDoors(dev, dev.Config.RecoveryRecipient, old)
 	})
 }

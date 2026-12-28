@@ -85,7 +85,7 @@ func (a *App) uploadStore(name string, data []byte) (rel, tag string, err error)
 	if dev.Config.RecoveryRecipient != "" {
 		recips = append(recips, dev.Config.RecoveryRecipient)
 	}
-	recips = a.besides(dev, recips)
+	recips = a.doorsForNew(dev, recips)
 	ageRecips, err := a.recipientsOf(dev, recips)
 	if err != nil {
 		return "", "", err

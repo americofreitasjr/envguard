@@ -129,7 +129,20 @@ func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 	if vr == "" || vr == recovery || v.Readable > 0 || !opensAll(repo, vr) {
 		vr = ""
 	}
-	v.Computers = computers(repo, st.Files, self, recovery, vr)
+	hide := []string{recovery, vr}
+	if dev != nil {
+		for _, d := range dev.Doors {
+			if d.Recovery && !d.Closed {
+				hide = append(hide, d.Key)
+			}
+		}
+		if half, missing, _ := a.halfDoors(dev); len(half) > 0 {
+			for i, x := range a.holders(dev, half...) {
+				v.Half = append(v.Half, homepage.HalfDoor{Name: x.Name, Short: shortKey(x.Key), Missing: missing[half[i]]})
+			}
+		}
+	}
+	v.Computers = computers(repo, st.Files, self, hide...)
 	if dev != nil {
 		for _, x := range a.strangers(dev) {
 			v.Strangers = append(v.Strangers, homepage.Stranger{Key: x.Key, Short: shortKey(x.Key), Name: x.Name, Files: x.Files, Recovery: x.Recovery})

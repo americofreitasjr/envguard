@@ -362,7 +362,8 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		InstallSide:      inst.Side,
 		TitleSide:        a.HomePort >= 0 && inst.OtherSide(), // tests (HomePort -1) never look at /mnt/c
 		NewRecovery:      a.newRecoveryFromHome,
-		IncludeRecovery:  a.includeRecovery,
+		IncludeRecovery:  a.completeDoors,
+		CloseOldRecovery: a.closeOldRecovery,
 		Protect:          a.protectInGit,
 		RecoveryFolder:   a.recoveryFolderFromHome,
 		RecoveryDelete:   a.recoveryDeleteFromHome,
@@ -567,6 +568,7 @@ func (a *App) homeStatus() homepage.Status {
 		}
 		// The previous keys of this installation still here (doc 06 §33.5).
 		st.PreviousRecovery = a.previousRecoveryFiles(cfg)
+		st.OldRecoveryOpens = len(oldRecoveries(dev)) > 0 && dev.Annex == nil
 	}
 	return st
 }

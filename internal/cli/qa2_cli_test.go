@@ -128,6 +128,7 @@ func TestRecipientsVaultRefusesNoChange(t *testing.T) {
 
 	// This computer's key: the request carries the mark after the key.
 	mustRun(t, app, 0, "recipients", "add", other.Recipient().String(), "--cofre")
+	knownDoor(t, app, other.Recipient().String())
 	mustRun(t, app, 0, "recipients", "remove", self, "--cofre")
 	events, _ := audit.ReadAll(app.AuditPath)
 	var argv string

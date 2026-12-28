@@ -163,7 +163,7 @@ var opLabels = map[string]string{
 	"run": "rodar um comando", "edit": "editar", "rotate": "trocar todas as chaves", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 	"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 	"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
-	"recovery-new": "trocar a chave de recuperação", "access-check": "conferir quem tem acesso", "vault-remove": "excluir um projeto do cofre",
+	"recovery-new": "criar outra chave de recuperação", "recovery-close": "fechar a chave de recuperação anterior", "recipients-complete": "completar o acesso", "access-check": "conferir quem tem acesso", "vault-remove": "excluir um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
 	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",

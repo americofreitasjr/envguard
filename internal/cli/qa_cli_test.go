@@ -274,7 +274,7 @@ func TestUninstallApprovedBeforeRevoke(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "envguard")
 	_ = os.WriteFile(bin, []byte("binario"), 0o755)
 	u.exe = func() (string, error) { return bin, nil }
-	u.run(nil, true, true)
+	u.run(nil, true, true, true)
 	if len(ops) != 1 || ops[0] != "uninstall" {
 		t.Fatalf("aprovações pedidas: %v", ops)
 	}
@@ -305,7 +305,7 @@ func TestUninstallRemovesHomeFiles(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "envguard")
 	_ = os.WriteFile(bin, []byte("binario"), 0o755)
 	u.exe = func() (string, error) { return bin, nil }
-	u.run(nil, true, false)
+	u.run(nil, true, false, true)
 	for _, p := range []string{logf, logf + ".old", ctl, filepath.Join(tmp, "estado")} {
 		if fileExists(p) {
 			t.Errorf("ficou %s", p)

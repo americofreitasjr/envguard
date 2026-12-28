@@ -27,6 +27,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -45,6 +46,7 @@ var pageHTML string
 var sshHTML string
 
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
+	"halfText": halfText,
 	"listAnd":  ListAnd,
 	"join":     strings.Join,
 	"egScript": webui.Script,
@@ -69,6 +71,7 @@ type Status struct {
 	Emails            []string
 	Window            string // e.g. "a cada solicitação", "15 min"
 	DeviceRecipient   string
+	OldRecoveryOpens  bool // the previous recovery key still opens the vault (doc 06 §58.8)
 	RecoveryUnknown   bool // nobody confirmed RecoveryRecipient (doc 06 §58)
 	RecoveryRecipient string
 	DevicePath        string
@@ -186,6 +189,8 @@ type UninstallView struct {
 	// the vault after this one leaves ("Windows", seen from the WSL; doc 06
 	// §34.4), or "".
 	OtherSide string
+	// LastDoor: no other key known to work opens the vault (doc 06 §58.8).
+	LastDoor bool
 }
 
 // Hooks counts the projects with the EnvGuard hook: with two or more, the
@@ -235,6 +240,7 @@ type VaultView struct {
 	// Strangers get nothing encrypted until the person decides; Checked, the
 	// person already said once who has access; OnWindows, it is decided there.
 	Strangers          []Stranger
+	Half               []HalfDoor // approved, and missing in some files
 	Checked, OnWindows bool
 	Error              string
 	// Sending: the git queue is sending the vault (from the fetch to the
@@ -256,6 +262,12 @@ type Stranger struct {
 	Key, Short, Name string
 	Files            []string
 	Recovery         bool
+}
+
+// HalfDoor is an approved key that does not open Missing files of the vault.
+type HalfDoor struct {
+	Name, Short string
+	Missing     int
 }
 
 // VaultRow is one folder of the vault, or a project file still outside it.
@@ -403,7 +415,7 @@ type Server struct {
 	AppWindowSet   func(app bool) error
 	AppWindowClear func() (string, error)
 	Uninstall      func(roots []string) UninstallView
-	UninstallRun   func(w *Window, all, revoke bool) error // nil and not Uninstalled: denied
+	UninstallRun   func(w *Window, all, revoke, lose bool) error // nil and not Uninstalled: denied
 	RemoveHook     func(dir string) error
 	UninstallLeft  func() []string // what could not be removed; the window then stays
 	Uninstalled    func() string   // non-empty once uninstalled: every page shows it
@@ -480,7 +492,9 @@ type Server struct {
 	// the action in progress (dar acesso, recifrar, …); 0 => 3 minutes.
 	ActionWait      time.Duration
 	NewRecovery     func(w *Window, dir string) (string, error)
-	IncludeRecovery func(w *Window) (string, error)
+	IncludeRecovery func(w *Window) (string, error) // Completar o acesso (doc 06 §58.8)
+	// CloseOldRecovery is Fechar a chave anterior.
+	CloseOldRecovery func(w *Window) (string, error)
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
 	// remote (the connection asks for a full authentication, in the home's
@@ -606,6 +620,7 @@ type row struct {
 
 // checkItem is one line of the Início checklist.
 type checkItem struct {
+	Complete    bool // Completar o acesso
 	Done        bool
 	Bad         bool // pending and serious (red)
 	Title, Text string
@@ -746,7 +761,9 @@ type pageData struct {
 	Protected *ProtectedBox
 	Done      string
 	CanConfig bool
-	WSL       WSLView
+	// CanComplete: Completar o acesso (doc 06 §58.8).
+	CanComplete bool
+	WSL         WSLView
 	// CanPasskey shows the Passkeys row and its modals (doc 06 §21.2).
 	CanPasskey bool
 	// CanPhone shows the Celular row and its modals (doc 06 §39.5);
@@ -1330,7 +1347,13 @@ func (s *Server) Run(ctx context.Context) error {
 		if s.IncludeRecovery == nil {
 			return "", errNotFound
 		}
-		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela. Depois, todos os arquivos do cofre abrem com a chave de recuperação.", opKind{what: "incluir a chave de recuperação no cofre"}, s.IncludeRecovery)
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela. Depois, todas as chaves que você aprovou abrem o cofre inteiro.", opKind{what: "completar o acesso ao cofre"}, s.IncludeRecovery)
+	}))
+	mux.HandleFunc(base+"/config/recuperacao/fechar-anterior", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.CloseOldRecovery == nil {
+			return "", errNotFound
+		}
+		return s.lend(r.Context(), w, base, "/configuracao", "A aprovação abriu numa nova janela. Depois, só a chave nova abre o cofre.", opKind{what: "fechar a chave de recuperação anterior"}, s.CloseOldRecovery)
 	}))
 	mux.HandleFunc(base+"/atualizacao/verificar", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.UpdateCheck == nil {
@@ -1448,8 +1471,10 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		// "Tirar também o acesso" in both options (doc 06 §34.4).
 		revoke := r.PostFormValue("tirar") == "1"
+		// Losing the secrets on purpose: only said in Remover tudo.
+		lose := all && r.PostFormValue("perder") == "1"
 		return s.lend(r.Context(), w, base, "/desinstalar", "A aprovação abriu numa nova janela. Depois, esta página mostra o resultado.", opKind{what: "desinstalar o EnvGuard"}, func(win *Window) (string, error) {
-			if err := s.UninstallRun(win, all, revoke); errors.Is(err, ErrUninstallDenied) {
+			if err := s.UninstallRun(win, all, revoke, lose); errors.Is(err, ErrUninstallDenied) {
 				return "Negado. Nada foi removido; o EnvGuard continua instalado.", nil // doc 06 §29.4
 			} else if err != nil {
 				return "", err
@@ -2160,6 +2185,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		RecoveryActions: s.RecoveryFolder != nil && s.RecoveryDelete != nil,
 		CanPrevious:     s.RecoveryPrevious != nil,
 		CanCheck:        s.RecoveryCheck != nil && st.RecoveryRecipient != "" && !st.RecoveryOnWindows,
+		CanComplete:     s.IncludeRecovery != nil && st.Configured,
 		CanMoveKey:      s.RecoveryMove != nil && st.RecoveryFile != "" && !st.RecoveryOnWindows,
 		Install:         s.InstallName,
 		Csrf:            s.csrf,
@@ -2598,6 +2624,21 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	return d
 }
 
+// halfText says which keys miss how many files.
+func halfText(half []HalfDoor) string {
+	var out []string
+	for _, h := range half {
+		name := h.Name
+		if name == "" {
+			name = h.Short
+		}
+		out = append(out, name+" não abre "+plural(h.Missing, "arquivo", "arquivos"))
+	}
+	s := strings.Join(out, "; ")
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:] + "."
+}
+
 // checklist is the Início list: what keeps the secrets safe on this computer.
 // Pending items come first; an item only appears when it applies.
 func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
@@ -2629,6 +2670,13 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 			add(checkItem{Title: "Confira quem tem acesso ao cofre", Text: "Uma vez só: diga quais chaves são suas. Até lá, editar e proteger ficam parados.",
 				Link: base + conferPage, Label: "Conferir"})
 		}
+	}
+	if v != nil && len(v.Half) > 0 && len(v.Strangers) == 0 {
+		add(checkItem{Title: "Nem todos os seus acessos abrem o cofre inteiro", Text: halfText(v.Half), Complete: true})
+	}
+	if st.OldRecoveryOpens && st.RecoveryChecked != "" && st.RecoveryFile == "" {
+		add(checkItem{Title: "Feche a chave de recuperação anterior", Text: "Você já conferiu a nova. A anterior ainda abre o cofre.",
+			Link: base + "/configuracao#recuperacao", Label: "Ver"})
 	}
 	switch {
 	case st.RecoveryUnknown: // in the list above
@@ -2838,7 +2886,7 @@ func lastOpLabel(op string) string {
 		return "cópia baixada"
 	case "delete":
 		return "excluído"
-	case "recipients-add", "recipients-remove", "recipients-recover", "recovery-new":
+	case "recipients-add", "recipients-remove", "recipients-recover", "recipients-complete", "recovery-new", "recovery-close":
 		return "acesso"
 	}
 	return logpage.TypeLabel(op)

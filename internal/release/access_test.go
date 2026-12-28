@@ -69,3 +69,22 @@ func TestT354AccessOnApproval(t *testing.T) {
 		t.Error("o nome entra como HTML")
 	}
 }
+
+// T361: the approvals of Fechar a chave anterior and Completar o acesso.
+func TestT361BuildingApprovals(t *testing.T) {
+	for op, want := range map[string][]string{
+		"recovery-close":      {"Fechar a chave de recuperação anterior", "deixa de abrir os arquivos de agora"},
+		"recipients-complete": {"Completar o acesso ao cofre", "passam a abrir também os arquivos que faltam"},
+	} {
+		req := &request.Request{Op: op, Files: []request.FileRef{{Path: "/cofre/a/.env.enc"}}, Access: &request.Access{Leave: []request.Holder{{Name: "x", Key: "age1x"}}}}
+		var b bytes.Buffer
+		if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s sem %q", op, w)
+			}
+		}
+	}
+}

@@ -14,8 +14,9 @@ import (
 // ErrOtherRecovery and ErrOldRecovery: the key given is a recovery key, but
 // not the one of now.
 var (
-	ErrOtherRecovery = errors.New("esta chave não é a desta instalação. Ela pode ser da versão de teste ou de outro cofre. Não a apague: ela pode abrir outro cofre")
-	ErrOldRecovery   = errors.New("esta é uma chave anterior desta instalação. Ela não abre os arquivos de agora, só as versões antigas do histórico. Procure o arquivo com a data mais nova")
+	ErrOtherRecovery    = errors.New("esta chave não é a desta instalação. Ela pode ser da versão de teste ou de outro cofre. Não a apague: ela pode abrir outro cofre")
+	ErrOldRecovery      = errors.New("esta é uma chave anterior desta instalação. Ela não abre os arquivos de agora, só as versões antigas do histórico. Procure o arquivo com a data mais nova")
+	ErrPreviousRecovery = errors.New("esta é a chave anterior. Ela ainda abre o cofre, até você fechar. Falta conferir a nova: procure o arquivo com a data mais nova")
 )
 
 // maxKeyForm bounds the form of Conferir a chave.

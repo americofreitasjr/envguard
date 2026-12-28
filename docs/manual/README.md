@@ -117,6 +117,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-48 | Trocar todas as chaves | Segredos → Mais ações → Trocar todas as chaves | sim, completa, também para continuar |
 | UC-49 | Conferir quem tem acesso ao cofre, uma vez | Início ou Cofre → Conferir | sim |
 | UC-50 | Resolver uma chave que você não aprovou | Início ou Cofre → Ver e resolver | sim |
+| UC-51 | Completar o acesso de um computador já aprovado | Início ou Cofre → Completar o acesso | sim |
 
 ---
 
@@ -603,6 +604,10 @@ Uma pasta não aparece em duas linhas, e valem as recusas do seletor (raiz, past
 
 ![Você reconhece esta chave?](img/233-reconhecer-chave.png)
 
+**UC-51 · Completar o acesso.** Todo computador aprovado abre o cofre inteiro, também o que for criado depois. Se algum arquivo antigo ficou de fora, o Início diz qual computador e quantos. **Completar o acesso** resolve com uma aprovação.
+
+![Completar o acesso](img/235-completar-acesso.png)
+
 No WSL ligado ao Windows, isso se resolve no EnvGuard do Windows.
 
 ### Windows com WSL
@@ -756,7 +761,9 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique, c
 
 ![Aprovação sem código](img/112-aprovar-sem-codigo.png)
 
-**UC-26 · Criar outra chave de recuperação.** **Criar outra** pergunta onde guardar, como no setup, e gera uma chave nova. A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.
+**UC-26 · Criar outra chave de recuperação.** **Criar outra** pergunta onde guardar, como no setup, e gera uma chave nova. A de antes continua abrindo o cofre. Guarde a nova, use **Conferir a chave** e só então clique em **Fechar a chave anterior**.
+
+![A chave anterior, depois de conferir a nova](img/236-fechar-anterior.png)
 
 **Conferir a chave.** Escolha o arquivo da chave ou cole o texto dela. O EnvGuard diz se é a desta instalação; ele só compara, e não guarda a chave. Se ela for de outra instalação (por exemplo, a de teste) ou de outro cofre, ele avisa para não apagar: ela pode abrir outro cofre. Conferir não pede aprovação, porque não libera nada.
 
@@ -766,7 +773,7 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique, c
 
 ![Mudar a chave de lugar](img/224-chave-mudar.png)
 
-**Chave anterior.** Enquanto uma chave anterior desta instalação estiver em Downloads ou na pasta pessoal, a Configuração mostra: "**Chave anterior em ~/Downloads/recuperacao-envguard.txt.** Ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório.", com **Apagar a chave anterior**. O EnvGuard reconhece a chave pelo conteúdo, não pelo nome do arquivo. Ele só apaga chaves que esta instalação já usou como recuperação: a da instalação de teste ou de outro cofre fica. Um arquivo com a chave atual e uma anterior juntas não é apagado. Apagar remove o arquivo, mas não limpa o disco.
+**Chave anterior.** Depois de fechada, enquanto uma chave anterior desta instalação estiver em Downloads ou na pasta pessoal, a Configuração mostra: "**Chave anterior em ~/Downloads/recuperacao-envguard.txt.** Ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório.", com **Apagar a chave anterior**. O EnvGuard reconhece a chave pelo conteúdo, não pelo nome do arquivo. Ele só apaga chaves que esta instalação já usou como recuperação: a da instalação de teste ou de outro cofre fica. Um arquivo com a chave atual e uma anterior juntas não é apagado. Apagar remove o arquivo, mas não limpa o disco.
 
 *A tela abaixo é de antes da escolha do lugar.*
 
@@ -909,6 +916,10 @@ Em **Configuração → Avisos**:
 - **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, a auditoria, o registro do EnvGuard (`home.log`) e a pasta da janela própria. Antes, a página confere a chave de recuperação e as cópias fora do computador e pede para digitar **remover**. Com repositório privado, **Tirar também o acesso deste computador do cofre** vem marcado.
 
 Sem repositório privado, a caixa não aparece, e a página diz: "Sem repositório do cofre, não há acesso a tirar de outro lugar."
+
+**A última chave.** Se nenhuma outra chave conferida abre o cofre, o EnvGuard não tira o acesso deste computador. **Remover tudo** só segue se você marcar **Quero remover mesmo assim e perder os segredos**. Para não perder nada, crie e confira antes a chave de recuperação.
+
+![Aviso da última chave](img/237-ultima-chave.png)
 
 **Um pedido só.** Com a caixa marcada, desinstalar e tirar o acesso viram **uma aprovação só**, na própria janela do EnvGuard: "Desinstalar o EnvGuard deste computador e tirar o acesso dele ao cofre". A página de aprovação mostra as duas ações, o final da chave deste computador e os arquivos do cofre que serão cifrados de novo sem ela. Ela pede sempre o código (ou a passkey, ou o login): o intervalo sem novo código não vale aqui. Depois de aprovada, o EnvGuard tira a chave dos arquivos, tira o nome do computador, envia ao repositório e só então remove o programa. **Negar e voltar** volta com "Nada foi removido; o EnvGuard continua instalado."
 

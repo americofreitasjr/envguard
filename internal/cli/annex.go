@@ -318,7 +318,7 @@ func (a *App) annexUninstall(dev *keystore.Device, m *annexMessage) error {
 	if a.annexExe != "" {
 		u.exe = func() (string, error) { return a.annexExe, nil }
 	}
-	err := u.runWith(&b, m.All, m.Revoke)
+	err := u.runWith(&b, m.All, m.Revoke, true)
 	if err == nil && strings.Contains(u.finished(), "Não foi possível remover") {
 		err = errors.New("parte dos arquivos ficou lá")
 	}
@@ -773,29 +773,6 @@ func (a *App) retryWSL() (string, error) {
 		return "", err
 	}
 	return "O WSL está em dia com o Windows.", nil
-}
-
-// besides adds to keys, those of a new file of the vault, the other side of
-// this computer (Windows or WSL), so that what is created here opens there
-// too. A side whose access was taken, from any computer, stays out.
-func (a *App) besides(dev *keystore.Device, keys []string) []string {
-	var sides []string
-	for _, e := range dev.WSL {
-		sides = append(sides, e.Recipient)
-	}
-	if dev.Annex != nil && dev.Annex.Recipient != "" {
-		sides = append(sides, dev.Annex.Recipient)
-	}
-	if len(sides) == 0 {
-		return keys
-	}
-	files := a.homeVault().vaultFiles()
-	for _, s := range sides {
-		if len(files) == 0 || countWith(files, s) > 0 {
-			keys = append(keys, s)
-		}
-	}
-	return dedupeStrings(keys)
 }
 
 // forgetWSL: the access of pub was taken here; it is no longer followed.

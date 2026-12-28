@@ -353,7 +353,11 @@ func subject(req *request.Request) string {
 		if len(req.Argv) > 1 && req.Argv[1] == "create" {
 			return "Criar uma chave de recuperação"
 		}
-		return "Trocar a chave de recuperação"
+		return "Criar outra chave de recuperação"
+	case "recovery-close":
+		return "Fechar a chave de recuperação anterior"
+	case "recipients-complete":
+		return "Completar o acesso ao cofre das chaves que você já aprovou"
 	case "recipients-recover":
 		return "Abrir o cofre neste computador com a chave de recuperação"
 	case "vault-remove":

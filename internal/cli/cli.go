@@ -717,7 +717,7 @@ func (a *App) cmdInit(args []string) int {
 		fmt.Fprintln(stderr, "aviso: sem chave de recuperação; se perder este computador, perde os segredos. Crie no EnvGuard: Configuração → Recuperação")
 	}
 	if !*noVault {
-		base = a.besides(dev, base)
+		base = a.doorsForNew(dev, base)
 	}
 	recipStrs := dedupeStrings(append(base, recipients...))
 	ageRecips, err := a.recipientsOf(dev, recipStrs, recipients...)
@@ -1895,7 +1895,7 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"rotate": "trocar todas as chaves", "edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 		"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 		"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
-		"recovery-new": "trocar a chave de recuperação", "access-check": "conferir quem tem acesso", "vault-remove": "excluir um projeto do cofre",
+		"recovery-new": "criar outra chave de recuperação", "recovery-close": "fechar a chave de recuperação anterior", "recipients-complete": "completar o acesso", "access-check": "conferir quem tem acesso", "vault-remove": "excluir um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
 		"phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL",

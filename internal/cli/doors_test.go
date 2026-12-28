@@ -147,7 +147,7 @@ func TestT343StrangerGetsNothing(t *testing.T) {
 	refused("dar acesso pela janela", err)
 	_, err = app.rotateFiles(t.Context(), []string{env})
 	refused("trocar as chaves", err)
-	_, err = app.planRevoke(mustDevice(t, app))
+	_, err = app.planRevoke(mustDevice(t, app), false)
 	refused("desinstalar", err)
 	refused("WSL", app.grantToForTest(third, files))
 	if len(*reqs) != 0 {

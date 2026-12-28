@@ -112,7 +112,7 @@ func TestPreviousRecoveryKey(t *testing.T) {
 	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	dev := mustDevice(t, app)
 	first := filepath.Join(downloads, "recuperacao-envguard.txt")
-	if _, err := app.writeRecovery(dev, first); err != nil {
+	if _, err := app.approvedRecovery(dev, first); err != nil {
 		t.Fatal(err)
 	}
 	if got := mustDevice(t, app).Config.RecoveryFile; got != first {
@@ -127,7 +127,7 @@ func TestPreviousRecoveryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := mustDevice(t, app).Config.RecoveryFile
-	if !strings.Contains(msg, "Chave anterior em "+first) || !strings.Contains(msg, "ainda abre as versões antigas guardadas no histórico") {
+	if !strings.Contains(msg, "A anterior continua abrindo o cofre") {
 		t.Fatalf("resultado da chave nova: %s", msg)
 	}
 
@@ -164,6 +164,17 @@ func TestPreviousRecoveryKey(t *testing.T) {
 	}
 	if len(prev) != 2 || !prev[first] || !prev[commented] {
 		t.Fatalf("anteriores: %v", st.PreviousRecovery)
+	}
+	// Not before it is closed, and it is closed only after the new one is
+	// checked (doc 06 §58.8).
+	if _, err := app.recoveryPreviousDeleteFromHome(); err == nil || !fileExists(first) {
+		t.Fatalf("apagou uma chave que ainda abre o cofre: %v", err)
+	}
+	if err := app.recoveryCheckFromHome(secondData); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.closeOldRecovery(nil); err != nil {
+		t.Fatal(err)
 	}
 	out, err := app.recoveryPreviousDeleteFromHome()
 	if err != nil || !strings.Contains(out, "Chave anterior apagada") {

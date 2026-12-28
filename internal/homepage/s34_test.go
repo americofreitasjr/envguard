@@ -16,7 +16,10 @@ func TestT199RemoveAllHooksPage(t *testing.T) {
 	s, _, _ := setup(t)
 	projects := []Cleanup{{Dir: "/p/a", Hook: true}, {Dir: "/p/b", Hook: true, Scripts: true}, {Dir: "/p/c", Hook: true}, {Dir: "/p/s", Scripts: true}}
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux", Projects: projects} }
-	s.UninstallRun = func(*Window, bool, bool) error { t.Error("Remover todos os hooks pediu a desinstalação"); return nil }
+	s.UninstallRun = func(*Window, bool, bool, bool) error {
+		t.Error("Remover todos os hooks pediu a desinstalação")
+		return nil
+	}
 	var mu sync.Mutex
 	var removed []string
 	s.RemoveHook = func(dir string) error {
@@ -67,7 +70,7 @@ func TestT200ProgramOnlyRevokeBox(t *testing.T) {
 	var mu sync.Mutex
 	var runs []string
 	done := ""
-	s.UninstallRun = func(_ *Window, all, revoke bool) error {
+	s.UninstallRun = func(_ *Window, all, revoke, lose bool) error {
 		mu.Lock()
 		defer mu.Unlock()
 		runs = append(runs, fmt.Sprint(all, revoke))
@@ -101,7 +104,7 @@ func TestT200ProgramOnlyRevokeBox(t *testing.T) {
 	// Without the repository: no box, and why.
 	s2, _, _ := setup(t)
 	s2.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux"} }
-	s2.UninstallRun = func(*Window, bool, bool) error { return nil }
+	s2.UninstallRun = func(*Window, bool, bool, bool) error { return nil }
 	u2, stop2 := serve(t, s2)
 	defer stop2()
 	body, _ = do(t, http.MethodGet, u2+"/desinstalar", http.StatusOK)
@@ -115,7 +118,7 @@ func TestT200ProgramOnlyRevokeBox(t *testing.T) {
 func TestUninstallErrorShown(t *testing.T) {
 	s, _, _ := setup(t)
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux", HasRemote: true} }
-	s.UninstallRun = func(*Window, bool, bool) error {
+	s.UninstallRun = func(*Window, bool, bool, bool) error {
 		return errors.New("O acesso deste computador não foi tirado e nada foi removido: o repositório do cofre não respondeu. Confira a conexão e desinstale de novo.")
 	}
 	s.Uninstalled = func() string { return "" }

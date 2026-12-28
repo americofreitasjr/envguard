@@ -80,97 +80,66 @@ func (a *App) newRecoveryKey(dir string) (string, error) {
 	for _, rel := range repo.Files() {
 		files = append(files, filepath.Join(repo.Dir, filepath.FromSlash(rel)))
 	}
-	acc := &request.Access{Add: []request.Holder{{Name: recoveryKeyName + " nova", Key: pub}}, Stay: a.whoOpens(dev, files, old)}
-	if old != "" {
-		acc.Leave = []request.Holder{{Name: recoveryKeyName + " antiga", Key: old}}
+	acc := &request.Access{Add: []request.Holder{{Name: recoveryKeyName + " nova", Key: pub}}, Stay: a.whoOpens(dev, files)}
+	// The previous one goes on opening until the person checks the new one and
+	// closes it (doc 06 §58.8). Only one nobody approved leaves now.
+	stays := old != "" && approvedKey(dev, old)
+	if old != "" && !stays {
+		acc.Leave = []request.Holder{{Name: recoveryKeyName + " não conferida", Key: old}}
 	}
+	removable := false
+	save := func() error {
+		newRecovery(dev, pub, path)
+		removable = keptIn(dev, path)
+		if old != "" && !stays {
+			closeDoor(dev, old, time.Now().UnixMilli())
+		}
+		return keystore.Update(a.devicePath(), dev)
+	}
+	argv := []string{"recuperacao", "nova"}
+	code := 0
 	if len(files) == 0 {
 		// What is protected from now on opens with it (doc 06 §58).
-		if code := a.approveAccess(dev, "recovery-new", []string{"recuperacao", "nova"}, acc, func() error { return nil }); code != 0 {
-			return "", fmt.Errorf("a chave nova não foi aplicada (a aprovação não foi concluída); apague %s", path)
-		}
+		code = a.approveAccess(dev, "recovery-new", argv, acc, save)
 	} else {
-		code := a.reencrypt(dev, nil, "recovery-new", []string{"recuperacao", "nova"}, files,
+		code = a.reencrypt(dev, nil, "recovery-new", argv, files,
 			map[string]any{"action": "recovery", "recipient": pub, "previous": old},
 			func(cur []string) []string {
-				var out []string
-				for _, r := range cur {
-					if r != old && r != pub {
-						out = append(out, r)
-					}
-				}
+				out := slices.DeleteFunc(slices.Clone(cur), func(r string) bool { return r == pub || r == old && !stays })
 				return append(out, pub)
-			}, acc)
-		if code != 0 {
-			return "", fmt.Errorf("a chave nova não foi aplicada (a aprovação não foi concluída); apague %s", path)
-		}
+			}, acc, save)
 	}
-	dev.Config.RecoveryRecipient = pub
-	removable := keptIn(dev, path)
-	dev.Config.RecoveryTrusted = pub // approved above
-	now := time.Now().UnixMilli()
-	openDoor(dev, pub, "", now)
-	if old != "" {
-		closeDoor(dev, old, now)
-	}
-	if err := keystore.Update(a.devicePath(), dev); err != nil {
-		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
+	if code != 0 {
+		return "", fmt.Errorf("a chave nova não foi aplicada (a aprovação não foi concluída); apague %s", path)
 	}
 	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub, "previous": old})
 	if len(files) > 0 {
 		a.setVaultRecovery(a.vaultRepo(dev), pub)
-		if err := a.saveDoors(dev, pub, old); err != nil {
-			return "", err
-		}
+	}
+	if err := a.saveDoors(dev, pub, old); err != nil {
+		return "", err
+	}
+	if id, err := recoveryFrom(path); err != nil || a.testRecovery(id) != nil {
+		return "", fmt.Errorf("a chave nova em %s não abriu o cofre no teste; crie outra. As que você já tinha continuam abrindo", path)
 	}
 	// Only a previous key of this installation, by the key inside the file
 	// (doc 06 §33.5): never another file with the same name.
-	msg := recoveryCreatedText(path, a.previousRecoveryFiles(dev.Config), old != "", removable)
+	msg := recoveryCreatedText(path, stays, removable)
 	fmt.Fprintln(a.stderr(), "EnvGuard: "+msg)
 	return msg, nil
 }
 
 // recoveryCreatedText is the result of Criar outra chave de recuperação.
-// The previous key no longer opens the files of now, but the history of the
-// vault keeps versions encrypted for it too: it must go as well.
-func recoveryCreatedText(path string, old []string, hadOld, removable bool) string {
+func recoveryCreatedText(path string, oldStays, removable bool) string {
 	msg := "Chave de recuperação nova em " + path + ". Guarde-a fora do computador e apague o arquivo daqui."
 	if removable {
 		msg = "Chave de recuperação nova guardada e conferida em " + path + ". Agora tire o pendrive."
 	}
-	const history = "ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório"
 	switch {
-	case len(old) > 0:
-		msg += " Chave anterior em " + strings.Join(old, ", ") + ": " + history + ". Apague em Configuração → Apagar a chave anterior."
-	case hadOld:
-		msg += " Se você guardou uma cópia da chave anterior, apague: " + history + "."
+	case oldStays && removable:
+		msg += " A anterior continua abrindo o cofre. Quando quiser, feche em Configuração → Fechar a chave anterior."
+	case oldStays:
+		msg += " A anterior continua abrindo o cofre até você conferir a nova e fechar a anterior em Configuração."
 	}
 	return msg
-}
-
-// includeRecovery adds the recovery key to vault files that do not open with
-// it (one approval, in the home's window, doc 06 §29.2).
-func (a *App) includeRecovery(w *homepage.Window) (string, error) {
-	return a.withHomeWindow(w, "Pronto: todos os arquivos do cofre abrem com a chave de recuperação.", "a chave de recuperação não foi incluída", func(b *App) int {
-		dev := b.loadDevice()
-		if dev == nil || dev.Config.RecoveryRecipient == "" {
-			fmt.Fprintln(b.stderr(), "erro: este computador não tem chave de recuperação")
-			return 1
-		}
-		// Not by `recipients add`, which refuses the recovery key as the key of
-		// a computer.
-		pub := dev.Config.RecoveryRecipient
-		code := b.reencrypt(dev, nil, "recipients-add", []string{"recipients", "add", pub}, b.homeVault().vaultFiles(),
-			map[string]any{"action": "add", "recipient": pub},
-			func(cur []string) []string {
-				if slices.Contains(cur, pub) {
-					return cur
-				}
-				return append(slices.Clone(cur), pub)
-			}, &request.Access{Add: b.holders(dev, pub), Stay: b.whoOpens(dev, b.homeVault().vaultFiles(), pub)})
-		if code != 0 {
-			fmt.Fprintln(a.stderr(), "EnvGuard: a chave de recuperação não foi incluída.")
-		}
-		return code
-	})
 }

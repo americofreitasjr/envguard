@@ -521,7 +521,7 @@ func TestT164UninstallRemovesOwnPathLine(t *testing.T) {
 	uninstall := func() {
 		u := newHomeUninstall(app)
 		u.exe = func() (string, error) { return bin, nil }
-		u.runWith(app, false, false)
+		u.runWith(app, false, false, false)
 	}
 	read := func(p string) string { b, _ := os.ReadFile(p); return string(b) }
 

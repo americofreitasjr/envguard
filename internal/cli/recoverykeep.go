@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"filippo.io/age"
@@ -150,6 +151,11 @@ func (a *App) recoveryCheckFromHome(text []byte) error {
 	pub := id.Recipient().String()
 	switch {
 	case pub == dev.Config.RecoveryRecipient && pub != "":
+		if err := a.testRecovery(id); err != nil {
+			return err
+		}
+	case slices.Contains(oldRecoveries(dev), pub):
+		return homepage.ErrPreviousRecovery
 	case pub == dev.Recipient():
 		return errors.New("esta é a chave do próprio computador, não a de recuperação")
 	case a.registeredRecoveries()[pub]:

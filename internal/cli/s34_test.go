@@ -47,6 +47,7 @@ func newS34Vault(t *testing.T, canary string) *s34Vault {
 	mustRun(t, app, 0, "init", "--yes")
 	v.other, _ = age.GenerateX25519Identity()
 	mustRun(t, app, 0, "recipients", "add", v.other.Recipient().String(), "--cofre")
+	knownDoor(t, app, v.other.Recipient().String())
 	v.self = mustDevice(t, app).Recipient()
 	app.setComputerName(app.vaultRepo(mustDevice(t, app)), v.self, "Notebook da Ana")
 	v.enc = filepath.Join(app.VaultPath, "github.com", "voce", "loja", ".env.enc")
@@ -122,7 +123,7 @@ func TestT197UninstallRevokeOneRequest(t *testing.T) {
 	// Denied: nothing changes.
 	reqs := recordRequests(app, nil, &release.DenyError{Reason: release.ReasonUser})
 	// Denied: errUninstallDenied, which the home shows as "Negado.".
-	if err := v.u.run(nil, false, true); !errors.Is(err, errUninstallDenied) {
+	if err := v.u.run(nil, false, true, false); !errors.Is(err, errUninstallDenied) {
 		t.Fatalf("negada: %v", err)
 	}
 	if len(*reqs) != 1 || !v.opens(t) || !v.remoteHasSelf(t) || !fileExists(v.bin) || v.u.finished() != "" {
@@ -134,7 +135,7 @@ func TestT197UninstallRevokeOneRequest(t *testing.T) {
 
 	// The click alone (the window without a new code) is refused.
 	reqs = recordRequests(app, &release.Grant{Method: release.MethodConfirm}, nil)
-	if err := v.u.run(nil, false, true); err == nil || !strings.Contains(err.Error(), "pede o código") {
+	if err := v.u.run(nil, false, true, false); err == nil || !strings.Contains(err.Error(), "pede o código") {
 		t.Fatalf("confirmação sem código: %v", err)
 	}
 	if !v.opens(t) || !v.remoteHasSelf(t) || !fileExists(v.bin) {
@@ -146,7 +147,7 @@ func TestT197UninstallRevokeOneRequest(t *testing.T) {
 
 	// Approved: one request, both actions, the key and the file.
 	reqs = recordRequests(app, testGrant, nil)
-	if err := v.u.run(nil, false, true); err != nil {
+	if err := v.u.run(nil, false, true, false); err != nil {
 		t.Fatalf("aprovada: %v", err)
 	}
 	if len(*reqs) != 1 {
@@ -194,7 +195,7 @@ func TestT197UninstallRevokeRefusesLastKey(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "envguard")
 	_ = os.WriteFile(bin, []byte("binario"), 0o755)
 	u.exe = func() (string, error) { return bin, nil }
-	err := u.run(nil, true, true)
+	err := u.run(nil, true, true, true)
 	if err == nil || !strings.Contains(err.Error(), "só abre com a chave deste computador") || len(*reqs) != 0 || !fileExists(bin) {
 		t.Fatalf("erro %v, pedidos %d", err, len(*reqs))
 	}
@@ -211,7 +212,7 @@ func TestT198UninstallSendFailsReverts(t *testing.T) {
 		t.Fatal(err)
 	}
 	reqs := recordRequests(app, testGrant, nil)
-	err := v.u.run(nil, true, true)
+	err := v.u.run(nil, true, true, true)
 	if err == nil || err.Error() != msgRevokeReverted {
 		t.Fatalf("erro: %v", err)
 	}
@@ -270,7 +271,7 @@ func TestT198UninstallAnswerLostKeepsRevoke(t *testing.T) {
 	v := newS34Vault(t, "EGCAN-s34-198bb")
 	pushFails(t, true, "")
 	reqs := recordRequests(v.app, testGrant, nil)
-	err := v.u.run(nil, true, true)
+	err := v.u.run(nil, true, true, true)
 	if err == nil || err.Error() != msgRevokeKept {
 		t.Fatalf("erro: %v", err)
 	}
@@ -292,7 +293,7 @@ func TestT198UninstallForeignCommitNotUndone(t *testing.T) {
 	vdir := v.app.vaultDir()
 	pushFails(t, false, "  git -C '"+vdir+"' -c user.name=Fora -c user.email=fora@localhost -c commit.gpgsign=false commit -q --allow-empty -m 'run no terminal' >/dev/null 2>&1")
 	reqs := recordRequests(v.app, testGrant, nil)
-	err := v.u.run(nil, true, true)
+	err := v.u.run(nil, true, true, true)
 	if err == nil || err.Error() != msgRevokeStuck {
 		t.Fatalf("erro: %v", err)
 	}
@@ -317,7 +318,7 @@ func TestT198UninstallRevertsInGitQueue(t *testing.T) {
 	v.app.send = newGitQueue(v.app)
 	v.app.send.interval = 50 * time.Millisecond
 	defer v.app.send.close(10 * time.Second)
-	if err := v.u.run(nil, false, true); err == nil || err.Error() != msgRevokeReverted {
+	if err := v.u.run(nil, false, true, false); err == nil || err.Error() != msgRevokeReverted {
 		t.Fatalf("erro: %v", err)
 	}
 	if !v.opens(t) || !fileExists(v.bin) {
@@ -373,7 +374,7 @@ func TestT199RemoveAllHooks(t *testing.T) {
 func TestT200ProgramOnlyRevoke(t *testing.T) {
 	v := newS34Vault(t, "EGCAN-s34-200aa")
 	reqs := recordRequests(v.app, testGrant, nil)
-	if err := v.u.run(nil, false, false); err != nil {
+	if err := v.u.run(nil, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if !v.opens(t) || !v.remoteHasSelf(t) || fileExists(v.bin) || len(*reqs) != 1 || release.UninstallRevokeKey((*reqs)[0]) != "" {
@@ -386,7 +387,7 @@ func TestT200ProgramOnlyRevoke(t *testing.T) {
 	_ = os.WriteFile(v.bin, []byte("binario"), 0o755)
 	v.u = newHomeUninstall(v.app)
 	v.u.exe = func() (string, error) { return v.bin, nil }
-	if err := v.u.run(nil, false, true); err != nil {
+	if err := v.u.run(nil, false, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(*reqs) != 2 || release.UninstallRevokeKey((*reqs)[1]) != v.self {
@@ -405,7 +406,7 @@ func TestT200ProgramOnlyRevoke(t *testing.T) {
 	_ = os.WriteFile(v.bin, []byte("binario"), 0o755)
 	v.u = newHomeUninstall(v.app)
 	v.u.exe = func() (string, error) { return v.bin, nil }
-	if err := v.u.run(nil, false, true); err != nil || len(*reqs) != 3 || release.UninstallRevokeKey((*reqs)[2]) != "" {
+	if err := v.u.run(nil, false, true, false); err != nil || len(*reqs) != 3 || release.UninstallRevokeKey((*reqs)[2]) != "" {
 		t.Fatalf("de novo: %v", err)
 	}
 }
@@ -426,7 +427,7 @@ func TestT197UninstallRevokeNameOnly(t *testing.T) {
 		t.Fatal("o nome não chegou ao repositório")
 	}
 	reqs := recordRequests(app, testGrant, nil)
-	if err := v.u.run(nil, false, true); err != nil {
+	if err := v.u.run(nil, false, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(*reqs) != 1 || release.UninstallRevokeKey((*reqs)[0]) != v.self || len((*reqs)[0].Files) != 0 {
@@ -460,7 +461,7 @@ func TestT198UninstallRevertKeepsPendingWrite(t *testing.T) {
 	other := v.other.Recipient().String()
 	app.setComputerName(app.vaultRepo(mustDevice(t, app)), other, "Desktop do escritório")
 	errc := make(chan error, 1)
-	go func() { errc <- v.u.run(nil, false, true) }()
+	go func() { errc <- v.u.run(nil, false, true, false) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		q.mu.Lock()

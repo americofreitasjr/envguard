@@ -63,7 +63,7 @@ func TestApprovePageNewRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.String()
-	if !strings.Contains(page, "Trocar a chave de recuperação") || !strings.Contains(page, "Nenhum outro computador ganha acesso") {
+	if !strings.Contains(page, "Criar outra chave de recuperação") || !strings.Contains(page, "Nenhum outro computador ganha acesso") {
 		t.Fatal("página sem o assunto da recuperação")
 	}
 	for _, bad := range []string{"outro computador</div>", "acabou de colar", "CHAVE QUE VAI"} {

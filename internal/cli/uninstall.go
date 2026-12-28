@@ -100,6 +100,7 @@ func (u *homeUninstall) view(roots []string) homepage.UninstallView {
 	dev := a.loadDeviceQuiet()
 	if dev != nil {
 		v.HasRemote = dev.Config.VaultRemote != ""
+		v.LastDoor = a.lastDoor(dev)
 		if a.annexOf() != nil {
 			for _, e := range dev.WSL {
 				v.Program = append(v.Program, "O EnvGuard do "+e.Distro+" (WSL), do mesmo jeito que aqui")
@@ -230,13 +231,13 @@ func (u *homeUninstall) removeHook(dir string) error {
 // result page shows there; the home closes after showing it. The error says
 // why nothing was removed; a denied or expired approval is
 // errUninstallDenied, which the home shows as "Negado.".
-func (u *homeUninstall) run(w *homepage.Window, all, revoke bool) error {
+func (u *homeUninstall) run(w *homepage.Window, all, revoke, lose bool) error {
 	if w == nil {
-		return u.runWith(u.a, all, revoke)
+		return u.runWith(u.a, all, revoke, lose)
 	}
 	var err error
 	_, _ = u.a.withHomeWindow(w, "", "", func(b *App) int {
-		err = u.runWith(b, all, revoke)
+		err = u.runWith(b, all, revoke, lose)
 		return 0
 	})
 	return err
@@ -250,7 +251,7 @@ var errUninstallDenied = homepage.ErrUninstallDenied
 // code) never uninstalls (doc 06 §34.1).
 var errUninstallFull = errors.New("a desinstalação pede o código, a passkey ou o login; nada foi removido")
 
-func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
+func (u *homeUninstall) runWith(a *App, all, revoke, lose bool) error {
 	stderr := a.stderr()
 	fail := func(err error) error {
 		fmt.Fprintf(stderr, "EnvGuard: %s\n", sentence(err.Error()))
@@ -264,9 +265,12 @@ func (u *homeUninstall) runWith(a *App, all, revoke bool) error {
 	if all {
 		mode = "tudo"
 	}
+	if all && !lose && a.lastDoor(dev) {
+		return fail(fmt.Errorf("nada foi removido: %w. Para perder os segredos de propósito, marque isso na página", errLastDoor))
+	}
 	var rv *revokePlan
 	if revoke && dev.Config.VaultRemote != "" {
-		p, err := a.planRevoke(dev)
+		p, err := a.planRevoke(dev, lose)
 		if err != nil {
 			return fail(fmt.Errorf("o acesso deste computador não foi tirado e nada foi removido: %w", err))
 		}

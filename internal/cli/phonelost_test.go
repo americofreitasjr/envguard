@@ -56,7 +56,7 @@ func newLostRig(t *testing.T) *lostRig {
 		t.Fatal(err)
 	}
 	r.recPub = pub
-	if msg, err := app.includeRecovery(nil); err != nil {
+	if msg, err := app.completeDoors(nil); err != nil {
 		t.Fatalf("incluir a chave de recuperação: %q %v", msg, err)
 	}
 	k, err := sshkeys.Generate()
@@ -572,12 +572,34 @@ func TestIncludeRecoveryInVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.win.includeRecovery(nil); err != nil {
+	if _, err := r.win.completeDoors(nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range r.win.homeVault().vaultFiles() {
 		if !slices.Contains(fileRecipients(t, f), pub) {
 			t.Errorf("%s não abre com a chave de recuperação", filepath.Base(f))
 		}
+	}
+}
+
+// T362 (doc 06 §58.8): Perdi o celular with the previous recovery key, which
+// still opens the vault, does not put it back in the place of the new one.
+func TestT362LostPhoneWithPreviousKey(t *testing.T) {
+	r := newLostRig(t)
+	reqs := r.win.Releaser
+	approveAll(r.win)
+	if _, err := r.win.newRecoveryKey(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	r.win.Releaser = reqs
+	neu := r.device(r.win).Config.RecoveryRecipient
+	wait := r.person(string(r.rec))
+	if _, err := r.win.lostPhone(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wait()
+	dev := r.device(r.win)
+	if dev.Config.RecoveryRecipient != neu || !slices.Contains(oldRecoveries(dev), r.recPub) || dev.Recipient() == r.old.Recipient() {
+		t.Fatalf("a anterior tomou o lugar da nova: %v", oldRecoveries(dev))
 	}
 }

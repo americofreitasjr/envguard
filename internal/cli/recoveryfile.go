@@ -282,6 +282,9 @@ func (a *App) recoveryPreviousDeleteFromHome() (string, error) {
 	if dev == nil {
 		return "", errors.New("este computador ainda não foi configurado")
 	}
+	if len(oldRecoveries(dev)) > 0 {
+		return "", errors.New("a chave anterior ainda abre o cofre; confira a nova e feche a anterior antes de apagar")
+	}
 	prev := a.registeredRecoveries()
 	delete(prev, dev.Config.RecoveryRecipient)
 	files := a.previousRecoveryFiles(dev.Config)

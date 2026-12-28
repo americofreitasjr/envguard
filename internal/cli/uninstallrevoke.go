@@ -47,7 +47,9 @@ func (p *revokePlan) paths() []string {
 // when none does and computadores.json no longer names it (the access was
 // already taken): the uninstall is then a request of its own. With no file
 // but the name still there, the plan only takes the name out (doc 06 §34.1).
-func (a *App) planRevoke(dev *keystore.Device) (*revokePlan, error) {
+// lose is the WSL that leaves with its Windows, which already checked that
+// another key opens the vault.
+func (a *App) planRevoke(dev *keystore.Device, lose bool) (*revokePlan, error) {
 	repo := a.vaultRepo(dev)
 	pub := dev.Recipient()
 	p := &revokePlan{repo: repo, dev: dev, pub: pub}
@@ -80,6 +82,9 @@ func (a *App) planRevoke(dev *keystore.Device) (*revokePlan, error) {
 			return nil, fmt.Errorf("%s: %w", a.labelOf(path), err)
 		}
 		p.plans = append(p.plans, recipientPlan{path: path, data: data, newList: keep})
+	}
+	if len(p.plans) > 0 && !lose && a.lastDoor(dev) {
+		return nil, errLastDoor
 	}
 	if len(p.plans) == 0 && loadComputerNames(repo.Dir)[pub] == "" {
 		return nil, nil

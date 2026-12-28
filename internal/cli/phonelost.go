@@ -392,6 +392,13 @@ func (a *App) applyPhoneSwap(s *phoneSwap, done func(fields map[string]any)) err
 		return err
 	}
 	reached("marcado")
+	// The new key is tested before anything is written.
+	for _, f := range s.files {
+		if enc, err := envfile.ParseEnc(f.both); err != nil || opensNow(s.dev, enc) != nil {
+			a.undoPhoneSwap(cur)
+			return fmt.Errorf("a chave nova não abriu %s no teste; nada mudou", a.labelOf(f.path))
+		}
+	}
 	paths := make([]string, len(s.files))
 	for i, f := range s.files {
 		if err := writeFileAtomic(f.path, f.both, 0o644); err != nil {
@@ -407,11 +414,13 @@ func (a *App) applyPhoneSwap(s *phoneSwap, done func(fields map[string]any)) err
 	next.Identity, next.Replacing, next.Replaced = s.dev.Identity, "", s.old
 	c := &next.Config
 	c.Phones, c.DefaultMethod, c.PhoneRelay = []keystore.Phone{s.phone}, keystore.DefaultPhone, s.relay
-	if c.RecoveryRecipient != s.rec {
-		c.RecoveryRecipient, c.RecoveryFile = s.rec, ""
+	if !slices.Contains(oldRecoveries(cur), s.rec) { // the previous one does not take the place of the new one
+		if c.RecoveryRecipient != s.rec {
+			c.RecoveryRecipient, c.RecoveryFile = s.rec, ""
+		}
+		c.RecoveryTrusted = s.rec // whoever has it just proved it
+		recoveryChecked(c)
 	}
-	c.RecoveryTrusted = s.rec // whoever has it just proved it
-	recoveryChecked(c)
 	a.rekeyRotation(cur, s.dev.Recipient()) // the list of Trocar todas as chaves (doc 06 §57)
 	if err := keystore.Update(a.devicePath(), &next); err != nil {
 		a.undoPhoneSwap(cur)

@@ -114,7 +114,7 @@ func TestT329Check(t *testing.T) {
 	if err := w.app.recoveryCheckFromHome(other); !errors.Is(err, homepage.ErrOtherRecovery) {
 		t.Fatalf("outra: %v", err)
 	}
-	if err := w.app.recoveryCheckFromHome(first); !errors.Is(err, homepage.ErrOldRecovery) {
+	if err := w.app.recoveryCheckFromHome(first); !errors.Is(err, homepage.ErrPreviousRecovery) {
 		t.Fatalf("anterior: %v", err)
 	}
 	for _, bad := range []string{"", "oi", dev.Identity} {

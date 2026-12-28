@@ -305,7 +305,7 @@ func TestVaultLinkConflictAndSyncFail(t *testing.T) {
 func TestUninstallKeepsOnlyWhatApplies(t *testing.T) {
 	s, _, _ := setup(t) // app autenticador, fora do Windows
 	s.Uninstall = func([]string) UninstallView { return UninstallView{Which: "Linux"} }
-	s.UninstallRun = func(w *Window, all, revoke bool) error { return nil }
+	s.UninstallRun = func(w *Window, all, revoke, lose bool) error { return nil }
 	u, stop := serve(t, s)
 	defer stop()
 	b, _ := do(t, http.MethodGet, u+"/desinstalar", http.StatusOK)
