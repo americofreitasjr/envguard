@@ -25,12 +25,30 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 #### Atenção ao atualizar
 * Depois que você anexar uma chave SSH a um projeto, os computadores com versão anterior não leem mais os projetos do cofre. Atualize todos antes.
-* **Proteger um projeto** agora se chama **Proteger uma pasta** e fica em **Segredos → Arquivos → Mais ações**.
+* **Proteger um projeto** agora se chama **Proteger uma pasta** e fica em **Segredos → Arquivos**.
 * **Atualize todos os seus computadores.** Os que ficarem na versão anterior continuam com a falha.
 * Se você usa mais de um computador, cada um pede uma vez para **conferir quem tem acesso**. Até lá, editar e proteger ficam parados; usar os segredos continua normal.
 * Se aparecer uma chave que você não reconhece, tire do cofre e troque na origem as senhas que a tela listar.
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
+
+## v0.7.0-rc.2 — 28/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Projetos, Arquivos e Chaves SSH, cada um na sua aba.** Um projeto tem um nome, e a pasta é opcional. Envie quantos arquivos quiser e, no fim, coloque num projeto, crie um ou deixe para depois. Na página do projeto, anexe os arquivos e as chaves SSH que ele usa (doc 06 §59).
+* **Usar um projeto de qualquer pasta, pelo nome.** `envguard run loja -- npm start` usa o ambiente padrão da Loja, e `envguard run loja:prd -- npm start`, o prd. Também em `envguard edit`.
+
+#### Correções
+* No envio de arquivos, "Projeto" pedia uma pasta e o erro aparecia embaixo de Ambiente. Agora cada erro fica no seu campo.
+* Fechar o EnvGuard espera também a consulta às pastas dos projetos que estiver em andamento.
+
+#### Atenção ao atualizar
+* Depois que você anexar uma chave SSH a um projeto, os computadores com versão anterior não leem mais os projetos do cofre. Atualize todos antes.
+* **Proteger um projeto** agora se chama **Proteger uma pasta** e fica em **Segredos → Arquivos**.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.2
 
 ## v0.7.0-rc.1 — 28/12/2026
 
