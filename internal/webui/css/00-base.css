@@ -146,7 +146,7 @@ body:has(> .app) > .app > main, body:has(> .app) > .app > aside { overflow-y:aut
 /* Nomes longos sem espaço (projeto de 80 caracteres) quebram em vez de
    alargar a página em telas estreitas (reteste da 4ª rodada). */
 main td, main .card, main .check .tx, main .crow, main .pagehead h1 { overflow-wrap:anywhere; }
-.field .bad, td .bad { display:block; color:var(--bad); font-size:12px; font-weight:400; }
+.field .bad:not(.tag), td .bad:not(.tag) { display:block; color:var(--bad); font-size:12px; font-weight:400; }
 .amb-de { flex:0 0 190px; }
 .soltos { display:flex; align-items:center; gap:12px; margin:0 0 12px !important; } .soltos .grow { flex:1; }
 .note a:not(.btn), .est a:not(.btn) { color:var(--primary); }

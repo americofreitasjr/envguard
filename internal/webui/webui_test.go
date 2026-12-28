@@ -349,3 +349,21 @@ func TestHomeFitsWindow(t *testing.T) {
 		}
 	}
 }
+
+// An error text takes its own line in a field or a cell, but a tag ("negado",
+// "não conferido") keeps its size: the rule must leave the tags out.
+func TestErrorTextRuleLeavesTagsOut(t *testing.T) {
+	rule := regexp.MustCompile(`(?m)^.*(?:\.field|td) \.bad[^{]*\{[^}]*display:block`)
+	found := rule.FindAllString(string(Style()), -1)
+	if len(found) == 0 {
+		t.Fatal("a regra do erro no campo sumiu")
+	}
+	for _, r := range found {
+		sel, _, _ := strings.Cut(r, "{")
+		for _, one := range strings.Split(sel, ",") {
+			if !strings.Contains(one, ".bad:not(.tag)") {
+				t.Errorf("%q também pega as etiquetas", strings.TrimSpace(one))
+			}
+		}
+	}
+}
