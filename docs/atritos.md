@@ -279,3 +279,18 @@ Feita por escrito antes das telas, como o autor pediu depois do achado do app au
 | Ubuntu, barra lateral e menu (rc.25) | **Problema 26.** O escudo não aparece mesmo com o arquivo instalado no lugar certo. Reproduzido com o GTK: um programa já aberto só procura ícones novos quando a data da pasta do tema muda, e o instalador não a mudava. | **Corrigido em 27/12/2026** no instalador, com teste (T303). Conferido pelo autor no Ubuntu: com a data da pasta mudada, o escudo apareceu no menu e na janela. |
 | Abrir o EnvGuard (rc.25) | **Problema 27.** A versão nova só aparecia em Configuração → Versão: quem não entrava lá não ficava sabendo. Pedido do autor. | **Corrigido em 27/12/2026** (issue #45, doc 06 §51): aviso no topo das telas e marca no menu, com testes (T304 a T306). |
 | Procurar versão nova, com muitas versões publicadas | **Problema 28 (grave).** O EnvGuard recusava a lista de versões do GitHub acima de 1 MB. Com 30 versões de 20 arquivos ela passa disso (881 KB em 27/12/2026, antes da rc.28): ninguém mais veria atualização. | **Corrigido em 27/12/2026**, antes da v0.5.0 final, com teste (T310). **Continua valendo** para a v0.4.0 à v0.4.2 e as rc: antes de a lista passar de 1 MB, tirar do GitHub as versões de teste antigas, com o OK do autor. |
+
+## Avaliação das telas na v0.5.0 (27/12/2026)
+
+Pedido do autor: as funções servem, mas as telas deixam dúvidas, principalmente em Projetos. Avaliado nas telas geradas com três projetos fictícios. Nada foi mudado no código.
+
+| Onde | Atrito | Decisão |
+|---|---|---|
+| Projetos, projeto aberto | **Problema 29 (grave).** Um projeto com 3 arquivos mostra 24 ações, quase todas como links iguais e sempre à vista. O uso diário (Editar) disputa espaço com ações raras (Juntar com outro, Trocar tag). | A refinar: uma página por projeto, com o uso diário à vista e o resto em **Mais ações**. |
+| Projetos | **Problema 30 (grave).** A tela não diz como usar o projeto: o comando `envguard run` só aparece logo depois de proteger. | A refinar: o comando pronto para copiar, na página do projeto. |
+| Projetos, nomes | **Problema 31.** O mesmo nome vale para coisas diferentes: Exportar… em três níveis (página, projeto, arquivo), Renomear em dois, e Remover, Remover do cofre… e Excluir… sem dizer o que se perde em cada um. "Ligar todas" não diz o quê. | A refinar: o nome da ação diz o objeto (Excluir o projeto do cofre). |
+| Projetos, lista fechada | **Problema 32 (grave).** Um projeto com `.env` sem proteção aparece igual aos outros: o aviso só surge ao abrir o cartão. O Início avisa. | A refinar: o estado e a ação que resolve, na própria linha. |
+| Projetos, topo | **Problema 33.** Duas buscas parecidas (Buscar e Procurar projetos em…) e quatro botões antes do primeiro projeto; em 1100 px, a explicação fica espremida em sete linhas. | A refinar: uma busca; procurar pastas vai para dentro de Proteger um projeto. |
+| Projetos, palavras | **Problema 34.** "Tag", "A organizar", "registro" e "ligar" são termos de quem fez o programa. | A refinar: ambiente, arquivos sem projeto, escolher a pasta. |
+| Chaves SSH | **Problema 35.** O mesmo excesso: um servidor já conectado ainda mostra até seis ações, e Instalar no servidor continua em destaque. | A refinar, com o mesmo padrão de Projetos. |
+| Configuração e Cofre | **Problema 36.** A chave deste computador fica em Recuperação, mas serve para dar acesso, que se faz no Cofre; o repositório aparece nas duas telas. | A refinar: juntar no Cofre. |
