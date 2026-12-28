@@ -2908,10 +2908,21 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 **Quem já usa.** Na primeira abertura, o item volta a pedir a conferência, uma vez.
 
-**No WSL.** As pastas do Windows aparecem no seletor; um pendrive só aparece se estiver montado no WSL.
+**No WSL.** São dois casos, conferidos no código em 28/12/2026:
 
-**Testes propostos:** T327 (lugares oferecidos conforme o que existe), T328 (nome por instalação, sem gravar por cima, leitura de volta), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação).
+- **WSL ligado pelo Windows (§44).** A chave de recuperação é a mesma dos dois lados, e o arquivo fica no Windows. Hoje há dois problemas:
+  1. O WSL só procura nas pastas do Linux. Ele mostra "fora deste computador" mesmo com o arquivo em Downloads do Windows.
+  2. **Criar outra** funciona no WSL, mas a mudança não vai para o Windows na hora: ele só passa a usar a chave nova depois de sincronizar o cofre. Se antes disso o Windows mandar a configuração dele, a chave antiga volta para o WSL.
+
+  Proposta: quem cuida da chave é o Windows. O WSL mostra "Chave de recuperação cuidada no Windows", sem dizer que ela está guardada, e não tem Criar outra, Conferir nem Mudar de lugar. Um pedido desses feito no WSL é recusado pelo código, não só escondido na tela. Se o WSL achar o arquivo numa pasta que ele alcança, avisa mesmo assim.
+- **WSL configurado sozinho.** A chave é dele, e tudo desta seção vale lá. O seletor oferece as pastas do Windows (C:). Pendrive e Google Drive (G:) em geral não aparecem no WSL: a tela diz isso e sugere uma pasta do Windows. O nome do arquivo leva a distribuição (`…-wsl-ubuntu.txt`).
+- **Onde o WSL procura:** as pastas do Linux e, em `/mnt/c/Users`, as mesmas pastas do Windows do item 6. Só lê pastas; não chama programas do Windows.
+- **O Windows não procura dentro do WSL**, porque isso ligaria o WSL. Um arquivo esquecido lá é avisado pela janela do WSL.
+- **Permissão:** numa pasta do Windows, a restrição `0600` do Linux pode não valer. Por isso, o arquivo lá conta como "ao alcance deste computador".
+
+**Testes propostos:** T327 (lugares oferecidos conforme o que existe), T328 (nome por instalação, sem gravar por cima, leitura de volta), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação), T332 (WSL ligado pelo Windows: não afirma que a chave está guardada e recusa criar, conferir e mudar), T333 (WSL sozinho: oferece e procura nas pastas do Windows, sem chamar programas de lá).
 
 **Decisões para o autor:**
 - **128. Pasta sincronizada fica em amarelo enquanto abrir.** Recomendado: **sim**.
 - **129. Pedir a conferência uma vez a quem já usa.** Recomendado: **sim**; hoje o verde não prova nada.
+- **130. No WSL ligado pelo Windows, a chave é cuidada só no Windows.** Recomendado: **sim**.
