@@ -2,6 +2,26 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.6.0-rc.3 — 28/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Escolha onde guardar a chave de recuperação.** Num pendrive, numa pasta do Google Drive ou do OneDrive, em Downloads ou em outra pasta. O EnvGuard lê o arquivo de volta antes de dizer que guardou (doc 06 §56).
+* **Nome que identifica o arquivo.** Ele diz a versão (normal ou de teste), o computador, a data e a hora, por exemplo `recuperacao-envguard-rc-NOTE-ANA-windows-2026-12-28-1016.txt`.
+* **Conferir a chave.** Mostre a cópia que você guardou, e o EnvGuard diz se é a desta instalação.
+* **Mudar de lugar.** O EnvGuard copia a chave, confere a cópia e só então apaga o arquivo antigo.
+
+#### Correções
+* O Início dizia que a chave estava fora do computador só porque o arquivo tinha saído de Downloads. Agora ele só diz "guardada" depois de você conferir a chave, e avisa enquanto ela estiver ao alcance.
+* No WSL ligado pelo Windows, criar outra chave de recuperação podia ser desfeito depois. Agora, só o Windows cuida dela.
+
+#### Atenção ao atualizar
+* Versão de teste. Para testar, prefira a instalação de teste.
+* O Início pede para conferir a chave de recuperação uma vez. A chave não muda, nenhum arquivo é movido, e os arquivos com nomes antigos continuam valendo.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.5.0...v0.6.0-rc.3
+
 ## v0.6.0-rc.2 — 28/12/2026
 
 ### O que mudou
