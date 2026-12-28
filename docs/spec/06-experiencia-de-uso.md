@@ -2914,7 +2914,7 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
   1. O WSL só procura nas pastas do Linux. Ele mostra "fora deste computador" mesmo com o arquivo em Downloads do Windows.
   2. **Criar outra** funciona no WSL, mas a mudança não vai para o Windows na hora: ele só passa a usar a chave nova depois de sincronizar o cofre. Se antes disso o Windows mandar a configuração dele, a chave antiga volta para o WSL.
 
-  Proposta: quem cuida da chave é o Windows. O WSL mostra "Chave de recuperação cuidada no Windows", sem dizer que ela está guardada, e não tem Criar outra, Conferir nem Mudar de lugar. Um pedido desses feito no WSL é recusado pelo código, não só escondido na tela. Se o WSL achar o arquivo numa pasta que ele alcança, avisa mesmo assim.
+  Proposta: quem cuida da chave é o Windows. O WSL mostra "Chave de recuperação cuidada no Windows", com uma marca neutra (nem verde nem amarela), porque ele não conferiu nada, e não tem Criar outra, Conferir nem Mudar de lugar. Um pedido desses feito no WSL é recusado pelo código, não só escondido na tela. Se o WSL achar o arquivo numa pasta que ele alcança, avisa mesmo assim.
 - **WSL configurado sozinho.** A chave é dele, e tudo desta seção vale lá. O seletor oferece as pastas do Windows (C:). Pendrive e Google Drive (G:) em geral não aparecem no WSL: a tela diz isso e sugere uma pasta do Windows. O nome do arquivo leva a distribuição (`…-wsl-ubuntu.txt`).
 - **Onde o WSL procura:** as pastas do Linux e, em `/mnt/c/Users`, as mesmas pastas do Windows do item 6. Só lê pastas; não chama programas do Windows.
 - **O Windows não procura dentro do WSL**, porque isso ligaria o WSL. Um arquivo esquecido lá é avisado pela janela do WSL.
