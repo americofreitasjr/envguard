@@ -944,7 +944,7 @@ func (a *App) cmdRun(args []string) int {
 		if err := a.parseFlags(fs, args); err != nil {
 			return 2
 		}
-		fmt.Fprintln(stderr, "erro: falta o -- antes do comando; uso: envguard run [ambiente] -- <comando> [argumentos...]")
+		fmt.Fprintln(stderr, "erro: falta o -- antes do comando; uso: envguard run [ambiente ou projeto] -- <comando> [argumentos...]")
 		return 2
 	}
 	pre := args[:idx]
@@ -965,16 +965,11 @@ func (a *App) cmdRun(args []string) int {
 	}
 	tag := ""
 	if fs.NArg() == 1 {
-		t, err := envfile.NormalizeTag(fs.Arg(0))
-		if err != nil || t == "" {
-			fmt.Fprintf(stderr, "erro: %q não é um ambiente; uso: envguard run [ambiente] -- <comando>\n", fs.Arg(0))
-			return 2
-		}
 		if flagSet(fs, "f") {
 			fmt.Fprintln(stderr, "erro: use o ambiente ou -f, não os dois")
 			return 2
 		}
-		tag = t
+		tag = fs.Arg(0)
 	}
 
 	// The command must exist before an approval is spent on it (a.Exec is
@@ -990,7 +985,7 @@ func (a *App) cmdRun(args []string) int {
 	if dev == nil {
 		return 1
 	}
-	target, byDefault, err := a.pickEnc(*file, tag, flagSet(fs, "f"), "run")
+	target, byDefault, err := a.pickNamed(*file, tag, flagSet(fs, "f"), "run")
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
@@ -1831,6 +1826,16 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "pasta incluída: " + folder
 		case "remove_folder":
 			return "pasta retirada: " + folder
+		case "create":
+			return fmt.Sprintf("projeto criado: %v", ev.Fields["project_name"])
+		case "confirm":
+			return fmt.Sprintf("nome conferido: %v", ev.Fields["project_name"])
+		case "attach_key":
+			return fmt.Sprintf("chave SSH anexada a %v", ev.Fields["project_name"])
+		case "detach_key":
+			return fmt.Sprintf("chave SSH tirada de %v", ev.Fields["project_name"])
+		case "detach_file":
+			return fmt.Sprintf("arquivo tirado de %v: %v", ev.Fields["project_name"], ev.Fields["to"])
 		}
 		return ""
 	case "ssh":

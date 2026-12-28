@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -173,6 +174,9 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 	return vt, entry, nil
 }
 
+// numberedEnv is .env with the number freeName gives (.env-2.enc).
+var numberedEnv = regexp.MustCompile(`^(\.env)-[0-9]+(\.enc)$`)
+
 // organizeLink moves a file of a-organizar/ to a project, as name and with
 // tag (doc 06 §15.3): the registry project, when given (doc 06 §24), or the
 // project in dir. A file with the same name in the project is a
@@ -212,6 +216,19 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	}
 	if name == "" {
 		name = filepath.Base(src)
+		// The number only avoided a clash among the files without a project:
+		// in a project without a .env, the file is its .env again.
+		if m := numberedEnv.FindStringSubmatch(name); m != nil {
+			where := dir
+			if entry != "" {
+				where = filepath.Dir((&vault.Repo{Dir: a.vaultDir()}).Path(entry, name))
+			} else if vt, _, err := a.vaultPlace(filepath.Join(dir, name)); err == nil {
+				where = filepath.Dir(vt.Path)
+			}
+			if _, err := os.Lstat(filepath.Join(where, m[1]+m[2])); errors.Is(err, os.ErrNotExist) {
+				name = m[1] + m[2]
+			}
+		}
 	}
 	if !strings.HasSuffix(name, ".enc") {
 		name += ".enc"

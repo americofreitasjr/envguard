@@ -29,10 +29,12 @@ type RegProject struct {
 	ID, Name, Entry string
 	Default         string
 	Folders         []RegFolder
-	Machines        int  // machines with a folder
-	Here            bool // this machine has a folder
-	Inherits        bool // it inherits variables from other projects (doc 06 §54)
-	Unsigned        bool // the project's signature does not check: warn
+	Machines        int      // machines with a folder
+	Here            bool     // this machine has a folder
+	Inherits        bool     // it inherits variables from other projects (doc 06 §54)
+	Keys            []string // SSH keys attached, by id (doc 06 §59)
+	Slug            string   // the name in envguard run, "" when it cannot be used
+	Unsigned        bool     // the project's signature does not check: warn
 	// Effective is the file envguard run uses without a tag: the marked
 	// default, else the project's .env.enc, else none. Filled by the page
 	// for the Juntar modal, as the CLI decides it (achados 1 e 3 da quarta
@@ -121,6 +123,25 @@ func (s *Server) fillRegistryModals(d *pageData, r *http.Request) {
 	}
 }
 
+// checkProjectName refuses the name of project id ("" for a new one) when it
+// is too long or already another project's.
+func (s *Server) checkProjectName(id, name string) error {
+	// A longer name is refused with the reason; the field has no maxlength,
+	// which would cut a pasted name without a word (achados novo 7 e 9 da
+	// quarta rodada de QA).
+	if n := utf8.RuneCountInString(name); n > maxProjectName {
+		return fmt.Errorf("o nome pode ter até %d caracteres; este tem %d", maxProjectName, n)
+	}
+	// Ligar and Conferir choose the project by name: two with the same name
+	// could not be told apart.
+	for _, p := range s.regView().Projects {
+		if p.ID != id && strings.EqualFold(strings.TrimSpace(p.Name), name) {
+			return errors.New("já existe um projeto chamado " + p.Name + "; escolha outro nome")
+		}
+	}
+	return nil
+}
+
 func (s *Server) renameProject(host, base string) http.HandlerFunc {
 	return s.regAction(host, base, "renomear", func(r *http.Request) (string, error) {
 		if s.RenameProject == nil || !s.status().Configured {
@@ -131,18 +152,8 @@ func (s *Server) renameProject(host, base string) http.HandlerFunc {
 			return "", errors.New("projeto fora da lista")
 		}
 		name := strings.TrimSpace(r.PostFormValue("nome"))
-		// A longer name is refused with the reason; the field has no
-		// maxlength, which would cut a pasted name without a word (achados
-		// novo 7 e 9 da quarta rodada de QA).
-		if utf8.RuneCountInString(name) > maxProjectName {
-			return "", fmt.Errorf("o nome pode ter até %d caracteres; este tem %d", maxProjectName, utf8.RuneCountInString(name))
-		}
-		// Ligar and Conferir choose the project by name: two with the same
-		// name could not be told apart.
-		for _, p := range s.regView().Projects {
-			if p.ID != id && strings.EqualFold(strings.TrimSpace(p.Name), name) {
-				return "", errors.New("já existe um projeto chamado " + p.Name + "; escolha outro nome")
-			}
+		if err := s.checkProjectName(id, name); err != nil {
+			return "", err
 		}
 		// The same name again (a second click, a form sent twice) changes
 		// nothing: never "X agora se chama X" (achado 15 da quarta rodada).

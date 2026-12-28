@@ -63,6 +63,8 @@ type Request struct {
 	Default    bool   `json:"default,omitempty"`
 	ByDefault  bool   `json:"by_default,omitempty"`
 	DefaultWas string `json:"default_was,omitempty"`
+	// ByName: the project came by its name (doc 06 §59), not by the folder.
+	ByName bool `json:"by_name,omitempty"`
 	// Project is the name of the project in the registry of the vault (doc 06
 	// §24.4): the page shows project, folder and file.
 	Project string `json:"project,omitempty"`
@@ -569,6 +571,9 @@ func (r *Request) AuditFields() map[string]any {
 	}
 	if r.Access != nil {
 		f["access"] = r.Access
+	}
+	if r.ByName {
+		f["by_name"] = true
 	}
 	if r.ByDefault {
 		f["by_default"] = true

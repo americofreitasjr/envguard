@@ -82,7 +82,7 @@ func TestLostComputerPastedKey(t *testing.T) {
 		}
 		_, done := h.post("recovery", url.Values{"action": {"finish"}})
 		show("concluído", done)
-		if !strings.Contains(done, "a que você colou") || strings.Contains(done, "não criada") || strings.Contains(done, "Falta dar acesso") || strings.Contains(done, "Proteger um projeto") {
+		if !strings.Contains(done, "a que você colou") || strings.Contains(done, "não criada") || strings.Contains(done, "Falta dar acesso") || strings.Contains(done, "Proteger uma pasta") {
 			t.Errorf("concluído com a chave colada fala do primeiro uso: %s", done)
 		}
 	})

@@ -1,4 +1,4 @@
-{{define "segredos-abas"}}{{if .HasSSH}}<nav class="seg abas" aria-label="Segredos"><a href="{{.Base}}/projetos"{{if eq .Page "projetos"}} class="on" aria-current="page"{{end}}>Projetos</a><a href="{{.Base}}/ssh"{{if eq .Page "ssh"}} class="on" aria-current="page"{{end}}>Chaves SSH</a></nav>{{end}}{{end}}
+{{define "segredos-abas"}}<nav class="seg abas" aria-label="Segredos"><a href="{{.Base}}/projetos"{{if and (eq .Page "projetos") (not .Tab)}} class="on" aria-current="page"{{end}}>Projetos</a><a href="{{.Base}}/projetos?aba=arquivos"{{if eq .Tab "arquivos"}} class="on" aria-current="page"{{end}}>Arquivos</a>{{if .HasSSH}}<a href="{{.Base}}/ssh"{{if eq .Page "ssh"}} class="on" aria-current="page"{{end}}>Chaves SSH</a>{{end}}</nav>{{end}}
 
 {{define "ssh-css"}}
 .abas { margin-bottom:20px; } .abas a { padding:7px 16px; }
@@ -32,7 +32,8 @@
 
 {{range $k := .Keys}}<section class="sshk" id="chave-{{$k.ID}}">
 <div class="topo"><h2>{{$k.Name}}</h2><span class="tag neutral">{{$k.Type}}</span>{{if $k.File}}<span class="tag warn">Ainda em arquivo</span>{{else}}<span class="tag ok">Só no cofre</span>{{end}}{{if $k.From}}<span class="tag neutral">de {{$k.From}}</span>{{end}}<span class="grow"></span>{{if not $k.Bad}}<a class="btn" href="{{$.Base}}/ssh?servidor={{$k.ID}}">Adicionar servidor</a>{{end}}</div>
-<div class="path">{{$k.Fingerprint}}</div>
+{{with $k.Projects}}<div class="est">Nos projetos: {{range $i, $p := .}}{{if $i}}, {{end}}<a href="{{$.Base}}/projetos?projeto={{$p.ID}}">{{$p.Name}}</a>{{end}}</div>
+{{end}}<div class="path">{{$k.Fingerprint}}</div>
 {{if $k.Bad}}<div class="err-msg" style="margin:0">Os dados desta chave foram alterados fora do EnvGuard. Ela não conecta. Exclua e guarde de novo.</div>{{end}}
 {{if $k.NoAccess}}<div class="warnbox">Este computador ainda não abre esta chave. No computador que a guardou, use Cofre → Dar acesso a outro computador.</div>{{end}}
 {{if $k.File}}<div class="warnbox">O arquivo <code>{{$k.File}}</code> continua na pasta .ssh, e qualquer programa seu pode copiá-lo. {{if $k.CanDelete}}<a href="#arquivo-{{$k.ID}}">Apagar o arquivo…</a>{{else}}{{$k.WhyNot}}{{end}}</div>{{end}}

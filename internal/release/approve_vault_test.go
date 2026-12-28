@@ -104,7 +104,7 @@ func TestApprovePageDefault(t *testing.T) {
 	if err := approveTmpl.Execute(&b, pageData(req, "x", "y")); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"prd.env.enc · ambiente prd · padrão", "O padrão desta pasta mudou desde o último uso: era dev.env.enc, agora prd.env.enc."} {
+	for _, want := range []string{"prd.env.enc · ambiente prd · padrão", "O ambiente padrão mudou desde o último uso: era dev.env.enc, agora prd.env.enc."} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("página sem %q", want)
 		}

@@ -1164,7 +1164,7 @@ Na primeira abertura da versão nova, em cada máquina, com uma tela de conferê
 - **Seletor de pastas:** mostra o selo **git**, mas não o remote (seria um `git` por pasta listada). Links e pastas ocultas ficam de fora; no máximo 300 pastas por nível.
 - **Ligar a um projeto** (A organizar) escolhe o projeto pelo nome, com **Projeto novo** para uma pasta deste computador; um projeto sem pasta aqui recebe o arquivo direto no cofre. No **Cofre**, a coluna Projeto mostra o nome, com a entrada embaixo.
 - **Proteger um projeto** ganhou **Escolher a pasta…** e ainda não pergunta o nome: o projeto nasce com o nome do repositório ou da pasta, e **Renomear** troca depois.
-- **Enviar arquivos → Conferir: tag e projeto** (19/12/2026): o projeto de cada arquivo também é escolhido pelo nome, numa lista, com **Escolher depois** (A organizar) e **Projeto novo, numa pasta…**, que mostra o campo da pasta (CSS `:has()`; sem ele, o campo fica sempre visível). O **Padrão** usa a pasta do projeto neste computador; projeto sem pasta aqui não pode ser padrão. Sem projetos no registro, continua o campo da pasta.
+- **Enviar arquivos → Conferir: tag e projeto** (19/12/2026): o projeto de cada arquivo também é escolhido pelo nome, numa lista, com **Escolher depois** (A organizar) e **Projeto novo, numa pasta…**, que mostra o campo da pasta (CSS `:has()`; sem ele, o campo fica sempre visível). O **Padrão** usa a pasta do projeto neste computador; projeto sem pasta aqui não pode ser padrão. Sem projetos no registro, continuava o campo da pasta. Substituído pelo §59 em 28/12/2026.
 
 - **Revisão de QA (19/12/2026):**
   - **Seletor:** não aceita como pasta de projeto a raiz, a pasta pessoal nem as pastas acima delas (nem `/mnt/c/Users` ou `C:\`), nem uma pasta que tenha dentro pastas de outros projetos: tudo abaixo delas cairia no projeto. O botão **Escolher** some e o servidor também recusa. Links e pastas ocultas não abrem nem pelo endereço (`?em=`) nem por **Colar um caminho** (R35), a não ser os do caminho até a pasta pessoal e os do nível de topo do sistema (por exemplo `/tmp` e `/var` no macOS). **Colar um caminho** aceita `~`. Se a pasta já é de outro projeto neste computador, o seletor avisa ("Esta pasta já é de X. Se escolher, ela sai de X e o `envguard run` nela passa a usar os arquivos de Y") e o botão vira **Tirar de X e escolher**; sem essa confirmação, o servidor recusa. Na linha de um projeto sem pasta aqui, **Escolher a pasta** abre o seletor de Adicionar pasta.
@@ -1725,6 +1725,7 @@ T164 a T175 (doc 03).
 
 - Em Conferir, "Projeto novo…" mostra **Escolher a pasta…**, que guarda o que já foi digitado nas linhas, abre o seletor de pastas (§24.7) e volta ao Conferir com a pasta escolhida. "Colar um caminho" continua.
 - Valem as recusas do seletor: raiz, pasta pessoal, pasta que contém outros projetos.
+- Desde 28/12/2026, o Conferir só pede o ambiente; o projeto vem depois do envio (§59).
 - A ajuda vira uma linha ("Tag: o ambiente (dev, prd…) usado em `envguard run <tag>`."), com o resto em "Mais sobre tag e padrão".
 
 ### 31.5 Apagar o original depois do envio
@@ -3070,3 +3071,52 @@ Código: `internal/cli/building.go`.
 - Se todas as chaves se perderem, ninguém abre o cofre, nem o EnvGuard.
 
 Risco: R61. **Testes:** T355 a T362.
+
+## 59. Projetos, Arquivos e Chaves SSH (issue #53)
+
+Aprovado e implementado em 28/12/2026. No teste da v0.7.0-rc.1, o autor viu que o envio pedia o projeto arquivo por arquivo, chamava de "Projeto" um campo que queria uma pasta e punha o erro no campo errado. A causa era o modelo: o projeto nascia de uma pasta.
+
+**Um projeto é um cadastro com nome.** A pasta é opcional e serve só de atalho no terminal. Arquivos e chaves SSH existem sem projeto e são anexados quando a pessoa quiser.
+
+### 59.1 Telas
+
+**Segredos** tem três abas.
+
+1. **Projetos.** Lista com o que cada um tem ("2 arquivos · 1 chave SSH", "nada anexado"). O botão é **Novo projeto**: nome e, se quiser, a pasta. Projeto sem pasta ou sem arquivo não é aviso.
+2. **Arquivos.** Todos os arquivos, com o nome do projeto ou "sem projeto". Os sem projeto têm caixa: marcar vários e **Anexar a um projeto**, escolhido uma vez para todos (um que existe ou um novo, pelo nome). O botão é **Enviar arquivos**; **Proteger uma pasta** (antes, Proteger um projeto) fica em Mais ações.
+3. **Chaves SSH.** Como no §41, mais "Nos projetos: …".
+
+**Enviar arquivos** confere só o ambiente de cada um. No fim: **Escolher depois**, **Enviar mais** ou **Colocar num projeto**. Enviado pela página de um projeto, já vai para ele.
+
+**A página do projeto** tem **Arquivos**, com **Anexar arquivos**, e **Chaves SSH**, com **Anexar chaves**. **Tirar deste projeto** não exclui: o arquivo volta para "sem projeto", e a chave continua na aba dela.
+
+### 59.2 Regras
+
+1. Um arquivo fica num projeto só; uma chave SSH pode ficar em vários.
+2. Anexar uma chave só organiza. Não dá acesso, não muda quem abre a chave, e conectar pede aprovação como antes.
+3. Dois arquivos com o mesmo ambiente no mesmo projeto são recusados antes de mover qualquer um, embaixo do campo do segundo.
+4. Um arquivo de que outro projeto herda (§54) não sai enquanto a herança existir.
+5. Cada recusa aparece embaixo do seu campo.
+6. O nome do projeto não se repete, também como o terminal o lê: "Painel Web" e "painel-web" são o mesmo.
+7. Um projeto novo nunca herda arquivos que já estejam num lugar do cofre com o mesmo nome.
+
+### 59.3 `run` e `edit` pelo nome do projeto
+
+- Na pasta do projeto, `envguard run -- cmd` e `envguard run prd -- cmd`, como antes.
+- De qualquer pasta, `envguard run loja -- cmd` (ambiente padrão da Loja) e `envguard run loja:prd -- cmd`. O mesmo vale para `edit`.
+- O nome vai em minúsculas, sem acento, com hífen no lugar do espaço. A página do projeto mostra o comando pronto.
+- Sem ambiente padrão, não escolhe sozinho: lista os ambientes e mostra o comando.
+- O ambiente padrão não precisa mais de pasta.
+- Se a palavra também é um ambiente da pasta atual, vale o ambiente; `dev:prd` é o projeto chamado dev.
+- A aprovação mostra o projeto, o ambiente, o comando e a pasta onde ele vai rodar. Uma troca do ambiente padrão é avisada no uso seguinte, seja qual for a pasta.
+- Um projeto com nome ou padrão mudado fora do EnvGuard não funciona pelo nome até a pessoa clicar em **Está certo** na página dele.
+
+### 59.4 Formato
+
+`projetos.json` ganha `chaves` em cada projeto, dentro da assinatura. O arquivo passa à versão 3 só enquanto algum projeto tem chave anexada; aí, as versões anteriores do EnvGuard recusam o arquivo, em vez de perder as chaves ao gravar. Todos os computadores precisam atualizar antes.
+
+Código: `internal/registry/keys.go`, `internal/cli/byname.go`, `internal/homepage/attach.go`.
+
+**Decisões (28/12/2026):** **146.** Projeto é um cadastro com nome; a pasta é opcional. **147.** Três abas: Projetos, Arquivos, Chaves SSH. **148.** O envio não pergunta o projeto; ele é escolhido no fim, uma vez para todos. **149.** Uma chave SSH pode estar em vários projetos, e anexar não dá acesso. **150.** `run projeto[:ambiente]`; o ambiente da pasta atual vence o nome do projeto. **151.** Sem ambiente padrão, o comando não escolhe.
+
+Risco: R62. **Testes:** T363 a T373.

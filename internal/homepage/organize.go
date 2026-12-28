@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/envfile"
 )
 
 // OrganizeFile is a file waiting in "A organizar" (doc 06 §15.3): names and
@@ -29,16 +32,43 @@ func (c *NameConflict) Error() string {
 	return fmt.Sprintf("o projeto já tem %s", c.Name)
 }
 
-// linkView feeds the "Ligar a um projeto" modal.
-type linkView struct {
-	File     OrganizeFile
-	Projects []RegProject // registry projects, chosen by name (doc 06 §24)
-	Project  string       // chosen project id; "" with a folder for a new one
-	Folder   string
-	Tag      string
-	Conflict *NameConflict
-	Folders  []string
+// linkFile is one file of the Anexar a um projeto modal.
+type linkFile struct {
+	OrganizeFile
+	On     bool
+	TagErr string
 }
+
+// linkView feeds the Anexar a um projeto modal (doc 06 §59): one project for
+// all the files, existing or new. Fixed is the project whose page opened it:
+// then the files are chosen in the modal.
+type linkView struct {
+	Files    []linkFile
+	Fixed    *RegProject
+	Projects []RegProject // registry projects, chosen by name (doc 06 §24)
+	Project  string       // chosen project id, or "nova"
+	Name     string       // name of a new project
+	Folder   string       // its folder in this computer, optional
+	Conflict *NameConflict
+	// Each refusal under its own field.
+	ProjErr, NameErr, DirErr string
+}
+
+// File is the file of the modal when there is only one, for its title.
+func (v linkView) File() *linkFile {
+	if v.Fixed == nil && len(v.Files) == 1 {
+		return &v.Files[0]
+	}
+	return nil
+}
+
+// linkErrors are the refusals of the modal, each for its field.
+type linkErrors struct {
+	Project, Name, Folder string
+	Tags                  map[string]string // by file
+}
+
+func (e *linkErrors) Error() string { return "confira os campos marcados" }
 
 // tagView feeds the "Trocar tag" modal.
 type tagView struct {
@@ -49,51 +79,119 @@ func (s *Server) canOrganize(st Status) bool {
 	return s.Organize != nil && s.OrganizeLink != nil && st.Configured
 }
 
-// organizeLink runs "Ligar" of the modal; a name conflict reopens the modal
-// with the choice between another name and joining.
+// linkTag is the environment typed for a file of the modal.
+func linkTag(r *http.Request, rel string) string {
+	if v, ok := r.PostForm["tag:"+rel]; ok && len(v) > 0 {
+		return strings.TrimSpace(v[0])
+	}
+	return strings.TrimSpace(r.PostFormValue("tag"))
+}
+
+// organizeLink attaches the files of the modal to one project. Everything is
+// checked first, so that a refusal leaves all of them as they were; a name
+// already in the project, with a single file, reopens the modal with the
+// choice between another name and joining.
 func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 	return s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
 		if !s.canOrganize(s.status()) {
 			return "", errNotFound
 		}
-		rel := r.PostFormValue("arquivo")
-		project, dir := r.PostFormValue("projeto"), expandHome(strings.TrimSpace(r.PostFormValue("pasta")))
-		// Nothing comes chosen (a click on Ligar must not pick the first
-		// project): the choice is required.
-		if project == "" && s.hasProjects() {
-			return "", errors.New("escolha o projeto, ou Projeto novo com a pasta dele")
+		var rels []string
+		for _, rel := range r.PostForm["arquivo"] {
+			if !containsString(rels, rel) {
+				rels = append(rels, rel)
+			}
 		}
-		if project == "nova" && dir == "" {
-			return "", errors.New("escreva a pasta do projeto novo")
+		if len(rels) == 0 {
+			return "", errors.New("marque pelo menos um arquivo")
+		}
+		bad := &linkErrors{Tags: map[string]string{}}
+		project, name, dir := r.PostFormValue("projeto"), "", ""
+		switch {
+		case project == "":
+			// Nothing comes chosen: a click must not pick the first project.
+			bad.Project = "escolha o projeto, ou Projeto novo com o nome dele"
+		case project == "nova":
+			name, dir = strings.TrimSpace(r.PostFormValue("projeto-nome")), strings.TrimSpace(r.PostFormValue("pasta"))
+			var nerr, derr error
+			dir, nerr, derr = s.checkNewProject(name, dir)
+			if nerr != nil {
+				bad.Name = nerr.Error()
+			}
+			if derr != nil {
+				bad.Folder = derr.Error()
+			}
+		case !s.knownProject(project):
+			bad.Project = "esse projeto não existe mais; escolha outro"
+		}
+		taken := map[string]string{}
+		if project != "nova" {
+			taken = s.projectTags(project)
+		}
+		single := len(rels) == 1
+		for _, rel := range rels {
+			env, err := envfile.NormalizeTag(linkTag(r, rel))
+			if err != nil {
+				bad.Tags[rel] = err.Error()
+				continue
+			}
+			// Joining to the file of the same name keeps its environment.
+			if other := taken[env]; env != "" && other != "" && !(single && other == path.Base(rel)) {
+				bad.Tags[rel] = fmt.Sprintf("o ambiente %s já é de %s neste projeto; escolha outro", env, other)
+				continue
+			}
+			taken[env] = path.Base(rel)
+		}
+		if bad.Project+bad.Name+bad.Folder != "" || len(bad.Tags) > 0 {
+			return "", bad
 		}
 		if project == "nova" {
-			project = ""
-		} else if project != "" {
-			if !s.knownProject(project) {
-				return "", errors.New("esse projeto não existe mais; escolha outro")
-			}
-			dir = ""
-		}
-		if project == "" && dir != "" {
-			d, err := s.newProjectDir(dir)
+			id, err := s.NewProject(name, dir)
 			if err != nil {
 				return "", err
 			}
-			dir = d
+			// The project exists from here on: if a file does not go in, the
+			// modal comes back with it chosen.
+			project = id
+			r.PostForm.Set("projeto", id)
 		}
-		tag := r.PostFormValue("tag")
-		name, merge := "", false
-		switch r.PostFormValue("conflito") {
-		case "juntar":
-			merge = true
-		case "renomear":
-			name = strings.TrimSpace(r.PostFormValue("nome"))
+		if single {
+			as, merge := "", false
+			switch r.PostFormValue("conflito") {
+			case "juntar":
+				merge = true
+			case "renomear":
+				as = strings.TrimSpace(r.PostFormValue("nome"))
+			}
+			msg, err := s.OrganizeLink(rels[0], project, "", as, linkTag(r, rels[0]), merge)
+			if err != nil {
+				return "", err
+			}
+			return s.withProjectName(msg), nil
 		}
-		msg, err := s.OrganizeLink(rel, project, dir, name, tag, merge)
-		if err != nil {
-			return "", err
+		ok, left := 0, []string{}
+		for _, rel := range rels {
+			_, err := s.OrganizeLink(rel, project, "", "", linkTag(r, rel), false)
+			var c *NameConflict
+			if errors.As(err, &c) {
+				// Another environment with the same file name: it goes in
+				// with a number, as the environment is what tells them apart.
+				_, err = s.OrganizeLink(rel, project, "", c.Suggest, linkTag(r, rel), false)
+			}
+			if err != nil {
+				left = append(left, path.Base(rel)+": "+err.Error())
+				continue
+			}
+			ok++
 		}
-		return s.withProjectName(msg), nil
+		if ok == 0 {
+			return "", errors.New(strings.Join(left, "; "))
+		}
+		msg := plural(ok, "arquivo anexado", "arquivos anexados") + " a " + s.projectLabel(project, "") + "."
+		if len(left) > 0 {
+			msg += " Sem projeto ainda: " + strings.Join(left, "; ") + "."
+		}
+		return msg, nil
 	})
 }
 
@@ -158,45 +256,67 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 		return
 	}
 	all := s.Organize()
-	// The search and the filters of the page also apply to "A organizar"
-	// (doc 06 §16.1): its files have no warning, so "Com aviso" hides them.
+	// The search of the page also applies here (doc 06 §16.1). The page of a
+	// project has only its files (§53).
 	d.Organize = nil
 	for _, f := range all {
-		// The page of a project has only its files (doc 06 §53).
 		if d.Proj == nil && organizeMatches(f, d.Query, d.Filter) {
 			d.Organize = append(d.Organize, f)
 		}
 	}
 	q := r.URL.Query()
-	want := q.Get("ligar")
+	want := q["ligar"]
+	fixed := q.Get("anexar") == "arquivos" && d.Proj != nil && d.Proj.Project != nil
 	post := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/organizar/ligar") && d.Error != ""
 	if post {
-		want = r.PostFormValue("arquivo")
+		want, fixed = r.PostForm["arquivo"], r.PostFormValue("fixo") == "1"
 	}
-	if want == "" {
+	if len(want) == 0 && !fixed {
 		return
 	}
+	v := &linkView{Projects: s.regView().Projects}
+	if fixed {
+		id := d.ProjKey
+		if post {
+			id = r.PostFormValue("projeto")
+		}
+		if v.Fixed = s.regProject(id); v.Fixed == nil {
+			return
+		}
+	}
+	var bad *linkErrors
+	errors.As(err, &bad)
 	for _, f := range all {
-		if f.Rel != want {
+		on := containsString(want, f.Rel)
+		if !on && !fixed {
 			continue
 		}
-		v := &linkView{File: f, Tag: f.Tag, Folders: s.folders()}
-		if s.Registry != nil {
-			v.Projects = s.Registry().Projects
-		}
+		lf := linkFile{OrganizeFile: f, On: on}
 		if post {
-			v.Project = r.PostFormValue("projeto")
-			v.Folder = strings.TrimSpace(r.PostFormValue("pasta"))
-			v.Tag = r.PostFormValue("tag")
-			var c *NameConflict
-			if errors.As(err, &c) {
-				v.Conflict = c
-				d.Error = ""
+			lf.Tag = linkTag(r, f.Rel)
+			if bad != nil {
+				lf.TagErr = bad.Tags[f.Rel]
 			}
 		}
-		d.Link = v
+		v.Files = append(v.Files, lf)
+	}
+	if len(v.Files) == 0 && !fixed {
 		return
 	}
+	if post {
+		v.Project = r.PostFormValue("projeto")
+		v.Name = strings.TrimSpace(r.PostFormValue("projeto-nome"))
+		v.Folder = strings.TrimSpace(r.PostFormValue("pasta"))
+		if bad != nil {
+			v.ProjErr, v.NameErr, v.DirErr = bad.Project, bad.Name, bad.Folder
+		}
+		var c *NameConflict
+		if errors.As(err, &c) {
+			v.Conflict = c
+			d.Error = ""
+		}
+	}
+	d.Link = v
 }
 
 // organizeMatches applies the search and the filter of the page to a file of

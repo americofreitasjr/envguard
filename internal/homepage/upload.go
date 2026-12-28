@@ -10,10 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -37,21 +35,22 @@ const (
 var uploadTTL = 10 * time.Minute
 
 type upFile struct {
-	Name   string
-	data   []byte
-	Count  int
-	Err    string // not a valid .env, or not stored: left out
-	Rel    string // where it was stored, a-organizar/<name>.enc
-	Tag    string
-	Dir    string
-	DirErr string
+	Name  string
+	data  []byte
+	Count int
+	Err   string // not a valid .env, or not stored: left out
+	Rel   string // where it was stored, a-organizar/<name>.enc
+	Tag   string
+	// TagErr and DefErr are the refusals of the environment and of the
+	// default, each under its own field.
+	TagErr, DefErr string
 	// NameErr is the refusal of "Guardar como", shown under that field.
 	NameErr string
-	// Project is the registry project chosen by name (doc 06 §24); empty
-	// with Dir, a folder of this machine, or with neither: A organizar.
-	Project string
-	New     bool // "Projeto novo, numa pasta…" was chosen
-	// Default marks the file as the folder's default (doc 06 §22.2).
+	// Project is the project the file goes to: the one whose page sent it,
+	// or the one the exported copy names (From). Empty: Arquivos, without a
+	// project (doc 06 §59). ProjectName is its name, for the page.
+	Project, ProjectName string
+	// Default marks the file as the project's default (doc 06 §22.2).
 	Default bool
 	sum     [32]byte
 	size    int64
@@ -74,6 +73,7 @@ type pendingUpload struct {
 	timer     *time.Timer
 	done      []string // after Guardar: one line per file, shown once
 	ok, left  int
+	loose     []string // the files left without a project, for Anexar
 	examples  []string
 }
 
@@ -82,9 +82,9 @@ type uploadView struct {
 	ID       string
 	Rows     []upFile
 	Valid    int
-	Folders  []string
-	Projects []RegProject // registry projects, chosen by name (doc 06 §24)
-	Registry bool         // the default is the project's, not the folder's
+	Project  string // the project all the files go to, by name
+	Defaults bool   // some file goes to a project: it may be its default
+	Loose    []string
 	Done     []string
 	OK, Left int
 	// Examples are the commands for the files linked, with their real tag
@@ -432,59 +432,39 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		s.put(p)
 		return "", nil
 	}
-	if r.PostFormValue("acao") == "deixar" {
-		return "Os arquivos ficaram no cofre, cifrados e sem projeto. Escolha o projeto de cada um quando quiser.", nil
-	}
 	bad := false
+	tags := map[string]map[string]string{} // project → environment → file
 	for i, f := range p.files {
 		if f.Err != "" {
 			continue
 		}
-		f.DirErr, f.NameErr = "", ""
-		f.Dir, f.Project = expandHome(strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))), ""
-		// With projects in the registry, the project is chosen by name; a
-		// folder is typed only for a new project ("nova").
-		// A form made before the registry had projects has only the folder.
-		key := fmt.Sprintf("projeto-%d", i)
-		pick, asked := r.PostFormValue(key), len(r.PostForm[key]) > 0
-		f.New = asked && pick == "nova"
-		if f.New && f.Dir == "" {
-			f.DirErr, bad = "escreva a pasta do projeto novo", true
-			continue
+		f.TagErr, f.DefErr, f.NameErr = "", "", ""
+		f.Project = r.PostFormValue(fmt.Sprintf("projeto-%d", i))
+		if f.Project != "" && !s.knownProject(f.Project) {
+			f.Project = "" // deleted meanwhile: the file stays without one
 		}
-		if asked && pick != "nova" && s.hasProjects() {
-			f.Dir = ""
-			if pick != "" {
-				if !s.knownProject(pick) {
-					f.DirErr, bad = "esse projeto não existe mais; escolha outro", true
-					continue
-				}
-				f.Project = pick
-			}
-		}
-		// A folder that does not exist is refused here, on its line, and not
-		// after Guardar, when the file would fall into A organizar.
-		if f.Dir != "" {
-			d, err := s.newProjectDir(f.Dir)
-			if err != nil {
-				f.DirErr, bad = err.Error(), true
-				continue
-			}
-			f.Dir = d
-		}
+		f.Default = f.Project != "" && s.SetDefault != nil && r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
 		tag, err := envfile.NormalizeTag(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
 		if err != nil {
-			f.DirErr, bad = err.Error(), true
-			continue
+			f.TagErr, bad = err.Error(), true
+		} else {
+			f.Tag = tag
 		}
-		f.Tag = tag
-		f.Default = s.SetDefault != nil && r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
+		if f.Project != "" && f.Tag != "" && f.TagErr == "" {
+			if tags[f.Project] == nil {
+				tags[f.Project] = s.projectTags(f.Project)
+			}
+			if other := tags[f.Project][f.Tag]; other != "" {
+				f.TagErr, bad = fmt.Sprintf("o ambiente %s já é de %s neste projeto; escolha outro", f.Tag, other), true
+			} else {
+				tags[f.Project][f.Tag] = f.Name
+			}
+		}
 		if f.Template {
 			f.SaveAs = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("nome-%d", i)))
 			if err := checkSaveAs(f.SaveAs); err != nil {
 				f.NameErr, bad = err.Error(), true
-				continue
 			}
 		}
 	}
@@ -493,31 +473,12 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		if f.Err != "" || !f.Default {
 			continue
 		}
-		dir := f.Dir
-		if f.Project != "" {
-			if dir = s.projectFolderHere(f.Project); dir == "" {
-				f.DirErr, bad = "para ser o ambiente padrão, o projeto precisa de uma pasta neste computador", true
-				continue
-			}
-		}
-		if dir == "" {
-			f.DirErr, bad = "para ser o ambiente padrão, escolha o projeto", true
+		// The default is the project's (doc 06 §24.5; achado 103): one each.
+		if other, ok := marked[f.Project]; ok {
+			f.DefErr, bad = "só um ambiente padrão por projeto (já marcado: "+other+")", true
 			continue
 		}
-		// The default is the project's (doc 06 §24.5; achado 103): one per
-		// project; without the registry, one per folder.
-		key, unit := filepath.Clean(dir), "pasta"
-		if s.Registry != nil {
-			unit = "projeto"
-			if f.Project != "" {
-				key = "id:" + f.Project
-			}
-		}
-		if other, ok := marked[key]; ok {
-			f.DirErr, bad = "só um ambiente padrão por "+unit+" (já marcado: "+other+")", true
-			continue
-		}
-		marked[key] = f.Name
+		marked[f.Project] = f.Name
 	}
 	if bad {
 		s.put(p)
@@ -527,7 +488,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		if f.Err != "" {
 			continue
 		}
-		if f.Dir != "" || f.Project != "" {
+		if f.Project != "" {
 			// In the project the file keeps the name it was sent with: the
 			// -2 of A organizar only avoids a clash there (doc 06 §15.1).
 			name, final := "", path.Base(f.Rel)
@@ -538,32 +499,31 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 				name = strings.TrimSuffix(f.SaveAs, ".enc") + ".enc"
 				final = name
 			}
-			_, err := s.OrganizeLink(f.Rel, f.Project, f.Dir, name, f.Tag, false)
+			_, err := s.OrganizeLink(f.Rel, f.Project, "", name, f.Tag, false)
 			if err == nil {
-				p.done = append(p.done, fmt.Sprintf("✓ %s guardado em %s", final, s.projectLabel(f.Project, f.Dir)))
+				p.done = append(p.done, fmt.Sprintf("✓ %s guardado em %s", final, s.projectLabel(f.Project, "")))
 				p.ok++
-				dir := f.Dir
-				if f.Project != "" {
-					dir = s.projectFolderHere(f.Project)
-				}
+				dir := s.projectFolderHere(f.Project)
 				run := "envguard run -f " + ShellArg(final) + " -- <comando>"
 				if f.Tag != "" {
 					run = "envguard run " + f.Tag + " -- <comando>"
 				}
 				if f.Default {
-					what := "da pasta"
-					if s.Registry != nil {
-						what = "do projeto"
+					set := func() (string, error) { return s.SetDefault(dir, final) }
+					if dir == "" && s.ProjectDefault != nil {
+						set = func() (string, error) { return s.ProjectDefault(f.Project, final) }
 					}
-					if _, err := s.SetDefault(dir, final); err != nil {
+					if _, err := set(); err != nil {
 						p.done = append(p.done, fmt.Sprintf("  %s não virou o ambiente padrão: %v", final, err))
 					} else {
-						p.done = append(p.done, fmt.Sprintf("  %s é o ambiente padrão %s", final, what))
+						p.done = append(p.done, fmt.Sprintf("  %s é o ambiente padrão do projeto", final))
 						run = "envguard run -- <comando>"
 					}
 				}
 				if dir != "" {
 					run = "cd " + ShellDir(dir) + " && " + run
+				} else if run = s.nameCommand(f.Project, f.Tag, f.Default); run == "" {
+					continue
 				}
 				if !containsString(p.examples, run) {
 					p.examples = append(p.examples, run)
@@ -572,12 +532,22 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 			}
 			var c *NameConflict
 			if errors.As(err, &c) {
-				err = fmt.Errorf("%s; resolva em Escolher o projeto", c.Error())
+				err = fmt.Errorf("%s; resolva em Anexar a um projeto", c.Error())
 			}
 			p.done = append(p.done, fmt.Sprintf("• %s ficou sem projeto: %v", f.Name, err))
 		} else {
-			p.done = append(p.done, fmt.Sprintf("• %s ficou sem projeto", f.Name))
+			line := fmt.Sprintf("✓ %s guardado", f.Name)
+			if f.SaveAs != "" && s.RenameFile != nil {
+				if rel, err := s.renameLoose(f.Rel, f.SaveAs); err != nil {
+					line += fmt.Sprintf(" (não mudou de nome: %v)", err)
+				} else {
+					f.Rel, line = rel, fmt.Sprintf("✓ %s guardado como %s", f.Name, strings.TrimSuffix(f.SaveAs, ".enc"))
+				}
+			}
+			p.done = append(p.done, line)
+			p.ok++
 		}
+		p.loose = append(p.loose, f.Rel)
 		p.left++
 		if _, err := s.OrganizeTag(f.Rel, f.Tag); err != nil {
 			p.done = append(p.done, fmt.Sprintf("  o ambiente de %s não mudou: %v", f.Name, err))
@@ -588,23 +558,6 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 	}
 	s.put(p)
 	return "", nil
-}
-
-// folders are the project folders that exist here, offered as destinations.
-func (s *Server) folders() []string {
-	list, _, _ := s.index(s.status(), "")
-	seen := map[string]bool{}
-	var out []string
-	for _, p := range list {
-		if p.Root == "" || seen[p.Root] {
-			continue
-		}
-		if info, err := os.Stat(p.Root); err == nil && info.IsDir() {
-			seen[p.Root] = true
-			out = append(out, p.Root)
-		}
-	}
-	return out
 }
 
 // uploadPage is the view of an upload for the Projetos page. The "Feito" screen
@@ -621,7 +574,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 	}
 	v := &uploadView{ID: id}
 	if p.done != nil {
-		v.Done, v.OK, v.Left, v.Examples = p.done, p.ok, p.left, p.examples
+		v.Done, v.OK, v.Left, v.Examples, v.Loose = p.done, p.ok, p.left, p.examples, p.loose
 		for _, o := range p.originals {
 			if !o.gone {
 				v.Stored++
@@ -644,15 +597,21 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, Dir: f.Dir, DirErr: f.DirErr, NameErr: f.NameErr, Project: f.Project, New: f.New, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, TagErr: f.TagErr, DefErr: f.DefErr, NameErr: f.NameErr, Project: f.Project, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
 		if f.Err == "" {
 			v.Valid++
 		}
 	}
 	s.mu.Unlock()
-	v.Folders = s.folders()
-	if s.Registry != nil {
-		v.Projects, v.Registry = s.Registry().Projects, true
+	for i := range v.Rows {
+		f := &v.Rows[i]
+		if f.Project == "" {
+			continue
+		}
+		f.ProjectName = s.projectLabel(f.Project, "")
+		if v.Defaults = true; f.From == "" {
+			v.Project = f.ProjectName
+		}
 	}
 	return v
 }
@@ -679,11 +638,6 @@ func (s *Server) projectLabel(id, dir string) string {
 	return id
 }
 
-// hasProjects says whether the registry has projects to choose by name.
-func (s *Server) hasProjects() bool {
-	return s.Registry != nil && len(s.Registry().Projects) > 0
-}
-
 // projectFolderHere is the first folder of project id on this machine, or "".
 func (s *Server) projectFolderHere(id string) string {
 	if s.Registry == nil {
@@ -700,95 +654,6 @@ func (s *Server) projectFolderHere(id string) string {
 		}
 	}
 	return ""
-}
-
-// uploadLine says whether line i of upload id waits in Conferir with a valid
-// file, and its name.
-func (s *Server) uploadLine(id string, i int) (string, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p := s.uploads[id]
-	if p == nil || p.done != nil || i < 0 || i >= len(p.files) || p.files[i].Err != "" {
-		return "", false
-	}
-	return p.files[i].Name, true
-}
-
-// keepLines keeps what was typed on the lines of Conferir, without checking
-// it: Guardar checks it (doc 06 §31.4, "Escolher a pasta…").
-func (s *Server) keepLines(p *pendingUpload, r *http.Request) {
-	for i, f := range p.files {
-		if f.Err != "" {
-			continue
-		}
-		key := fmt.Sprintf("projeto-%d", i)
-		pick, asked := r.PostFormValue(key), len(r.PostForm[key]) > 0
-		f.Dir = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("pasta-%d", i)))
-		f.Tag = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("tag-%d", i)))
-		f.Default = r.PostFormValue(fmt.Sprintf("padrao-%d", i)) == "1"
-		if f.Template {
-			f.SaveAs = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("nome-%d", i)))
-		}
-		f.New = asked && pick == "nova"
-		f.Project = ""
-		if asked && pick != "nova" && pick != "" && s.knownProject(pick) {
-			f.Project = pick
-		}
-		f.DirErr = ""
-	}
-}
-
-// destinationsW is the Conferir form: Guardar and Deixar (destinations), or
-// "Escolher a pasta…" of a line (doc 06 §31.4), which keeps what was typed
-// on the lines and opens the folder picker.
-func (s *Server) destinationsW(w http.ResponseWriter, r *http.Request) (string, error) {
-	acao := r.PostFormValue("acao")
-	if !strings.HasPrefix(acao, "escolher-") {
-		return s.destinations(r)
-	}
-	if !s.canUpload(s.status()) {
-		return "", errNotFound
-	}
-	id := r.URL.Query().Get("envio")
-	p := s.claim(id)
-	if p == nil {
-		return "", errUploadGone
-	}
-	line, err := strconv.Atoi(strings.TrimPrefix(acao, "escolher-"))
-	if p.done != nil || err != nil || line < 0 || line >= len(p.files) || p.files[line].Err != "" {
-		s.put(p)
-		return "", errors.New("escolha a pasta numa linha da lista")
-	}
-	s.keepLines(p, r)
-	p.files[line].New, p.files[line].Project = true, ""
-	s.put(p)
-	http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "/enviar/destino")+"/projetos?escolher=envio&envio="+id+"&linha="+strconv.Itoa(line)+withProject(r)+"#seletor", http.StatusSeeOther)
-	return "", errAnswered
-}
-
-// uploadFolder is "Escolher esta pasta" of the picker opened from Conferir
-// (doc 06 §31.4): with the refusals of the picker, the folder becomes the
-// one of the new project of the line, and Conferir comes back.
-func (s *Server) uploadFolder(r *http.Request) (string, error) {
-	if !s.canUpload(s.status()) {
-		return "", errNotFound
-	}
-	p := s.claim(r.URL.Query().Get("envio"))
-	if p == nil {
-		return "", errUploadGone
-	}
-	defer s.put(p)
-	line, err := strconv.Atoi(r.PostFormValue("linha"))
-	if p.done != nil || err != nil || line < 0 || line >= len(p.files) || p.files[line].Err != "" {
-		return "", errors.New("escolha a pasta numa linha da lista")
-	}
-	dir, err := s.newProjectDir(r.PostFormValue("pasta"))
-	if err != nil {
-		return "", err
-	}
-	f := p.files[line]
-	f.Dir, f.New, f.Project, f.DirErr = dir, true, "", ""
-	return "", nil
 }
 
 // checkSaveAs refuses a "Guardar como" name that is not a plain file name

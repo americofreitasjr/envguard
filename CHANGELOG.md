@@ -7,6 +7,8 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 ### O que mudou
 
 #### Novidades
+* **Projetos, Arquivos e Chaves SSH, cada um na sua aba.** Um projeto tem um nome, e a pasta é opcional. Envie quantos arquivos quiser e, no fim, coloque num projeto, crie um ou deixe para depois. Na página do projeto, anexe os arquivos e as chaves SSH que ele usa (doc 06 §59).
+* **Usar um projeto de qualquer pasta, pelo nome.** `envguard run loja -- npm start` usa o ambiente padrão da Loja, e `envguard run loja:prd -- npm start`, o prd. Também em `envguard edit`.
 * **Trocar todas as chaves.** Um roteiro para depois de uma invasão, em **Segredos → Mais ações**. Ele lista todas as variáveis dos projetos, e você decide uma a uma: gerar, colar ou não trocar. A nova só vale quando você marca a caixa, e uma conferência geral fecha o roteiro. Dá para parar e continuar depois (doc 06 §57).
 * **Quem tem acesso, com a sua aprovação.** Os seus segredos só são cifrados para as chaves que você aprovou. Se aparecer outra no cofre, o Início avisa, e você decide: tirar ou reconhecer. A aprovação mostra a chave inteira, quem entra, quem sai e quem continua (doc 06 §58).
 * **Perdi meu computador** pergunta quais dos outros computadores ainda são seus. Os que você não marcar perdem o acesso na mesma aprovação.
@@ -18,8 +20,12 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * Um projeto novo não abria nos seus outros computadores, mesmo com acesso ao cofre.
 * **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
 * Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.
+* No envio de arquivos, "Projeto" pedia uma pasta e o erro aparecia embaixo de Ambiente. Agora cada erro fica no seu campo.
+* Fechar o EnvGuard espera também a consulta às pastas dos projetos que estiver em andamento.
 
 #### Atenção ao atualizar
+* Depois que você anexar uma chave SSH a um projeto, os computadores com versão anterior não leem mais os projetos do cofre. Atualize todos antes.
+* **Proteger um projeto** agora se chama **Proteger uma pasta** e fica em **Segredos → Arquivos → Mais ações**.
 * **Atualize todos os seus computadores.** Os que ficarem na versão anterior continuam com a falha.
 * Se você usa mais de um computador, cada um pede uma vez para **conferir quem tem acesso**. Até lá, editar e proteger ficam parados; usar os segredos continua normal.
 * Se aparecer uma chave que você não reconhece, tire do cofre e troque na origem as senhas que a tela listar.

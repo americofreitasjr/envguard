@@ -155,7 +155,7 @@ func TestOrganizeLinkByName(t *testing.T) {
 	defer stop()
 	_, _, _ = s.UploadStore(".env", []byte("A="+canary+"\n"))
 	body, _ := do(t, http.MethodGet, u+"/projetos?ligar=a-organizar/.env.enc", http.StatusOK)
-	for _, want := range []string{"<b>Loja</b>", "sem pasta neste computador", `name="projeto" value="0123456789abcdef" required>`, `value="nova" required>`, "Projeto novo"} {
+	for _, want := range []string{"<b>Loja</b>", `name="projeto" value="0123456789abcdef" required>`, `value="nova" required>`, "Projeto novo"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("modal sem %q", want)
 		}
@@ -166,7 +166,7 @@ func TestOrganizeLinkByName(t *testing.T) {
 	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
 	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}}
-	if code, page := postValues(t, u+"/organizar/ligar", form); code != http.StatusBadRequest || !strings.Contains(page, "escolha o projeto") || !strings.Contains(page, `id="ligar-projeto"`) {
+	if code, page := postValues(t, u+"/organizar/ligar", form); code != http.StatusBadRequest || !strings.Contains(page, "escolha o projeto") || !strings.Contains(page, `id="anexar"`) {
 		t.Errorf("ligar sem escolher = %d", code)
 	}
 	form.Set("projeto", "0123456789abcdef")

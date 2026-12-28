@@ -79,6 +79,9 @@ func TestT210RenameFileFromHome(t *testing.T) {
 // another model name is refused on its line.
 func TestT212UploadTemplateName(t *testing.T) {
 	s, _, _ := uploadServer(t)
+	s.Registry = func() RegView {
+		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "local/loja"}}}
+	}
 	link := s.OrganizeLink
 	var mu sync.Mutex
 	names := map[string]string{}
@@ -100,8 +103,7 @@ func TestT212UploadTemplateName(t *testing.T) {
 		i := strings.Index(page, "Conferir")
 		t.Fatalf("Conferir sem o aviso de modelo e o Guardar como: %s", page[i:min(len(page), i+3000)])
 	}
-	proj := t.TempDir()
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {proj}, "pasta-1": {proj}, "pasta-2": {proj}, "tag-2": {"dev"},
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "projeto-1": {"aaaa1111aaaa1111"}, "projeto-2": {"aaaa1111aaaa1111"}, "tag-2": {"dev"},
 		"nome-0": {".env.template"}, "nome-1": {""}}
 	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, ".env.template é nome de arquivo modelo") {
 		t.Fatalf("nome de modelo no Guardar como = %d", code)

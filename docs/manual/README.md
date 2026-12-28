@@ -11,7 +11,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - [Mapa dos casos de uso](#mapa-dos-casos-de-uso)
 - [1. Primeiro uso](#1-primeiro-uso)
 - [2. Início](#2-início)
-- [3. Proteger um projeto](#3-proteger-um-projeto)
+- [3. Proteger uma pasta](#3-proteger-uma-pasta)
 - [4. Enviar arquivos .env pelo navegador](#4-enviar-arquivos-env-pelo-navegador)
 - [5. Projetos: a lista e a página de cada projeto](#5-projetos-a-lista-e-a-página-de-cada-projeto)
 - [6. Usar os segredos (run)](#6-usar-os-segredos-run)
@@ -69,11 +69,13 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 |---|---|---|---|
 | UC-01 | Configurar o primeiro computador | navegador (setup) | código do app ao cadastrar |
 | UC-02 | Ver o que falta para ficar seguro | Início | não |
-| UC-03 | Proteger um projeto que tem `.env` | Segredos → Projetos → Proteger | não |
-| UC-04 | Proteger um projeto só com `.env.example` | Segredos → Projetos → Proteger | não |
+| UC-03 | Proteger uma pasta que tem `.env` | Segredos → Arquivos → Mais ações | não |
+| UC-04 | Proteger uma pasta só com `.env.example` | Segredos → Arquivos → Mais ações | não |
 | UC-05 | Proteger pelo terminal | `envguard init` | não |
-| UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Proteger um projeto → Enviar arquivos, ou projeto → Adicionar ambiente | não |
-| UC-07 | Escolher o projeto de um arquivo sem projeto | Projetos | não |
+| UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Segredos → Arquivos → Enviar arquivos | não |
+| UC-07 | Anexar arquivos a um projeto | Segredos → Arquivos, ou a página do projeto | não |
+| UC-52 | Criar um projeto | Segredos → Projetos → Novo projeto | não |
+| UC-53 | Anexar chaves SSH a um projeto | página do projeto | não |
 | UC-08 | Trocar o nome de um ambiente | Projeto → ⋯ | não |
 | UC-38 | Renomear um arquivo | Projetos | não |
 | UC-09 | Ver os nomes das variáveis | Projetos | não |
@@ -164,7 +166,7 @@ Depois de gravar, ele lê o arquivo de volta e diz "Chave guardada e conferida".
 
 O nome do computador vem preenchido com o nome da instalação (por exemplo, "DEV-2024 · Linux"); mude se quiser, por exemplo para "Notebook da Ana". Esse nome aparece na barra lateral do EnvGuard, no título das janelas, na aprovação e na lista de computadores com acesso. Deixar o campo vazio mantém o nome sugerido.
 
-No fim, a página resume o método, o nome, onde está a chave de recuperação e a chave pública deste computador. Em seguida, **a mesma janela** vira o EnvGuard, já pronta para **Proteger um projeto**: nenhuma janela nova abre. Se o EnvGuard não abrir em até um minuto, a página diz como abri-la (pelo atalho ou com `envguard`).
+No fim, a página resume o método, o nome, onde está a chave de recuperação e a chave pública deste computador. Em seguida, **a mesma janela** vira o EnvGuard, já pronta para **Proteger uma pasta**: nenhuma janela nova abre. Se o EnvGuard não abrir em até um minuto, a página diz como abri-la (pelo atalho ou com `envguard`).
 
 ![Configuração concluída](img/07-setup-concluido.png)
 
@@ -208,9 +210,9 @@ Ela fica 30 minutos: o rodapé diz "127.0.0.1 · encerra às HH:MM" e tem o bot�
 
 **Modais.** Os modais (Proteger, Baixar uma cópia, Excluir…) fecham com **Esc**, com um clique fora deles ou no ✕. Ao abrir, o primeiro campo já está em foco, também nos que abrem com a página recarregada (Renomear, Trocar o ambiente, Juntar, Adicionar pasta). Um erro num modal mantém o modal aberto, com o que você digitou e o erro dentro dele. Um endereço errado no EnvGuard mostra "Página não encontrada".
 
-## 3. Proteger um projeto
+## 3. Proteger uma pasta
 
-Em **Projetos**, o botão **Proteger um projeto** abre um modal com três caminhos: **Escolher a pasta…** (ou colar o caminho), **Não lembra onde está?**, que procura projetos com `.env` dentro de uma pasta, e **Só tem o arquivo?**, com **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
+Em **Segredos → Arquivos → Mais ações**, **Proteger uma pasta** abre um modal com três caminhos: **Escolher a pasta…** (ou colar o caminho), **Não lembra onde está?**, que procura projetos com `.env` dentro de uma pasta, e **Só tem o arquivo?**, com **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
 
 ![Projetos, ainda vazio](img/11-projetos-vazio.png)
 
@@ -223,7 +225,7 @@ Em **Projetos**, o botão **Proteger um projeto** abre um modal com três caminh
 
 Se o projeto já está protegido e a pasta ainda tem um `.env` (por exemplo, no segundo computador, com um `.env` antigo), o plano diz "Juntar as 2 variáveis do .env ao arquivo protegido: 1 nova, 1 substituída" e mostra uma caixa a marcar: "O .env desta pasta troca o valor de NEXT_PUBLIC_API no cofre". Sem marcar, nada muda. Se o `.env` da pasta é mais antigo que o cofre, não marque: apague o `.env` da pasta e use o do cofre. A tela com a caixa ainda não foi refeita.
 
-![Modal Proteger um projeto](img/12-proteger-modal.png)
+![Modal Proteger uma pasta](img/12-proteger-modal.png)
 
 ![Plano antes de proteger](img/13-proteger-plano.png)
 
@@ -245,47 +247,54 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Começar do .env.example](img/15-proteger-example.png)
 
-**UC-05 · Pelo terminal.** Dentro da pasta do projeto, `envguard init` abre o EnvGuard já no modal **Proteger um projeto**, com essa pasta preenchida e o plano à vista, e devolve o terminal. Se o EnvGuard já estiver aberto, ele vai para esse modal ("o EnvGuard já estava aberto; abri de novo na janela do EnvGuard"). Se o plano não pode seguir (projeto já protegido, pasta inválida, `.env` ilegível), o `init` só diz o motivo no terminal, numa frase, e não abre o EnvGuard. Um projeto só com arquivos de ambiente conta como protegido: "este projeto já está protegido (prd, dev). Para usar: envguard run prd -- <comando>".
+**UC-05 · Pelo terminal.** Dentro da pasta do projeto, `envguard init` abre o EnvGuard já no modal **Proteger uma pasta**, com essa pasta preenchida e o plano à vista, e devolve o terminal. Se o EnvGuard já estiver aberto, ele vai para esse modal ("o EnvGuard já estava aberto; abri de novo na janela do EnvGuard"). Se o plano não pode seguir (projeto já protegido, pasta inválida, `.env` ilegível), o `init` só diz o motivo no terminal, numa frase, e não abre o EnvGuard. Um projeto só com arquivos de ambiente conta como protegido: "este projeto já está protegido (prd, dev). Para usar: envguard run prd -- <comando>".
 
 ![init pelo terminal abre o plano no EnvGuard](img/132-init-cli-plano.png)
 
 ## 4. Enviar arquivos .env pelo navegador
 
-**UC-06 · Enviar um ou vários `.env`.** Em **Proteger um projeto → Enviar arquivos**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação.
+**UC-06 · Enviar um ou vários `.env`.** Em **Segredos → Arquivos → Enviar arquivos**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação. Você não precisa ter um projeto.
 
-**Adicionar ambiente**, na página de um projeto, abre o mesmo envio já com o projeto: o título é "Adicionar ambiente a **loja-api**", e no Conferir o projeto já vem escolhido. Basta conferir o ambiente e guardar.
+Na página de um projeto, **Anexar arquivos → Enviar outros arquivos** abre o mesmo envio, e os arquivos já vão para ele.
 
 **Cópia baixada do EnvGuard.** O envio também aceita o `.age` de uma cópia cifrada com senha ([seção 8](#8-baixar-uma-cópia)), de um arquivo ou de vários. Preencha antes o campo **Senha, se for uma cópia baixada do EnvGuard** (opcional) e depois escolha o arquivo. Ele é aberto com a senha só na memória, e cada `.env` dentro dele segue o caminho de sempre. Num zip com vários arquivos, a pasta de cada um vem como sugestão de projeto. Uma senha errada responde "Senha errada, ou o arquivo não é uma cópia baixada do EnvGuard." Uma cópia em texto puro de vários arquivos não é aceita: "Este é um zip em texto puro; descompacte e envie os arquivos."
 
 ![Enviar arquivos](img/16-enviar-modal.png)
 
-Na tela **Conferir: ambiente e projeto**, cada arquivo mostra quantas variáveis tem e o ambiente sugerido pelo nome (`dev`, `hml`, `prd`…). Você pode corrigir o ambiente (a–z, 0–9, `-` e `_`) e escolher o projeto pelo nome, na lista. A ajuda é uma linha ("Ambiente: dev, prd…, o nome usado em `envguard run <ambiente>`."); o resto fica em **Mais sobre o ambiente**. Para um projeto que ainda não existe, escolha **Projeto novo, numa pasta…** e use **Escolher a pasta…**: o seletor de pastas (UC-36) abre e volta ao Conferir com a pasta escolhida, sem perder o que você já tinha marcado. **Colar um caminho** continua valendo (aceita `~`). A pasta não pode ser a raiz, a pasta pessoal, a pasta de um projeto que já existe nem uma pasta dentro dela: nesse caso, escolha o projeto na lista. Com **Escolher depois**, o arquivo fica **sem projeto**. Se o projeto já tiver um arquivo com o mesmo nome ou o mesmo ambiente, ele também fica sem projeto, para você decidir depois. **Deixar tudo sem projeto** pula a escolha. A coluna **Ambiente padrão** marca o arquivo que `envguard run -- <comando>`, sem dizer o ambiente, vai usar (UC-32): um por projeto, e só com um projeto escolhido. Um arquivo com nome de modelo (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`) mostra o aviso "**.env.example é nome de arquivo modelo.** Se tem segredos, guarde com outro nome." e o campo **Guardar como**, já com `.env`. O nome vale quando o arquivo vai para um projeto; vazio, fica o nome enviado.
+**Conferir os arquivos** mostra quantas variáveis cada um tem e o ambiente sugerido pelo nome (`dev`, `hml`, `prd`…). Corrija se precisar (a–z, 0–9, `-` e `_`) e clique em **Guardar**. Enviando para um projeto, dá também para marcar o **ambiente padrão** (UC-32). Um arquivo com nome de modelo (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`) mostra o aviso "**.env.example é nome de arquivo modelo.** Se tem segredos, guarde com outro nome." e o campo **Guardar como**, já com `.env`.
+
+![Conferir os arquivos](img/244-conferir-arquivos.png)
 
 ![Conferir com nome de modelo](img/175-enviar-nome-modelo.png)
 
-![Conferir ambiente e projeto](img/17-enviar-conferir.png)
+*(A imagem do nome de modelo é da versão anterior, que ainda perguntava o projeto nesta tela.)*
 
-O resultado diz o que foi guardado em cada projeto, pelo nome ("✓ hml.env.enc guardado em loja-api"), e o que ficou sem projeto, e mostra o comando para usar, com o ambiente real do arquivo.
+No fim, **Colocar num projeto** leva todos de uma vez para um projeto que existe ou para um novo (UC-07). **Enviar mais** continua o envio, e **Escolher depois** deixa os arquivos sem projeto, na aba **Arquivos**.
+
+![Fim do envio](img/245-envio-feito.png)
 
 **Apagar o original.** O EnvGuard procura cada arquivo enviado em Downloads (no WSL, também na pasta Downloads do Windows). Se achar um com o mesmo conteúdo, a tela diz "**dev.env** ainda está em Downloads, com o mesmo conteúdo." com o botão **Apagar**. Antes de apagar, ele confere o conteúdo de novo, e a auditoria registra que o original saiu (só o caminho). Apagar tira o arquivo da pasta; não sobrescreve o disco. Se o arquivo estava em outra pasta, ou o navegador trocou o nome, a tela continua pedindo para você apagar os originais. Se nenhum arquivo enviado é válido, a tela diz "Nada foi guardado" e oferece **Enviar outros arquivos**.
-
-![Resultado do envio](img/18-enviar-resultado.png)
 
 Um arquivo sem projeto com o mesmo nome de outro que já está lá ganha um número (`dev-2.env.enc`). Ao ser guardado num projeto, ele volta ao nome com que foi enviado (`dev.env.enc`).
 
 ## 5. Projetos: a lista e a página de cada projeto
 
-**A lista.** **Projetos** mostra uma linha por projeto: o nome, uma frase com o estado, os ambientes (`dev`, `hml`, `prd`…) e **Abrir**. A lista é a mesma em todos os seus computadores. Quando algo depende de você, a linha diz o quê e mostra o botão que resolve:
+**Segredos** tem três abas: **Projetos**, **Arquivos** (UC-07) e **Chaves SSH** ([seção 20](#20-chaves-ssh)). Um projeto junta os arquivos e as chaves que ele usa.
+
+**UC-52 · Criar um projeto.** **Novo projeto** pede só o nome. A **pasta neste computador** é opcional: dentro dela, `envguard run` não precisa do nome do projeto. **Escolher a pasta…** abre o seletor (UC-36) e volta com o nome que você já escreveu. O nome não pode ser igual ao de outro projeto. A pasta não pode ser a raiz, a pasta pessoal nem a de outro projeto. Cada erro aparece embaixo do seu campo.
+
+![Novo projeto](img/238-novo-projeto.png)
+
+**A lista.** **Projetos** mostra uma linha por projeto: o nome, o que ele tem ("2 arquivos · 1 chave SSH", ou "nada anexado"), os ambientes (`dev`, `hml`, `prd`…) e **Abrir**. A lista é a mesma em todos os seus computadores. Quando algo depende de você, a linha diz o quê e mostra o botão que resolve:
 
 | Estado | Botão |
 |---|---|
 | Há um `.env` sem proteção nesta pasta | **Proteger** |
-| Há um arquivo sem proteção nesta pasta: `.env.local` | **Adicionar ambiente** |
-| Escolha onde ele fica neste computador | **Escolher a pasta** |
+| Há um arquivo sem proteção nesta pasta: `.env.local` | **Enviar arquivos** |
 | Outro aviso (por exemplo, o ambiente padrão não existe mais) | só **Abrir**; a página do projeto explica |
 | Protegido · último uso 28/12 14:02 · run | só **Abrir** |
 
-![A lista de projetos](img/19-projetos-lista.png)
+![A lista de projetos](img/239-projetos.png)
 
 **Buscar.** O campo filtra por projeto, pasta, arquivo, ambiente ou variável enquanto você digita; nos projetos que batem só por um ambiente, aparece só ele. **Com aviso** mostra os projetos com algo a resolver. Ao abrir um projeto e voltar por **← Projetos**, a busca continua.
 
@@ -293,12 +302,13 @@ Um arquivo sem projeto com o mesmo nome de outro que já está lá ganha um núm
 
 **A página do projeto.** **Abrir** leva a ela. O que se usa todo dia fica à vista:
 
-- **Usar no terminal:** o comando pronto, com **Copiar**. Rode na pasta do projeto e troque `npm start` pelo seu comando. Sem pasta neste computador, no lugar dele aparece **Escolher a pasta**.
-- **Ambientes:** um arquivo de segredos para cada um, com quantas variáveis tem, o nome do arquivo, o último uso e **Editar valores** ([seção 7](#7-editar-os-valores)). **Adicionar ambiente** traz outro arquivo ([seção 4](#4-enviar-arquivos-env-pelo-navegador)).
+- **Usar no terminal:** o comando pronto, com **Copiar**. Rode na pasta do projeto e troque `npm start` pelo seu comando. O segundo comando, com o nome do projeto, funciona em qualquer pasta. Sem pasta neste computador, só ele aparece.
+- **Arquivos:** um arquivo de segredos para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar arquivos** traz os que estão sem projeto, ou envia outros.
+- **Chaves SSH:** as chaves deste projeto. **Ver a chave** abre a aba dela; **Anexar chaves** e **Tirar** só organizam (UC-53).
 
-![A página de um projeto](img/211-projeto.png)
+![A página de um projeto](img/240-projeto.png)
 
-O **⋯** de cada ambiente tem **Copiar o comando deste ambiente**, **Usar como ambiente padrão** (UC-32), **Trocar o nome do ambiente** (UC-08), **Renomear o arquivo** (UC-38), **Baixar uma cópia** e **Excluir este ambiente**. Um arquivo antigo que ainda está na pasta do projeto tem também **Mover para o cofre**.
+O **⋯** de cada ambiente tem **Copiar o comando deste ambiente**, **Usar como ambiente padrão** (UC-32), **Trocar o nome do ambiente** (UC-08), **Renomear o arquivo** (UC-38), **Baixar uma cópia**, **Tirar deste projeto** e **Excluir este ambiente**. Tirar não exclui: o arquivo volta para a aba **Arquivos**, sem projeto. Um arquivo antigo que ainda está na pasta do projeto tem também **Mover para o cofre**.
 
 ![Mais ações de um ambiente](img/212-ambiente-acoes.png)
 
@@ -320,7 +330,7 @@ Os menus abrem com Enter ou espaço, fecham com Esc e devolvem o foco ao botão.
 
 ![Seus projetos no novo formato](img/171-migrar.png)
 
-**UC-36 · Escolher uma pasta.** **Adicionar pasta**, **Escolher a pasta** e **Escolher a pasta…** (em Proteger um projeto) abrem o seletor de pastas. Ele começa na pasta pessoal e tem atalhos no topo (no WSL, as pastas do Windows; no Windows, as unidades). Clique numa pasta para entrar nela; o caminho no topo volta a qualquer nível. Pastas que são repositório git têm o selo **git**, e a pasta que já é de um projeto mostra o nome dele. **Escolher esta pasta** confirma. Só os nomes das pastas aparecem, sem arquivos nem pastas ocultas. Para colar um caminho, abra **Colar um caminho** (aceita `~`).
+**UC-36 · Escolher uma pasta.** **Adicionar pasta**, **Escolher a pasta** e **Escolher a pasta…** (em Proteger uma pasta) abrem o seletor de pastas. Ele começa na pasta pessoal e tem atalhos no topo (no WSL, as pastas do Windows; no Windows, as unidades). Clique numa pasta para entrar nela; o caminho no topo volta a qualquer nível. Pastas que são repositório git têm o selo **git**, e a pasta que já é de um projeto mostra o nome dele. **Escolher esta pasta** confirma. Só os nomes das pastas aparecem, sem arquivos nem pastas ocultas. Para colar um caminho, abra **Colar um caminho** (aceita `~`).
 
 O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas acima delas, nem uma pasta que tenha dentro pastas de outros projetos: tudo abaixo dela passaria a usar os arquivos do projeto. Nesses casos o botão some e a página explica por quê. Se a pasta já é de outro projeto, o seletor avisa ("Esta pasta já é de X. Se escolher, ela sai de X…") e o botão vira **Tirar de X e escolher**.
 
@@ -346,9 +356,21 @@ A aprovação mostra **Herda de**. No primeiro uso depois de uma mudança na her
 
 Se o arquivo de origem for excluído, alterado de um jeito que não abre, ou se este computador não tiver acesso a ele, o comando para e diz qual é, em vez de rodar sem as variáveis. A página do projeto mostra o mesmo aviso. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira herança: atualize-os antes.
 
-**UC-07 · Arquivos sem projeto.** Os arquivos enviados que ainda não têm projeto ficam num bloco abaixo da lista, já cifrados. **Escolher o projeto** mostra os projetos pelo nome; nada vem marcado: escolha um, ou **Projeto novo** com a pasta deste computador. O arquivo vai para o projeto no cofre, sem decifrar, e dá para ajustar o ambiente. Um projeto sem pasta neste computador também serve. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
+**UC-07 · Anexar arquivos a um projeto.** A aba **Arquivos** lista todos os arquivos do cofre, com o nome do projeto ou "sem projeto". Marque um ou vários dos sem projeto e clique em **Anexar a um projeto**.
 
-![Escolher o projeto de um arquivo](img/20-ligar-modal.png)
+![A aba Arquivos](img/241-arquivos.png)
+
+Escolha o projeto uma vez, para todos, ou **Projeto novo**, só com o nome (a pasta continua opcional). Confira o ambiente de cada um: dois arquivos do mesmo projeto não podem ter o mesmo, e a tela aponta qual mudar antes de mover qualquer um. Nada é decifrado. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
+
+![Anexar a um projeto](img/242-anexar.png)
+
+![Dois arquivos com o mesmo ambiente](img/243-mesmo-ambiente.png)
+
+Um arquivo fica num projeto só. Para mudar de projeto, use **Tirar deste projeto** e anexe ao outro.
+
+**UC-53 · Anexar chaves SSH a um projeto.** Na página do projeto, **Anexar chaves**: marque quantas quiser. A mesma chave pode estar em vários projetos. Serve só para achar: não dá acesso a nada, e conectar continua pedindo a sua aprovação. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira chave anexada: atualize-os antes.
+
+![Anexar chaves](img/246-anexar-chaves.png)
 
 **UC-08 · Trocar o nome do ambiente.** ⋯ → **Trocar o nome do ambiente** não pede aprovação (não revela valores), e a troca fica na auditoria. Num mesmo projeto, dois ambientes não têm o mesmo nome; vazio significa sem ambiente.
 
@@ -381,6 +403,8 @@ Se o arquivo de origem for excluído, alterado de um jeito que não abre, ou se 
 Se o arquivo traz uma variável do sistema, como `PATH`, `NODE_OPTIONS` ou `LD_PRELOAD`, o terminal avisa ("EnvGuard: prd.env.enc troca PATH do terminal; o comando vai usar o valor do arquivo.") e a aprovação mostra o aviso com os nomes. O valor do arquivo vence o do terminal, o que pode mudar qual programa roda, como outra versão do Node. Se não esperava, negue e tire a variável do arquivo. *(Tela do aviso ainda não refeita no manual.)*
 
 `run` acha o projeto pela pasta: a pasta mais específica deste computador no registro que contém a pasta atual (num monorepo, `loja/api` vence `loja`). Numa subpasta sem arquivos próprios, `run`, `edit` e o `-f` usam os arquivos da pasta do projeto. Se a parte deste computador no registro foi alterada fora do EnvGuard, `run` e `edit` param e o EnvGuard pede para conferir as pastas e gravar de novo, com aprovação.
+
+**De qualquer pasta, pelo nome do projeto.** `envguard run loja -- npm start` usa o ambiente padrão da Loja, e `envguard run loja:prd -- npm start`, o prd. O nome vai em minúsculas, sem acento, com hífen no lugar do espaço ("Painel Web" é `painel-web`); a página do projeto mostra o comando pronto. Sem ambiente padrão, o EnvGuard não escolhe: mostra os ambientes e o comando para copiar. Se a palavra também for um ambiente da pasta atual, vale o ambiente. Se o nome do projeto foi mudado fora do EnvGuard, o comando para, e a página do projeto pede para conferir, com **Está certo**.
 
 A página de aprovação diz o que será liberado ("Usar os segredos de loja-api"), o comando (cada argumento entre aspas simples quando precisa; um argumento com quebra de linha aparece como `$'x\ny'`, igual ao `envguard log`), o projeto, o arquivo com o ambiente e o selo **padrão** quando ele é o padrão (".env.enc · sem dizer o ambiente · padrão") e a **Pasta**, com o nome deste computador ("Notebook da Ana · /home/ana/projetos/loja-api"). Num `run` fora da raiz do projeto, **Pasta** mostra onde o comando roda e **Pasta do projeto**, a raiz. Se o arquivo usado sem dizer o ambiente mudou desde o último uso, ela destaca a troca (UC-32). Com o app autenticador, você digita o código; com o Google, faz o login; com passkey cadastrada, confirma no Windows Hello, no celular ou na chave (UC-34).
 
@@ -514,13 +538,13 @@ O que acontece com o arquivo depende de onde ele está:
 - **No cofre:** sai com um commit; as versões anteriores ficam no histórico do cofre.
 - **Na pasta do projeto:** é apagado, e só volta se estiver no git do projeto. O modal avisa em vermelho quando não está.
 
-A aprovação, com autenticação completa, abre na própria janela do EnvGuard, diz que o pedido veio dela e lista os arquivos pelo projeto e os ambientes ("Arquivos sem projeto · dev.env.enc · ambiente dev"). Depois, a janela volta a Projetos com o resultado. **Negar e voltar** volta com "Nada foi excluído." Nada é decifrado. Um arquivo que mudou depois do pedido não é excluído. Para reimportar, use **Proteger um projeto → Enviar arquivos**.
+A aprovação, com autenticação completa, abre na própria janela do EnvGuard, diz que o pedido veio dela e lista os arquivos pelo projeto e os ambientes ("Arquivos sem projeto · dev.env.enc · ambiente dev"). Depois, a janela volta a Projetos com o resultado. **Negar e voltar** volta com "Nada foi excluído." Nada é decifrado. Um arquivo que mudou depois do pedido não é excluído. Para reimportar, use **Proteger uma pasta → Enviar arquivos**.
 
 ![Aprovação da exclusão](img/63-excluir-aprovar.png)
 
 ## 10. Cofre e repositório privado
 
-A página **Cofre** é só sobre sincronização e computadores: o estado principal (sem cópia fora, sem acesso, conflito, envio pendente), **Sincronizar**, a faixa Repositório · Última alteração · Envio e os **Computadores com acesso**. Os projetos ficam em Projetos: a tabela "Projetos no cofre" e a busca de pastas saíram daqui. **Excluir o projeto do cofre**, **Mover para o cofre** e **Escolher a pasta** estão na página do projeto, e a busca de pastas, em **Proteger um projeto** ([seção 5](#5-projetos-a-lista-e-a-página-de-cada-projeto)). Um arquivo do cofre alterado fora do EnvGuard aparece como aviso no Cofre, com o nome do projeto.
+A página **Cofre** é só sobre sincronização e computadores: o estado principal (sem cópia fora, sem acesso, conflito, envio pendente), **Sincronizar**, a faixa Repositório · Última alteração · Envio e os **Computadores com acesso**. Os projetos ficam em Projetos: a tabela "Projetos no cofre" e a busca de pastas saíram daqui. **Excluir o projeto do cofre**, **Mover para o cofre** e **Escolher a pasta** estão na página do projeto, e a busca de pastas, em **Proteger uma pasta** ([seção 5](#5-projetos-a-lista-e-a-página-de-cada-projeto)). Um arquivo do cofre alterado fora do EnvGuard aparece como aviso no Cofre, com o nome do projeto.
 
 ![Cofre sem repositório](img/70-cofre.png)
 
@@ -965,7 +989,9 @@ Uso:
   envguard                     abre o EnvGuard (ou a configuração, na primeira vez)
   envguard run [ambiente] -- <cmd>
                               pede aprovação e roda o comando com os segredos
-  envguard init                abre "Proteger um projeto" no EnvGuard, para a pasta atual
+  envguard run <projeto>[:ambiente] -- <cmd>
+                              o mesmo, de qualquer pasta, pelo nome do projeto
+  envguard init                abre "Proteger uma pasta" no EnvGuard, para a pasta atual
   envguard edit [ambiente]    abre o editor visual dos valores, após aprovação
 
 Repositório e CI:
@@ -1023,6 +1049,7 @@ aviso: envguard log sai do terminal numa próxima versão; use o EnvGuard (envgu
 - **Correções de 21/12/2026 (telas da v0.5.0-rc.11):** Projetos no segundo computador antes de **Ligar todas** (os arquivos do cofre aparecem, sem o aviso do novo formato), o Cofre logo depois de conectar (envio em dia), o resultado da recuperação no Cofre, a página final da recuperação com a chave colada, a busca de Projetos em 1280 px e os links de A organizar mudaram; as imagens dessas telas ainda não foram refeitas com essas correções.
 - **Instalador e PATH:** a pergunta do `install.sh` não foi testada num terminal real neste ambiente.
 
+- **Projetos, Arquivos e Chaves SSH (28/12/2026, doc 06 §59):** refeitas as imagens 238 a 247. Continuam da versão anterior, com **Proteger um projeto**, **Adicionar ambiente** ou a lista antiga ao fundo: Proteger, os menus do projeto e do ambiente, Pastas e computadores e o seletor de pastas.
 - **Projetos em lista e página por projeto (28/12/2026, doc 06 §53):** refeitas a lista, a página do projeto, os menus, Proteger, Adicionar ambiente, Escolher o projeto, Trocar o ambiente, Juntar, Baixar uma cópia e as duas de excluir. Continuam **da versão anterior**, com as palavras antigas ("tag", "Exportar", "A organizar"): o Conferir e o resultado do envio, Escolher as pastas de vários projetos, Renomear o arquivo, Excluir vários, os nomes das variáveis, o Início e as aprovações.
 
 ## 19. Achados do teste
@@ -1070,7 +1097,9 @@ Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigid
 
 **Segredos → Chaves SSH** guarda no cofre as chaves que você usa para entrar em outros computadores. A chave privada nunca aparece na tela, e cada conexão pede a sua aprovação. Precisa do OpenSSH 8.9 ou mais novo.
 
-![Chaves SSH](img/180-ssh-lista.png)
+Cada chave diz em quais projetos ela está (UC-53).
+
+![Chaves SSH](img/247-ssh.png)
 
 **UC-40 · Criar uma chave.** **Criar uma chave**, dê um nome e confirme. Ela nasce cifrada no cofre e não vira arquivo.
 

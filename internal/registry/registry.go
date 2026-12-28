@@ -29,10 +29,12 @@ const File = "projetos.json"
 // Version of the file format. A registry where a project inherits variables
 // (doc 06 §54) is written as VersionInherit, so that a version of EnvGuard
 // that does not know the inheritance refuses the file instead of running
-// without the inherited variables.
+// without the inherited variables. With SSH keys attached to a project (§59),
+// it is VersionKeys, or that version would write the project without them.
 const (
 	Version        = 1
 	VersionInherit = 2
+	VersionKeys    = 3
 )
 
 // Registry is projetos.json.
@@ -52,9 +54,12 @@ type Project struct {
 	Into string `json:"juntado_em,omitempty"`
 	// Inherit are the projects this one inherits variables from, in order:
 	// with the same name in two of them, the first one counts (doc 06 §54).
-	Inherit  []Inherit `json:"herda,omitempty"`
-	SignedBy string    `json:"assinado_por,omitempty"`
-	Sig      string    `json:"assinatura,omitempty"`
+	Inherit []Inherit `json:"herda,omitempty"`
+	// Keys are the SSH keys attached to the project (doc 06 §59), by their id
+	// in ssh.json. It only organizes: attaching gives no access.
+	Keys     []string `json:"chaves,omitempty"`
+	SignedBy string   `json:"assinado_por,omitempty"`
+	Sig      string   `json:"assinatura,omitempty"`
 }
 
 // Inherit is one project whose variables another one reads (doc 06 §54):
@@ -112,7 +117,7 @@ func Parse(data []byte) (*Registry, error) {
 	if err := json.Unmarshal(data, r); err != nil {
 		return nil, fmt.Errorf("%s inválido: %w", File, err)
 	}
-	if r.Version != Version && r.Version != VersionInherit {
+	if r.Version != Version && r.Version != VersionInherit && r.Version != VersionKeys {
 		return nil, fmt.Errorf("%s: versão %d não suportada", File, r.Version)
 	}
 	if r.Projects == nil {
@@ -143,7 +148,10 @@ func (r *Registry) Marshal() ([]byte, error) {
 	r.Version = Version
 	for _, p := range r.Projects {
 		if len(p.Inherit) > 0 {
-			r.Version = VersionInherit
+			r.Version = max(r.Version, VersionInherit)
+		}
+		if len(p.Keys) > 0 {
+			r.Version = VersionKeys
 		}
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
@@ -193,7 +201,7 @@ func machineMessage(recipient string, m *Machine) []byte {
 }
 
 func projectMessage(id string, p *Project) []byte {
-	c := Project{Name: p.Name, Entry: p.Entry, Default: p.Default, Into: p.Into, Inherit: p.Inherit, SignedBy: p.SignedBy}
+	c := Project{Name: p.Name, Entry: p.Entry, Default: p.Default, Into: p.Into, Inherit: p.Inherit, Keys: p.Keys, SignedBy: p.SignedBy}
 	data, _ := json.Marshal(c)
 	return append([]byte("envguard-registro-projeto-v1\n"+id+"\n"), data...)
 }

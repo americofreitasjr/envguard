@@ -448,6 +448,17 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T360 | Perdi meu computador mantém a chave usada até a nova ser conferida | implementado (28/12/2026) |
 | T361 | As telas e as aprovações da segunda entrega; o botão de fechar só aparece depois da conferência | implementado (28/12/2026) |
 | T362 | Perdi o celular com a chave anterior não a põe no lugar da nova | implementado (28/12/2026) |
+| T363 | Novo projeto só com o nome; pasta opcional, pelo seletor sem perder o nome; cada recusa no seu campo | implementado (28/12/2026) |
+| T364 | Enviar vários arquivos sem projeto e, no fim, pôr todos num projeto novo | implementado (28/12/2026) |
+| T365 | Dois arquivos com o mesmo ambiente: recusa no campo do segundo, e nada é movido | implementado (28/12/2026) |
+| T366 | A página do projeto anexa e tira arquivos e chaves; sem pasta, o comando usa o nome | implementado (28/12/2026) |
+| T367 | A aba Arquivos lista todos, com e sem projeto, com busca | implementado (28/12/2026) |
+| T368 | Enviar pela página do projeto, com ambiente padrão também sem pasta | implementado (28/12/2026) |
+| T369 | Projeto novo no cofre: lugar livre, nome repetido e pasta de outro projeto recusados | implementado (28/12/2026) |
+| T370 | `run` pelo nome, de qualquer pasta: padrão, sem padrão, ambiguidade, nome repetido, aviso da troca do padrão | implementado (28/12/2026) |
+| T371 | Nome ou padrão mudado fora do EnvGuard não funciona até a pessoa conferir (R62) | implementado (28/12/2026) |
+| T372 | Tirar um arquivo do projeto não o exclui nem muda; arquivo herdado não sai | implementado (28/12/2026) |
+| T373 | Chaves SSH em vários projetos: assinadas, versão 3 só enquanto há chaves, juntar conserva | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

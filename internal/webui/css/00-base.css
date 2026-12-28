@@ -136,14 +136,18 @@ body:has(> .app) > .app > main, body:has(> .app) > .app > aside { overflow-y:aut
   .modal:target, .modal.open { padding:12px; } .modal .box { padding:18px; }
 }
 
-/* Projeto no envio de arquivos: escolhido pelo nome; a pasta só para um projeto novo */
-.upproj { display:flex; flex-direction:column; gap:6px; }
-.upproj select { height:40px; width:100%; }
+/* Anexar a um projeto: os campos do projeto novo só com ele escolhido */
+.pickproj .novo { display:flex; flex-direction:column; gap:10px; margin-left:28px; }
 .upmodelo { margin-top:8px; padding:8px 10px; border:1px solid var(--warn-line); border-radius:8px; background:var(--warn-bg); color:var(--warn-ink); font-size:13px; display:flex; flex-direction:column; gap:6px; }
 @supports selector(:has(*)) {
-  .upproj .upnova { display:none; }
-  .upproj:has(option[value=nova]:checked) .upnova { display:block; }
+  .pickproj .novo { display:none; }
+  .pickproj:has(input[value=nova]:checked) .novo { display:flex; }
 }
 /* Nomes longos sem espaço (projeto de 80 caracteres) quebram em vez de
    alargar a página em telas estreitas (reteste da 4ª rodada). */
 main td, main .card, main .check .tx, main .crow, main .pagehead h1 { overflow-wrap:anywhere; }
+.field .bad, td .bad { display:block; color:var(--bad); font-size:12px; font-weight:400; }
+.amb-de { flex:0 0 190px; }
+.soltos { display:flex; align-items:center; gap:12px; margin:0 0 12px !important; } .soltos .grow { flex:1; }
+.note a:not(.btn), .est a:not(.btn) { color:var(--primary); }
+.lista .acts > a:not(.btn) { color:var(--primary); font-size:13px; font-weight:500; }

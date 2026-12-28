@@ -52,12 +52,24 @@ func (a *App) homeRegistry() homepage.RegView {
 		return "outro computador"
 	}
 	byID := map[string]*homepage.RegProject{}
+	// The name for the terminal, only when it is of one project.
+	slug := func(p *registry.Project) string {
+		if n := registry.Slug(p.Name); len(reg.BySlug(n)) == 1 {
+			return n
+		}
+		return ""
+	}
+	// A key deleted since leaves its id behind: it is not shown.
+	keys, _, _ := a.sshStore()
+	attached := func(p *registry.Project) []string {
+		return slices.DeleteFunc(slices.Clone(p.Keys), func(k string) bool { return keys == nil || keys.Keys[k] == nil })
+	}
 	for _, id := range reg.IDs() {
 		p := reg.Projects[id]
 		if p.Into != "" {
 			continue
 		}
-		rp := &homepage.RegProject{ID: id, Name: p.Name, Entry: p.Entry, Default: p.Default, Unsigned: !reg.ProjectOK(id), Inherits: len(p.Inherit) > 0}
+		rp := &homepage.RegProject{ID: id, Name: p.Name, Entry: p.Entry, Default: p.Default, Unsigned: !reg.ProjectOK(id), Inherits: len(p.Inherit) > 0, Keys: attached(p), Slug: slug(p)}
 		byID[id] = rp
 	}
 	machines := map[string]map[string]bool{}
@@ -411,7 +423,8 @@ func (a *App) joinProjects(into, from string) (string, error) {
 			pi.Default = kept
 		}
 		pi.Inherit = joinInherit(reg, into, from, intoEnvs, fromEnvs)
-		pf.Into, pf.Entry, pf.Inherit = into, pi.Entry, nil
+		pi.Attach(pf.Keys...)
+		pf.Into, pf.Entry, pf.Inherit, pf.Keys = into, pi.Entry, nil, nil
 		for f, id := range mine.Folders {
 			if id == from {
 				mine.Folders[f] = into

@@ -84,8 +84,8 @@ func TestLinkNewProjectRefusesWideFolders(t *testing.T) {
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	csrf := csrfRe.FindStringSubmatch(page)[1]
 	for _, d := range []string{"/", filepath.Join(dir, "projetos", "painel")} {
-		code, body := postValues(t, u+"/organizar/ligar", url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/homolog.env.enc"}, "projeto": {"nova"}, "pasta": {d}})
-		if code != http.StatusBadRequest || !strings.Contains(body, `id="ligar-projeto"`) {
+		code, body := postValues(t, u+"/organizar/ligar", url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/homolog.env.enc"}, "projeto": {"nova"}, "projeto-nome": {"Homologação"}, "pasta": {d}})
+		if code != http.StatusBadRequest || !strings.Contains(body, `id="anexar"`) {
 			t.Errorf("Ligar em %s: %d", d, code)
 		}
 	}
@@ -311,20 +311,6 @@ func TestUninstallKeepsOnlyWhatApplies(t *testing.T) {
 	b, _ := do(t, http.MethodGet, u+"/desinstalar", http.StatusOK)
 	if strings.Contains(b, "Google") || strings.Contains(b, "Remove-EventLog") || !strings.Contains(b, "O repositório do cofre é apagado por você") {
 		t.Error("Desinstalar fala de Google ou do Windows")
-	}
-}
-
-// Achado 103: com o registro, o padrão é do projeto (um por projeto).
-func TestUploadDefaultIsProjects(t *testing.T) {
-	s, _, _ := uploadServer(t)
-	s.SetDefault = func(d, f string) (string, error) { return "", nil }
-	s.Registry = func() RegView { return RegView{} }
-	id := s.hold([]*upFile{newUpFile("dev.env", []byte("A=1\n"))})
-	u, stop := serve(t, s)
-	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos?envio="+id, http.StatusOK)
-	if !strings.Contains(page, "no projeto, em todas as pastas e computadores; um por projeto") || strings.Contains(page, "um por pasta") {
-		t.Error("a ajuda do Conferir ainda diz um por pasta")
 	}
 }
 

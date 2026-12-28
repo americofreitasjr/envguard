@@ -48,8 +48,12 @@ func (v SSHView) ServersWithout(id string) []SSHServer {
 	return out
 }
 
+// KeyProject is a project a key is attached to.
+type KeyProject struct{ ID, Name string }
+
 // SSHKey is one key.
 type SSHKey struct {
+	Projects                            []KeyProject // where the key is attached (doc 06 §59)
 	ID, Name, Type, Public, Fingerprint string
 	// File is the copy still in ~/.ssh ("" when there is none); CanDelete
 	// says a connection already worked, WhyNot why the file cannot go.

@@ -190,10 +190,10 @@ func TestUploadTakesExportedFile(t *testing.T) {
 
 	zipped := zipOf(t, part{"Loja/.env.prd", "API_KEY=" + canary + "z1\n"}, part{"A organizar/dev.env", "DB=" + canary + "z2\n"})
 	code, page := send(field{name: "senha", body: pass}, field{name: "arquivo", file: "envguard-export-20261220-1010.zip.age", body: sealed(t, pass, 10, zipped)})
-	if code != http.StatusOK || !strings.Contains(page, "Conferir: ambiente e projeto") {
+	if code != http.StatusOK || !strings.Contains(page, "Conferir os arquivos") {
 		t.Fatalf("zip exportado = %d", code)
 	}
-	if !strings.Contains(page, "na cópia: Loja") || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>Loja</option>`) {
+	if !strings.Contains(page, `name="projeto-0" value="aaaa1111aaaa1111" checked`) || !strings.Contains(page, "guardar no projeto Loja, como na cópia") {
 		t.Error("a primeira pasta do zip não vem como sugestão de projeto")
 	}
 	f.mu.Lock()

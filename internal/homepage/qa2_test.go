@@ -222,7 +222,7 @@ func TestHomeOrganizeOnStart(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u, http.StatusOK)
-	if !strings.Contains(body, "2 arquivos sem projeto") || !strings.Contains(body, "/projetos#org-t") {
+	if !strings.Contains(body, "2 arquivos sem projeto") || !strings.Contains(body, "/projetos?aba=arquivos") {
 		t.Fatal("Início sem os arquivos de A organizar")
 	}
 	s.Organize = func() []OrganizeFile { return []OrganizeFile{{Rel: "a-organizar/dev.env.enc", Name: "dev.env.enc"}} }

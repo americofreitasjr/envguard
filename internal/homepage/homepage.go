@@ -424,7 +424,18 @@ type Server struct {
 	// asks for the code or the login in the home's window.
 	Registry      func() RegView
 	RenameProject func(id, name string) (string, error)
-	JoinProject   func(into, from string) (string, error)
+	// NewProject registers a project by its name (doc 06 §59); the folder of
+	// this computer is optional. It gives the project's id.
+	NewProject func(name, dir string) (string, error)
+	// ConfirmProject signs again the name and the default the person checked;
+	// ProjectKeys attaches SSH keys, or takes one out (drop);
+	// ProjectDefault marks the default of a project without a folder here;
+	// DetachFile sends a file back to the ones without a project.
+	ConfirmProject func(id string) (string, error)
+	ProjectKeys    func(id string, add []string, drop string) (string, error)
+	ProjectDefault func(id, file string) (string, error)
+	DetachFile     func(file string) (string, error)
+	JoinProject    func(into, from string) (string, error)
 	// Herdar variáveis de… (doc 06 §54): InheritView is the modal of a
 	// project; SetInherit saves it (origin → environments checked), without
 	// approval; Inherited gives what a file inherits, by name, or why it
@@ -632,6 +643,15 @@ type checkItem struct {
 }
 
 type pageData struct {
+	// Tab is "arquivos" on the Arquivos tab of Segredos (doc 06 §59); Lines,
+	// its files; NewProj, the Novo projeto modal; ProjKeys and FreeKeys, the
+	// SSH keys of the project shown and the ones that can be attached.
+	Tab                string
+	Lines              []fileLine
+	NewProj            *newProjView
+	CanNewProj         bool
+	ProjKeys, FreeKeys []SSHKey
+	CanKeys, CanDetach bool
 	// CanRotate, Rotation and RotateList are Trocar todas as chaves.
 	CanRotate  bool
 	Rotation   *RotationView
@@ -1199,14 +1219,14 @@ func (s *Server) Run(ctx context.Context) error {
 		return s.Protect(r.PostFormValue("pasta"))
 	}))
 	mux.HandleFunc(base+"/enviar", s.receive(host, base))
-	mux.HandleFunc(base+"/enviar/destino", s.actionW(host, base, "/projetos", s.destinationsW))
-	mux.HandleFunc(base+"/enviar/pasta", s.action(host, base, "/projetos", s.uploadFolder))
+	mux.HandleFunc(base+"/enviar/destino", s.actionW(host, base, "/projetos", func(_ http.ResponseWriter, r *http.Request) (string, error) { return s.destinations(r) }))
 	mux.HandleFunc(base+"/enviar/apagar", s.action(host, base, "/projetos", s.removeOriginal))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
 	mux.HandleFunc(base+"/renomear", s.renameFile(host, base))
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
 	mux.HandleFunc(base+"/projeto/renomear", s.renameProject(host, base))
+	s.attachRoutes(mux, host, base)
 	mux.HandleFunc(base+"/projeto/juntar", s.joinProject(host, base))
 	mux.HandleFunc(base+"/projeto/herdar", s.setInherit(host, base))
 	mux.HandleFunc(base+"/projeto/pasta", s.addFolder(host, base))
@@ -2022,6 +2042,7 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
 			s.fillOrganize(&d, r, err)
 		}
+		d.reopenNew(r, err)
 		if err != nil && strings.HasSuffix(r.URL.Path, "/excluir") {
 			s.fillDelete(&d, r, err)
 		}
@@ -2339,6 +2360,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			if r != nil {
 				s.sshModal(&d, r)
 			}
+			d.keyProjects(s.regView().Projects)
 		}
 	case "/projetos":
 		d.Page, d.Title = "projetos", "Projetos"
@@ -2395,6 +2417,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		d.Groups = filterGroups(d.AllGroups, d.Query, d.Filter)
 		d.fillProject(projectKey(q))
+		if d.Proj == nil && q.Get("aba") == "arquivos" {
+			d.Tab, d.Title = "arquivos", "Arquivos"
+		}
 		d.setPageURL()
 		d.Picker = s.buildPicker(q)
 		if p := s.regProject(q.Get("renomear")); p != nil {
@@ -2417,11 +2442,12 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanDefault = s.SetDefault != nil && st.Configured
 		d.CanProtect = s.ProtectPlan != nil && s.Protect != nil && st.Configured
 		d.CanUpload = s.canUpload(st)
-		if d.CanUpload && (d.Picker == nil || d.Picker.For != "envio") {
+		if d.CanUpload {
 			d.Upload = s.uploadPage(q.Get("envio"))
 			d.UploadTo = s.regProject(q.Get("enviar_para"))
 		}
 		s.fillOrganize(&d, r, nil)
+		s.fillAttach(&d, r)
 		s.fillDelete(&d, r, nil)
 		s.fillExport(&d, r)
 		// "Não lembra onde está?" (doc 06 §53): the search answers inside
@@ -2730,7 +2756,7 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 	if d.Organizing > 0 {
 		add(checkItem{Title: plural(d.Organizing, "arquivo", "arquivos") + " sem projeto",
 			Text: "Já estão cifrados no cofre, mas o envguard run só usa um arquivo que tem projeto.",
-			Link: base + "/projetos#org-t", Label: "Escolher o projeto"})
+			Link: base + "/projetos?aba=arquivos", Label: "Anexar a um projeto"})
 	}
 	if d.VerifyOK {
 		add(checkItem{Done: true, Title: "Auditoria íntegra", Text: d.VerifyMsg + "."})

@@ -13,6 +13,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -51,6 +52,8 @@ func (a *App) vaultRepo(dev *keystore.Device) *vault.Repo {
 
 // encTarget is the .env.enc an operation uses, after doc 05 §4.
 type encTarget struct {
+	// ByName is the project chosen by its name (doc 06 §59); nil otherwise.
+	ByName      *registry.Project
 	Path        string // file to read and write
 	InVault     bool
 	VaultRel    string // path inside the vault, forward slashes
@@ -241,6 +244,11 @@ func (a *App) newRequest(op string, t encTarget, argv []string) (req *request.Re
 		req.Twin = t.Twin
 	}
 	if dir == "" {
+		if t.InVault {
+			// The project is the file's, never the one of the folder where
+			// the command runs (doc 06 §59: run by the project's name).
+			return req, nil
+		}
 		dir = a.cwd()
 	}
 	if lk := a.regFind(dir); lk.Project != nil {

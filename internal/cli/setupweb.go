@@ -295,7 +295,7 @@ func setupGit(job func()) {
 // whoever started from the shortcut has no terminal to type envguard in. The
 // fixed port is free again: the setup closed it before returning.
 func (a *App) openHomeAfterSetup() int {
-	return a.openHomeAt("", "Abrindo o EnvGuard (lá, Proteger um projeto).")
+	return a.openHomeAt("", "Abrindo o EnvGuard (lá, Proteger uma pasta).")
 }
 
 // openHomeAt is openHomeAfterSetup starting at the page start.

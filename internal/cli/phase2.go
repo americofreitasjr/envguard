@@ -153,7 +153,7 @@ func (a *App) cmdEdit(args []string) int {
 		return 2
 	}
 	if fset.NArg() == 1 {
-		if looksLikeTag(fset.Arg(0)) {
+		if looksLikeTag(fset.Arg(0)) || isProjectRef(fset.Arg(0)) {
 			if flagSet(fset, "f") {
 				fmt.Fprintln(stderr, "erro: use o ambiente ou -f, não os dois")
 				return 2
@@ -161,7 +161,7 @@ func (a *App) cmdEdit(args []string) int {
 			if a.loadDevice() == nil {
 				return 1
 			}
-			t, err := a.inDir(a.filesDir()).resolveTag(strings.ToLower(fset.Arg(0)))
+			t, _, err := a.pickNamed(*file, fset.Arg(0), false, "edit")
 			if err != nil {
 				fmt.Fprintf(stderr, "erro: %v\n", err)
 				return 1

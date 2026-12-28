@@ -124,12 +124,12 @@ func (a *App) resolveTag(tag string) (encTarget, error) {
 		return encTarget{}, fmt.Errorf("mais de um arquivo tem o ambiente %s (%s); troque o ambiente de um deles no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente", tag, strings.Join(hits, ", "))
 	}
 	if tags := tagList(files); len(tags) > 0 {
-		return encTarget{}, fmt.Errorf("nenhum arquivo deste projeto tem o ambiente %s; este projeto tem: %s", tag, strings.Join(tags, ", "))
+		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; este projeto tem: %s", tag, strings.Join(tags, ", ")))
 	}
 	if len(files) > 0 {
-		return encTarget{}, fmt.Errorf("nenhum arquivo deste projeto tem o ambiente %s; dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente", tag)
+		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente", tag))
 	}
-	return encTarget{}, fmt.Errorf("esta pasta não tem arquivos protegidos; proteja no EnvGuard: Segredos → Projetos → Proteger")
+	return encTarget{}, noEnvError(fmt.Sprintf("esta pasta não tem arquivos protegidos, e nenhum projeto se chama %s. Proteja a pasta ou crie o projeto no EnvGuard: Segredos", tag))
 }
 
 // tagOwner returns the name of another file of dir's project that already has
@@ -160,6 +160,12 @@ func (a *App) noDefaultHint(cmd string) string {
 	}
 	return fmt.Sprintf("este projeto não tem .env.enc nem ambiente padrão; marque um no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão, ou escolha o arquivo: envguard %s -f <arquivo>", cmd)
 }
+
+// noEnvError: the folder has no file with that environment, so the word may
+// be the name of a project (doc 06 §59).
+type noEnvError string
+
+func (e noEnvError) Error() string { return string(e) }
 
 // looksLikeTag tells a tag from a file name in "edit <arg>": names have a dot
 // or a path separator, tags never do.

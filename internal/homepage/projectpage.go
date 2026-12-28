@@ -58,9 +58,8 @@ type groupState struct {
 	Warn bool
 	Text string
 	// Protect is the folder of the plain .env; Upload, the project whose
-	// plain file goes by Adicionar ambiente; Folder, the project without a
-	// folder here. At most one is set.
-	Protect, Upload, Folder string
+	// plain file goes by Adicionar ambiente. At most one is set.
+	Protect, Upload string
 }
 
 // State is the worst state of the project (doc 06 §53): a plain .env, no
@@ -80,9 +79,6 @@ func (g group) State() groupState {
 	}
 	if g.NoFolder {
 		return groupState{Warn: true, Text: "Escolha onde cada um fica neste computador"}
-	}
-	if g.notHere() {
-		return groupState{Warn: true, Text: "Escolha onde ele fica neste computador", Folder: g.Project.ID}
 	}
 	if g.Project != nil && g.Project.Unsigned {
 		return groupState{Warn: true, Text: "Confira o nome e o ambiente padrão"}
@@ -104,7 +100,7 @@ func (g group) State() groupState {
 		}
 	}
 	if len(g.Rows) == 0 {
-		return groupState{Text: "Nenhum ambiente ainda"}
+		return groupState{} // the line says "nada anexado", or the keys
 	}
 	if alive == 0 {
 		return groupState{Warn: true, Text: "Os arquivos não existem mais"}
@@ -184,6 +180,9 @@ func (g group) runCommand(rw row) string {
 		}
 	}
 	bin := instance.Command()
+	if g.notHere() {
+		return g.NameCommand(rw)
+	}
 	switch {
 	case rw.Tag != "" && same == 1:
 		return bin + " run " + rw.Tag + " -- npm start"
@@ -195,13 +194,14 @@ func (g group) runCommand(rw row) string {
 
 // usable: envguard run can use the file from a folder of this computer.
 func (g group) usable(rw row) bool {
-	return !rw.Missing && rw.Problem == "" && rw.Dir != ""
+	return !rw.Missing && rw.Problem == "" && (rw.Dir != "" || g.Project != nil && !g.Project.Here)
 }
 
 // Command is the one of the project's page: the default environment, else
-// the first one; "" without a folder or a file.
+// the first one; "" without a file. A project without a folder here is used by
+// its name (doc 06 §59).
 func (g group) Command() string {
-	if g.notHere() {
+	if g.NoFolder {
 		return ""
 	}
 	first := -1
@@ -225,7 +225,7 @@ func (g group) Command() string {
 // RowCommand is the command of one environment, "" when it cannot be used
 // here.
 func (g group) RowCommand(rw row) string {
-	if g.notHere() || !g.usable(rw) {
+	if g.NoFolder || !g.usable(rw) {
 		return ""
 	}
 	return g.runCommand(rw)
@@ -316,6 +316,12 @@ func (d *pageData) setPageURL() {
 		d.ListURL += "?" + list
 	}
 	d.PageURL, d.Qs = d.ListURL, ""
+	if d.Tab != "" {
+		v, _ := url.ParseQuery(list)
+		v.Set("aba", d.Tab)
+		d.Qs = "?" + v.Encode()
+		d.PageURL = d.Base + "/projetos" + d.Qs
+	}
 	if d.ProjKey != "" {
 		v, _ := url.ParseQuery(list)
 		v.Set("projeto", d.ProjKey)

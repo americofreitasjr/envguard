@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -35,7 +34,7 @@ type pickerEntry struct {
 
 type pickerView struct {
 	At          string // the page it is on: projetos or configuracao
-	For         string // proteger, cofre, projeto, envio, chave or mudar-chave
+	For         string // proteger, cofre, projeto, novo, chave or mudar-chave
 	Project     string // project id, with For == projeto
 	ProjectName string
 	Dir         string
@@ -54,11 +53,8 @@ type pickerView struct {
 	Dirs           []pickerEntry
 	More           int // folders left out by the cap
 	Error          string
-	// Envio and Line: the folder of "Projeto novo…" of line Line of the
-	// upload Envio, in Conferir (doc 06 §31.4); FileName names that line.
-	Envio    string
-	Line     int
-	FileName string
+	// NewName is the name typed in Novo projeto, with For == novo.
+	NewName string
 	// Refuse: Dir cannot be the folder of a new project (the refusals of
 	// the picker: the root, the home folder, a folder with other projects).
 	Refuse string
@@ -228,10 +224,10 @@ func (s *Server) newProjectDir(typed string) (string, error) {
 		return "", errTooWide
 	}
 	if _, name := s.folderOwner(dir, ""); name != "" {
-		return "", errors.New(dir + " já é uma pasta de " + name + ". Para guardar o arquivo nele, escolha " + name + " na lista")
+		return "", errors.New(dir + " já é uma pasta de " + name + ". Escolha outra, ou deixe o projeto sem pasta")
 	}
 	if _, name, folder := s.folderAbove(dir); name != "" {
-		return "", errors.New(dir + " fica dentro de " + folder + ", que é de " + name + ". Escolha " + name + " na lista, ou outra pasta")
+		return "", errors.New(dir + " fica dentro de " + folder + ", que é de " + name + ". Escolha outra, ou deixe o projeto sem pasta")
 	}
 	if names := s.folderContains(dir, ""); len(names) > 0 {
 		return "", errContains(dir, names)
@@ -294,13 +290,8 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 			return nil
 		}
 		pv.Project, pv.ProjectName = p.ID, p.Name
-	case "envio":
-		line, err := strconv.Atoi(q.Get("linha"))
-		name, ok := s.uploadLine(q.Get("envio"), line)
-		if err != nil || !ok {
-			return nil
-		}
-		pv.Envio, pv.Line, pv.FileName = q.Get("envio"), line, name
+	case "novo": // the folder of Novo projeto (doc 06 §59)
+		pv.NewName = q.Get("nome")
 	default:
 		return nil
 	}
@@ -333,7 +324,7 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 		pv.OwnerID, pv.Owner = s.folderOwner(d, pv.Project)
 		pv.Contains = strings.Join(s.folderContains(d, pv.Project), ", ")
 	}
-	if pv.For == "envio" {
+	if pv.For == "novo" {
 		if _, err := s.newProjectDir(d); err != nil {
 			pv.Refuse = sentenceOf(err.Error())
 		}

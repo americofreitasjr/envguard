@@ -1466,7 +1466,7 @@ func TestHomeProjectsSearch(t *testing.T) {
 	}
 	b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	if !strings.Contains(b, "Não lembra onde está?") || !strings.Contains(b, "Pastas procuradas") {
-		t.Fatal("Proteger um projeto sem a busca de pastas e as pastas procuradas")
+		t.Fatal("Proteger uma pasta sem a busca de pastas e as pastas procuradas")
 	}
 	s.mu.Lock()
 	last := append([]string(nil), s.searched...)

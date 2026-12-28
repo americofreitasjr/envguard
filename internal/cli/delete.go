@@ -157,9 +157,9 @@ func (a *App) deleteNow(files []string) (string, error) {
 	if gone == 0 {
 		return "", errors.New("nenhum arquivo foi excluído")
 	}
-	msg := fmt.Sprintf("%d de %s %s. Para reimportar, use Proteger um projeto → Enviar arquivos.", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
+	msg := fmt.Sprintf("%d de %s %s. Para reimportar, use Segredos → Arquivos → Enviar arquivos.", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
 	if gone == 1 && len(req.Files) == 1 {
-		msg = "Arquivo excluído. Para reimportar, use Proteger um projeto → Enviar arquivos."
+		msg = "Arquivo excluído. Para reimportar, use Segredos → Arquivos → Enviar arquivos."
 	}
 	return msg, nil
 }

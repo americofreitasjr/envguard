@@ -13,7 +13,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/projects"
 )
 
-// withProtect turns on Proteger um projeto, where the search of folders is.
+// withProtect turns on Proteger uma pasta, where the search of folders is.
 func withProtect(s *Server) {
 	s.ProtectPlan = func(dir string) (ProtectPlan, error) { return ProtectPlan{Dir: dir}, nil }
 	s.Protect = func(string) (string, error) { return "", nil }
@@ -50,13 +50,13 @@ func TestT311WorstState(t *testing.T) {
 	}{
 		".env antes de tudo":        {group{Project: away, Plain: env, Rows: []row{warned}}, groupState{Warn: true, Text: "Há um .env sem proteção nesta pasta", Protect: "/src/a"}},
 		"outro nome":                {group{Project: here, Plain: local, Rows: []row{ok}}, groupState{Warn: true, Text: "Há um arquivo sem proteção nesta pasta: .env.local", Upload: "a"}},
-		"sem pasta antes de aviso":  {group{Project: away, Rows: []row{warned}}, groupState{Warn: true, Text: "Escolha onde ele fica neste computador", Folder: "a"}},
+		"sem pasta não é aviso":     {group{Project: away, Rows: []row{ok}}, groupState{Text: "Protegido"}},
 		"sem pasta, fora da lista":  {group{NoFolder: true, Rows: []row{ok}}, groupState{Warn: true, Text: "Escolha onde cada um fica neste computador"}},
 		"não assinado":              {group{Project: &RegProject{ID: "a", Here: true, Unsigned: true}, Rows: []row{ok}}, groupState{Warn: true, Text: "Confira o nome e o ambiente padrão"}},
 		"ambiente padrão que sumiu": {group{Project: here, Stale: "x.enc", Rows: []row{ok}}, groupState{Warn: true, Text: "O ambiente padrão não existe mais"}},
 		"aviso de um arquivo":       {group{Project: here, Rows: []row{ok, warned}}, groupState{Warn: true, Text: ".env.enc: valor sem cifra"}},
 		"só arquivos que sumiram":   {group{Rows: []row{gone}}, groupState{Warn: true, Text: "Os arquivos não existem mais"}},
-		"vazio":                     {group{Project: here}, groupState{Text: "Nenhum ambiente ainda"}},
+		"vazio":                     {group{Project: here}, groupState{}},
 		"nunca usado":               {group{Project: here, Rows: []row{ok}}, groupState{Text: "Protegido"}},
 		"o uso mais recente":        {group{Project: here, Rows: []row{older, used, gone}}, groupState{Text: "Protegido · último uso há 5 min · run"}},
 	} {
@@ -81,7 +81,7 @@ func TestT311ListButtons(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	for name, want := range map[string]string{"site": ">Proteger</a>", "Antigo": ">Escolher a pasta</a>"} {
+	for name, want := range map[string]string{"site": ">Proteger</a>"} {
 		if line := listLine(t, page, name); !strings.Contains(line, want) || strings.Count(line, `class="btn primary"`) != 1 {
 			t.Errorf("%s sem %s: %s", name, want, line)
 		}
@@ -108,6 +108,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 		v.Projects = append(v.Projects, RegProject{ID: "bbbb2222bbbb2222", Name: "Antigo", Entry: "local/antigo"})
 		return v
 	}
+	s.NewProject = func(string, string) (string, error) { return "", nil }
 	base := s.Status
 	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
 	none := func(*Window, []string) (string, error) { return "", nil }
@@ -126,16 +127,22 @@ func TestT312EveryActionInReach(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	for _, want := range []string{">Proteger um projeto</a>", "Não lembra onde está?", ">Enviar arquivos</a>", ">Escolher as pastas de vários projetos</a>", ">Baixar uma cópia de vários projetos</a>", ">Excluir vários arquivos</a>",
-		"1 arquivo sem projeto", ">Escolher o projeto</a>", ">Baixar uma cópia</a>", ">Excluir o arquivo</a>"} {
+	for _, want := range []string{">Novo projeto</a>", "Não lembra onde está?", ">Enviar arquivos</a>", ">Escolher as pastas de vários projetos</a>", ">Baixar uma cópia de vários projetos</a>", ">Excluir vários arquivos</a>",
+		"1 arquivo sem projeto"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("a lista não tem %q", want)
+		}
+	}
+	files, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
+	for _, want := range []string{">Proteger uma pasta</a>", ">Enviar arquivos</a>", ">Anexar a um projeto</a>", ">Baixar uma cópia</a>", ">Excluir o arquivo</a>"} {
+		if !strings.Contains(files, want) {
+			t.Errorf("a aba Arquivos não tem %q", want)
 		}
 	}
 	const id = "0123456789abcdef"
 	proj := openProject(t, u, list, "Aplicativo")
 	for text, q := range map[string]string{
-		"Adicionar ambiente":            "enviar_para=" + id + "#enviar",
+		"Anexar arquivos":               "anexar=arquivos#anexar",
 		"Renomear o projeto":            "renomear=" + id + "#renomear",
 		"Baixar uma cópia dos segredos": "exportar_projeto=" + id + "#exportar",
 		"Juntar com outro projeto":      "juntar=" + id + "#juntar",
@@ -186,8 +193,8 @@ func TestT313CommandAndWayBack(t *testing.T) {
 		t.Error("com ambiente padrão, o comando deveria ser o dele")
 	}
 	p := openProject(t, u, list, "Antigo")
-	if strings.Contains(p, "Usar no terminal") || strings.Contains(p, "npm start") || !strings.Contains(p, "Escolha onde este projeto fica neste computador.") {
-		t.Error("sem pasta aqui, a página não deveria ter comando, e sim Escolher a pasta")
+	if strings.Contains(p, "Usar no terminal") || strings.Contains(p, "npm start") || strings.Contains(p, "warnbox aviso") {
+		t.Error("sem arquivos, a página não deveria ter comando; sem pasta, não é aviso")
 	}
 	csrf := csrfRe.FindStringSubmatch(p)[1]
 	back := "/projetos?projeto=bbbb2222bbbb2222"
@@ -244,7 +251,7 @@ func TestT315MenusAndNoValue(t *testing.T) {
 	}
 }
 
-// The search inside Proteger um projeto lists the folders with a plain .env,
+// The search inside Proteger uma pasta lists the folders with a plain .env,
 // each with Proteger, and never opens the file.
 func TestSearchPlainInProtect(t *testing.T) {
 	s, dir, _ := setup(t)
@@ -259,7 +266,7 @@ func TestSearchPlainInProtect(t *testing.T) {
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos?pasta="+url.QueryEscape(src), http.StatusOK)
 	if !strings.Contains(page, `class="modal open" id="proteger"`) || !strings.Contains(page, `aria-label="Proteger loja"`) || strings.Contains(page, `aria-label="Proteger site"`) || !strings.Contains(page, "1 pasta tem .env sem proteção.") {
-		t.Error("a busca não mostra só a pasta com .env, em Proteger um projeto")
+		t.Error("a busca não mostra só a pasta com .env, em Proteger uma pasta")
 	}
 	if strings.Contains(page, canary) {
 		t.Fatal("a busca mostra um valor")

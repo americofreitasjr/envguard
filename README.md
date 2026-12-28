@@ -60,7 +60,7 @@ cd ~/src/minha-api
 envguard init
 ```
 
-O EnvGuard abre em **Proteger um projeto** com a pasta atual: ela mostra o que será feito (cifrar o `.env`, apagá-lo, ajustar o `.gitignore`) e você confirma. Depois, coloque `envguard run --` na frente dos scripts:
+O EnvGuard abre em **Proteger uma pasta** com a pasta atual: ela mostra o que será feito (cifrar o `.env`, apagá-lo, ajustar o `.gitignore`) e você confirma. Depois, coloque `envguard run --` na frente dos scripts:
 
 ```json
 {
@@ -99,8 +99,9 @@ O EnvGuard garante que **nenhum processo recebe os segredos pelo EnvGuard sem qu
 | Comando | O que faz |
 |---|---|
 | `envguard` | Abre o EnvGuard (ou a configuração, na primeira vez) |
-| `envguard init` | Abre "Proteger um projeto" no EnvGuard, para a pasta atual |
+| `envguard init` | Abre "Proteger uma pasta" no EnvGuard, para a pasta atual |
 | `envguard run [ambiente] -- <cmd>` | Pede aprovação e roda o comando com os segredos (do ambiente dito, como `dev`; sem dizer, do ambiente padrão do projeto, senão do `.env.enc`) |
+| `envguard run <projeto>[:ambiente] -- <cmd>` | O mesmo, de qualquer pasta, pelo nome do projeto (`loja`, `loja:prd`) |
 | `envguard edit [ambiente]` | Editor visual dos valores, após aprovação |
 | `envguard ssh [servidor] [-- <cmd>]` | Conecta num servidor com uma chave SSH do cofre, depois da sua aprovação; sem servidor, lista os cadastrados |
 

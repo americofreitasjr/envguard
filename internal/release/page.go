@@ -50,7 +50,7 @@ func hostUser(req *request.Request) string {
 // runFolder is the folder where a run's command runs, when it is not the
 // project's folder (a run in a subfolder, achado 12 da QA); "" otherwise.
 func runFolder(req *request.Request) string {
-	if req.Op != "run" || req.Cwd == "" || req.ProjectRoot == "" {
+	if req.Op != "run" || req.Cwd == "" || (req.ProjectRoot == "" && req.Vault == "") {
 		return ""
 	}
 	if strings.TrimRight(req.Cwd, `/\`) == strings.TrimRight(req.ProjectRoot, `/\`) {

@@ -78,7 +78,7 @@ func TestVersionFlag(t *testing.T) {
 func TestHelpDescribesToday(t *testing.T) {
 	for cmd, want := range map[string][]string{
 		"app":   {"--fechar", "home.log", "envguardw.exe", "fecha quando você fecha a janela"},
-		"init":  {"Proteger um projeto", "saem numa próxima versão"},
+		"init":  {"Proteger uma pasta", "saem numa próxima versão"},
 		"setup": {"saem numa próxima versão"},
 	} {
 		app, out, _ := newTestApp(t, t.TempDir())
@@ -160,7 +160,7 @@ func TestAssumedWindowFallsBack(t *testing.T) {
 }
 
 // Achados 12 e 115: envguard init com a janela também devolve o terminal,
-// abrindo a home separada direto em "Proteger um projeto".
+// abrindo a home separada direto em "Proteger uma pasta".
 func TestInitDetachedOpensProtect(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no Windows, o envguardw.exe abre a home sem terminal")

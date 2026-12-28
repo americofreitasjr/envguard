@@ -3,7 +3,6 @@ package homepage
 import (
 	"bytes"
 	"errors"
-	"html"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -27,6 +26,13 @@ type fakeOrganize struct {
 	tags   map[string]string // rel -> tag
 	linked map[string]string // rel -> dir
 	order  []string
+}
+
+// apiID is the project api-pagamentos of regAPI.
+const apiID = "eeee5555eeee5555"
+
+func regAPI() RegView {
+	return RegView{Projects: []RegProject{{ID: apiID, Name: "api-pagamentos", Entry: "local/api"}}}
 }
 
 // uploadServer is a home whose "A organizar" is fakeOrganize. A link to
@@ -60,7 +66,7 @@ func uploadServer(t *testing.T) (*Server, string, *fakeOrganize) {
 		if _, ok := f.stored[rel]; !ok {
 			return "", errors.New("este arquivo não está em A organizar")
 		}
-		if filepath.Base(d) == "api-pagamentos" {
+		if project == apiID {
 			if tag == "prd" {
 				return "", errors.New("a tag prd já é de .env.production.enc neste projeto; escolha outra tag")
 			}
@@ -164,7 +170,7 @@ func TestUploadToOrganize(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("TMP", os.Getenv("TMPDIR"))
 	t.Setenv("TEMP", os.Getenv("TMPDIR"))
-	s, dir, f := uploadServer(t)
+	s, _, f := uploadServer(t)
 	u, stop := serve(t, s)
 	defer stop()
 	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
@@ -215,30 +221,27 @@ func TestUploadToOrganize(t *testing.T) {
 	id := envioRe.FindStringSubmatch(final)[1]
 
 	// An invalid tag is refused and nothing moves.
-	api := filepath.Join(dir, "api-pagamentos")
-	other := t.TempDir()
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {api}, "pasta-1": {other}, "pasta-2": {""},
-		"tag-0": {""}, "tag-1": {"meu dev"}, "tag-2": {"prd"}}
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "tag-0": {""}, "tag-1": {"meu dev"}, "tag-2": {"prd"}}
 	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
 	if code != http.StatusBadRequest || !strings.Contains(page, "confira as linhas marcadas") || !strings.Contains(page, "sem espaço") {
 		t.Fatalf("tag inválida = %d", code)
 	}
 	form.Set("tag-1", "Dev")
-	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusOK || !strings.Contains(page, "1 arquivo guardado") || !strings.Contains(page, "2 ficaram sem projeto") ||
-		!strings.Contains(page, "o projeto já tem .env.enc") || !strings.Contains(page, "Apague os arquivos originais") {
+	code, page = postForm(t, u+"/enviar/destino?envio="+id+"&aba=arquivos", form)
+	if code != http.StatusOK || !strings.Contains(page, "3 arquivos guardados") || !strings.Contains(page, "Colocar num projeto</button>") ||
+		strings.Count(page, `type="hidden" name="ligar"`) != 3 || !strings.Contains(page, "Apague os arquivos originais") {
 		t.Fatalf("tela final inesperada (%d)", code)
 	}
 	if strings.Contains(page, canary) {
 		t.Fatal("tela final mostra valor")
 	}
 	f.mu.Lock()
-	if f.linked["a-organizar/dev.env.enc"] != other || f.tags["a-organizar/dev.env.enc"] != "dev" || len(f.linked) != 1 {
+	if f.tags["a-organizar/dev.env.enc"] != "dev" || len(f.linked) != 0 {
 		t.Fatalf("ligações inesperadas: %v", f.linked)
 	}
 	f.mu.Unlock()
-	if !strings.Contains(page, "2 arquivos sem projeto") || !strings.Contains(page, ">Escolher o projeto</a>") {
-		t.Fatal("bloco dos arquivos sem projeto ausente")
+	if strings.Count(page, `form="soltos" name="ligar"`) != 3 {
+		t.Fatal("os arquivos sem projeto não estão na aba Arquivos")
 	}
 	// The id is gone after the final screen.
 	if code, page = postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "expirou") {
@@ -250,24 +253,24 @@ func TestUploadToOrganize(t *testing.T) {
 // joining (with counts); a taken tag asks for another; then the file moves.
 func TestOrganizeLink(t *testing.T) {
 	s, dir, f := uploadServer(t)
+	s.Registry = regAPI
 	u, stop := serve(t, s)
 	defer stop()
 	_, _, _ = s.UploadStore(".env", []byte("A="+canary+"\n"))
 	body, _ := do(t, http.MethodGet, u+"/projetos?ligar=a-organizar/.env.enc", http.StatusOK)
-	if !strings.Contains(body, `id="ligar-projeto"`) || !strings.Contains(body, "De qual projeto é .env.enc?") {
+	if !strings.Contains(body, `id="anexar"`) || !strings.Contains(body, "De qual projeto é .env.enc?") {
 		t.Fatal("modal Ligar ausente")
 	}
 	csrf := csrfRe.FindStringSubmatch(body)[1]
-	api := filepath.Join(dir, "api-pagamentos")
-	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}, "pasta": {api}, "tag": {"prd"}}
+	form := url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/.env.enc"}, "projeto": {apiID}, "tag": {"prd"}}
 	code, page := postForm(t, u+"/organizar/ligar", form)
-	if code != http.StatusBadRequest || !strings.Contains(page, "escolha outra tag") || !strings.Contains(page, `id="ligar-projeto"`) {
+	if code != http.StatusBadRequest || !strings.Contains(page, "escolha outra tag") || !strings.Contains(page, `id="anexar"`) {
 		t.Fatalf("tag repetida = %d", code)
 	}
 	form.Set("tag", "hml")
 	code, page = postForm(t, u+"/organizar/ligar", form)
 	if code != http.StatusBadRequest || !strings.Contains(page, "O projeto já tem .env.enc") || !strings.Contains(page, "1 nova, 1 substituída") ||
-		!strings.Contains(page, `value=".env-2.enc"`) || !strings.Contains(page, `value="`+api+`"`) {
+		!strings.Contains(page, `value=".env-2.enc"`) || !strings.Contains(page, `value="`+apiID+`" required checked`) {
 		t.Fatalf("conflito de nome sem a escolha (%d)", code)
 	}
 	f.mu.Lock()
@@ -276,10 +279,10 @@ func TestOrganizeLink(t *testing.T) {
 	}
 	f.mu.Unlock()
 	form.Set("conflito", "juntar")
-	if code, page = postForm(t, u+"/organizar/ligar", form); code != http.StatusOK || !strings.Contains(page, "ligado a api-pagamentos") {
+	if code, page = postForm(t, u+"/organizar/ligar", form); code != http.StatusOK || !strings.Contains(page, "ligado a projeto:") {
 		t.Fatalf("juntar = %d", code)
 	}
-	if strings.Contains(page, `id="org-t"`) || strings.Contains(page, canary) {
+	if strings.Contains(page, `form="soltos" name="ligar"`) || strings.Contains(page, canary) {
 		t.Fatal("arquivo continua sem projeto, ou valor na página")
 	}
 	// "Trocar tag" opens from the list and saves.
@@ -372,9 +375,9 @@ func TestUploadDiscarded(t *testing.T) {
 	}
 
 	id, p := send("a.env")
-	code, page := postForm(t, u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"deixar"}})
-	if code != http.StatusOK || !strings.Contains(page, "ficaram no cofre, cifrados e sem projeto") || !strings.Contains(page, "a.env.enc") {
-		t.Fatal("deixar em A organizar não avisou")
+	code, page := postForm(t, u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"guardar"}})
+	if code != http.StatusOK || !strings.Contains(page, "Escolher depois") || !strings.Contains(page, "a.env.enc") {
+		t.Fatal("guardar sem projeto não ofereceu escolher depois")
 	}
 	wiped(p)
 	gone(id)
@@ -401,162 +404,5 @@ func TestUploadDiscarded(t *testing.T) {
 	defer f.mu.Unlock()
 	if n != 0 || len(f.stored) != 3 || len(f.linked) != 0 {
 		t.Fatalf("depois de fechar: %d tela(s), %d guardado(s), %d ligado(s)", n, len(f.stored), len(f.linked))
-	}
-}
-
-// doc 06 §22.2: "Conferir: tag e projeto" marks the default of the folder; one
-// per folder, and only with a project.
-func TestUploadMarksDefault(t *testing.T) {
-	s, dir, _ := uploadServer(t)
-	var mu sync.Mutex
-	var marked [][2]string
-	s.SetDefault = func(d, file string) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		marked = append(marked, [2]string{d, file})
-		return "ok", nil
-	}
-	u, stop := serve(t, s)
-	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	csrf := csrfRe.FindStringSubmatch(page)[1]
-	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_up_d1\n"}, part{"prd.env", "A=ENVGUARD_CANARY_up_p1\n"})
-	_, page, _ = postUpload(t, u, "", body, ctype)
-	id := envioRe.FindStringSubmatch(page)[1]
-	if !strings.Contains(page, `name="padrao-0"`) {
-		t.Fatal("coluna Padrão ausente")
-	}
-	proj := t.TempDir()
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "pasta-0": {proj}, "pasta-1": {proj}, "tag-0": {"dev"}, "tag-1": {"prd"}, "padrao-0": {"1"}, "padrao-1": {"1"}}
-	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "só um ambiente padrão por pasta") {
-		t.Fatalf("dois padrões na mesma pasta = %d", code)
-	}
-	form.Del("padrao-1")
-	code, page := postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusOK {
-		t.Fatalf("guardar = %d", code)
-	}
-	// T169 (doc 06 §30.7): the commands use the real tag of each file, and
-	// none for the default; never "dev" made up.
-	if !strings.Contains(page, "<pre>cd "+html.EscapeString(ShellDir(proj))+" &amp;&amp; envguard run -- &lt;comando&gt;</pre>") ||
-		!strings.Contains(page, "<pre>cd "+html.EscapeString(ShellDir(proj))+" &amp;&amp; envguard run prd -- &lt;comando&gt;</pre>") ||
-		strings.Contains(page, "envguard run dev --") || strings.Contains(page, "nest start") {
-		t.Fatalf("exemplos do Enviar: %s", page)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(marked) != 1 || marked[0] != [2]string{proj, "dev.env.enc"} {
-		t.Fatalf("padrão marcado = %v", marked)
-	}
-	_ = dir
-}
-
-// With projects in the registry, the Conferir screen chooses the project by
-// name, like Ligar; a folder is typed only for a new project.
-func TestUploadProjectByName(t *testing.T) {
-	s, _, f := uploadServer(t)
-	here := t.TempDir()
-	s.Registry = func() RegView {
-		return RegView{Projects: []RegProject{
-			{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/voce/loja", Folders: []RegFolder{{Machine: "este", Path: here, Mine: true}}, Here: true},
-			{ID: "bbbb2222bbbb2222", Name: "Pagamentos", Entry: "github.com/voce/pagamentos"},
-		}}
-	}
-	var marked []string
-	var mu sync.Mutex
-	s.SetDefault = func(d, file string) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		marked = append(marked, d+"|"+file)
-		return "ok", nil
-	}
-	u, stop := serve(t, s)
-	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	csrf := csrfRe.FindStringSubmatch(page)[1]
-	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_nm_d1\n"}, part{"prd.env", "A=ENVGUARD_CANARY_nm_p1\n"}, part{"hml.env", "A=ENVGUARD_CANARY_nm_h1\n"})
-	_, page, _ = postUpload(t, u, "", body, ctype)
-	id := envioRe.FindStringSubmatch(page)[1]
-	if !strings.Contains(page, `<select name="projeto-0"`) || !strings.Contains(page, `<option value="aaaa1111aaaa1111">Loja</option>`) ||
-		!strings.Contains(page, `>Pagamentos</option>`) || !strings.Contains(page, `<option value="nova"`) {
-		t.Fatal("projeto não é escolhido pelo nome")
-	}
-	if strings.Contains(page, `placeholder="Escolher depois"`) {
-		t.Fatal("ainda pede o caminho da pasta")
-	}
-	proj := t.TempDir()
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"},
-		"projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"dev"}, "padrao-0": {"1"},
-		"projeto-1": {"bbbb2222bbbb2222"}, "tag-1": {"prd"}, "padrao-1": {"1"},
-		"projeto-2": {"nova"}, "pasta-2": {proj}, "tag-2": {"hml"}}
-	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "precisa de uma pasta neste computador") ||
-		!strings.Contains(page, `<option value="bbbb2222bbbb2222" selected>`) {
-		t.Fatalf("padrão sem pasta aqui = %d", code)
-	}
-	form.Del("padrao-1")
-	form.Set("projeto-3", "cccc")
-	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
-		t.Fatalf("guardar = %d", code)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.linked["a-organizar/dev.env.enc"] != "projeto:aaaa1111aaaa1111" || f.linked["a-organizar/prd.env.enc"] != "projeto:bbbb2222bbbb2222" || f.linked["a-organizar/hml.env.enc"] != proj {
-		t.Fatalf("ligações = %v", f.linked)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(marked) != 1 || marked[0] != here+"|dev.env.enc" {
-		t.Fatalf("padrão = %v", marked)
-	}
-}
-
-// A project that left the registry is refused, and nothing moves.
-func TestUploadUnknownProject(t *testing.T) {
-	s, _, f := uploadServer(t)
-	s.Registry = func() RegView { return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja"}}} }
-	u, stop := serve(t, s)
-	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	csrf := csrfRe.FindStringSubmatch(page)[1]
-	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_nm_x1\n"})
-	_, page, _ = postUpload(t, u, "", body, ctype)
-	id := envioRe.FindStringSubmatch(page)[1]
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"ffffffffffffffff"}, "tag-0": {"dev"}}
-	if code, page := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "não existe mais") {
-		t.Fatalf("projeto inexistente = %d", code)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.linked) != 0 {
-		t.Fatal("ligou a projeto inexistente")
-	}
-}
-
-// A new project needs its folder; a form without the project list (made
-// before the registry had projects) keeps the folder typed.
-func TestUploadNewProjectFolder(t *testing.T) {
-	s, _, f := uploadServer(t)
-	s.Registry = func() RegView { return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja"}}} }
-	u, stop := serve(t, s)
-	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	csrf := csrfRe.FindStringSubmatch(page)[1]
-	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=ENVGUARD_CANARY_nf_d1\n"}, part{"hml.env", "A=ENVGUARD_CANARY_nf_h1\n"})
-	_, page, _ = postUpload(t, u, "", body, ctype)
-	id := envioRe.FindStringSubmatch(page)[1]
-	dir := t.TempDir()
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"nova"}, "pasta-0": {""}, "tag-0": {"dev"}, "pasta-1": {dir}, "tag-1": {"hml"}}
-	code, page := postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusBadRequest || !strings.Contains(page, "escreva a pasta do projeto novo") || !strings.Contains(page, `<option value="nova" selected>`) {
-		t.Fatalf("projeto novo sem pasta = %d", code)
-	}
-	form.Set("pasta-0", dir)
-	if code, _ := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
-		t.Fatalf("guardar = %d", code)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.linked["a-organizar/dev.env.enc"] != dir || f.linked["a-organizar/hml.env.enc"] != dir {
-		t.Fatalf("ligações = %v", f.linked)
 	}
 }

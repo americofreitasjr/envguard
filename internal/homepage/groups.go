@@ -282,6 +282,9 @@ func (s *Server) setDefault(host, base string) http.HandlerFunc {
 		if !ok || dir == "" || file == "" {
 			return "", errors.New("escolha o arquivo na lista")
 		}
+		if s.ProjectDefault != nil && s.knownProject(dir) {
+			return s.ProjectDefault(dir, filepath.Base(file)) // no folder here (doc 06 §59)
+		}
 		list, _, _ := s.index(st, strings.TrimSpace(r.PostFormValue("pasta_busca")))
 		found := false
 		for _, p := range list {

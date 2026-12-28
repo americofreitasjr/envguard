@@ -1,7 +1,6 @@
 package homepage
 
 import (
-	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -151,7 +150,7 @@ func TestProjectsFilterHidesEmpty(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(page, `<div class="name">Vazio</div>`) || !strings.Contains(openProject(t, u, page, "Vazio"), "Nenhum ambiente neste projeto") {
+	if !strings.Contains(page, `<div class="name">Vazio</div>`) || !strings.Contains(openProject(t, u, page, "Vazio"), "Nenhum arquivo neste projeto") {
 		t.Error("projeto vazio sem a frase de vazio")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?q=xyz", http.StatusOK)
@@ -200,16 +199,12 @@ func TestUploadNamesAndFolders(t *testing.T) {
 	body, ctype := multipartBody(t, csrf, true, part{"qa.env", "A=ENVGUARD_CANARY_qa_1\n"}, part{"stage.env", "A=ENVGUARD_CANARY_st_1\n"})
 	_, page, _ = postUpload(t, u, "", body, ctype)
 	id := envioRe.FindStringSubmatch(page)[1]
-	missing := filepath.Join(t.TempDir(), "nao", "existe") // absolute on every system
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"qa"}, "projeto-1": {"nova"}, "pasta-1": {missing}, "tag-1": {"stage"}}
+	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"qa"}, "tag-1": {"com espaço"}}
 	code, page := postForm(t, u+"/enviar/destino?envio="+id, form)
-	if code != http.StatusBadRequest || !strings.Contains(page, "a pasta não existe: "+html.EscapeString(missing)) || !strings.Contains(page, "confira as linhas marcadas") {
-		t.Fatalf("pasta inexistente = %d", code)
+	if code != http.StatusBadRequest || strings.Count(page, "confira as linhas marcadas") != 1 {
+		t.Fatalf("ambiente inválido = %d, ou o erro mais de uma vez", code)
 	}
-	if strings.Count(page, "confira as linhas marcadas") != 1 {
-		t.Error("o erro aparece mais de uma vez")
-	}
-	form.Set("projeto-1", "")
+	form.Set("tag-1", "stage")
 	code, page = postForm(t, u+"/enviar/destino?envio="+id, form)
 	if code != http.StatusOK || !strings.Contains(page, "✓ qa.env.enc guardado em Painel Web") || strings.Contains(page, "local/painel-web") {
 		t.Fatalf("tela final (%d) sem o nome do projeto", code)

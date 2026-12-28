@@ -106,7 +106,7 @@ func TestRunByTag(t *testing.T) {
 		t.Fatal("run sem tag escolheu sozinho ou não sugeriu a tag")
 	}
 	mustRun(t, app, 2, "run", "dev", "-f", "dev.env.enc", "--", "cmd")
-	mustRun(t, app, 2, "run", "a.b", "--", "cmd")
+	mustRun(t, app, 1, "run", "a.b", "--", "cmd") // neither an environment nor a project
 	mustRun(t, app, 0, "run", "-f", "prd.env.enc", "--", "cmd")
 
 	// Two files with the same tag: error with both names.

@@ -105,11 +105,11 @@ func TestNoEllipsisAndPeriod(t *testing.T) {
 // single look (never the browser's blue link); so does "Ir para a home" at
 // the end of the setup.
 func TestLinksUseProductClasses(t *testing.T) {
-	org := regexp.MustCompile(`(?s)<section class="bloco org".*?</section>`).FindString(pageHTML)
+	org := regexp.MustCompile(`(?s)\{\{define "arquivos-lista"\}\}.*?\{\{/\*`).FindString(pageHTML)
 	if org == "" {
 		t.Fatal("ações de A organizar não encontradas")
 	}
-	if strings.Contains(regexp.MustCompile(`(?s)<div class="menu">.*?</div>`).ReplaceAllString(org, ""), `<a href=`) {
+	if strings.Contains(regexp.MustCompile(`(?s)<div class="menu">.*?</div>`).ReplaceAllString(strings.ReplaceAll(org, `<a href="{{.URL}}">{{.Project}}</a>`, ""), ""), `<a href=`) {
 		t.Errorf("link sem classe em A organizar: %s", org)
 	}
 	if !strings.Contains(setupHTML(t), `<a class="btn" href="{{.Base}}/seguir">Ir para o EnvGuard</a>`) {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -86,6 +87,18 @@ func (a *App) markDefault(req *request.Request, t encTarget, byDefault bool) {
 	if dir == "" {
 		return
 	}
+	if t.ByName != nil {
+		// By the project's name, from any folder (doc 06 §59).
+		req.ByName = true
+		req.Default = filepath.Base(t.Path) == cmp.Or(t.ByName.Default, ".env.enc")
+		if byDefault {
+			req.ByDefault = true
+			if prev := a.lastDefaultOf(t.Path); prev != "" && !sameFile(prev, t.Path) {
+				req.DefaultWas = filepath.Base(prev)
+			}
+		}
+		return
+	}
 	// In a subfolder without files of its own, the default is the one of the
 	// folder run and edit use (filesDir), as in the project folder.
 	if fd := a.folderDefault(a.filesDir()); fd.File != nil && sameFile(fd.File.Target.Path, t.Path) {
@@ -110,6 +123,16 @@ func sameFile(a, b string) bool {
 // lastDefaultUse is the file of the last approved run or edit without a tag in
 // dir, from the audit; "" if there is none. No state besides the audit.
 func (a *App) lastDefaultUse(dir string) string {
+	return a.lastByDefault(func(named bool, cwd, _ string) bool { return !named && vault.SameFolder(cwd, dir) })
+}
+
+// lastDefaultOf is the same for the project of a vault file, whatever the
+// folder the command ran in.
+func (a *App) lastDefaultOf(file string) string {
+	return a.lastByDefault(func(_ bool, _, f string) bool { return vault.SameFolder(filepath.Dir(f), filepath.Dir(file)) })
+}
+
+func (a *App) lastByDefault(match func(named bool, cwd, file string) bool) string {
 	events, err := audit.ReadAll(a.auditPath())
 	if err != nil {
 		return ""
@@ -125,7 +148,7 @@ func (a *App) lastDefaultUse(dir string) string {
 			op, _ := ev.Fields["op"].(string)
 			cwd, _ := ev.Fields["cwd"].(string)
 			file, _ := ev.Fields["file"].(string)
-			if (op == "run" || op == "edit") && file != "" && vault.SameFolder(cwd, dir) {
+			if (op == "run" || op == "edit") && file != "" && match(ev.Fields["by_name"] == true, cwd, file) {
 				pending[ev.RequestID] = file
 			}
 		case "approved":

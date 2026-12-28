@@ -98,11 +98,11 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 	if !strings.Contains(home, "<b>.env sem proteção em Aplicativo</b>") || !strings.Contains(home, "Um agente de IA consegue ler esse arquivo (.env.local).") {
 		t.Errorf("Início sem o aviso do .env esquecido: %s", between(home, ".env sem", "</div>"))
 	}
-	if !strings.Contains(home, "Use Adicionar ambiente e escolha .env.local.") {
-		t.Error("sem a dica de Adicionar ambiente")
+	if !strings.Contains(home, "Use Enviar arquivos e escolha .env.local.") {
+		t.Error("sem a dica de Enviar arquivos")
 	}
-	if !strings.Contains(home, `enviar_para=0123456789abcdef#enviar">Adicionar ambiente`) {
-		t.Error("o aviso não leva a Adicionar ambiente")
+	if !strings.Contains(home, `enviar_para=0123456789abcdef#enviar">Enviar arquivos`) {
+		t.Error("o aviso não leva a Enviar arquivos")
 	}
 	for _, bad := range []string{".env.example", ".env.prod", "sub/.env"} {
 		if strings.Contains(between(home, ".env sem proteção", "</div>"), bad) {
@@ -110,7 +110,7 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 		}
 	}
 	page, _ := do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(listLine(t, page, "Aplicativo"), "Há um arquivo sem proteção nesta pasta: .env.local") || !strings.Contains(listLine(t, page, "Aplicativo"), "Adicionar ambiente</a>") {
+	if !strings.Contains(listLine(t, page, "Aplicativo"), "Há um arquivo sem proteção nesta pasta: .env.local") || !strings.Contains(listLine(t, page, "Aplicativo"), "Enviar arquivos</a>") {
 		t.Errorf("Com aviso não mostra o projeto com .env esquecido: %s", listLine(t, page, "Aplicativo"))
 	}
 	if strings.Contains(page, `Com aviso · 0`) {
@@ -126,11 +126,11 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 	}
 	// Proteger takes only the .env: .env.local still goes by Adicionar
 	// ambiente.
-	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Adicionar ambiente no projeto.") {
+	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Enviar arquivos no projeto.") {
 		t.Errorf("com .env e .env.local, falta a dica do .env.local: %s", between(home, ".env sem", "</a>"))
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(listLine(t, page, "Aplicativo"), ">Proteger</a>") || !strings.Contains(between(openProject(t, u, page, "Aplicativo"), "<b>Há um .env sem proteção nesta pasta.</b>", "</div>"), "Para .env.local, use Adicionar ambiente.") {
+	if !strings.Contains(listLine(t, page, "Aplicativo"), ">Proteger</a>") || !strings.Contains(between(openProject(t, u, page, "Aplicativo"), "<b>Há um .env sem proteção nesta pasta.</b>", "</div>"), "Para .env.local, use Enviar arquivos.") {
 		t.Errorf("o projeto com .env e .env.local não diz como proteger o .env.local: %s", listLine(t, page, "Aplicativo"))
 	}
 }
@@ -165,7 +165,7 @@ func cardUpload(t *testing.T, fields [][2]string) (*bytes.Buffer, string) {
 	return &buf, w.FormDataContentType()
 }
 
-// T177 (doc 06 §31.2): "Adicionar ambiente" on the project opens the upload
+// T177 (doc 06 §31.2): "Enviar arquivos" on the project opens the upload
 // with the project: titled with its name, without the tabs, the project
 // right after the anti-CSRF field. The upload comes to Conferir with it
 // chosen; an unknown project is refused; the anti-CSRF field is still the
@@ -183,13 +183,13 @@ func TestAddFileToProject(t *testing.T) {
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	page = openProject(t, u, page, "loja-api")
-	if !strings.Contains(page, `projetos?projeto=aaaa1111aaaa1111&amp;enviar_para=aaaa1111aaaa1111#enviar">Adicionar ambiente</a>`) {
-		t.Fatal("o projeto não tem Adicionar ambiente")
+	if !strings.Contains(page, `projetos?projeto=aaaa1111aaaa1111&amp;anexar=arquivos#anexar">Anexar arquivos</a>`) {
+		t.Fatal("o projeto não tem Anexar arquivos")
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]
 	page, _ = do(t, http.MethodGet, u+"/projetos?enviar_para=aaaa1111aaaa1111", http.StatusOK)
 	modal := between(page, `id="enviar"`, "</form>")
-	if !strings.Contains(modal, "Adicionar ambiente a <b>loja-api</b>") || strings.Contains(modal, "Pasta do projeto</a>") {
+	if !strings.Contains(modal, "Enviar arquivos para <b>loja-api</b>") || strings.Contains(modal, "Pasta do projeto</a>") {
 		t.Error("o envio pelo cartão deveria ter o nome do projeto e nenhuma aba")
 	}
 	if !strings.Contains(modal, `<input type="hidden" name="csrf" value="`+csrf+`"><input type="hidden" name="projeto" value="aaaa1111aaaa1111">`) {
@@ -216,7 +216,7 @@ func TestAddFileToProject(t *testing.T) {
 	body, ctype = cardUpload(t, [][2]string{{"csrf", csrf}, {"projeto", "aaaa1111aaaa1111"}, {"arquivo:.env.prd", "A=" + canary + "\n"}})
 	_, page, _ = postUpload(t, u, "", body, ctype)
 	id := envioRe.FindStringSubmatch(page)
-	if id == nil || !strings.Contains(page, `<option value="aaaa1111aaaa1111" selected>loja-api</option>`) {
+	if id == nil || !strings.Contains(page, `type="hidden" name="projeto-0" value="aaaa1111aaaa1111"`) {
 		t.Fatal("Conferir não veio com o projeto escolhido")
 	}
 	// Guardar: 4 steps in all (Adicionar ambiente → escolher → Continuar → Guardar).
@@ -299,102 +299,6 @@ func TestListQuery(t *testing.T) {
 	v, _ := url.ParseQuery(listQuery("a"+strings.Repeat("ç", 150), ""))
 	if q := v.Get("q"); !utf8.ValidString(q) || len(q) != 199 {
 		t.Errorf("busca cortada no meio de uma letra: %q", q)
-	}
-}
-
-// T179 (doc 06 §31.4): in Conferir, "Escolher a pasta…" of a new project
-// keeps what was typed on the lines, opens the folder picker and comes back
-// with the folder chosen; the refusals of the picker apply (the root, a
-// folder with other projects inside).
-func TestUploadNewProjectFolderByPicker(t *testing.T) {
-	s, _, f := uploadServer(t)
-	parent := t.TempDir()
-	here := filepath.Join(parent, "loja")
-	_ = os.MkdirAll(here, 0o755)
-	s.Registry = func() RegView {
-		return RegView{Projects: []RegProject{
-			{ID: "aaaa1111aaaa1111", Name: "Loja", Entry: "github.com/voce/loja", Folders: []RegFolder{{Machine: "este", Path: here, Mine: true}}, Here: true},
-		}}
-	}
-	u, stop := serve(t, s)
-	defer stop()
-	hu, _ := url.Parse(u)
-	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	csrf := csrfRe.FindStringSubmatch(page)[1]
-	body, ctype := multipartBody(t, csrf, true, part{"dev.env", "A=" + canary + "_1\n"}, part{"hml.env", "A=" + canary + "_2\n"})
-	_, page, _ = postUpload(t, u, "", body, ctype)
-	id := envioRe.FindStringSubmatch(page)[1]
-	if !strings.Contains(page, `name="acao" value="escolher-1" formnovalidate>Escolher a pasta…</button>`) {
-		t.Fatal("Conferir sem Escolher a pasta…")
-	}
-	// Enter in a field of Conferir uses the first submit button of the
-	// form: Guardar, never "Escolher a pasta…" of the first line.
-	conferir := between(page, `/enviar/destino?envio=`, "</form>")
-	if m := regexp.MustCompile(`<button[^>]*type="submit"[^>]*>`).FindString(conferir); !strings.Contains(m, `value="guardar"`) {
-		t.Errorf("o primeiro botão de Conferir (o do Enter) é %s", m)
-	}
-	if !strings.Contains(page, "<b>Ambiente</b>: dev, prd…, o nome usado em <code>envguard run &lt;ambiente&gt;</code>.</p>") || !strings.Contains(page, "<summary>Mais sobre o ambiente</summary>") {
-		t.Error("a ajuda do ambiente deveria ser uma linha, com o resto em Mais sobre o ambiente")
-	}
-	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := c.PostForm(u+"/enviar/destino?envio="+id, url.Values{"csrf": {csrf}, "acao": {"escolher-1"},
-		"projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"dev"}, "projeto-1": {"nova"}, "tag-1": {"homolog"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	want := hu.Path + "/projetos?escolher=envio&envio=" + id + "&linha=1#seletor"
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != want {
-		t.Fatalf("Escolher a pasta… = %d %s", resp.StatusCode, resp.Header.Get("Location"))
-	}
-	pick := u + "/projetos?escolher=envio&envio=" + id + "&linha=1"
-	// The root and a folder with Loja inside are refused.
-	for _, dir := range []string{string(filepath.Separator), parent} {
-		pg, _ := do(t, http.MethodGet, pick+"&em="+url.QueryEscape(dir), http.StatusOK)
-		if !strings.Contains(pg, "Escolher a pasta do projeto novo") || strings.Contains(pg, `action="`+hu.Path+`/enviar/pasta?envio=`+id+`" style="display:inline"`) {
-			t.Errorf("%s: o seletor deveria recusar", dir)
-		}
-		if !strings.Contains(pg, `<div class="warnbox" style="margin:0">`) {
-			t.Errorf("%s: sem o motivo da recusa", dir)
-		}
-		if strings.Contains(pg, `id="enviar-destino"`) {
-			t.Error("o Conferir abriu junto com o seletor")
-		}
-	}
-	if code, _ := postForm(t, u+"/enviar/pasta?envio="+id, url.Values{"csrf": {csrf}, "linha": {"1"}, "pasta": {parent}}); code != http.StatusBadRequest {
-		t.Errorf("pasta com outro projeto dentro = %d", code)
-	}
-	nova := filepath.Join(t.TempDir(), "homolog")
-	_ = os.MkdirAll(nova, 0o755)
-	pg, _ := do(t, http.MethodGet, pick+"&em="+url.QueryEscape(nova), http.StatusOK)
-	if !strings.Contains(pg, `<input type="hidden" name="linha" value="1"><input type="hidden" name="pasta" value="`+nova+`"><button class="btn primary" type="submit">Escolher esta pasta</button>`) {
-		t.Fatal("o seletor não oferece a pasta")
-	}
-	resp, err = c.PostForm(u+"/enviar/pasta?envio="+id, url.Values{"csrf": {csrf}, "linha": {"1"}, "pasta": {nova}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, hu.Path+"/projetos?envio="+id) {
-		t.Fatalf("Escolher esta pasta = %d %s", resp.StatusCode, loc)
-	}
-	pg, _ = do(t, http.MethodGet, u+"/projetos?envio="+id, http.StatusOK)
-	for _, want := range []string{
-		`<option value="aaaa1111aaaa1111" selected>Loja</option>`, `name="tag-0" value="dev"`, // line 0 kept
-		`name="pasta-1" value="` + nova + `"`, `name="tag-1" value="homolog"`, `<option value="nova" selected>`,
-	} {
-		if !strings.Contains(pg, want) {
-			t.Errorf("Conferir perdeu %q", want)
-		}
-	}
-	form := url.Values{"csrf": {csrf}, "acao": {"guardar"}, "projeto-0": {"aaaa1111aaaa1111"}, "tag-0": {"dev"}, "projeto-1": {"nova"}, "pasta-1": {nova}, "tag-1": {"homolog"}}
-	if code, pg := postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusOK {
-		t.Fatalf("guardar = %d %s", code, between(pg, "err-msg", "</div>"))
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.linked["a-organizar/hml.env.enc"] != nova || f.linked["a-organizar/dev.env.enc"] != "projeto:aaaa1111aaaa1111" {
-		t.Fatalf("ligações = %v", f.linked)
 	}
 }
 

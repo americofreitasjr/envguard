@@ -20,8 +20,10 @@ Uso:
   envguard app [--fechar]      o mesmo; --fechar fecha o EnvGuard aberto
   envguard run [ambiente] -- <cmd>
                               pede aprovação e roda o comando com os segredos
-  envguard init                abre "Proteger um projeto" no EnvGuard, para a pasta atual
-  envguard edit [ambiente]    abre o editor visual dos valores, após aprovação
+  envguard run <projeto>[:ambiente] -- <cmd>
+                              o mesmo, de qualquer pasta, pelo nome do projeto
+  envguard init                abre "Proteger uma pasta" no EnvGuard, para a pasta atual
+  envguard edit [ambiente]     abre o editor visual dos valores, após aprovação
   envguard ssh [servidor]      conecta num servidor com uma chave do cofre
 
 Repositório e CI:
@@ -39,7 +41,7 @@ e desinstalação ficam no EnvGuard (envguard).
 Exemplos:
   envguard run dev -- nest start --watch
   envguard run -- npm run start:dev
-  envguard run -f .env.test.enc -- npm test
+  envguard run loja:prd -- npm start
 
 eg é um atalho de envguard, quando o instalador achou o nome livre.
 Detalhes de um comando: envguard help <comando>
@@ -61,7 +63,7 @@ funcionam, com aviso, e saem numa próxima versão: configure pela página.
 	"init": `Uso:
   envguard init
 
-Abre "Proteger um projeto" no EnvGuard, para a pasta atual: lá você confere o que
+Abre "Proteger uma pasta" no EnvGuard, para a pasta atual: lá você confere o que
 vai mudar e confirma. O ambiente (dev, prd...) se dá depois, em Segredos → Projetos →
 Abrir, ou ao enviar arquivos pelo EnvGuard. Os valores vão cifrados para o
 cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
@@ -89,6 +91,7 @@ Opções (antes do nome do arquivo):
 `,
 	"run": `Uso:
   envguard run [ambiente] -- <comando> [argumentos...]
+  envguard run <projeto>[:ambiente] -- <comando> [argumentos...]
   envguard run [-f <arquivo.enc>] -- <comando> [argumentos...]
 
 Abre a aprovação na janela do EnvGuard (ou no navegador, se você escolheu
@@ -103,17 +106,24 @@ e o -f sempre vencem o padrão. Numa subpasta do projeto, vale o mesmo que na
 pasta do projeto. O ambiente
 de cada arquivo aparece e se troca no EnvGuard (Projetos).
 
+O nome do projeto funciona em qualquer pasta, também sem pasta cadastrada:
+"loja" usa o ambiente padrão da Loja, e "loja:prd", o prd dela. O nome vai em
+minúsculas, sem acento, com hífen no lugar do espaço ("Painel Web" é painel-web);
+a página do projeto mostra o comando pronto. Se a palavra também é um ambiente
+da pasta atual, vale o ambiente; para o projeto, escreva projeto:ambiente.
+
 Opções (antes do --):
   -f <arquivo>     arquivo cifrado pelo nome
 
 Exemplos:
   envguard run dev -- nest start --watch
   envguard run -- npm run start:dev
+  envguard run loja:prd -- npm start
   envguard run -f .env.test.enc -- npm test
   envguard run -- npm start -- --port 3001    (o segundo -- passa argumentos ao script)
 `,
 	"edit": `Uso:
-  envguard edit [ambiente | arquivo.enc]
+  envguard edit [ambiente | projeto[:ambiente] | arquivo.enc]
 
 Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
 salvar, grava o .env.enc cifrado; nada fica em texto puro no disco. Sem ambiente nem
