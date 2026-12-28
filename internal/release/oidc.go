@@ -59,7 +59,13 @@ type approveData struct {
 	// SSH shows the server, the key and the command (doc 06 §41.5).
 	SSH *request.SSH
 	// SystemVars: the file replaces these variables of the system (doc 06 §37).
-	SystemVars      []string
+	SystemVars []string
+	// Inherits are the files of other projects opened too, and what changed
+	// in the inheritance since the last use (doc 06 §54, R57).
+	Inherits                []request.FileRef
+	InheritNew, InheritLost string
+	// InheritChanged are the origins changed outside EnvGuard.
+	InheritChanged  string
 	PlainEnvPresent bool
 	// Vault is the file's path in the vault (doc 05); Twin, the vault copy when
 	// the project also has the file.
@@ -170,6 +176,10 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		EncUncommitted:  req.EncUncommitted,
 		ChangedVars:     append([]string(nil), req.ChangedVars...),
 		SystemVars:      append([]string(nil), req.SystemVars...),
+		Inherits:        append([]request.FileRef(nil), req.Inherits...),
+		InheritNew:      listText(req.InheritNew),
+		InheritLost:     listText(req.InheritLost),
+		InheritChanged:  listText(changedInherits(req)),
 		PlainEnvPresent: req.PlainEnvPresent,
 		Vault:           req.Vault,
 		Twin:            req.Twin,
@@ -223,6 +233,37 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 	}
 	d.RequestLine = requestLine(&d)
 	return d
+}
+
+// changedInherits names the origins that differ from the vault's last commit.
+func changedInherits(req *request.Request) []string {
+	var out []string
+	for _, f := range req.Inherits {
+		if f.Changed {
+			out = append(out, inheritLabel(f))
+		}
+	}
+	return out
+}
+
+// inheritLabel names an origin: "comuns · dev".
+func inheritLabel(f request.FileRef) string {
+	if f.Tag == "" {
+		return visible(f.Label) + " · sem ambiente"
+	}
+	return visible(f.Label) + " · " + visible(f.Tag)
+}
+
+// listText writes "a", "a e b" or "a, b e c".
+func listText(s []string) string {
+	out := make([]string, len(s))
+	for i, v := range s {
+		out[i] = visible(v)
+	}
+	if len(out) < 2 {
+		return strings.Join(out, "")
+	}
+	return strings.Join(out[:len(out)-1], ", ") + " e " + out[len(out)-1]
 }
 
 // projectName is the project's name: the registry's, or the folder that holds

@@ -281,7 +281,7 @@ func TestMaisTempoBehavior(t *testing.T) {
 	if strings.Contains(src, "FormData") || strings.Contains(src, "querySelector") {
 		t.Error("mais-tempo não pode mandar campos do formulário")
 	}
-	if !FetchFiles["js/35-mais-tempo.js"] || len(FetchFiles) != 4 {
+	if !FetchFiles["js/35-mais-tempo.js"] || !FetchFiles["js/72-editar-origem.js"] || len(FetchFiles) != 5 {
 		t.Errorf("FetchFiles: %v", FetchFiles)
 	}
 }

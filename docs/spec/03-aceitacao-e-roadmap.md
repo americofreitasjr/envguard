@@ -401,6 +401,17 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T313 | O comando da página do projeto: com e sem ambiente padrão, sem ambiente e sem pasta; concluir ou recusar uma ação volta para o projeto | implementado (28/12/2026) |
 | T314 | "Tag", "A organizar", "Exportar", "Ligar a um projeto" e "Remover do cofre" não aparecem nas telas nem nas mensagens | implementado (28/12/2026) |
 | T315 | Os menus fecham com Esc e devolvem o foco, têm nome para leitor de tela, e nem a lista nem a página do projeto mostram valor | implementado (28/12/2026) |
+| T316 | A ligação de herança entra na assinatura do projeto; o registro só usa a versão 2 quando há herança, e uma versão desconhecida é recusada (doc 06 §54, R57) | implementado (28/12/2026) |
+| T317 | O comando recebe as próprias e as herdadas, e a própria vence; a aprovação lista a origem e avisa só enquanto a mudança é nova; negar não conta como visto; nenhum valor na auditoria | implementado (28/12/2026) |
+| T318 | Dentro do intervalo sem novo código, o primeiro uso depois de mudar a herança pede autenticação completa | implementado (28/12/2026) |
+| T319 | Origem excluída, fora do cofre, ilegível, repetida ou sem acesso, ligação ou origem adulterada, e origem trocada depois da aprovação: nada roda, e a mensagem diz qual; origem alterada por fora aparece no pedido | implementado (28/12/2026) |
+| T320 | A escolha: ambientes em comum, exceção, ambiente novo que entra com aviso, um nível só; quem herda aparece antes de excluir; juntar projetos mantém a herança | implementado (28/12/2026) |
+| T321 | O editor nunca grava uma herdada, nem com o formulário forjado; Editar em… é outro pedido; origem quebrada não impede editar o próprio arquivo | implementado (28/12/2026) |
+| T322 | Baixar uma cópia leva as herdadas, ou não, conforme a opção | implementado (28/12/2026) |
+| T323 | A página de aprovação e o celular mostram de onde herda e o que mudou | implementado (28/12/2026) |
+| T324 | Herdar variáveis de…: uma linha por projeto, o que foi marcado volta depois de um erro, sem o CSRF nada muda, nenhum valor na página | implementado (28/12/2026) |
+| T325 | No editor, as herdadas vêm depois, só para leitura e fora do formulário, e contam no total; o ícone só abre uma linha que existe | implementado (28/12/2026) |
+| T326 | Gerar valor: 32 letras e números, sorteio sem vício, e só a senha de um endereço muda (doc 06 §55) | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

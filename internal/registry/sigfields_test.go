@@ -23,6 +23,8 @@ func mutateField(t *testing.T, v reflect.Value, i int) {
 		}
 		m.SetMapIndex(reflect.ValueOf("/src/outra"), reflect.ValueOf("outro-projeto"))
 		f.Set(m)
+	case reflect.Slice:
+		f.Set(reflect.Append(f, reflect.Zero(f.Type().Elem())))
 	default:
 		t.Fatalf("campo %s (%s) sem caso neste teste: diga se ele entra na assinatura", name, f.Kind())
 	}

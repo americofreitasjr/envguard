@@ -31,6 +31,7 @@ type RegProject struct {
 	Folders         []RegFolder
 	Machines        int  // machines with a folder
 	Here            bool // this machine has a folder
+	Inherits        bool // it inherits variables from other projects (doc 06 §54)
 	Unsigned        bool // the project's signature does not check: warn
 	// Effective is the file envguard run uses without a tag: the marked
 	// default, else the project's .env.enc, else none. Filled by the page
@@ -113,6 +114,8 @@ func (s *Server) fillRegistryModals(d *pageData, r *http.Request) {
 		if p := s.regProject(id); p != nil {
 			d.setJoin(p, s.regView().Projects)
 		}
+	case "herdar":
+		d.Herdar = s.inheritModal(id, inheritChoice(r))
 	case "pasta":
 		d.Picker = s.buildPicker(url.Values{"escolher": {"projeto"}, "projeto": {id}, "em": {r.PostFormValue("pasta")}})
 	}

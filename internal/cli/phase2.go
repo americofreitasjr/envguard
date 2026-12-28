@@ -52,6 +52,12 @@ func (a *App) editReleaser(cfg keystore.Config, cont release.Continuation) relea
 	if c := a.confirmReleaser(cfg, cont); c != nil {
 		return c
 	}
+	return a.fullEditReleaser(cfg, cont)
+}
+
+// fullEditReleaser always authenticates, also inside the window without
+// reauthentication.
+func (a *App) fullEditReleaser(cfg keystore.Config, cont release.Continuation) release.Releaser {
 	if a.EditReleaser != nil {
 		return a.EditReleaser(cfg, cont)
 	}
@@ -253,6 +259,12 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	if origin == "" {
 		a.markDefault(req, target, byDefault)
 	}
+	// What the file inherits is shown too, read only (doc 06 §54). A problem
+	// there never keeps the person from editing the file itself.
+	envs, inheritErr := a.addInherited(req, target)
+	if inheritErr != nil {
+		envs, req.Inherits, req.InheritNew, req.InheritLost = nil, nil, nil, nil
+	}
 	if origin != "" {
 		req.Origin = append([]string{origin}, req.Origin...)
 		req.Cwd = req.ProjectRoot // the home's own folder says nothing here
@@ -293,10 +305,40 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 		for _, kv := range kvs {
 			values[kv.Key] = kv.Value
 		}
+		inh, err := openInherited(envs, id)
+		if err != nil {
+			return "", nil, err
+		}
+		// Editar em…: the origin opens in another window, with its own
+		// approval, while this editor stays open.
+		openOrigin := func(e inheritedEnv, key string) error {
+			if !exportBusy.CompareAndSwap(false, true) {
+				return errors.New("já existe outro pedido aberto por este editor; termine ou feche o outro antes")
+			}
+			exports.Add(1)
+			own := *a
+			own.lend = nil
+			go func() {
+				defer exports.Done()
+				defer exportBusy.Store(false)
+				own.editWith(e.Path, originEditor, false, key)
+			}()
+			return nil
+		}
+		var inherited []editor.Inherited
+		for _, kv := range inh {
+			inherited = append(inherited, editor.Inherited{Key: kv.Key, Value: kv.Value, From: kv.From.Label(),
+				Open: func() error { return openOrigin(kv.From, kv.Key) }})
+		}
+		note := ""
+		if inheritErr != nil {
+			note = sentence(inheritErr.Error())
+		}
 		s := &editor.Session{
+			Inherited: inherited, InheritNote: note,
 			Export: func() error {
 				if !exportBusy.CompareAndSwap(false, true) {
-					return errors.New("já existe uma cópia aberta para este arquivo")
+					return errors.New("já existe outro pedido aberto por este editor; termine ou feche o outro antes")
 				}
 				exports.Add(1)
 				// The export of the editor opens in a new window, even when
@@ -347,6 +389,9 @@ func (a *App) editWith(path, origin string, byDefault bool, key string) int {
 	}
 
 	releaser := a.editReleaser(dev.Config, cont)
+	if len(req.InheritNew) > 0 {
+		releaser = a.fullEditReleaser(dev.Config, cont) // as in run (doc 06 §54, R57)
+	}
 	if origin == "" { // from the terminal; the home's own edits do not notify (§19.1)
 		releaser = withNotice(releaser, a.approvalNotice(dev.Config, req))
 	}

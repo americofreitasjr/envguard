@@ -2827,73 +2827,63 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 - **Continuam iguais:** os comandos, os nomes de campos da auditoria e do cofre, e a página do celular.
 - **Falta:** teste do autor na janela real.
 
-## 54. Herdar variáveis de outro ambiente (issue #48)
+## 54. Herdar variáveis de outro projeto (issue #48)
 
-> Status: **proposta de 28/12/2026**, a partir de uma ideia do autor. Figma: página "#48 e #49 · Herdar variáveis e trocar senhas".
+> Status: **aprovado e implementado em 28/12/2026**, a partir de uma ideia do autor (decisões 123–125; notas no §54.1). Figma: página "#48 e #49 · Herdar variáveis e trocar senhas". A primeira proposta, com herança por ambiente, projeto comum especial e grupos no editor, foi recusada pelo autor por ser burocrática.
 
-**O problema.** Variáveis comuns (Redis, e-mail, monitoramento) se repetem em vários projetos e ambientes. Trocar uma exige editar cada arquivo, e um deles fica para trás.
+**O problema.** Variáveis comuns (Redis, e-mail, monitoramento) se repetem em vários projetos. Trocar uma exige editar cada arquivo, e um deles fica para trás.
 
-**Como fica.** Um ambiente pode **herdar** de outro. Ele passa a ter as suas variáveis mais as herdadas, que são só para leitura. Nada é copiado: mudou na origem, muda em todos no próximo uso.
+**Como fica.** Um projeto pode **herdar** de outro. Cada ambiente recebe também as variáveis do ambiente **de mesmo nome** do outro projeto, só para leitura. Nada é copiado: mudou na origem, muda em todos no próximo uso. A origem é um projeto como qualquer outro.
 
-1. **Ligar.** ⋯ do ambiente → **Herdar de outro ambiente**. A lista mostra os ambientes do cofre, deste e de outros projetos, com o número de variáveis e as que têm o mesmo nome. Um ambiente pode herdar de mais de um. Com herança, o item vira **Mudar a herança**, que também desfaz.
-2. **Ambiente comum.** **Criar um ambiente comum** faz um projeto sem pasta, já ligado, e abre o editor. Na lista de Projetos ele diz "Só para herança · usado por N ambientes", sem aviso de pasta. A página dele mostra **Quem herda daqui**.
-3. **Página do projeto.** A linha do ambiente diz "+ 4 herdadas de comuns · dev".
-4. **Editor.** As herdadas vêm num grupo por origem, sem edição, com **Editar em comuns** (outro pedido de aprovação) e **Usar outro valor aqui**, que cria a variável no próprio ambiente.
-5. **Mesmo nome.** Vale a do próprio ambiente, com a marca "no lugar da herdada" e **Usar a herdada**. Entre duas origens, vale a primeira da lista, e a tela diz qual.
-6. **Um nível só.** Um ambiente que herda não serve de origem, e uma origem não pode herdar. O motivo aparece no lugar da opção.
-7. **Baixar uma cópia** de um ambiente que herda traz **Incluir as variáveis herdadas**, já marcado. A aprovação lista as origens.
-8. **Origem que muda.** Renomear, trocar o nome do ambiente ou juntar projetos mantém a ligação. Excluir uma origem em uso avisa quem depende dela.
+1. **Ligar.** Página do projeto → Mais ações → **Herdar variáveis de…** Uma linha por projeto, com busca. Marcar o projeto mostra, na mesma linha, os ambientes que os dois têm, já marcados; desmarcar um é a exceção. Dá para marcar mais de um projeto. Desmarcar desfaz.
+2. **Editor.** A lista é a de sempre. As herdadas vêm depois das próprias, em azul e sem edição; o olho funciona, e o único ícone delas, **Editar em comuns · dev**, abre a origem em outra janela, com aprovação própria. O total conta todas.
+3. **Mesmo nome.** Vale a do próprio ambiente, e a herdada sai da lista. Entre duas origens, vale a que foi ligada primeiro.
+4. **Um nível só.** Quem herda não é oferecido como origem, e uma origem não pode herdar.
+5. **Ambiente criado depois,** com o mesmo nome nos dois projetos, entra sozinho; o primeiro uso avisa.
+6. **Baixar uma cópia** traz **Incluir as variáveis herdadas**, já marcado.
+7. **Excluir** um arquivo ou um projeto de onde outros herdam diz quais comandos vão parar.
 
-**Segurança.**
-- **O perigo:** ligar um ambiente a outro faz um comando receber mais segredos. Um programa que mudasse a ligação poderia levar os de produção para um projeto que ele controla.
-- **A ligação** fica no registro de projetos do cofre, dentro da parte assinada, só com nomes. Registro alterado por fora: o `run` recusa.
-- **A aprovação** lista todos os arquivos que serão abertos e quantas variáveis vêm de cada um. O hash de cada arquivo e a ligação entram no pedido; se algo muda depois do clique, nada é liberado.
-- **Primeiro uso depois de uma mudança na herança:** a página destaca, e a autenticação é completa, mesmo dentro do intervalo sem novo código.
-- **Falha fechada:** origem excluída, alterada por fora ou que este computador não abre: o `run` para e diz qual, em vez de rodar sem as variáveis.
-- **Celular:** o aviso mostra também as origens. Se couber nos textos que ele já exibe, a página do celular não muda; se não couber, valem as regras do §52.
-- **Auditoria:** o pedido registra as origens; ligar e desligar também ficam registrados. Só nomes.
-- Risco novo proposto: **R57**, herança usada para levar segredos a outro projeto.
+**Segurança (R57).**
+- **A ligação** fica no registro de projetos do cofre, na parte assinada, só com nomes. Ligar não pede aprovação, porque não revela valor.
+- **A aprovação** mostra **Herda de** e tem o caminho e o hash de cada origem. Se um arquivo muda depois do clique, nada é liberado.
+- **Primeiro uso depois de uma mudança na herança:** aviso amarelo e autenticação completa, mesmo dentro do intervalo sem novo código. Negar não conta como visto.
+- **Falha fechada:** origem excluída, com arquivo ilegível ou repetido, sem acesso neste computador, ou ligação sem assinatura válida: o comando para e diz qual.
+- **Origem alterada fora do EnvGuard** aparece em vermelho.
+- **Celular:** o nome do projeto vem com "(herda de comuns)"; com mudança na herança, ele pede para olhar o computador. A página do celular não mudou.
+- **Auditoria:** só nomes e caminhos.
 
-**Compatibilidade.** Só arquivos do cofre herdam ou servem de origem. Uma versão anterior não conhece a ligação: rodaria sem as herdadas. Por isso, o registro com herança sobe a versão do formato e as anteriores o recusam; antes da primeira herança, a tela pede para atualizar os outros computadores.
+**Compatibilidade.** O registro com herança usa a versão 2 do formato, e as versões anteriores do EnvGuard o recusam, em vez de rodar sem as herdadas. Sem herança, continua na versão 1.
 
-**Fora:** herdar só algumas variáveis; herança em mais de um nível; achar sozinho as variáveis repetidas entre arquivos (exigiria decifrar todos).
+**Fora:** herdar só algumas variáveis; mais de um nível; achar sozinho as variáveis repetidas (exigiria decifrar todos os arquivos).
 
-**Testes propostos:** T316 (o comando recebe as próprias e as herdadas; a própria vence; a ordem decide entre origens), T317 (um nível só, sem ciclo), T318 (a aprovação e a auditoria listam todos os arquivos, só com nomes), T319 (origem ou ligação alterada depois da aprovação: nada é liberado), T320 (ligação alterada por fora, origem excluída ou sem acesso: o `run` recusa e diz qual), T321 (primeiro uso depois da mudança pede autenticação completa), T322 (o editor nunca grava uma herdada, nem com o formulário forjado), T323 (renomear, trocar o ambiente e juntar mantêm a ligação), T324 (cópia com e sem as herdadas), T325 (uma versão anterior recusa o registro com herança).
+**Testes:** T316 a T325 (doc 03).
 
-**Decisões para o autor.** Já combinadas em 28/12/2026: um nível só, a própria vence, aprovação com todos os arquivos e ligação assinada.
-- **123. Ambiente comum sem pasta.** Recomendado: **sim**; sem ele, seria preciso inventar um projeto só para guardar as comuns.
-- **124. Ligar sem aprovação.** Recomendado: **sim**, como trocar o ambiente padrão; o primeiro uso depois da mudança pede a autenticação completa.
-- **125. Baixar uma cópia inclui as herdadas por padrão.** Recomendado: **sim**; a cópia costuma ir para onde não há herança.
+**Decisões do autor (28/12/2026):** **123**, a herança é do projeto, ambiente com ambiente de mesmo nome, e a origem é um projeto comum, sem tela própria. **124**, ligar não pede aprovação. **125**, a cópia inclui as herdadas por padrão.
 
-## 55. Gerar valores e trocar senhas no editor (issue #49)
+### 54.1 Notas de implementação
 
-> Status: **proposta de 28/12/2026**, a partir de uma ideia do autor. Depois do §54. Figma: a mesma página.
+- Código em `internal/cli/inherit.go`, `internal/homepage/inherit.go` e `internal/registry` (`Inherit`). A ligação guarda os ambientes que já herdavam ao salvar (`ambientes`) e os desmarcados (`exceto`): um ambiente conhecido que some da origem para o comando; um que nunca existiu lá não faz nada.
+- "Primeiro uso" é calculado da auditoria, comparando com o último `run` ou edição aprovados do mesmo arquivo neste computador. Não há estado novo.
+- Com a origem quebrada, o editor abre o arquivo próprio e diz por que as herdadas não vieram, e a cópia sai sem elas, com o aviso. Só o `run` para.
+- `editor.js` continua sem `fetch`: o ícone Editar em… é o comportamento `editar-origem` do `internal/webui`, que manda só o número da linha.
+- Dois projetos registrados com a mesma pasta do cofre: vale o que herda. Sem isso, um registro adulterado faria a herança sumir em silêncio (achado do teste T319).
+- Juntar projetos mantém a herança: quem herdava do absorvido passa a herdar do que fica, e as ligações do absorvido vêm só para os ambientes dele. Se o projeto que fica é origem de outro, as ligações do absorvido não vêm (um nível só).
 
-**O problema.** Criar uma senha forte exige outro programa. E trocar uma senha só no arquivo derruba a conexão: o banco ou o serviço continua com a antiga.
+## 55. Gerar valores no editor (issue #49)
 
-**Como fica.** Cada variável do editor ganha um botão de chave, com dois caminhos:
+> Status: **aprovado e implementado em 28/12/2026** (decisões 126 e 127). Figma: a mesma página.
 
-1. **Gerar valor.** Para segredos que só o seu sistema usa (`JWT_SECRET`, por exemplo). Tamanho 32, só letras e números, sem problema em endereços e no terminal; dá para mudar o tamanho e escolher símbolos ou hexadecimal. **Usar este valor** preenche o campo, e vale ao salvar.
-2. **Trocar a senha.** Para o que também existe em outro sistema, em três passos: copiar a nova, trocar no serviço, confirmar.
-   - **A nova é guardada antes de aparecer,** cifrada no mesmo arquivo, como **aguardando**. Se a janela fechar no meio, ela não se perde. Sem conseguir guardar, ela não é mostrada.
-   - **Até confirmar, os comandos usam a atual.** Confirmar troca as duas; desistir apaga a nova.
-   - **Confirmar depois** deixa a marca "aguardando" no editor e o aviso no Início.
-3. **Senha dentro de um endereço** (`postgres://usuario:senha@servidor/banco`): só a senha muda. **Gerar valor** avisa antes de trocar um endereço inteiro.
-4. **Herdada:** só se troca na origem. A tela diz quantos ambientes usam a senha.
+**O problema.** Criar uma senha forte exige outro programa.
+
+**Como fica.** Cada variável própria tem o ícone de dado, **Gerar valor**, ao lado da lixeira. Ele preenche o campo com 32 letras e números (cerca de 190 bits), à mostra. Aparecem o ícone de copiar, o de voltar ao valor de antes e uma linha: "Se outro sistema usa este valor, troque lá também depois de salvar." Só vale ao salvar.
+
+- **Endereço** (`postgres://usuario:senha@servidor/banco`): só a senha muda, e copiar leva só a senha. Endereço sem senha fica como está, e a tela diz.
+- **Herdada:** só na origem.
 
 **O que não faz.** O EnvGuard não troca a senha no banco nem no serviço: exigiria acesso de administrador e uma integração para cada um. A rotação automática continua fora do escopo (doc 00).
 
-**Segurança.**
-- Valores com `crypto.getRandomValues`, sem sorteio viciado entre os caracteres.
-- Copiar segue o §33.3: limpa a área de transferência depois de 30 segundos, quando o navegador deixa, e avisa que outros programas podem lê-la.
-- O valor aguardando é cifrado com age para os mesmos computadores e nunca chega a um comando. Dar ou tirar acesso cifra os dois de novo.
-- A senha antiga continua cifrada no histórico do cofre. Ela só deixa de valer quando muda no serviço.
-- A auditoria registra gerar, confirmar e desistir, com o nome da variável, nunca o valor.
-- Risco novo proposto: **R58**, senha nova perdida ou exposta durante a troca.
+**Segurança.** Valores com `crypto.getRandomValues`, sem sorteio viciado entre os caracteres. Copiar segue o §33.3: limpa a área de transferência depois de 30 segundos, quando o navegador deixa. A senha antiga continua cifrada no histórico do cofre; ela só deixa de valer quando muda no serviço.
 
-**Testes propostos:** T326 (tamanho, caracteres e distribuição do valor gerado), T327 (endereço: só a senha muda, e o resto fica igual), T328 (a nova é gravada, cifrada, antes de aparecer; falha ao gravar não a mostra), T329 (`run`, cópia e herança usam a atual enquanto aguarda), T330 (confirmar e desistir; retomar depois de fechar), T331 (dar e tirar acesso cobrem o valor aguardando), T332 (nenhum valor na auditoria, no terminal ou em mensagens).
+**Teste:** T326.
 
-**Decisões para o autor:**
-- **126. Senha nova guardada como aguardando, antes de aparecer.** Recomendado: **sim**. Muda o combinado ("só grava ao confirmar"), para a senha não se perder no meio da troca.
-- **127. Só letras e números por padrão.** Recomendado: **sim**, 32 caracteres (cerca de 190 bits).
-- **128. Ordem:** o §54 primeiro, numa versão de teste, e depois o §55. Recomendado: **sim**.
+**Decisões do autor (28/12/2026):** **126**, sem a troca em três passos nem o valor "aguardando" da primeira proposta. **127**, só letras e números, 32 caracteres, sem opções.

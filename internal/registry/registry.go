@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -25,8 +26,14 @@ import (
 // File is the registry, relative to the vault.
 const File = "projetos.json"
 
-// Version of the file format.
-const Version = 1
+// Version of the file format. A registry where a project inherits variables
+// (doc 06 §54) is written as VersionInherit, so that a version of EnvGuard
+// that does not know the inheritance refuses the file instead of running
+// without the inherited variables.
+const (
+	Version        = 1
+	VersionInherit = 2
+)
 
 // Registry is projetos.json.
 type Registry struct {
@@ -42,10 +49,32 @@ type Project struct {
 	Default string `json:"padrao,omitempty"` // file name run and edit use without a tag
 	// Into is the project this one was joined into ("Juntar com outro
 	// projeto…"): the folders of other machines still point here and follow it.
-	Into     string `json:"juntado_em,omitempty"`
-	SignedBy string `json:"assinado_por,omitempty"`
-	Sig      string `json:"assinatura,omitempty"`
+	Into string `json:"juntado_em,omitempty"`
+	// Inherit are the projects this one inherits variables from, in order:
+	// with the same name in two of them, the first one counts (doc 06 §54).
+	Inherit  []Inherit `json:"herda,omitempty"`
+	SignedBy string    `json:"assinado_por,omitempty"`
+	Sig      string    `json:"assinatura,omitempty"`
 }
+
+// Inherit is one project whose variables another one reads (doc 06 §54):
+// each environment inherits from the one of the same name. Only names.
+type Inherit struct {
+	From string `json:"projeto"` // project id
+	Name string `json:"nome"`    // its name when linked, for the message once it is gone
+	// Envs are the environments that inherited when the link was saved: a
+	// missing one is an error, never a command without its variables. Except
+	// are the ones the person left out. An environment in neither, created
+	// later in both projects, inherits.
+	Envs   []string `json:"ambientes,omitempty"`
+	Except []string `json:"exceto,omitempty"`
+}
+
+// Skips reports whether env was left out of the link.
+func (h Inherit) Skips(env string) bool { return slices.Contains(h.Except, env) }
+
+// Had reports whether env inherited when the link was saved.
+func (h Inherit) Had(env string) bool { return slices.Contains(h.Envs, env) }
 
 // Machine is the section of one machine: only that machine writes it.
 type Machine struct {
@@ -83,7 +112,7 @@ func Parse(data []byte) (*Registry, error) {
 	if err := json.Unmarshal(data, r); err != nil {
 		return nil, fmt.Errorf("%s inválido: %w", File, err)
 	}
-	if r.Version != Version {
+	if r.Version != Version && r.Version != VersionInherit {
 		return nil, fmt.Errorf("%s: versão %d não suportada", File, r.Version)
 	}
 	if r.Projects == nil {
@@ -112,6 +141,11 @@ func Parse(data []byte) (*Registry, error) {
 // Marshal encodes the registry, indented, with sorted keys.
 func (r *Registry) Marshal() ([]byte, error) {
 	r.Version = Version
+	for _, p := range r.Projects {
+		if len(p.Inherit) > 0 {
+			r.Version = VersionInherit
+		}
+	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return nil, err
@@ -159,7 +193,7 @@ func machineMessage(recipient string, m *Machine) []byte {
 }
 
 func projectMessage(id string, p *Project) []byte {
-	c := Project{Name: p.Name, Entry: p.Entry, Default: p.Default, Into: p.Into, SignedBy: p.SignedBy}
+	c := Project{Name: p.Name, Entry: p.Entry, Default: p.Default, Into: p.Into, Inherit: p.Inherit, SignedBy: p.SignedBy}
 	data, _ := json.Marshal(c)
 	return append([]byte("envguard-registro-projeto-v1\n"+id+"\n"), data...)
 }
@@ -308,6 +342,25 @@ func (r *Registry) Resolve(id string) (string, *Project) {
 		id = p.Into
 	}
 	return "", nil
+}
+
+// HeirsOf lists the projects that inherit from id, following the joins on both
+// sides, sorted by name.
+func (r *Registry) HeirsOf(id string) []string {
+	var out []string
+	for _, pid := range r.IDs() {
+		p := r.Projects[pid]
+		if p.Into != "" || pid == id {
+			continue
+		}
+		for _, h := range p.Inherit {
+			if from, _ := r.Resolve(h.From); from == id {
+				out = append(out, pid)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // ByEntry is the id of the project whose files are in entry, or "".

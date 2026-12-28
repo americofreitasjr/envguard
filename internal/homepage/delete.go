@@ -15,6 +15,7 @@ import (
 type deleteItem struct {
 	File, Project, Name, Tag string
 	Where, Warn              string
+	Heirs                    []string // environments that inherit from it (doc 06 §54)
 	Checked                  bool
 	// Organize: a file of A organizar, which has no project (achado 5 das
 	// telas da v0.5.0-rc.11).
@@ -138,6 +139,11 @@ func (s *Server) fillDelete(d *pageData, r *http.Request, err error) {
 			it.Head, head = "Arquivos sem projeto", false
 		}
 		d.DeleteList = append(d.DeleteList, it)
+	}
+	for i := range d.DeleteList {
+		if s.Heirs != nil {
+			d.DeleteList[i].Heirs = s.Heirs(d.DeleteList[i].File)
+		}
 	}
 	for _, it := range d.DeleteList {
 		if it.Checked {

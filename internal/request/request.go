@@ -70,6 +70,13 @@ type Request struct {
 	// system's, as PATH or NODE_OPTIONS (doc 06 §37): the command gets the
 	// file's value, not the terminal's, and the page says so.
 	SystemVars []string `json:"system_vars,omitempty"`
+	// Inherits are the files whose variables this one also receives (doc 06
+	// §54): all of them are opened by the approval. Label is the project's
+	// name. InheritNew and InheritLost ("comuns · dev") are what changed
+	// since the last approved use of the file in this computer (R57).
+	Inherits    []FileRef `json:"inherits,omitempty"`
+	InheritNew  []string  `json:"inherit_new,omitempty"`
+	InheritLost []string  `json:"inherit_lost,omitempty"`
 	// SSH is what an SSH request does (doc 06 §41.5).
 	SSH *SSH `json:"ssh,omitempty"`
 }
@@ -242,6 +249,9 @@ type FileRef struct {
 	// Label names the file for the person, "Projeto · arquivo" for a file
 	// of the vault (B3 do manual); empty: the page names it by the path.
 	Label string `json:"label,omitempty"`
+	// Changed, in Inherits: the file differs from the vault's last commit, a
+	// change made outside EnvGuard.
+	Changed bool `json:"changed,omitempty"`
 }
 
 // NewBatch describes one operation over several files; git details come from the first.
@@ -538,6 +548,15 @@ func (r *Request) AuditFields() map[string]any {
 	}
 	if len(r.SystemVars) > 0 {
 		f["system_vars"] = r.SystemVars
+	}
+	if len(r.Inherits) > 0 {
+		f["inherits"] = r.Inherits
+	}
+	if len(r.InheritNew) > 0 {
+		f["inherit_new"] = r.InheritNew
+	}
+	if len(r.InheritLost) > 0 {
+		f["inherit_lost"] = r.InheritLost
 	}
 	if s := r.SSH; s != nil {
 		for k, v := range map[string]string{"server": s.Server, "ssh_user": s.User, "ssh_key": s.Key, "host_key": s.HostKey, "new_host_key": s.NewHostKey, "old_key": s.OldKey} {

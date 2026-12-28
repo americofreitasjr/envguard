@@ -4,11 +4,15 @@
     eye: '<svg viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+    gerar: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r=".8"/><circle cx="15" cy="15" r=".8"/><circle cx="15" cy="9" r=".8"/><circle cx="9" cy="15" r=".8"/></svg>',
+    copiar: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>',
+    origem: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>',
     undo: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>'
   };
   var MAX_NEW = 200; // must match editor.MaxNewRows
   var form = document.getElementById("editor");
   var rows = document.getElementById("rows");
+  var herdadas = document.getElementById("herdadas"); // from other projects, read only
   var tpl = document.getElementById("new-row");
   var statusEl = document.getElementById("status");
   var save = document.getElementById("save");
@@ -36,6 +40,10 @@
 
   function setIcons(row) {
     var eye = q(row, ".eye"), trash = q(row, ".trash"), undo = q(row, ".undo");
+    ["gerar", "copiar", "origem"].forEach(function (n) {
+      var b = q(row, "." + n);
+      if (b) b.innerHTML = ICON[n];
+    });
     if (eye) eye.innerHTML = ICON.eye;
     if (trash) trash.innerHTML = ICON.trash;
     if (undo) undo.innerHTML = ICON.undo;
@@ -98,6 +106,12 @@
     for (n in after) {
       if (n !== "" && !has(before, n) && !moved[n]) counts["new"]++;
     }
+    // An inherited variable leaves the list while the file has one of the same
+    // name: the file's value counts.
+    if (herdadas) herdadas.querySelectorAll(".row").forEach(function (row) {
+      row.hidden = has(names, row.getAttribute("data-nome"));
+      if (!row.hidden) vars++;
+    });
     if (countEl) countEl.textContent = vars + (vars === 1 ? " variável" : " variáveis");
     total = counts.changed + counts.renamed + counts["new"] + counts.removed;
     var parts = [];
@@ -122,6 +136,93 @@
     btn.classList.toggle("on", show);
     btn.title = show ? "Esconder valor" : "Mostrar valor";
     btn.setAttribute("aria-label", btn.title);
+  }
+
+  // Gerar valor (doc 06 §55): 32 letters and digits (190 bits) from the
+  // browser's crypto. 248 is the largest multiple of 62 in a byte: the ones
+  // above are thrown away, so that every character is equally likely.
+  var LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  function strong() {
+    var s = "", b = new Uint8Array(64);
+    while (s.length < 32) {
+      window.crypto.getRandomValues(b);
+      for (var i = 0; i < b.length && s.length < 32; i++) {
+        if (b[i] < 248) s += LETRAS.charAt(b[i] % 62);
+      }
+    }
+    b.fill(0);
+    return s;
+  }
+
+  // In an address (postgres://user:password@server/db) only the password
+  // changes; null when the address has none, and nothing is touched.
+  function withNew(value, novo) {
+    if (value.indexOf("://") < 0) return novo;
+    var m = /^(\s*[A-Za-z][A-Za-z0-9+.-]*:\/\/[^:@\/?#\s]*:)([^\/?#\s]+)(@[\s\S]*)$/.exec(value);
+    return m ? m[1] + novo + m[3] : null;
+  }
+
+  function note(row, text, undo) {
+    var line = q(row, ".gerado");
+    if (!line) {
+      line = document.createElement("div");
+      line.className = "gerado";
+      line.setAttribute("role", "status");
+      row.appendChild(line);
+    }
+    line.textContent = text;
+    if (!undo) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "icon desgerar";
+    b.innerHTML = ICON.undo;
+    b.title = "Voltar ao valor de antes";
+    b.setAttribute("aria-label", b.title);
+    line.appendChild(b);
+  }
+
+  function generate(row) {
+    var v = valInput(row), before = v.value;
+    var novo = strong(), next = withNew(before, novo);
+    if (next === null) {
+      note(row, "Este endereço não tem senha para trocar. Nada mudou.");
+      return;
+    }
+    if (row.egBefore === undefined) row.egBefore = before;
+    row.egNew = novo;
+    v.value = next;
+    if (v.type === "password") toggleEye(q(row, ".eye"));
+    q(row, ".copiar").hidden = !(navigator.clipboard && navigator.clipboard.writeText);
+    note(row, "Se outro sistema usa este valor, troque lá também depois de salvar.", true);
+    refresh();
+  }
+
+  function ungenerate(row) {
+    valInput(row).value = row.egBefore;
+    forget(row);
+    refresh();
+  }
+
+  // The person typed over it, or took it back: it is not the generated one.
+  function forget(row) {
+    var line = q(row, ".gerado"), copy = q(row, ".copiar");
+    row.egBefore = row.egNew = undefined;
+    if (line) line.remove();
+    if (copy) copy.hidden = true;
+  }
+
+  // Copies only what was generated (the password, not the whole address), and
+  // empties the clipboard after 30 s when the browser allows it (§33.3).
+  var clearClip = null;
+  function copy(row, btn) {
+    navigator.clipboard.writeText(row.egNew).then(function () {
+      btn.setAttribute("data-dica", "Copiado");
+      clearTimeout(clearClip);
+      clearClip = setTimeout(function () {
+        navigator.clipboard.writeText("").catch(function () {});
+        btn.setAttribute("data-dica", "Copiar");
+      }, 30000);
+    }, function () { btn.setAttribute("data-dica", "Não foi possível copiar"); });
   }
 
   function addRow() {
@@ -151,7 +252,19 @@
     } else if (btn.classList.contains("undo")) {
       q(row, ".del").value = "";
       refresh();
+    } else if (btn.classList.contains("gerar")) {
+      generate(row);
+    } else if (btn.classList.contains("desgerar")) {
+      ungenerate(row);
+    } else if (btn.classList.contains("copiar")) {
+      copy(row, btn);
     }
+  });
+
+  if (herdadas) herdadas.addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button");
+    if (!btn) return;
+    if (btn.classList.contains("eye")) toggleEye(btn); // Editar em…: webui, 72-editar-origem.js
   });
 
   // Ask before leaving with changes not saved (Cancelar, Baixar…).
@@ -194,7 +307,11 @@
     pendingRemove = null;
   });
 
-  rows.addEventListener("input", refresh);
+  rows.addEventListener("input", function (ev) {
+    var row = ev.target.closest(".row");
+    if (row && ev.target === valInput(row)) forget(row);
+    refresh();
+  });
   document.getElementById("add").addEventListener("click", addRow);
   function guardSubmit(ev, title, text, ok) {
     if (expired) { ev.preventDefault(); showExpired(); return; }
@@ -309,5 +426,6 @@
 
   var existing = rows.querySelectorAll(".row");
   for (var i = 0; i < existing.length; i++) setIcons(existing[i]);
+  if (herdadas) herdadas.querySelectorAll(".row").forEach(setIcons);
   refresh();
 })();

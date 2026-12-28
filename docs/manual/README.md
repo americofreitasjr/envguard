@@ -41,6 +41,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - **Caminhos de exemplo.** O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
 - **Janela própria.** As telas mostram o conteúdo da janela própria do EnvGuard (doc 06 §18), sem a moldura da janela.
 - **Telas.** Todas foram refeitas em 19/12/2026 com o visual único (doc 06 §27), menos duas que dependem de um ambiente que o teste não tinha e continuam **da versão anterior**: [Usar o mesmo cofre do Windows](#windows-com-wsl) (só no WSL com o Windows) e [Seus projetos no novo formato](#5-projetos-a-lista-e-a-página-de-cada-projeto) (só ao atualizar de uma versão anterior à v0.5.0). A tela [Aprovação sem código](#15-configuração) (112) também é da versão anterior: o texto do intervalo passou a usar as palavras do método deste computador.
+- **Mudanças de 28/12/2026.** O editor ganhou o ícone de dado, e o menu do projeto, **Herdar variáveis de…** As telas do editor anteriores a essa data ([seção 7](#7-editar-os-valores)) ainda não têm o ícone.
 - **Mudanças de 22/12/2026.** O menu **Projetos** passou a **Segredos**, com as abas **Projetos** e **Chaves SSH**. As telas anteriores a essa data ainda mostram o menu antigo.
 - **Mudanças de 20/12/2026.** Os textos e as telas deste manual descrevem a v0.5.0-rc.11 (doc 06 §29–§35: aprovar na mesma janela, setup que segue para o EnvGuard, Projetos recolhidos, Cofre enxuto, exportar um arquivo, desinstalar num pedido só, segundo computador). As telas foram refeitas em 20/12/2026; a única que continua da versão anterior está marcada **tela ainda não refeita**, com o que mudou nela.
 - **"Pedido por".** Nas aprovações de `run`, "pedido por sh node sh" mostra o programa do ambiente de teste. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
@@ -110,6 +111,8 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-42 | Adicionar um servidor | Segredos → Chaves SSH | não |
 | UC-43 | Instalar a chave no servidor e tirar a antiga | Segredos → Chaves SSH | sim, completa |
 | UC-44 | Conectar num servidor | `envguard ssh` | sim, completa |
+| UC-46 | Herdar variáveis de outro projeto | Projeto → Mais ações → Herdar variáveis de… | não; o primeiro uso depois da mudança, sim, completa |
+| UC-47 | Gerar um valor forte | editor, ícone de dado | a da edição |
 
 ---
 
@@ -278,7 +281,7 @@ O **⋯** de cada ambiente tem **Copiar o comando deste ambiente**, **Usar como 
 
 ![Mais ações de um ambiente](img/212-ambiente-acoes.png)
 
-**Mais ações**, no topo da página, vale para o projeto inteiro: **Renomear o projeto**, **Baixar uma cópia dos segredos**, **Pastas e computadores**, **Juntar com outro projeto** (UC-39) e **Excluir o projeto do cofre** (UC-24). Ao concluir ou cancelar, você volta para a página do projeto.
+**Mais ações**, no topo da página, vale para o projeto inteiro: **Renomear o projeto**, **Baixar uma cópia dos segredos**, **Pastas e computadores**, **Herdar variáveis de…** (UC-46), **Juntar com outro projeto** (UC-39) e **Excluir o projeto do cofre** (UC-24). Ao concluir ou cancelar, você volta para a página do projeto.
 
 ![Mais ações do projeto](img/213-projeto-acoes.png)
 
@@ -305,6 +308,22 @@ O seletor não aceita como pasta de projeto a raiz, a pasta pessoal, as pastas a
 **UC-39 · Juntar dois projetos.** Em **Mais ações → Juntar com outro projeto**, quando dois projetos são o mesmo. O modal lista os outros, com a pasta e o ambiente padrão de cada um; o escolhido passa para este, com os arquivos e as pastas, sem decifrar nada. Só um ambiente padrão fica: o deste projeto ou, se ele não tiver um marcado, o do outro. A nota do modal diz qual, e a mensagem final repete. Se os dois têm um arquivo com o mesmo nome, nada muda: antes, exclua um deles (⋯ → **Excluir este ambiente**).
 
 ![Juntar com outro projeto](img/172-juntar.png)
+
+**UC-46 · Herdar variáveis de outro projeto.** Para não repetir as mesmas variáveis em vários projetos. Guarde as comuns num projeto qualquer (por exemplo, `comuns`) e, em cada projeto que precisa delas, use **Mais ações → Herdar variáveis de…** Marque o projeto: os ambientes que os dois têm aparecem na mesma linha, já marcados. `loja-api · dev` passa a receber as variáveis de `comuns · dev`, `prd` as de `prd`, e assim por diante. Desmarque um ambiente só se ele for exceção; para desfazer tudo, desmarque o projeto. Salvar não pede aprovação.
+
+![Herdar variáveis de…](img/215-herdar.png)
+
+- Nada é copiado: mudou em `comuns`, muda em todos no próximo comando.
+- Se os dois têm uma variável com o mesmo nome, vale a do próprio projeto. Entre dois projetos de origem, vale o que foi marcado primeiro.
+- Um ambiente criado depois, com o mesmo nome nos dois, entra sozinho.
+- Quem herda não aparece na lista dos outros, e um projeto de onde outros herdam não pode herdar.
+- Em **N variáveis**, as herdadas aparecem em azul; passe o mouse para ver de onde vêm.
+
+A aprovação mostra **Herda de**. No primeiro uso depois de uma mudança na herança, ela avisa e pede a autenticação completa, mesmo dentro do intervalo sem novo código.
+
+![Primeiro uso depois de herdar](img/218-aprovar-herda.png)
+
+Se o arquivo de origem for excluído, alterado de um jeito que não abre, ou se este computador não tiver acesso a ele, o comando para e diz qual é, em vez de rodar sem as variáveis. A página do projeto mostra o mesmo aviso. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira herança: atualize-os antes.
 
 **UC-07 · Arquivos sem projeto.** Os arquivos enviados que ainda não têm projeto ficam num bloco abaixo da lista, já cifrados. **Escolher o projeto** mostra os projetos pelo nome; nada vem marcado: escolha um, ou **Projeto novo** com a pasta deste computador. O arquivo vai para o projeto no cofre, sem decifrar, e dá para ajustar o ambiente. Um projeto sem pasta neste computador também serve. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar (as variáveis novas entram e as repetidas são substituídas).
 
@@ -406,6 +425,14 @@ Cada linha mudada ganha um selo (**alterada**, **renomeada**, **nova**), e o rod
 
 ![Editor com alterações](img/42-editor-alterado.png)
 
+**Variáveis herdadas** (UC-46) vêm depois das próprias, em azul e sem edição. O olho mostra o valor, e o ícone **Editar em comuns · dev** pede para abrir o arquivo de origem em outra janela, com aprovação própria; o que você digitou aqui não se perde. Para usar outro valor só neste projeto, adicione uma variável com o mesmo nome: a herdada sai da lista.
+
+![Editor com variáveis herdadas](img/216-editor-herdadas.png)
+
+**UC-47 · Gerar um valor.** O ícone de dado, ao lado da lixeira, preenche o campo com 32 letras e números sorteados e mostra o valor. Ao lado dele aparece **Copiar**, que limpa a área de transferência depois de 30 segundos, quando o navegador deixa; a seta volta ao valor de antes. Num endereço como `postgres://usuario:senha@servidor/banco`, só a senha muda, e **Copiar** leva só ela. O valor só vale ao salvar. O EnvGuard não troca a senha no banco nem no serviço: se outro sistema usa o valor, troque lá também.
+
+![Gerar valor](img/217-gerar-valor.png)
+
 **Salvar** grava o arquivo cifrado no cofre. Pelo EnvGuard, a janela volta a Projetos, com a mesma busca e o mesmo filtro de antes, e uma frase só com contagens: "Salvo em loja-api (.env.prd): 1 alterada, 1 nova. Reinicie o comando para usar os valores novos." Pelo terminal, o editor mostra a página do resumo com os nomes, e o terminal repete o resumo completo: "Salvo loja-api · .env.enc. Adicionadas: CACHE_URL, NOVA_VAR. Alteradas: API_KEY. Removidas: REDIS_URL." (no resumo e na auditoria, renomear conta como uma adicionada e uma removida).
 
 ![Alterações salvas (edição pelo terminal)](img/43-editor-salvo.png)
@@ -438,6 +465,8 @@ Os formatos:
 - **Cifrado com senha (recomendado):** cifrado com a senha (mínimo de 10 caracteres). Para usar, mande de volta ao EnvGuard pelo envio ([seção 4](#4-enviar-arquivos-env-pelo-navegador)), com a mesma senha; quem não usa o EnvGuard abre com `age -d arquivo.age > arquivo`. A senha não é guardada.
 - **Texto puro:** exige marcar o alerta de segurança. O arquivo fica legível em Downloads; apague assim que terminar.
 
+**Incluir as variáveis herdadas** aparece, já marcado, quando o arquivo herda de outro projeto (UC-46). Desmarque para baixar só as próprias.
+
 **Gerar senha** preenche os dois campos com uma senha forte (por exemplo, `k7m2q-9xw4f-…`) e a mostra uma vez, com **Copiar**. Guarde a senha onde quem vai abrir o arquivo possa achá-la. Copiar põe a senha na área de transferência e a limpa depois de 30 segundos, quando o navegador deixa; a página avisa: "Outros programas deste computador podem ler a área de transferência; cole a senha e copie outra coisa em seguida." Sem o script da página, o botão gera a senha no EnvGuard e devolve a página com ela. A senha nunca vai para a auditoria.
 
 O download acontece uma vez. A CLI monta o arquivo na memória e não grava nada no disco. Depois de baixar, a página diz "Download iniciado. Voltando ao EnvGuard…" e volta sozinha para o EnvGuard em 3 segundos; o link **Voltar ao EnvGuard** faz o mesmo na hora. Projetos mostra "Cópia baixada: …". O último uso só vira "cópia baixada" depois do download.
@@ -450,6 +479,10 @@ O download acontece uma vez. A CLI monta o arquivo na memória e não grava nada
 
 - **⋯ → Excluir este ambiente**, na página do projeto, exclui só aquele. O modal diz onde ele está, o que acontece e lembra de baixar uma cópia antes.
 - **Mais ações → Excluir vários arquivos**, na lista, mostra todos os arquivos, agrupados por projeto, e **nada vem marcado**. Abaixo da lista, o modal conta os marcados ("Nenhum arquivo marcado.", "Marcado: 1 arquivo.", "Marcados: 3 arquivos."). Para mais de um, digite `excluir N`, com N igual ao número de marcados; a partir de dois, o campo já mostra a dica com o número certo.
+
+Se outros projetos herdam do arquivo (UC-46), o modal diz quais comandos vão parar.
+
+![Excluir um arquivo de onde outros herdam](img/219-excluir-origem.png)
 
 ![Excluir um arquivo](img/60-excluir-um.png)
 

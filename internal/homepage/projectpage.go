@@ -96,6 +96,9 @@ func (g group) State() groupState {
 			continue
 		}
 		alive++
+		if rw.InheritProblem != "" {
+			return groupState{Warn: true, Text: rw.Base + ": as variáveis herdadas não abrem"}
+		}
 		if len(rw.Warn) > 0 {
 			return groupState{Warn: true, Text: rw.Base + ": " + rw.Warn[0]}
 		}
@@ -158,6 +161,9 @@ func (g group) Chips() []envChip {
 			continue
 		}
 		text := strings.Join(append([]string{rw.Name, rw.Rel, rw.Tag, rw.Root}, rw.Vars...), " ")
+		for _, v := range rw.Inherited {
+			text += " " + v.Name
+		}
 		if i, ok := at[rw.Tag]; ok {
 			out[i].Search += " " + text
 			continue

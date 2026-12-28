@@ -16,6 +16,7 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 .err-msg { margin-bottom:12px; }
 .file { display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .file b { font:500 13px var(--mono); } .file .src { font:12px var(--mono); color:var(--muted); word-break:break-all; } .file .n { font-size:12px; color:var(--soft); white-space:nowrap; }
+.herdadas { display:flex; gap:10px; align-items:flex-start; margin-top:12px; } .herdadas .src { color:var(--muted); }
 .opt { border-color:var(--border); margin-bottom:10px; }
 .opt b { display:block; } .opt span { color:var(--muted); font-size:13px; }
 .opt.plain:has(> input:checked) { border-color:var(--bad); background:var(--bad-bg); box-shadow:inset 0 0 0 1px var(--bad); }
@@ -51,6 +52,8 @@ h1 { font-size:18px; } .sub { font:12px var(--mono); color:var(--muted); }
 <section>
 <div class="label">{{if .Single}}ARQUIVO{{else}}ARQUIVOS NO ZIP{{end}}</div>
 {{range .Files}}<div class="file"><div><b>{{.ZipPath}}</b></div><div class="n">{{.Count}} {{if eq .Count 1}}variável{{else}}variáveis{{end}}</div></div>{{end}}
+{{if .Inherited}}<label class="herdadas"><input type="checkbox" name="herdadas" value="sim"{{if not .NoInherited}} checked{{end}}> <span>Incluir {{if eq .Inherited 1}}a variável herdada{{else}}as {{.Inherited}} variáveis herdadas{{end}} <span class="src">({{.From}})</span></span></label>{{end}}
+{{range .Notes}}<div class="warnbox" style="margin-top:8px">As herdadas ficaram de fora. {{.}}</div>{{end}}
 </section>
 <section>
 <div class="label">FORMATO</div>

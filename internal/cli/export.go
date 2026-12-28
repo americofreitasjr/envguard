@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -118,6 +119,39 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 		// 28 da terceira rodada de QA).
 		req.Cwd = req.ProjectRoot
 	}
+	// The variables each file inherits go along, unless the person unchecks
+	// them on the page (doc 06 §54). An origin with a problem stays out, and
+	// the page says so: a copy of the file itself is never refused for it.
+	inherits := map[string][]inheritedEnv{}
+	var inheritNotes []string
+	listed := map[string]bool{}
+	for _, p := range abs {
+		if _, k := a.sshKeyOfFile(p); k != nil {
+			continue
+		}
+		t, err := a.resolveEnc(p)
+		if err != nil {
+			continue
+		}
+		envs, err := a.inheritedFor(t, parsed[p].Tag())
+		var refs []request.FileRef
+		for i := 0; err == nil && i < len(envs); i++ {
+			var ref request.FileRef
+			ref, err = a.inheritRef(op, envs[i])
+			refs = append(refs, ref)
+		}
+		if err != nil {
+			inheritNotes = append(inheritNotes, sentence(err.Error()))
+			continue
+		}
+		inherits[p] = envs
+		for _, ref := range refs {
+			if !listed[ref.Path] {
+				listed[ref.Path] = true
+				req.Inherits = append(req.Inherits, ref)
+			}
+		}
+	}
 	hashes := map[string]string{}
 	if len(req.Files) > 0 {
 		for _, fr := range req.Files {
@@ -141,7 +175,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			return "", nil, errors.New("auditoria indisponível")
 		}
 		var items []export.Item
-		var names []string
+		var names, inhNames []string
 		for _, p := range abs {
 			cur, err := os.ReadFile(p)
 			if err != nil || sha256Hex(cur) != hashes[p] {
@@ -154,16 +188,35 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			for i := range kvs {
 				kvs[i].Value = sshkeys.Unmark(kvs[i].Value) // the key itself (doc 06 §41.2)
 			}
-			items = append(items, export.Item{ZipPath: a.zipPath(p), Source: p, Values: kvs})
+			inh, err := openInherited(inherits[p], id)
+			if err != nil {
+				return "", nil, err
+			}
+			more := inheritedOnly(kvs, inh)
+			for _, kv := range more {
+				inhNames = append(inhNames, kv.Key)
+			}
+			items = append(items, export.Item{ZipPath: a.zipPath(p), Source: p, Values: kvs, Inherited: more})
 			for _, kv := range kvs {
 				names = append(names, kv.Key)
 			}
 		}
-		s := &export.Session{
-			Items:  items,
-			Single: op == opExport,
-			Back:   a.lend.handed(),
+		var from []string
+		for _, ref := range req.Inherits {
+			from = append(from, envName(ref.Label, ref.Tag))
+		}
+		var s *export.Session
+		s = &export.Session{
+			Items:         items,
+			InheritedFrom: from,
+			Notes:         inheritNotes,
+			Single:        op == opExport,
+			Back:          a.lend.handed(),
 			Done: func(format, filename string) error {
+				names := names
+				if s.WithInherited {
+					names = append(slices.Clone(names), inhNames...)
+				}
 				if err := log.Append("exported", req.ID, map[string]any{
 					"format": format, "filename": filename, "files": abs, "vars": dedupeStrings(names),
 				}); err != nil {

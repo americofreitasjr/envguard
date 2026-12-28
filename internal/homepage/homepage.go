@@ -44,6 +44,7 @@ var pageHTML string
 var sshHTML string
 
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
+	"listAnd":  ListAnd,
 	"join":     strings.Join,
 	"egScript": webui.Script,
 	"egStyle":  webui.Style,
@@ -381,10 +382,20 @@ type Server struct {
 	Registry      func() RegView
 	RenameProject func(id, name string) (string, error)
 	JoinProject   func(into, from string) (string, error)
-	AddFolder     func(id, dir string) (string, error)
-	RemoveFolder  func(dir string) (string, error)
-	Migrate       func(defaults map[string]string) (string, error)
-	Resign        func(w *Window) (string, error)
+	// Herdar variáveis de… (doc 06 §54): InheritView is the modal of a
+	// project; SetInherit saves it (origin → environments checked), without
+	// approval; Inherited gives what a file inherits, by name, or why it
+	// does not work; Heirs and EntryHeirs name who inherits from a file and
+	// from a project, for the warning before deleting.
+	InheritView  func(id string) InheritView
+	SetInherit   func(id string, choice map[string][]string) (string, error)
+	Inherited    func(file string) (vars []InheritedVar, problem string)
+	Heirs        func(file string) []string
+	EntryHeirs   func(entry string) []string
+	AddFolder    func(id, dir string) (string, error)
+	RemoveFolder func(dir string) (string, error)
+	Migrate      func(defaults map[string]string) (string, error)
+	Resign       func(w *Window) (string, error)
 	// VaultMap gives the vault folder and its entries (entry -> project folder
 	// here, "" if unknown), so that vault files show under their project.
 	VaultMap func(scan []string) (string, map[string][]string)
@@ -555,6 +566,10 @@ type row struct {
 	// Choose is the vault entry whose folder can be chosen (projects without
 	// remote) for a file without a folder here.
 	Choose string
+	// Inherited are the variables of other projects the environment also
+	// receives; InheritProblem, why it does not (doc 06 §54).
+	Inherited      []InheritedVar
+	InheritProblem string
 }
 
 // checkItem is one line of the Início checklist.
@@ -657,6 +672,8 @@ type pageData struct {
 	Rename      *RegProject // "Renomear" modal
 	Join        *RegProject // "Juntar com outro projeto…" modal
 	JoinOthers  []RegProject
+	Herdar      *InheritView // "Herdar variáveis de…" modal
+	CanInherit  bool
 	CanDefault  bool
 	Query       string
 	Filter      string
@@ -1118,6 +1135,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
 	mux.HandleFunc(base+"/projeto/renomear", s.renameProject(host, base))
 	mux.HandleFunc(base+"/projeto/juntar", s.joinProject(host, base))
+	mux.HandleFunc(base+"/projeto/herdar", s.setInherit(host, base))
 	mux.HandleFunc(base+"/projeto/pasta", s.addFolder(host, base))
 	mux.HandleFunc(base+"/projeto/remover-pasta", s.removeFolder(host, base))
 	mux.HandleFunc(base+"/projetos/migrar", s.migrate(host, base))
@@ -2269,6 +2287,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		d.Total = len(total)
 		d.AllGroups = s.buildGroups(all)
+		s.fillInherited(d.AllGroups)
+		d.CanInherit = s.canInherit(st)
 		for _, g := range d.AllGroups {
 			if g.State().Warn {
 				d.WarnProjects++
@@ -2283,6 +2303,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		if p := s.regProject(q.Get("juntar")); p != nil {
 			d.setJoin(p, d.Reg.Projects)
+		}
+		if id := q.Get("herdar"); id != "" {
+			d.Herdar = s.inheritModal(id, nil)
 		}
 		shown := map[string]bool{}
 		for _, g := range d.Groups {
@@ -2329,6 +2352,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanRemoveVault = s.VaultRemove != nil && st.Configured && st.VaultExists
 		if e := strings.TrimSpace(q.Get("remover")); e != "" && d.CanRemoveVault && validEntry(e) {
 			d.RemoveVault = &removeView{Entry: e, Name: s.entryName(e)}
+			if s.EntryHeirs != nil {
+				d.RemoveVault.Heirs = s.EntryHeirs(e)
+			}
 		}
 		s.fillLink(&d, r)
 		d.CanTag = s.SetTag != nil && st.Configured
@@ -2936,7 +2962,10 @@ func (s *Server) forget(dir string) bool {
 }
 
 // removeView is the "Remover do cofre" modal of Projetos (doc 06 §32.1).
-type removeView struct{ Entry, Name string }
+type removeView struct {
+	Entry, Name string
+	Heirs       []string // projects that inherit from this one
+}
 
 // validEntry accepts a place in the vault as the forms send it back.
 func validEntry(e string) bool {

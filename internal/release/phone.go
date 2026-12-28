@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -59,6 +60,7 @@ func PhoneAsk(cfg keystore.Config, send phone.Sender, client *http.Client, poll 
 			return nil, err
 		}
 		op, project := phoneQuestion(req)
+		project += phoneInherits(req)
 		command, partial := phoneCommand(req)
 		pctx, cancel := context.WithDeadline(ctx, expires)
 		defer cancel()
@@ -105,10 +107,28 @@ func phoneCommand(req *request.Request) (command string, partial bool) {
 	return command, cut || needsPage(req)
 }
 
+// phoneInherits says, next to the project, which others are opened too (doc
+// 06 §54): the person may approve without the page of the computer.
+func phoneInherits(req *request.Request) string {
+	var names []string
+	for _, f := range req.Inherits {
+		names = append(names, f.Label)
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	const most = 3
+	if n := len(names); n > most {
+		names = append(names[:most:most], fmt.Sprintf("mais %d", n-most))
+	}
+	return " (herda de " + listText(names) + ")"
+}
+
 // needsPage tells whether the page of the computer has a warning the phone
 // does not show: that request is out of the happy path.
 func needsPage(req *request.Request) bool {
 	return len(req.SystemVars) > 0 || len(req.ChangedVars) > 0 || req.DefaultWas != "" || req.EncUncommitted || req.Twin != "" ||
+		len(req.InheritNew) > 0 || len(req.InheritLost) > 0 || len(changedInherits(req)) > 0 ||
 		req.SSH != nil && (req.SSH.From != "" || req.SSH.NewHostKey != "")
 }
 

@@ -16,6 +16,7 @@ import (
 	"html/template"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,10 +50,19 @@ type Item struct {
 	ZipPath string // path inside the zip, e.g. "api/.env.staging"
 	Source  string // the .env.enc it came from (shown on the page)
 	Values  []envfile.KV
+	// Inherited are the variables that come from other projects and Values
+	// does not have (doc 06 §54).
+	Inherited []envfile.KV
 }
 
 type Session struct {
 	Items []Item
+	// InheritedFrom names the origins of the inherited variables ("comuns ·
+	// dev"); WithInherited says, when Done is called, that the person kept
+	// them in the copy. Notes are the origins left out, and why.
+	InheritedFrom []string
+	WithInherited bool
+	Notes         []string
 	// Single exports one file without a zip (from the editor).
 	Single  bool
 	Timeout time.Duration // 0 => 10 minutes
@@ -95,6 +105,12 @@ type pageData struct {
 	Error  string
 	Plain  bool // plain text selected when the page is shown again after an error
 	Min    int
+	// Inherited counts the inherited variables, From names their origins;
+	// NoInherited: the person had unchecked them before an error.
+	Inherited   int
+	From        string
+	NoInherited bool
+	Notes       []string
 	// Generated is the passphrase made by the server for "Gerar senha"
 	// without script (doc 06 §33.3): only in this one response.
 	Generated string
@@ -205,6 +221,7 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			return
 		}
 		format := r.PostFormValue("formato")
+		s.WithInherited = r.PostFormValue("herdadas") == "sim"
 		var data []byte
 		var name string
 		var err error
@@ -263,7 +280,8 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			s.render(w, base, "Não foi possível gerar a senha; escreva uma.", false, http.StatusInternalServerError)
 			return
 		}
-		s.renderWith(w, base, pageData{Generated: pw}, http.StatusOK)
+		s.WithInherited = r.PostFormValue("herdadas") == "sim"
+		s.renderWith(w, base, pageData{Generated: pw, NoInherited: !s.WithInherited}, http.StatusOK)
 	}))
 	mount("/cancelar", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
@@ -335,14 +353,16 @@ func (s *Session) checkPost(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Session) render(w http.ResponseWriter, base, errMsg string, plain bool, status int) {
-	s.renderWith(w, base, pageData{Error: errMsg, Plain: plain}, status)
+	s.renderWith(w, base, pageData{Error: errMsg, Plain: plain, NoInherited: errMsg != "" && !s.WithInherited}, status)
 }
 
 func (s *Session) renderWith(w http.ResponseWriter, base string, d pageData, status int) {
 	d.Back, d.Base, d.Csrf, d.Single, d.Min = s.Back, base, s.csrf, s.Single, MinPassphrase
 	for _, it := range s.Items {
 		d.Files = append(d.Files, fileRow{ZipPath: it.ZipPath, Source: it.Source, Count: len(it.Values)})
+		d.Inherited += len(it.Inherited)
 	}
+	d.From, d.Notes = strings.Join(s.InheritedFrom, ", "), s.Notes
 	w.Header().Set("Content-Security-Policy", CSP)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -350,10 +370,18 @@ func (s *Session) renderWith(w http.ResponseWriter, base string, d pageData, sta
 	_ = pageTmpl.Execute(w, d)
 }
 
+// values are the variables of it that go in the copy.
+func (s *Session) values(it Item) []envfile.KV {
+	if !s.WithInherited {
+		return it.Values
+	}
+	return append(slices.Clone(it.Values), it.Inherited...)
+}
+
 // payload is the plain content: one dotenv for Single, otherwise a zip.
 func (s *Session) payload() ([]byte, error) {
 	if s.Single {
-		return envfile.FormatPlain(s.Items[0].Values), nil
+		return envfile.FormatPlain(s.values(s.Items[0])), nil
 	}
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -365,7 +393,7 @@ func (s *Session) payload() ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := fw.Write(envfile.FormatPlain(it.Values)); err != nil {
+		if _, err := fw.Write(envfile.FormatPlain(s.values(it))); err != nil {
 			return nil, err
 		}
 	}

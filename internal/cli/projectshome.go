@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -55,7 +57,7 @@ func (a *App) homeRegistry() homepage.RegView {
 		if p.Into != "" {
 			continue
 		}
-		rp := &homepage.RegProject{ID: id, Name: p.Name, Entry: p.Entry, Default: p.Default, Unsigned: !reg.ProjectOK(id)}
+		rp := &homepage.RegProject{ID: id, Name: p.Name, Entry: p.Entry, Default: p.Default, Unsigned: !reg.ProjectOK(id), Inherits: len(p.Inherit) > 0}
 		byID[id] = rp
 	}
 	machines := map[string]map[string]bool{}
@@ -346,9 +348,13 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		return ""
 	}
 	own, lost := effective(pi), effective(pf)
+	intoEnvs, fromEnvs := slices.Sorted(maps.Keys(a.entryEnvs(pi.Entry))), slices.Sorted(maps.Keys(a.entryEnvs(pf.Entry)))
 	kept := own
 	if kept == "" {
 		kept = lost
+	}
+	if pf.Entry == pi.Entry {
+		intoEnvs = nil // the same files: every environment of from is one of into
 	}
 	if pf.Entry != pi.Entry {
 		src := filepath.Join(repo.Dir, filepath.FromSlash(pf.Entry))
@@ -404,7 +410,8 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		if pi.Default == "" && kept != ".env.enc" {
 			pi.Default = kept
 		}
-		pf.Into, pf.Entry = into, pi.Entry
+		pi.Inherit = joinInherit(reg, into, from, intoEnvs, fromEnvs)
+		pf.Into, pf.Entry, pf.Inherit = into, pi.Entry, nil
 		for f, id := range mine.Folders {
 			if id == from {
 				mine.Folders[f] = into

@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -1020,9 +1021,21 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	a.markDefault(req, target, byDefault)
+	envs, err := a.addInherited(req, target)
+	if err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
 	var names []string
 	for _, l := range encFile.Vars() {
 		names = append(names, l.Key)
+	}
+	for _, e := range envs {
+		for _, l := range e.File.Vars() {
+			if !slices.Contains(names, l.Key) {
+				names = append(names, l.Key)
+			}
+		}
 	}
 	if req.SystemVars = request.SystemVarNames(names); len(req.SystemVars) > 0 {
 		fmt.Fprintf(stderr, "EnvGuard: %s troca %s do terminal; o comando vai usar o valor do arquivo.\n", filepath.Base(target.Path), strings.Join(req.SystemVars, ", "))
@@ -1038,7 +1051,13 @@ func (a *App) cmdRun(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	releaser := withNotice(a.runReleaser(dev.Config), a.approvalNotice(dev.Config, req))
+	base := a.runReleaser(dev.Config)
+	if len(req.InheritNew) > 0 {
+		// The first use after the inheritance changed: never the click alone
+		// of the window without reauthentication (doc 06 §54, R57).
+		base = a.releaser(dev.Config)
+	}
+	releaser := withNotice(base, a.approvalNotice(dev.Config, req))
 
 	grant, err := releaser.Release(ctx, req)
 	if err != nil {
@@ -1111,6 +1130,20 @@ func (a *App) cmdRun(args []string) int {
 		fmt.Fprintln(stderr, "erro: "+sshNotEnv)
 		return 1
 	}
+
+	inh, err := openInherited(envs, id)
+	if err != nil {
+		var de *release.DenyError
+		if errors.As(err, &de) {
+			_ = auditLog.Append("denied", req.ID, map[string]any{"reason": de.Reason})
+			fmt.Fprintln(stderr, deniedLine(de.Reason))
+			return 3
+		}
+		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	kvs = append(kvs, inheritedOnly(kvs, inh)...)
 
 	env := runner.MergeEnv(os.Environ(), kvs)
 	if err := auditLog.Append("executed", req.ID, map[string]any{"argv": argv, "replaces_process": runner.ReplacesProcess}); err != nil {

@@ -139,7 +139,7 @@ func TestResolveAndClean(t *testing.T) {
 	if got := CleanName("  Lo\nja\x00 "); got != "Loja" {
 		t.Fatalf("CleanName = %q", got)
 	}
-	if _, err := Parse([]byte(`{"versao":2}`)); err == nil {
+	if _, err := Parse([]byte(`{"versao":3}`)); err == nil {
 		t.Fatal("versão nova aceita")
 	}
 	r2, err := Parse([]byte(`{"versao":1,"projetos":{"x":{"nome":"a","entrada":"local/a"}},"maquinas":{"k":null}}`))

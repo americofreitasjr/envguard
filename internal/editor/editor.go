@@ -100,6 +100,13 @@ type Session struct {
 	// Export, when set, starts a separate export request for this file (doc 01
 	// §10.8). It must return at once: the approval opens in a new window.
 	Export func() error
+	// Inherited are the variables that come from other projects, read only
+	// (doc 06 §54): shown after the file's own, never written by a save. All
+	// of them are here, also the ones the file has with the same name: the
+	// page shows them again when the file's one is removed. InheritNote says
+	// why they could not be opened.
+	Inherited   []Inherited
+	InheritNote string
 	// Deadline, when set, learns when the editor closes by itself: when it
 	// opens and at each "Mais 10 minutos" (doc 06 §29.8). The home uses it
 	// for its notice of the open operation.
@@ -113,6 +120,15 @@ type Session struct {
 	extended int       // how many times "Mais 10 minutos" was used
 	once     sync.Once
 	done     chan error
+}
+
+// Inherited is one variable of another project.
+type Inherited struct {
+	Key, Value string
+	From       string // "comuns · dev"
+	// Open asks to edit it where it is: a separate request, approved in
+	// another window. It must return at once.
+	Open func() error
 }
 
 //go:embed editor.html
@@ -166,7 +182,11 @@ type pageData struct {
 	Error     string
 	Info      string
 	CanExport bool
-	Script    template.JS
+	// Inherited is indexed by its place in Session.Inherited, never by what
+	// the page sends.
+	Inherited   []Inherited
+	InheritNote string
+	Script      template.JS
 }
 
 func randomHex(n int) (string, error) {
@@ -297,6 +317,23 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		}
 		s.renderInfo(w, base, "A aprovação para baixar a cópia abriu numa nova janela. Aprovar a edição não aprova a cópia: ela pede autenticação de novo.")
 	}))
+	// Editar em… (doc 06 §54): opens the origin's own request in another
+	// window. The answer is JSON: the page keeps what was typed here.
+	mount("/origem", guard(func(w http.ResponseWriter, r *http.Request) {
+		if !s.checkPost(w, r) {
+			return
+		}
+		n, err := strconv.Atoi(r.PostFormValue("n"))
+		if err != nil || n < 0 || n >= len(s.Inherited) || s.Inherited[n].Open == nil || r.Header.Get("X-EnvGuard") != "fetch" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if err := s.Inherited[n].Open(); err != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"erro": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"mensagem": "A aprovação para editar " + s.Inherited[n].From + " abriu numa nova janela. Aqui, o valor novo aparece quando você abrir o editor de novo."})
+	}))
 	mount("/save", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
 			return
@@ -357,6 +394,16 @@ func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, s
 		data.Left = max(int(time.Until(s.deadline).Seconds()), 0)
 	}
 	data.More = MaxExtensions - s.extended
+	data.Inherited, data.InheritNote = s.Inherited, s.InheritNote
+	own := map[string]bool{}
+	for _, l := range s.File.Vars() {
+		own[l.Key] = true
+	}
+	for _, h := range s.Inherited {
+		if !own[h.Key] {
+			data.Count++
+		}
+	}
 	for i, l := range s.File.Vars() {
 		data.Rows = append(data.Rows, row{Index: i, Key: l.Key, Value: s.Values[l.Key], Target: s.Key != "" && l.Key == s.Key && errMsg == "" && info == ""})
 	}

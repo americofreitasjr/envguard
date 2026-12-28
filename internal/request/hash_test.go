@@ -200,7 +200,11 @@ func TestHashCoversEveryFileRefField(t *testing.T) {
 		}
 		r := fixedRequest()
 		h := r.Hash()
-		reflect.ValueOf(&r.Files[1]).Elem().Field(i).SetString("mudou-" + f.Name)
+		if v := reflect.ValueOf(&r.Files[1]).Elem().Field(i); v.Kind() == reflect.Bool {
+			v.SetBool(!v.Bool())
+		} else {
+			v.SetString("mudou-" + f.Name)
+		}
 		if r.Hash() == h {
 			t.Errorf("FileRef.%s alterado não muda o hash", f.Name)
 		}
