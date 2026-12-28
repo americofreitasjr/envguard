@@ -2,6 +2,18 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.6.1 — 28/12/2026
+
+### O que mudou
+
+#### Correções
+* **No Windows, escolher um arquivo fechava o EnvGuard.** Acontecia em **Conferir a chave** e podia acontecer em **Enviar arquivos**, tanto ao escolher quanto ao cancelar. Agora a janela continua aberta (doc 06 §56.1).
+
+#### Atenção ao atualizar
+* Se o EnvGuard fechou ao conferir a chave de recuperação, nada foi perdido: atualize e confira de novo.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.0...v0.6.1
+
 ## v0.6.0 — 28/12/2026
 
 ### O que mudou
