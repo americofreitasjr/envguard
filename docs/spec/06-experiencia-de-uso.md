@@ -3083,7 +3083,7 @@ Aprovado e implementado em 28/12/2026. No teste da v0.7.0-rc.1, o autor viu que 
 **Segredos** tem três abas.
 
 1. **Projetos.** Lista com o que cada um tem ("2 arquivos · 1 chave SSH", "nada anexado"). O botão é **Novo projeto**: nome e, se quiser, a pasta. Projeto sem pasta ou sem arquivo não é aviso.
-2. **Arquivos.** Todos os arquivos, com o nome do projeto ou "sem projeto". Os sem projeto têm caixa: marcar vários e **Anexar a um projeto**, escolhido uma vez para todos (um que existe ou um novo, pelo nome). O botão é **Enviar arquivos**; **Proteger uma pasta** (antes, Proteger um projeto) fica em Mais ações.
+2. **Arquivos.** Todos os arquivos, com o nome do projeto ou "sem projeto". Os sem projeto têm caixa: marcar vários e **Anexar a um projeto**, escolhido uma vez para todos (um que existe ou um novo, pelo nome). O botão é **Enviar arquivos**; **Proteger uma pasta** (antes, Proteger um projeto) fica ao lado.
 3. **Chaves SSH.** Como no §41, mais "Nos projetos: …".
 
 **Enviar arquivos** confere só o ambiente de cada um. No fim: **Escolher depois**, **Enviar mais** ou **Colocar num projeto**. Enviado pela página de um projeto, já vai para ele.
