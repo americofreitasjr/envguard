@@ -2887,3 +2887,31 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 **Teste:** T326.
 
 **Decisões do autor (28/12/2026):** **126**, sem a troca em três passos nem o valor "aguardando" da primeira proposta. **127**, só letras e números, 32 caracteres, sem opções.
+
+## 56. Chave de recuperação: escolher onde guardar e conferir (issue #50)
+
+> Status: **proposta de 28/12/2026**, a partir de um achado e de uma ideia do autor. Figma: página "#50 · Chave de recuperação: onde guardar e conferir".
+
+**O problema.** O Início mostra "Chave de recuperação fora deste computador" quando o arquivo não está em Downloads nem na pasta pessoal. Ele não sabe se há uma cópia: mover o arquivo para Documentos, ou apagá-lo sem copiar, dá o mesmo verde. Com a versão de teste ao lado, os dois arquivos têm nomes quase iguais, e a pessoa pode apagar a chave errada.
+
+**Como fica.**
+1. **Onde guardar.** Ao criar a chave (na configuração, em **Criar outra** e em **Mudar de lugar**), a pessoa escolhe: os pendrives ligados, as pastas do Google Drive e do OneDrive que existirem, ou **Outra pasta…**, com o seletor de sempre. Só aparece o que o computador tem. Com pendrive, ele vem escolhido.
+2. **Nome do arquivo:** `recuperacao-envguard-<computador>-<lado>.txt`; na versão de teste, `recuperacao-envguard-rc-…`. Nunca grava por cima de outro.
+3. **Leitura de volta.** O EnvGuard grava, lê o arquivo de novo e confere a chave antes de dizer que guardou. Num pendrive, pede para tirá-lo.
+4. **Conferir a chave.** A pessoa escolhe o arquivo ou cola a chave, e o EnvGuard diz se é a desta instalação. Se for outra, avisa para não apagar: ela pode abrir outro cofre.
+5. **O Início tem três estados:** *confira a chave* (nunca conferida e não encontrada), *ao alcance deste computador* (o arquivo abre agora, com o caminho e **Mudar de lugar**) e *guardada* (conferida, com a data, e não encontrada aqui).
+6. **Onde procura:** o lugar escolhido, Downloads, a pasta pessoal, Documentos, Área de Trabalho e a primeira camada das pastas do Google Drive e do OneDrive. Só arquivos com nome de chave do EnvGuard.
+
+**Pasta sincronizada.** Ela tem cópia fora, mas também abre neste computador, e um programa daqui pode ler a chave. Por isso, continua em amarelo enquanto o arquivo abrir. Uma pasta que fica trancada, como o Cofre Pessoal do OneDrive, passa a verde quando tranca. Apagar um arquivo de pasta sincronizada avisa que ele sai também da nuvem.
+
+**Segurança.** A chave colada ou escolhida só é comparada, na memória, e apagada em seguida; não vai para a auditoria, mensagens ou arquivos temporários. O computador guarda só a data da conferência e o lugar. Conferir não pede aprovação, porque não revela nem libera nada. Risco novo proposto: **R58**, chave de recuperação perdida ou deixada ao alcance de programas; residual: a pessoa pode apagar a cópia depois de conferir.
+
+**Quem já usa.** Na primeira abertura, o item volta a pedir a conferência, uma vez.
+
+**No WSL.** As pastas do Windows aparecem no seletor; um pendrive só aparece se estiver montado no WSL.
+
+**Testes propostos:** T327 (lugares oferecidos conforme o que existe), T328 (nome por instalação, sem gravar por cima, leitura de volta), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação).
+
+**Decisões para o autor:**
+- **128. Pasta sincronizada fica em amarelo enquanto abrir.** Recomendado: **sim**.
+- **129. Pedir a conferência uma vez a quem já usa.** Recomendado: **sim**; hoje o verde não prova nada.
