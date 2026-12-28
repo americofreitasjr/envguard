@@ -2947,25 +2947,29 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 2. **O roteiro.** Uma linha por chave, com a antiga e a nova lado a lado. O mesmo valor em vários lugares é uma linha só; a herdada aparece na origem.
    - **O EnvGuard já gerou a nova:** senhas e segredos que a própria pessoa define.
    - **Crie a nova no serviço:** chaves que só o serviço emite (Stripe, AWS, GitHub…). Um campo recebe a nova. Pares, como os da AWS, trocam juntos.
-   - **Não precisa:** endereço sem senha, porta, nome. Uma linha muda de grupo pelo menu **⋯**.
+   - **Não precisa:** endereço sem senha, porta, nome. Toda linha aceita gerar (dado) ou colar (lápis), qualquer que seja o grupo; o menu **⋯** marca **Não precisa**.
 3. **Troquei lá.** A pessoa troca no serviço e confirma. Só então a nova vale, em todos os ambientes da linha. **Voltar à antiga** desfaz, até encerrar.
 4. **Fim.** Lembra o que não fica nos projetos: computadores com acesso, chave de recuperação e chaves SSH.
 
 **Formato da nova.** O tamanho e os caracteres da antiga (por exemplo, 64 letras de a–f e números). Se a antiga for curta, 32 letras e números. Em endereço, só a senha muda. Sorteio sem vício, como no §55.
 
-**Reconhecer o tipo.** Pelo começo do valor (`sk_live_`, `AKIA`, `ghp_`…) e pelo nome, só na memória, sem rede. Na dúvida, a chave fica no grupo do serviço: gerar uma que o serviço não aceita para o projeto.
+**Reconhecer o tipo.** Pelo começo do valor (`sk_live_`, `AKIA`, `ghp_`…) e pelo nome, só na memória, sem rede. O grupo é só uma sugestão, e um erro não pode causar estrago (pergunta do autor):
+- **Chave do serviço que recebeu uma gerada:** o lápis permite colar a certa por cima. Nada mudou no projeto antes de **Troquei lá**; depois, **Voltar à antiga** desfaz.
+- **Senha da pessoa no grupo do serviço:** o dado gera ali mesmo.
+- **Segredo em "Não precisa":** é o erro pior, porque a chave vazada continuaria valendo. Só vai para lá o que é reconhecido com certeza: porta, número pequeno, sim ou não, endereço sem senha nem parâmetro secreto, nomes conhecidos. Cada um mostra o valor e o motivo, e o roteiro só encerra depois de a pessoa conferir essa lista. **Trocar também** traz de volta.
+- **Na dúvida**, a chave fica no grupo do serviço, sem valor gerado.
 
 **Parar e continuar.** A nova é gravada cifrada no cofre **antes** de aparecer. Sem isso, fechar o EnvGuard depois de trocar no serviço perderia a senha. O arquivo do roteiro usa as mesmas chaves dos projetos e é apagado ao encerrar; o histórico do repositório continua com a versão cifrada. Ele não termina em `.enc`, para as versões anteriores não o tomarem por um projeto.
 
 **Segurança.**
 - O pedido entrega todos os segredos de uma vez, como baixar uma cópia (§10.8 do doc 01): pede sempre a autenticação completa, também para continuar.
-- A página traz só os 4 últimos caracteres. O valor inteiro vem ao clicar em ver ou copiar, um por vez. Valor curto não mostra nenhum caractere.
+- A página traz só os 4 últimos caracteres, menos em "Não precisa", que mostra o valor para a pessoa conferir. O valor inteiro vem ao clicar em ver ou copiar, um por vez. Valor curto não mostra nenhum caractere.
 - A auditoria guarda nomes e horas, nunca valores.
 - Risco novo proposto: **R59**, roteiro aberto num computador invadido entrega as chaves antigas e as novas. Residual: o EnvGuard não sabe se o computador está limpo; a pessoa é avisada.
 
 **O que não faz.** Não entra nos serviços nem apaga a chave antiga lá. A rotação automática continua fora do escopo (doc 00).
 
-**Testes propostos:** T336 (a mesma chave vira uma linha; herdada só na origem), T337 (tipo e formato da nova, valor curto, endereço), T338 (nada muda nos projetos antes de Troquei lá; todos mudam juntos ou nenhum), T339 (fechar no meio não perde a nova), T340 (página, auditoria e saída sem valores; ver e copiar exigem o roteiro aprovado), T341 (Voltar à antiga e encerrar), T342 (versões anteriores ignoram o arquivo do roteiro).
+**Testes propostos:** T336 (a mesma chave vira uma linha; herdada só na origem), T337 (tipo e formato da nova, valor curto, endereço; na dúvida, nem gera nem dispensa; não encerra sem conferir os dispensados), T338 (nada muda nos projetos antes de Troquei lá; todos mudam juntos ou nenhum), T339 (fechar no meio não perde a nova), T340 (página, auditoria e saída sem valores; ver e copiar exigem o roteiro aprovado), T341 (Voltar à antiga e encerrar), T342 (versões anteriores ignoram o arquivo do roteiro).
 
 **Decisões para o autor:**
 - **131. A nova só vale depois de Troquei lá, uma chave por vez.** Recomendado: **sim**. Revê a decisão 126 só neste roteiro.
