@@ -2,6 +2,22 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.6.0-rc.1 — 28/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Projetos em lista.** Uma linha por projeto, com o estado em uma frase e, quando algo depende de você, o botão que resolve: por exemplo, um `.env` sem proteção na pasta (doc 06 §53).
+* **Uma página para cada projeto.** O comando pronto para copiar e os ambientes ficam à vista. As ações raras ficam em **Mais ações** e no menu **⋯** de cada ambiente.
+* **Palavras mais claras.** "Tag" virou "ambiente", "A organizar" virou "arquivos sem projeto" e "Exportar" virou "Baixar uma cópia". O nome da ação diz o que ela afeta, como **Excluir o projeto do cofre**.
+* **Procurar projetos** fica dentro de **Proteger um projeto**, para quando você não lembra onde está o `.env`.
+
+#### Atenção ao atualizar
+* Versão de teste. Para testar, prefira a instalação de teste.
+* Os comandos não mudaram: `envguard run dev -- npm start` continua igual, e nada muda no cofre.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.5.0...v0.6.0-rc.1
+
 ## v0.5.0 — 27/12/2026
 
 ### O que mudou
