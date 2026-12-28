@@ -88,6 +88,7 @@ func TestRecoveryCreateAndInitIncludesIt(t *testing.T) {
 	app, out, _ := newTestApp(t, tmp)
 	chdirTemp(t, tmp)
 	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	approveAll(app)
 	recFile := filepath.Join(tmp, "recovery.txt")
 	mustRun(t, app, 0, "recovery", "create", "--out", recFile)
 	if runtime.GOOS != "windows" {

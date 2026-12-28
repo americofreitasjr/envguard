@@ -52,7 +52,7 @@ var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	// cmd is this installation's command (envguard or envguard-rc, §23).
 	"cmd":    instance.Command,
 	"sshRow": sshRow,
-}).Parse(pageHTML + logpage.Fragments + sshHTML + rotateHTML))
+}).Parse(pageHTML + logpage.Fragments + sshHTML + rotateHTML + conferHTML))
 
 // Status is the device state shown on the page. It never carries secrets.
 type Status struct {
@@ -69,6 +69,7 @@ type Status struct {
 	Emails            []string
 	Window            string // e.g. "a cada solicitação", "15 min"
 	DeviceRecipient   string
+	RecoveryUnknown   bool // nobody confirmed RecoveryRecipient (doc 06 §58)
 	RecoveryRecipient string
 	DevicePath        string
 	RecoveryFile      string // the recovery key file within reach of this computer, if found
@@ -231,7 +232,11 @@ type VaultView struct {
 	NoAccess             int    // vault files this device cannot read
 	Readable             int    // vault files this device can read
 	Computers            []Computer
-	Error                string
+	// Strangers get nothing encrypted until the person decides; Checked, the
+	// person already said once who has access; OnWindows, it is decided there.
+	Strangers          []Stranger
+	Checked, OnWindows bool
+	Error              string
 	// Sending: the git queue is sending the vault (from the fetch to the
 	// push, or a commit waits); Checking: commits not sent, and the last
 	// round was a moment ago, so the next one tells (doc 06 §32.2).
@@ -243,6 +248,14 @@ type Computer struct {
 	Key, Short, Name string
 	Files, Total     int // vault files it opens, of all
 	This             bool
+	Unknown          bool // nobody approved it here (doc 06 §58)
+}
+
+// Stranger is a key in the vault that the person did not approve here.
+type Stranger struct {
+	Key, Short, Name string
+	Files            []string
+	Recovery         bool
 }
 
 // VaultRow is one folder of the vault, or a project file still outside it.
@@ -482,6 +495,7 @@ type Server struct {
 	VaultCheckKey  func(pub string) error                            // validates a public key before VaultGrant
 	VaultGrant     func(w *Window, pub, name string) (string, error) // recipients add --cofre, with approval
 	VaultRevoke    func(w *Window, pub string) (string, error)       // recipients remove --cofre, with approval
+	VaultConfer    func(w *Window, keys []string) (string, error)    // keys the person recognizes, with approval
 	VaultRemove    func(w *Window, entry string) (string, error)     // a project out of the vault, with approval
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
@@ -558,7 +572,7 @@ type Server struct {
 }
 
 // homePages are the pages of the home (GET).
-var homePages = []string{"", "/projetos", rotatePage, "/ssh", "/cofre", "/auditoria", "/configuracao", "/desinstalar"}
+var homePages = []string{"", "/projetos", rotatePage, "/ssh", "/cofre", conferPage, "/auditoria", "/configuracao", "/desinstalar"}
 
 // uninstallForm is what was typed in "Remover tudo", kept after an error.
 type uninstallForm struct {
@@ -992,7 +1006,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.VaultCheckKey(pub); err != nil {
 			return "", err
 		}
-		if c := s.computer(pub); c != nil && c.Total > 0 && c.Files == c.Total {
+		if c := s.computer(pub); c != nil && c.Total > 0 && c.Files == c.Total && !c.Unknown {
 			who := "esse computador"
 			if c.Name != "" {
 				who = c.Name
@@ -1014,14 +1028,15 @@ func (s *Server) Run(ctx context.Context) error {
 		if st.DeviceRecipient == pub {
 			return "", fmt.Errorf("este computador não pode tirar o próprio acesso por aqui; use Desinstalar em Configuração")
 		}
-		if st.RecoveryRecipient != "" && pub == st.RecoveryRecipient {
+		if st.RecoveryRecipient != "" && pub == st.RecoveryRecipient && !st.RecoveryUnknown {
 			return "", fmt.Errorf("essa é a chave de recuperação, não um computador. Para trocá-la, use Criar outra em Configuração → Recuperação")
 		}
-		if s.Vault != nil && s.computer(pub) == nil {
+		if s.Vault != nil && s.computer(pub) == nil && !st.RecoveryUnknown {
 			return "", fmt.Errorf("essa chave não tem acesso ao cofre")
 		}
 		return s.lend(r.Context(), w, base, "/cofre", "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos do cofre são cifrados de novo sem essa chave. Troque também as senhas e chaves na origem: o computador ainda tem as versões antigas.", opKind{what: "tirar o acesso de um computador"}, func(win *Window) (string, error) { return s.VaultRevoke(win, pub) })
 	}))
+	s.conferRoutes(mux, host, base)
 	mux.HandleFunc(base+"/cofre/remover", s.actionW(host, base, "/projetos", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultRemove == nil {
 			return "", errNotFound
@@ -2283,6 +2298,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				d.Pending++
 			}
 		}
+	case conferPage:
+		d.Page, d.Title = "conferir", "Quem tem acesso ao cofre"
+		if s.Vault != nil {
+			d.Vault = s.Vault(nil, nil)
+		}
 	case rotatePage:
 		s.fillRotate(&d, st)
 	case sshPage:
@@ -2597,7 +2617,21 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 		return []checkItem{{Bad: true, Title: "Configure este computador", Text: text}}
 	}
 	add(checkItem{Done: true, Title: "Computador configurado", Text: "Aprovação por " + st.Method + "."})
+	if v != nil && len(v.Strangers) > 0 {
+		if v.Checked {
+			it := checkItem{Bad: true, Title: "Uma chave que você não aprovou apareceu no cofre", Text: "Nada é cifrado para ela até você decidir.",
+				Link: base + conferPage, Label: "Ver e resolver"}
+			if n := len(v.Strangers); n > 1 {
+				it.Title, it.Text = fmt.Sprintf("%d chaves que você não aprovou apareceram no cofre", n), "Nada é cifrado para elas até você decidir."
+			}
+			add(it)
+		} else {
+			add(checkItem{Title: "Confira quem tem acesso ao cofre", Text: "Uma vez só: diga quais chaves são suas. Até lá, editar e proteger ficam parados.",
+				Link: base + conferPage, Label: "Conferir"})
+		}
+	}
 	switch {
+	case st.RecoveryUnknown: // in the list above
 	case st.RecoveryRecipient == "" && st.RecoveryOnWindows:
 	case st.RecoveryRecipient == "":
 		add(checkItem{Title: "Crie a chave de recuperação", Text: "Sem ela, perder este computador é perder os segredos.",

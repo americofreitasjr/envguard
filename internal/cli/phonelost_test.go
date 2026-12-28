@@ -48,7 +48,7 @@ func newLostRig(t *testing.T) *lostRig {
 	app := r.win
 	app.PhoneHTTP, app.PhonePage, app.PhonePoll = r.relay.Client(), "-", 10*time.Millisecond
 	file := filepath.Join(t.TempDir(), "recuperacao-envguard.txt")
-	pub, err := app.writeRecovery(r.device(app), file)
+	pub, err := app.approvedRecovery(r.device(app), file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +568,7 @@ func TestRegistryMoveTampered(t *testing.T) {
 // recovery key; it used to be refused as if that key were a computer's.
 func TestIncludeRecoveryInVault(t *testing.T) {
 	r := newAnnexRig(t)
-	pub, err := r.win.writeRecovery(r.device(r.win), filepath.Join(t.TempDir(), "recuperacao-envguard.txt"))
+	pub, err := r.win.approvedRecovery(r.device(r.win), filepath.Join(t.TempDir(), "recuperacao-envguard.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

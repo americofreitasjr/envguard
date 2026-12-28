@@ -120,6 +120,7 @@ func openTestHomeWith(t *testing.T, n int, remote, local bool, block ...string) 
 	}
 	dev := mustDevice(t, app)
 	dev.Config.RecoveryRecipient = rec.Recipient().String()
+	dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient
 	if err := keystore.Update(app.DevicePath, dev); err != nil {
 		t.Fatal(err)
 	}

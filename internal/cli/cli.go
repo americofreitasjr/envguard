@@ -720,9 +720,9 @@ func (a *App) cmdInit(args []string) int {
 		base = a.besides(dev, base)
 	}
 	recipStrs := dedupeStrings(append(base, recipients...))
-	ageRecips, err := envfile.ParseRecipients(recipStrs)
+	ageRecips, err := a.recipientsOf(dev, recipStrs, recipients...)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro nos recipients: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
 	plain.Recipients = append([]string(nil), recipStrs...)
@@ -880,9 +880,9 @@ func (a *App) cmdEncrypt(args []string) int {
 		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", arquivo, err)
 		return 1
 	}
-	ageRecips, err := envfile.ParseRecipients(enc.Recipients)
+	ageRecips, err := a.recipientsOf(dev, enc.Recipients)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro nos recipients do arquivo existente: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %s: %v\n", a.labelOf(target), err)
 		return 1
 	}
 	added, replaced, err := enc.MergePlain(plain, ageRecips)
@@ -1895,7 +1895,7 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"rotate": "trocar todas as chaves", "edit": "editar", "export": "baixar uma cópia", "export_all": "baixar uma cópia", "delete": "excluir",
 		"config": "mudar a configuração", "recipients-add": "dar acesso a outro computador",
 		"recipients-remove": "tirar o acesso de um computador", "recipients-recover": "abrir o cofre com a chave de recuperação",
-		"recovery-new": "trocar a chave de recuperação", "vault-remove": "excluir um projeto do cofre",
+		"recovery-new": "trocar a chave de recuperação", "access-check": "conferir quem tem acesso", "vault-remove": "excluir um projeto do cofre",
 		"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
 		"phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL",

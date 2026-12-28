@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -117,19 +118,28 @@ func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 	}
 
 	recovery := ""
-	if dev != nil {
+	if dev != nil && approvedKey(dev, dev.Config.RecoveryRecipient) {
 		recovery = dev.Config.RecoveryRecipient
 	}
-	// A computer that has not received access yet does not know the
-	// recovery key: the one the vault records counts when it opens every
-	// file, as in adoptVaultRecovery (B4 do manual, regressão do A3).
-	// Not when this computer's own recovery key opens the files: the
-	// repository's computadores.json is not signed (see revoke).
+	// A computer that does not open any file yet does not know the recovery
+	// key: the one the vault records counts when it opens every file (B4 do
+	// manual, regressão do A3). After that, only the approved one is left out
+	// of the list: computadores.json is not signed (doc 06 §58).
 	vr := vaultRecovery(repo.Dir)
-	if vr == "" || vr == recovery || !opensAll(repo, vr) || (recovery != "" && opensAll(repo, recovery)) {
+	if vr == "" || vr == recovery || v.Readable > 0 || !opensAll(repo, vr) {
 		vr = ""
 	}
 	v.Computers = computers(repo, st.Files, self, recovery, vr)
+	if dev != nil {
+		for _, x := range a.strangers(dev) {
+			v.Strangers = append(v.Strangers, homepage.Stranger{Key: x.Key, Short: shortKey(x.Key), Name: x.Name, Files: x.Files, Recovery: x.Recovery})
+		}
+		v.Checked, v.OnWindows = dev.DoorsSeen, dev.Annex != nil
+		for i := range v.Computers {
+			c := &v.Computers[i]
+			c.Unknown = slices.ContainsFunc(v.Strangers, func(x homepage.Stranger) bool { return x.Key == c.Key })
+		}
+	}
 
 	return v
 }
@@ -522,7 +532,7 @@ func (h *homeVault) checkKey(pub string) error {
 	if dev != nil && dev.Config.RecoveryRecipient == pub {
 		return errRecoveryKey
 	}
-	if files := h.vaultFiles(); len(files) > 0 && countWith(files, pub) == len(files) {
+	if files := h.vaultFiles(); len(files) > 0 && (dev == nil || approvedKey(dev, pub)) && countWith(files, pub) == len(files) {
 		return errors.New("essa chave já tem acesso ao cofre; nada foi feito")
 	}
 	return nil
@@ -562,7 +572,7 @@ func (h *homeVault) grant(w *homepage.Window, pub, name string) (string, error) 
 		return "", err
 	}
 	return h.a.withHomeWindow(w, "Acesso dado. No outro computador, clique em Sincronizar.", "o acesso não foi dado", func(b *App) int {
-		if code := b.cmdRecipients([]string{"add", pub, "--cofre"}); code != 0 {
+		if code := b.cmdRecipients([]string{"add", "--nome=" + cleanComputerName(name), pub, "--cofre"}); code != 0 {
 			fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi dado.")
 			return code
 		}

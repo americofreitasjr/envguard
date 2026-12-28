@@ -115,6 +115,8 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-46 | Herdar variáveis de outro projeto | Projeto → Mais ações → Herdar variáveis de… | não; o primeiro uso depois da mudança, sim, completa |
 | UC-47 | Gerar um valor forte | editor, ícone de dado | a da edição |
 | UC-48 | Trocar todas as chaves | Segredos → Mais ações → Trocar todas as chaves | sim, completa, também para continuar |
+| UC-49 | Conferir quem tem acesso ao cofre, uma vez | Início ou Cofre → Conferir | sim |
+| UC-50 | Resolver uma chave que você não aprovou | Início ou Cofre → Ver e resolver | sim |
 
 ---
 
@@ -562,7 +564,7 @@ No computador que já lê o cofre: **Cofre → Dar acesso a outro computador**, 
 
 ![Dar acesso](img/83-dar-acesso.png)
 
-A aprovação mostra a **CHAVE QUE VAI RECEBER ACESSO** e destaca o final (os arquivos aparecem pelo nome do projeto, como "site-institucional · .env.enc" e "Arquivos sem projeto · dev-2.env.enc"): só autorize se acabou de colar a chave e o final é o mesmo que aparece no outro computador. Todos os arquivos do cofre, listados na página, são cifrados de novo, também para essa chave. Dar acesso recusa a chave de recuperação e uma chave que já abre todos os arquivos ("essa chave já tem acesso ao cofre"), antes de pedir aprovação.
+A aprovação mostra o nome e a chave inteira, com o começo e o fim em destaque, e quem continua com acesso: só autorize se acabou de colar a chave e o começo e o fim são os mesmos que aparecem no outro computador. Todos os arquivos do cofre, listados na página, são cifrados de novo, também para essa chave. Dar acesso recusa a chave de recuperação e uma chave que já abre todos os arquivos ("essa chave já tem acesso ao cofre"), antes de pedir aprovação.
 
 ![Aprovação de dar acesso](img/84-dar-acesso-aprovar.png)
 
@@ -586,6 +588,22 @@ Uma pasta não aparece em duas linhas, e valem as recusas do seletor (raiz, past
 *Tela ainda não refeita: a imagem abaixo é a de Escolher a pasta no Cofre, da versão anterior; hoje, depois de Usar N pastas, Projetos mostra "3 projetos agora têm pasta neste computador".*
 
 ![Pasta ligada](img/89-b-cofre-ligado.png)
+
+### Conferir quem tem acesso
+
+**UC-49 · Conferir uma vez.** Os seus segredos só são cifrados para as chaves que você aprovou neste computador. Se outros já tinham acesso, o Início pede uma conferência: **Conferir**. Marque só o que é seu, comparando o começo e o fim da chave com o que aparece no outro computador, em Configuração. O nome pode ser falso. Confirmar pede a aprovação e não muda nenhum arquivo. Até lá, editar, proteger e dar acesso ficam parados; usar os segredos continua normal.
+
+![Quem tem acesso ao cofre](img/231-conferir-acesso.png)
+
+![A aprovação de dar acesso](img/232-aprovar-acesso.png)
+
+**UC-50 · Uma chave que você não aprovou.** Se aparecer uma no cofre, o Início e o Cofre avisam, e nada é cifrado para ela. Em **Ver e resolver**:
+- **Tirar do cofre:** ela sai de todos os arquivos, com uma aprovação. O resultado lista as senhas a trocar na origem.
+- **É meu, dar acesso:** cole a chave inteira, copiada no outro computador.
+
+![Você reconhece esta chave?](img/233-reconhecer-chave.png)
+
+No WSL ligado ao Windows, isso se resolve no EnvGuard do Windows.
 
 ### Windows com WSL
 
@@ -686,9 +704,13 @@ Depois da escolha, o Cofre confirma: "Alterações daqui e do repositório priva
 
 ![Perdi meu computador](img/120-perdi-setup.png)
 
+No último passo, **Quais destes ainda são seus?** lista os computadores que abrem o cofre. Marque os que você ainda usa; os outros, como o perdido, perdem o acesso na mesma aprovação, que mostra as duas listas.
+
+![Quais destes ainda são seus?](img/234-perdi-quais-ficam.png)
+
 ![Último passo da recuperação](img/121-perdi-depois.png)
 
-Ao concluir, tudo segue **na mesma janela**: a página final vai à aprovação "Abrir o cofre neste computador com a chave de recuperação", que lista os arquivos, e, depois de aprovada, ao EnvGuard, no **Cofre**. O Cofre mostra o resultado e o próximo passo: "Seus segredos voltaram: este computador abre o cofre. Agora tire o acesso do computador perdido: em Computadores com acesso, use Tirar acesso na linha dele. Depois, troque as senhas e chaves dos projetos na origem." O resultado continua na tela enquanto o Cofre mostra "Enviando ao repositório…" e a página recarrega sozinha. Recarregar mostra o Cofre sem começar de novo. Com a chave colada, a página final diz "Recuperação: a que você colou" e o mesmo próximo passo da chave em arquivo. Se a janela fechar antes da aprovação, abrir o EnvGuard de novo (pelo atalho ou com `envguard`) retoma a recuperação.
+Ao concluir, tudo segue **na mesma janela**: a página final vai à aprovação "Abrir o cofre neste computador com a chave de recuperação", que lista os arquivos, e, depois de aprovada, ao EnvGuard, no **Cofre**. O Cofre mostra o resultado e o próximo passo: "Seus segredos voltaram: este computador abre o cofre. O computador perdido não abre mais os arquivos de agora. Troque as senhas e chaves dos projetos na origem: ele ainda tem as versões antigas." O resultado continua na tela enquanto o Cofre mostra "Enviando ao repositório…" e a página recarrega sozinha. Recarregar mostra o Cofre sem começar de novo. Com a chave colada, a página final diz "Recuperação: a que você colou" e o mesmo próximo passo da chave em arquivo. Se a janela fechar antes da aprovação, abrir o EnvGuard de novo (pelo atalho ou com `envguard`) retoma a recuperação.
 
 ![Recuperação: computador configurado](img/122-perdi-concluir.png)
 
@@ -698,7 +720,7 @@ A chave nova fica em Downloads, com o nome do computador, a data e a hora: leve 
 
 ## 14. Tirar acesso e remover do cofre
 
-**UC-23 · Tirar o acesso de um computador** (vendido ou perdido). Em **Computadores com acesso**, **Tirar acesso** abre a confirmação. A aprovação mostra a **CHAVE QUE VAI PERDER O ACESSO** e os arquivos. Os arquivos do cofre são cifrados de novo sem essa chave. O computador ainda tem as versões antigas, então troque também as senhas e chaves na origem. A chave de recuperação não sai por aqui (para trocá-la, use Configuração → Recuperação → Criar outra), e uma chave que não abre nenhum arquivo é recusada ("essa chave não tem acesso ao cofre").
+**UC-23 · Tirar o acesso de um computador** (vendido ou perdido). Em **Computadores com acesso**, **Tirar acesso** abre a confirmação. A aprovação mostra quem perde o acesso, quem continua e os arquivos. Os arquivos do cofre são cifrados de novo sem essa chave. O computador ainda tem as versões antigas, então troque também as senhas e chaves na origem. A chave de recuperação não sai por aqui (para trocá-la, use Configuração → Recuperação → Criar outra), e uma chave que não abre nenhum arquivo é recusada ("essa chave não tem acesso ao cofre").
 
 ![Tirar acesso](img/125-tirar-acesso-modal.png)
 

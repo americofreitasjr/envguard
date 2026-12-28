@@ -161,7 +161,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
 {{if .Install}}<div class="where" title="Esta instalação do EnvGuard">{{.Install}}</div>{{end}}
-{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (or (eq $.Page "ssh") (eq $.Page "trocar")))}} class="on"{{end}}>{{.Label}}{{if eq .Key "configuracao"}}{{with $.NewVersion}}<span class="nova" title="Há uma versão nova do EnvGuard" data-eg="versao-nova" data-url="{{$.Base}}/atualizacao/aviso"{{if not .Latest}} hidden{{end}}>nova</span>{{end}}{{end}}</a>{{end}}
+{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (or (eq $.Page "ssh") (eq $.Page "trocar"))) (and (eq .Key "cofre") (eq $.Page "conferir"))}} class="on"{{end}}>{{.Label}}{{if eq .Key "configuracao"}}{{with $.NewVersion}}<span class="nova" title="Há uma versão nova do EnvGuard" data-eg="versao-nova" data-url="{{$.Base}}/atualizacao/aviso"{{if not .Latest}} hidden{{end}}>nova</span>{{end}}{{end}}</a>{{end}}
 <div class="foot">{{if .InWindow}}Fechar esta janela fecha o EnvGuard{{else if .NoTerminal}}127.0.0.1 · encerra às {{.Expires}}{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal fecha o EnvGuard{{end}}{{if .Nav}}<form method="post" action="{{.Base}}/encerrar" style="margin-top:6px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Fechar o EnvGuard</button></form>{{end}}</div>
 </aside>
 <main>
@@ -191,6 +191,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 {{range .Notes}}<p class="note">{{.}}</p>{{end}}
 
+{{else if eq .Page "conferir"}}{{template "conferir-pagina" .}}
 {{else if eq .Page "trocar"}}{{template "trocar-pagina" .}}
 {{else if eq .Page "ssh"}}{{template "ssh-pagina" .}}
 {{else if eq .Page "projetos"}}
@@ -484,6 +485,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div>
 {{else if .Vault.SyncNote}}<div class="alert">{{.Vault.SyncNote}}</div>{{end}}
 
+{{if .Vault.Strangers}}<div class="state warn"><h2>{{if .Vault.Checked}}Há chaves que você não aprovou no cofre{{else}}Confira quem tem acesso ao cofre{{end}}</h2>
+<p>{{if .Vault.Checked}}Nada é cifrado para elas até você decidir.{{else}}Uma vez só: diga quais chaves são suas. Até lá, editar e proteger ficam parados; usar os segredos continua normal.{{end}}</p><a class="btn primary" href="{{.Base}}/cofre/conferir">{{if .Vault.Checked}}Ver e resolver{{else}}Conferir quem tem acesso{{end}}</a></div>{{end}}
 {{with .Changed}}<div class="alert">{{if eq (len .) 1}}Um arquivo do cofre foi alterado fora do EnvGuard{{else}}{{len .}} arquivos do cofre foram alterados fora do EnvGuard{{end}}: {{join . ", "}}. A sincronização não sobrescreve esses arquivos; confira o que mudou no repositório do cofre.</div>{{end}}
 {{if .Vault.Exists}}
 <div class="strip">
@@ -496,9 +499,9 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <table class="stack" style="margin-top:12px">
 <tbody>
 {{range $i, $c := .Vault.Computers}}<tr>
-<td><div class="name">{{if $c.Name}}{{$c.Name}}{{else}}Sem nome{{end}}{{if $c.This}} <span class="tag ok">este computador</span>{{end}}</div><div class="path">{{$c.Short}}</div></td>
+<td><div class="name">{{if $c.Name}}{{$c.Name}}{{else}}Sem nome{{end}}{{if $c.This}} <span class="tag ok">este computador</span>{{else if $c.Unknown}} <span class="tag bad">não conferido</span>{{end}}</div><div class="path">{{$c.Short}}</div></td>
 <td class="path">abre {{$c.Files}} de {{$c.Total}} {{if eq $c.Total 1}}arquivo{{else}}arquivos{{end}}</td>
-<td style="text-align:right">{{if not $c.This}}<a class="btn" href="#tirar-{{$i}}">Tirar acesso</a>{{end}}</td>
+<td style="text-align:right">{{if $c.Unknown}}<a class="btn" href="{{$.Base}}/cofre/conferir">Ver</a>{{else if not $c.This}}<a class="btn" href="#tirar-{{$i}}">Tirar acesso</a>{{end}}</td>
 </tr>{{else}}<tr><td class="empty">Nenhum arquivo no cofre ainda.</td></tr>{{end}}
 </tbody>
 </table>
@@ -514,11 +517,11 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if and .GrantKey (ne .Reopen "dar-acesso")}}<p class="note" style="margin:0">Pedido do outro lado deste computador ({{.GrantName}}). Confira o final da chave com o que aparece lá.</p>{{end}}
 <label><b>Chave do outro computador</b><input type="text" name="chave" value="{{.GrantKey}}" placeholder="age1…" style="font-family:var(--mono);margin-top:6px"></label>
 <label><b>Nome</b><input type="text" name="nome" value="{{.GrantName}}" placeholder="Notebook do trabalho" maxlength="60" style="margin-top:6px"></label>
-<p class="note" style="margin:0">A aprovação mostra o final da chave: confira com o que aparece no outro computador. Todos os arquivos do cofre são cifrados de novo, também para essa chave.</p>
+<p class="note" style="margin:0">A aprovação mostra a chave: confira o começo e o fim com o que aparece no outro computador. Todos os arquivos do cofre são cifrados de novo, também para essa chave.</p>
 <div class="actions"><a class="btn ghost" href="#">Cancelar</a><button class="btn primary" type="submit">Dar acesso</button></div></form>
 </div></div>{{end}}
 
-{{range $i, $c := .Vault.Computers}}{{if not $c.This}}<div class="modal" id="tirar-{{$i}}" role="dialog" aria-labelledby="tirar-t-{{$i}}"><div class="box">
+{{range $i, $c := .Vault.Computers}}{{if not (or $c.This $c.Unknown)}}<div class="modal" id="tirar-{{$i}}" role="dialog" aria-labelledby="tirar-t-{{$i}}"><div class="box">
 <div class="top"><div><h2 id="tirar-t-{{$i}}">Tirar o acesso de {{if $c.Name}}{{$c.Name}}{{else}}{{$c.Short}}{{end}}</h2><p>Os arquivos do cofre são cifrados de novo sem essa chave. Pede {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
 <div class="alert" style="margin:0">Se o computador foi perdido ou vendido, troque também as senhas e chaves dos projetos na origem: ele ainda tem as versões antigas dos arquivos.</div>
 <form method="post" action="{{$.Base}}/cofre/tirar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="chave" value="{{$c.Key}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Tirar acesso</button></form>

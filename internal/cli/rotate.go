@@ -111,7 +111,7 @@ func (a *App) saveRotation(dev *keystore.Device, p *rotate.Plan, to ...string) e
 	if !ok {
 		return fail
 	}
-	recips, err := envfile.ParseRecipients(append([]string{dev.Recipient()}, to...))
+	recips, err := a.recipientsOf(dev, append([]string{dev.Recipient()}, to...), to...)
 	if err != nil {
 		return fail
 	}
@@ -252,6 +252,13 @@ func (a *App) rotateFiles(ctx context.Context, files []string) (string, error) {
 	}
 	if len(paths) == 0 {
 		return "", errors.New("nenhum dos arquivos escolhidos abre neste computador")
+	}
+	// Before the values are shown: a new one never goes to a key nobody
+	// approved (doc 06 §58).
+	for _, p := range paths {
+		if err := a.checkDoors(dev, parsed[p].Recipients); err != nil {
+			return "", fmt.Errorf("%s: %w", a.pathLabel(p), err)
+		}
 	}
 	req, err := a.pageReq(request.NewBatchWith(opRotate, paths, nil, a.reqGit()))
 	if err != nil {
@@ -416,11 +423,11 @@ func (r *rotation) apply(it *rotate.Item, to, what string) error {
 		case now != it.Old && now != it.New:
 			return fmt.Errorf("%s tem outro valor em %s; nada mudou nos projetos", it.Key, name)
 		}
-		recips, err := envfile.ParseRecipients(enc.Recipients)
-		if err == nil {
-			err = enc.Set(it.Key, to, recips)
-		}
+		recips, err := r.a.recipientsOf(r.dev, enc.Recipients)
 		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err := enc.Set(it.Key, to, recips); err != nil {
 			return fmt.Errorf("não foi possível cifrar %s; nada mudou nos projetos", name)
 		}
 		list = append(list, change{p, data, enc.MarshalEnc()})

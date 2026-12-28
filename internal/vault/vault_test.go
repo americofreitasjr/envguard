@@ -460,3 +460,19 @@ func TestT166RemoteKind(t *testing.T) {
 		t.Fatal("endereço inexistente sem erro")
 	}
 }
+
+// T347: when two computers decide about the same key at once, the newest
+// decision stays, whoever joins the two versions (doc 06 §58).
+func TestT347NewestAccessNoteWins(t *testing.T) {
+	const old, late = `{"age1a":"ANA","acesso:age1x":"{\"ato\":\"entra\",\"em\":1}"}`, `{"age1a":"ANA","acesso:age1x":"{\"ato\":\"sai\",\"em\":2}"}`
+	base := []byte(`{"age1a":"ANA"}`)
+	for _, c := range [][2]string{{old, late}, {late, old}} {
+		if got := string(mergeNames(base, []byte(c[0]), []byte(c[1]))); !strings.Contains(got, "sai") || strings.Contains(got, "entra") {
+			t.Errorf("a decisão antiga venceu: %s", got)
+		}
+	}
+	// A plain name still keeps this computer's.
+	if got := string(mergeNames(base, []byte(`{"age1a":"{\"em\":1}"}`), []byte(`{"age1a":"{\"em\":2}"}`))); !strings.Contains(got, `1}`) {
+		t.Errorf("nome: %s", got)
+	}
+}

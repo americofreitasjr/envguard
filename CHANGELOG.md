@@ -8,6 +8,17 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 #### Novidades
 * **Trocar todas as chaves.** Um roteiro para depois de uma invasão, em **Segredos → Mais ações**. Ele lista todas as variáveis dos projetos, e você decide uma a uma: gerar, colar ou não trocar. A nova só vale quando você marca a caixa, e uma conferência geral fecha o roteiro. Dá para parar e continuar depois (doc 06 §57).
+* **Quem tem acesso, com a sua aprovação.** Os seus segredos só são cifrados para as chaves que você aprovou. Se aparecer outra no cofre, o Início avisa, e você decide: tirar ou reconhecer. A aprovação mostra a chave inteira, quem entra, quem sai e quem continua (doc 06 §58).
+* **Perdi meu computador** pergunta quais dos outros computadores ainda são seus. Os que você não marcar perdem o acesso na mesma aprovação.
+
+#### Correções
+* **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
+* Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.
+
+#### Atenção ao atualizar
+* **Atualize todos os seus computadores.** Os que ficarem na versão anterior continuam com a falha.
+* Se você usa mais de um computador, cada um pede uma vez para **conferir quem tem acesso**. Até lá, editar e proteger ficam parados; usar os segredos continua normal.
+* Se aparecer uma chave que você não reconhece, tire do cofre e troque na origem as senhas que a tela listar.
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 

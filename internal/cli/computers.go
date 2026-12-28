@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
@@ -151,26 +152,67 @@ func computers(repo *vault.Repo, files []string, self string, recovery ...string
 // revoke takes a computer's key out of every vault file (recipients remove
 // --cofre, approved in the home's window, doc 06 §27.3), then drops its name.
 func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
-	if dev := h.device(); dev != nil && dev.Config.RecoveryRecipient == pub {
+	dev := h.device()
+	if dev == nil {
+		return "", errors.New("este computador ainda não foi configurado")
+	}
+	if dev.Annex != nil && !approvedKey(dev, pub) {
+		return "", errors.New("resolva no EnvGuard do Windows: o que você decide lá vale aqui")
+	}
+	// Only the recovery key the person approved is protected from this: a key
+	// that the repository calls so may be anyone's (doc 06 §58).
+	reads := countWith(h.vaultFiles(), dev.Recipient()) > 0
+	if approvedKey(dev, pub) && dev.Config.RecoveryRecipient == pub || !reads && vaultRecovery(h.a.vaultDir()) == pub {
 		return "", errRecoveryKey
 	}
-	// computadores.json comes from the repository and is not signed: its
-	// recovery key counts only while this computer's own recovery key does not
-	// open the files, as in adoptVaultRecovery. Otherwise a computer with
-	// access could hide itself from Tirar acesso by writing its key there.
-	if repo := (&vault.Repo{Dir: h.a.vaultDir()}); vaultRecovery(repo.Dir) == pub && opensAll(repo, pub) && !h.ownRecoveryOpens(repo) {
-		return "", errRecoveryKey
+	var exposed []string // what the keys that leave could open
+	out := []string{pub}
+	if !approvedKey(dev, pub) {
+		for _, s := range h.a.strangers(dev) {
+			if s.Key != pub {
+				out = append(out, s.Key)
+			}
+			for _, f := range s.Files {
+				if !slices.Contains(exposed, f) {
+					exposed = append(exposed, f)
+				}
+			}
+		}
+	}
+	if countWith(h.vaultFiles(), pub) == 0 && pub == dev.Config.RecoveryRecipient {
+		// Made here before, never confirmed, and it opens nothing yet.
+		return h.a.withHomeWindow(w, "Essa chave não recebe mais nada. Crie outra em Configuração → Recuperação.", "a chave não foi tirada", func(b *App) int {
+			return b.approveAccess(dev, "recipients-remove", []string{"recipients", "remove", pub}, &request.Access{Leave: b.holders(dev, pub)}, func() error {
+				closeDoor(dev, pub, time.Now().UnixMilli())
+				dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = "", ""
+				return b.saveDoors(dev, pub)
+			})
+		})
 	}
 	if countWith(h.vaultFiles(), pub) == 0 {
 		return "", errors.New("essa chave não tem acesso ao cofre; nada foi feito")
 	}
-	return h.a.withHomeWindow(w, "Acesso tirado. Troque também as senhas e chaves na origem.", "o acesso não foi tirado", func(b *App) int {
+	ok := "Acesso tirado. Troque também as senhas e chaves na origem."
+	if len(exposed) > 0 {
+		ok = "Acesso tirado. Essa chave ainda abre as versões antigas: troque na origem as senhas de " + joinAnd(exposed) + ". Confira também quem pode escrever no repositório do cofre: foi por lá, ou por um programa deste computador, que ela entrou."
+	}
+	return h.a.withHomeWindow(w, ok, "o acesso não foi tirado", func(b *App) int {
 		if code := b.cmdRecipients([]string{"remove", pub, "--cofre"}); code != 0 {
 			fmt.Fprintln(h.a.stderr(), "EnvGuard: o acesso não foi tirado.")
 			return code
 		}
 		if dev := h.device(); dev != nil {
-			h.a.setComputerName(h.a.vaultRepo(dev), pub, "")
+			repo := h.a.vaultRepo(dev)
+			for _, k := range out {
+				if names := loadComputerNames(repo.Dir); names[k] != "" {
+					h.a.setComputerName(repo, k, "")
+				}
+			}
+			if rec := dev.Config.RecoveryRecipient; rec != "" && slices.Contains(out, rec) {
+				// It was never confirmed: this computer has no recovery key.
+				dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = "", ""
+				_ = keystore.Update(h.a.devicePath(), dev)
+			}
 		}
 		h.a.forgetWSL(pub)
 		return 0
@@ -330,6 +372,8 @@ func (a *App) adoptVaultRecovery(dev *keystore.Device) {
 	if !opensAll(repo, vr) {
 		return
 	}
+	// The list of keys of a file can be written by others too, so nothing is
+	// encrypted to vr until the person confirms it (doc 06 §58).
 	dev.Config.RecoveryRecipient = vr
 	_ = keystore.Update(a.devicePath(), dev)
 }
@@ -338,7 +382,7 @@ func (a *App) adoptVaultRecovery(dev *keystore.Device) {
 // vault has none (vaults from before v0.4.1) and the key opens every file, so
 // the other computers can take it (achado A2).
 func (a *App) publishRecovery(dev *keystore.Device) {
-	if dev == nil || dev.Config.RecoveryRecipient == "" {
+	if dev == nil || !approvedKey(dev, dev.Config.RecoveryRecipient) {
 		return
 	}
 	repo := a.vaultRepo(dev)
@@ -373,11 +417,4 @@ func opensAll(repo *vault.Repo, key string) bool {
 		}
 	}
 	return true
-}
-
-// ownRecoveryOpens tells whether this computer's own recovery key opens every
-// vault file; then the one recorded in the repository is not trusted.
-func (h *homeVault) ownRecoveryOpens(repo *vault.Repo) bool {
-	dev := h.device()
-	return dev != nil && dev.Config.RecoveryRecipient != "" && opensAll(repo, dev.Config.RecoveryRecipient)
 }

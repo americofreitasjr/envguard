@@ -196,6 +196,21 @@ type Device struct {
 	// went out. What an interruption leaves is settled at the next start.
 	Replacing string `json:"replacing,omitempty"`
 	Replaced  string `json:"replaced,omitempty"`
+	// Doors are the other keys the person approved to open the vault, and
+	// those they closed (doc 06 §58, R60). Nothing is encrypted to a key that
+	// is not here. DoorsSeen: the person already checked who has access.
+	Doors     []Door `json:"acessos,omitempty"`
+	DoorsSeen bool   `json:"acessos_conferidos,omitempty"`
+}
+
+// Door is a key of another computer, or a recovery key.
+type Door struct {
+	Key string `json:"chave"`
+	// Signer is the public signing key (base64) of that computer, when known:
+	// what it signs about other doors is believed.
+	Signer string `json:"assina,omitempty"`
+	At     int64  `json:"em"` // Unix milliseconds of the last change
+	Closed bool   `json:"fechada,omitempty"`
 }
 
 // Renew is a copy of d with a new age key.

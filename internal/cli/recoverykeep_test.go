@@ -42,6 +42,7 @@ func keepWorld(t *testing.T) (*keptWorld, *bool) {
 	}
 	app, stdout, stderr := newTestApp(t, t.TempDir())
 	mustRun(t, app, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
+	approveAll(app)
 	w.app, w.out = app, func() string { return stdout.String() + stderr.String() }
 	return w, &on
 }

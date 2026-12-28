@@ -428,6 +428,18 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T340 | Só o clique não abre o roteiro; página, auditoria e arquivo sem valores à vista; roteiro alterado por outro programa é recusado | implementado (28/12/2026) |
 | T341 | Concluir exige todas as caixas e a geral, também no servidor; Voltar à antiga; Encerrar lista o que falta; a janela oferece Continuar e Descartar | implementado (28/12/2026) |
 | T342 | Nada do roteiro vai ao cofre nem ao repositório | implementado (28/12/2026) |
+| T343 | Uma chave escrita na lista por fora não recebe nada em editar, juntar, dar e tirar acesso, criar outra chave, trocar as chaves, desinstalar e WSL; nada pede aprovação nem muda; usar os segredos continua (doc 06 §58, R60) | implementado (28/12/2026) |
+| T344 | No código, só `doors.go` transforma uma lista de chaves em arquivo cifrado | implementado (28/12/2026) |
+| T345 | Conferir: a aprovação mostra as chaves marcadas, nenhum arquivo muda, o resto espera; negar não aprova | implementado (28/12/2026) |
+| T346 | Tirar uma chave não aprovada tira todas, diz o que trocar, e ela não volta sem aviso | implementado (28/12/2026) |
+| T347 | Notas assinadas: recusa assinante não aprovado, assinatura errada, nota antiga, do futuro ou de quem saiu; aceita a troca de chave do outro computador | implementado (28/12/2026) |
+| T348 | Perdi meu computador: ficam só os marcados, e a aprovação mostra as duas listas | implementado (28/12/2026) |
+| T349 | O WSL ligado usa a lista do Windows e não decide sozinho | implementado (28/12/2026) |
+| T350 | Criar a chave de recuperação pede aprovação; a criada antes, sem ela, espera a conferência | implementado (28/12/2026) |
+| T351 | Perdi o celular deixa a chave não aprovada de fora e diz isso na página | implementado (28/12/2026) |
+| T352 | As notas são texto no `computadores.json`, e nenhuma chave secreta vai junto | implementado (28/12/2026) |
+| T353 | Páginas de conferir e de reconhecer: nada marcado, chave inteira só para comparar, colar exige a chave inteira | implementado (28/12/2026) |
+| T354 | A aprovação e o celular mostram quem entra, sai e fica | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

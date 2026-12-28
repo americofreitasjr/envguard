@@ -327,6 +327,7 @@ func TestGrantRevokeRefusals(t *testing.T) {
 	other, _ := age.GenerateX25519Identity()
 	dev := app.loadDeviceQuiet()
 	dev.Config.RecoveryRecipient = rec.Recipient().String()
+	dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient
 	if err := keystore.Update(app.devicePath(), dev); err != nil {
 		t.Fatal(err)
 	}
@@ -352,11 +353,12 @@ func TestGrantRevokeRefusals(t *testing.T) {
 		t.Fatal("dar acesso falhou")
 	}
 	before := calls
+	was, _ := os.ReadFile(names)
 	if _, err := h.grant(nil, other.Recipient().String(), "notebook"); err == nil || !strings.Contains(err.Error(), "já tem acesso") {
 		t.Errorf("dar acesso de novo: %v", err)
 	}
-	if calls != before || fileExists(names) {
-		t.Errorf("gravou ou pediu aprovação: %d aprovações, nomes=%v", calls-before, fileExists(names))
+	if now, _ := os.ReadFile(names); calls != before || string(now) != string(was) {
+		t.Errorf("gravou ou pediu aprovação: %d aprovações", calls-before)
 	}
 }
 

@@ -45,6 +45,13 @@ func phoneQuestion(req *request.Request) (op, project string) {
 			return "Aceitar a nova identificação?", s.Server
 		}
 	}
+	if x := req.Access; x != nil && len(x.Add)+len(x.Leave) > 0 {
+		who := x.Add
+		if len(who) == 0 {
+			who = x.Leave
+		}
+		return strings.TrimSuffix(subject(req), ".") + "?", holderNames(who)
+	}
 	s := subject(req)
 	return strings.TrimSuffix(s, ".") + "?", ""
 }
@@ -129,7 +136,7 @@ func phoneInherits(req *request.Request) string {
 // needsPage tells whether the page of the computer has a warning the phone
 // does not show: that request is out of the happy path.
 func needsPage(req *request.Request) bool {
-	return len(req.SystemVars) > 0 || len(req.ChangedVars) > 0 || req.DefaultWas != "" || req.EncUncommitted || req.Twin != "" ||
+	return req.Access != nil || len(req.SystemVars) > 0 || len(req.ChangedVars) > 0 || req.DefaultWas != "" || req.EncUncommitted || req.Twin != "" ||
 		len(req.InheritNew) > 0 || len(req.InheritLost) > 0 || len(changedInherits(req)) > 0 ||
 		req.SSH != nil && (req.SSH.From != "" || req.SSH.NewHostKey != "")
 }

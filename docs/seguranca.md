@@ -40,7 +40,8 @@ A evolução prevista (chave em KMS/Key Vault ou em hardware) fecha X1 e X2.
 - **Use o app autenticador.** Ele fecha X5 e X7.
 - **Deixe "sem novo código por" em "a cada pedido".** Ele fecha X6.
 - **Desconfie de pedidos que você não iniciou.** A aprovação começa com "Foi você que pediu isto?" e o comando em destaque. Se não foi, negue.
-- **Dar acesso a outro computador:** confira o final da chave na aprovação. Só autorize se você acabou de colá-la.
+- **Dar acesso a outro computador:** confira o começo e o fim da chave na aprovação. Só autorize se você acabou de colá-la.
+- **Chave que você não aprovou:** os seus segredos não são cifrados para ela. Se o EnvGuard avisar de uma, tire do cofre e troque as senhas que ele listar.
 - **Chave de recuperação fora do computador**, e troque-a depois de usá-la num computador novo (a recuperação já vem com essa opção marcada).
 - **Configure fora do agente de IA:** rode `envguard` num terminal seu.
 

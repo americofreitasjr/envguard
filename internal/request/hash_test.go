@@ -132,6 +132,10 @@ func nonZero(t *testing.T, typ reflect.Type, salt string) reflect.Value {
 	case reflect.Slice:
 		v = reflect.MakeSlice(typ, 1, 1)
 		v.Index(0).Set(nonZero(t, typ.Elem(), salt))
+	case reflect.Struct:
+		for i := 0; i < typ.NumField(); i++ {
+			v.Field(i).Set(nonZero(t, typ.Field(i).Type, salt))
+		}
 	default:
 		t.Fatalf("tipo sem valor de teste: %v (acrescente em nonZero)", typ)
 	}
@@ -278,5 +282,21 @@ func TestHashCoversSSH(t *testing.T) {
 		if (&Request{SSH: s}).Hash() == base {
 			t.Errorf("campo SSH.%s não muda o hash", typ.Field(i).Name)
 		}
+	}
+}
+
+// Access (doc 06 §58): only the keys the approval lets in or keeps are
+// granted, never the ones that leave; and the audit records who.
+func TestAccessGranted(t *testing.T) {
+	var none *Access
+	if none.Granted() != nil {
+		t.Error("sem lista, alguém foi aprovado")
+	}
+	x := &Access{Add: []Holder{{"a", "k1"}}, Stay: []Holder{{"b", "k2"}}, Leave: []Holder{{"c", "k3"}}}
+	if got := strings.Join(x.Granted(), " "); got != "k1 k2" {
+		t.Errorf("aprovadas: %q", got)
+	}
+	if (&Request{}).AuditFields()["access"] != nil || (&Request{Access: x}).AuditFields()["access"] != x {
+		t.Error("a auditoria não diz quem ganhou e perdeu o acesso")
 	}
 }

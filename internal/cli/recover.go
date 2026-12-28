@@ -6,11 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 
 	"filippo.io/age"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/setup"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
@@ -50,7 +53,7 @@ func checkRecoveryFile(path string) error {
 // recoverVault gives this computer access to every vault file using the recovery
 // key, with one approval; with rotate, a new recovery key (in Downloads) replaces
 // the old one in the same re-encryption.
-func (a *App) recoverVault(identityPath string, rotate bool) int {
+func (a *App) recoverVault(identityPath string, rotate bool, mine ...string) int {
 	dev := a.loadDevice()
 	if dev == nil {
 		return 1
@@ -60,14 +63,14 @@ func (a *App) recoverVault(identityPath string, rotate bool) int {
 		return 1
 	}
 	id, _ := loadIdentityFile(identityPath)
-	return a.recoverVaultWith(dev, id.(*age.X25519Identity), rotate)
+	return a.recoverVaultWith(dev, id.(*age.X25519Identity), rotate, mine...)
 }
 
 // recoverVaultKey is recoverVault with the key pasted in "Perdi meu
 // computador" (doc 06 §33.6, R38): the key comes as bytes, in memory, in
 // this process; the caller wipes them when this returns. It never goes to
 // the output, the audit or the disk.
-func (a *App) recoverVaultKey(key []byte, rotate bool) int {
+func (a *App) recoverVaultKey(key []byte, rotate bool, mine ...string) int {
 	dev := a.loadDevice()
 	if dev == nil {
 		return 1
@@ -83,12 +86,13 @@ func (a *App) recoverVaultKey(key []byte, rotate bool) int {
 		fmt.Fprintln(a.stderr(), "erro: a chave colada não é uma chave de recuperação do EnvGuard")
 		return 1
 	}
-	return a.recoverVaultWith(dev, id, rotate)
+	return a.recoverVaultWith(dev, id, rotate, mine...)
 }
 
 // recoverVaultWith opens the vault for this computer with the recovery
-// identity id.
-func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rotate bool) int {
+// identity id. mine are the other computers the person said are still theirs;
+// the rest, as the one lost, stops opening the files (doc 06 §58).
+func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rotate bool, mine ...string) int {
 	stderr, stdout := a.stderr(), a.stdout()
 	oldRec := id.Recipient().String()
 	repo := &vault.Repo{Dir: a.vaultDir()}
@@ -121,6 +125,20 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 		newRec, newPath = pub, p
 	}
 	self := dev.Recipient()
+	acc := &request.Access{Add: []request.Holder{{Name: a.machineName(), Key: self}}, Stay: a.holders(dev, mine...)}
+	if newRec != "" {
+		acc.Add = append(acc.Add, request.Holder{Name: recoveryKeyName + " nova", Key: newRec})
+		acc.Leave = append(acc.Leave, request.Holder{Name: recoveryKeyName + " antiga", Key: oldRec})
+	} else {
+		acc.Stay = append(acc.Stay, request.Holder{Name: recoveryKeyName, Key: oldRec})
+	}
+	var lost []string
+	for _, k := range a.strangersOf(dev, files) {
+		if k != self && k != oldRec && !slices.Contains(mine, k) {
+			lost = append(lost, k)
+		}
+	}
+	acc.Leave = append(a.holders(dev, lost...), acc.Leave...)
 	fmt.Fprintln(stdout, "Abrindo o cofre para este computador com a chave de recuperação (pede aprovação).")
 	code := a.reencrypt(dev, id, "recipients-recover", []string{"recovery", "restore"}, files,
 		map[string]any{"action": "recover", "recipient": self, "new_recovery": newRec},
@@ -128,7 +146,7 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 			var out []string
 			hasSelf, hasNew := false, newRec == ""
 			for _, r := range cur {
-				if newRec != "" && r == oldRec {
+				if newRec != "" && r == oldRec || slices.Contains(lost, r) {
 					continue
 				}
 				hasSelf = hasSelf || r == self
@@ -142,7 +160,7 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 				out = append(out, newRec)
 			}
 			return out
-		})
+		}, acc)
 	if code != 0 {
 		if newPath != "" {
 			fmt.Fprintf(stderr, "aviso: o cofre não mudou e a chave antiga continua valendo; apague o arquivo não usado %s\n", newPath)
@@ -160,8 +178,24 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	if newRec == "" {
 		recoveryChecked(&dev.Config) // it just opened the vault
 	}
-	if err := keystore.Update(a.devicePath(), dev); err != nil {
-		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
+	// The person has just said who stays.
+	now := time.Now().UnixMilli()
+	for _, k := range mine {
+		openDoor(dev, k, a.signerSeen(k), now)
+	}
+	openDoor(dev, dev.Config.RecoveryRecipient, "", now)
+	changed := append([]string{dev.Config.RecoveryRecipient}, mine...)
+	for _, k := range lost {
+		closeDoor(dev, k, now)
+		changed = append(changed, k)
+	}
+	if newRec != "" {
+		closeDoor(dev, oldRec, now)
+		changed = append(changed, oldRec)
+	}
+	dev.DoorsSeen = true
+	if err := a.saveDoors(dev, changed...); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
 	if newRec != "" {
@@ -172,6 +206,14 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	if newPath != "" {
 		fmt.Fprintf(stdout, "Nova chave de recuperação em %s; a antiga deixou de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico. Copie a nova para fora deste computador e apague daqui.\n", newPath)
 	}
-	fmt.Fprintln(stdout, "Agora tire o acesso do computador perdido: EnvGuard → Cofre → Computadores com acesso → Tirar acesso. E troque as senhas e chaves dos projetos na origem.")
+	fmt.Fprintln(stdout, afterRecovery(len(lost)))
 	return 0
+}
+
+// afterRecovery says what is left to do after the vault opened here.
+func afterRecovery(lost int) string {
+	if lost == 0 {
+		return "Agora troque as senhas e chaves dos projetos na origem."
+	}
+	return "O computador perdido não abre mais os arquivos de agora. Troque as senhas e chaves dos projetos na origem: ele ainda tem as versões antigas."
 }

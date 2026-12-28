@@ -79,6 +79,36 @@ type Request struct {
 	InheritLost []string  `json:"inherit_lost,omitempty"`
 	// SSH is what an SSH request does (doc 06 §41.5).
 	SSH *SSH `json:"ssh,omitempty"`
+	// Access is who opens the files after the approval (doc 06 §58).
+	Access *Access `json:"access,omitempty"`
+}
+
+// Access says, key by key, what the request does to who opens the files: the
+// page shows all of it, and only a key that is here may receive what is
+// encrypted, besides the ones approved before.
+type Access struct {
+	Add   []Holder `json:"add,omitempty"`
+	Leave []Holder `json:"leave,omitempty"`
+	Stay  []Holder `json:"stay,omitempty"`
+}
+
+// Holder is a key and the name to show with it. The name is not proof of
+// anything: only the key is.
+type Holder struct {
+	Name string `json:"name,omitempty"`
+	Key  string `json:"key"`
+}
+
+// Granted are the keys the approval lets in or keeps.
+func (x *Access) Granted() []string {
+	if x == nil {
+		return nil
+	}
+	var out []string
+	for _, h := range append(append([]Holder(nil), x.Add...), x.Stay...) {
+		out = append(out, h.Key)
+	}
+	return out
 }
 
 // SSH are the details of a request that uses or changes an SSH key: all of it
@@ -536,6 +566,9 @@ func (r *Request) AuditFields() map[string]any {
 		"files":             r.Files,
 		"vault":             r.Vault,
 		"twin":              r.Twin,
+	}
+	if r.Access != nil {
+		f["access"] = r.Access
 	}
 	if r.ByDefault {
 		f["by_default"] = true

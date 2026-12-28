@@ -159,7 +159,7 @@ func TestT197UninstallRevokeOneRequest(t *testing.T) {
 	if v.opens(t) || v.remoteHasSelf(t) || fileExists(v.bin) {
 		t.Fatal("o acesso não saiu ou o programa ficou")
 	}
-	if names := gitT(t, v.bare, "show", vault.Branch+":"+computersFile); strings.Contains(names, v.self) {
+	if names := gitT(t, v.bare, "show", vault.Branch+":"+computersFile); strings.Contains(names, `"`+v.self+`"`) {
 		t.Fatalf("computadores.json ainda lista este computador: %s", names)
 	}
 	if ev := eventsOf(t, app, req.ID); strings.Join(ev, ",") != "requested,approved,reencrypted,uninstalled" {
@@ -432,7 +432,7 @@ func TestT197UninstallRevokeNameOnly(t *testing.T) {
 	if len(*reqs) != 1 || release.UninstallRevokeKey((*reqs)[0]) != v.self || len((*reqs)[0].Files) != 0 {
 		t.Fatalf("pedidos: %d", len(*reqs))
 	}
-	if strings.Contains(gitT(t, v.bare, "show", vault.Branch+":"+computersFile), v.self) {
+	if strings.Contains(gitT(t, v.bare, "show", vault.Branch+":"+computersFile), `"`+v.self+`"`) {
 		t.Fatal("computadores.json do repositório ainda lista este computador")
 	}
 	if fileExists(v.bin) || v.u.finished() != msgProgramRevoked {
@@ -480,7 +480,7 @@ func TestT198UninstallRevertKeepsPendingWrite(t *testing.T) {
 		t.Fatalf("erro: %v", err)
 	}
 	names := string(mustRead(t, filepath.Join(app.vaultDir(), computersFile)))
-	if !strings.Contains(names, "Desktop do escritório") || !strings.Contains(names, v.self) {
+	if !strings.Contains(names, "Desktop do escritório") || !strings.Contains(names, `"`+v.self+`"`) {
 		t.Fatalf("desfazer levou a gravação da página: %s", names)
 	}
 	if !strings.Contains(gitT(t, app.vaultDir(), "show", "HEAD:"+computersFile), "Desktop do escritório") {

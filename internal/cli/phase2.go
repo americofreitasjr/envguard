@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"filippo.io/age"
 
@@ -261,9 +262,9 @@ func (a *App) editLocked(path, origin string, byDefault bool, key string) int {
 		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Projetos → Proteger\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
-	recips, err := envfile.ParseRecipients(enc.Recipients)
+	recips, err := a.recipientsOf(dev, enc.Recipients)
 	if err != nil {
-		fmt.Fprintf(stderr, "erro nos recipients de %s: %v\n", *file, err)
+		fmt.Fprintf(stderr, "erro: %s: %v\n", a.fileLabel(target, ""), err)
 		return 1
 	}
 	id, err := dev.AgeIdentity()
@@ -600,6 +601,7 @@ func (a *App) recipientsChange(action string, args []string) int {
 	all := fset.String("all", "", "aplica a todos os .env.enc e .env.*.enc sob este diretório")
 	wholeVault := fset.Bool("cofre", false, "aplica a todos os arquivos do cofre")
 	identity := fset.String("identity", "", "arquivo de identidade age para decifrar (ex.: chave de recuperação)")
+	name := fset.String("nome", "", "nome do outro computador, para a aprovação mostrar")
 	if err := a.parseFlags(fset, args); err != nil {
 		return 2
 	}
@@ -666,12 +668,12 @@ func (a *App) recipientsChange(action string, args []string) int {
 		// Achados 77 e 78 da bateria de QA: the recovery key is not a
 		// computer, and a key that already has (or never had) access
 		// changes nothing; no approval is asked.
-		if dev.Config.RecoveryRecipient == pub {
+		if dev.Config.RecoveryRecipient == pub && (action == "add" || approvedKey(dev, pub)) {
 			fmt.Fprintf(stderr, "erro: %v\n", errRecoveryKey)
 			return 1
 		}
 		switch n := countWith(files, pub); {
-		case action == "add" && n == len(files):
+		case action == "add" && n == len(files) && approvedKey(dev, pub):
 			fmt.Fprintln(stdout, "Essa chave já tem acesso ao cofre; nada foi feito.")
 			return 0
 		case action == "remove" && n == 0:
@@ -692,31 +694,68 @@ func (a *App) recipientsChange(action string, args []string) int {
 		// bateria de QA): Argv[2] stays the key, as the page reads it.
 		argv = append(argv, thisComputerMark)
 	}
-	return a.reencrypt(dev, id, "recipients-"+action, argv, files,
+	// Taking out a key nobody approved takes them all out: nothing is
+	// encrypted again to another of them (doc 06 §58).
+	out := []string{pub}
+	acc := &request.Access{}
+	if action == "remove" {
+		if !approvedKey(dev, pub) {
+			for _, k := range a.strangersOf(dev, files) {
+				if !slices.Contains(out, k) {
+					out = append(out, k)
+				}
+			}
+		}
+		acc.Leave = a.holders(dev, out...)
+		acc.Stay = a.whoOpens(dev, files, out...)
+	} else {
+		acc.Add = []request.Holder{{Name: cleanComputerName(*name), Key: pub}}
+		acc.Stay = a.whoOpens(dev, files, pub)
+		if *identity != "" && pub == dev.Recipient() {
+			// A new computer opening the vault with the recovery key knows
+			// nobody yet: the approval shows who else stays.
+			acc.Stay = append(acc.Stay, a.holders(dev, a.strangersOf(dev, files)...)...)
+		}
+	}
+	code := a.reencrypt(dev, id, "recipients-"+action, argv, files,
 		map[string]any{"action": action, "recipient": pub},
 		func(cur []string) []string {
-			has := false
-			var out []string
-			for _, r := range cur {
-				if r == pub {
-					has = true
-					if action == "remove" {
-						continue
-					}
+			if action == "add" {
+				if slices.Contains(cur, pub) {
+					return cur
 				}
-				out = append(out, r)
+				return append(slices.Clone(cur), pub)
 			}
-			if action == "add" && !has {
-				out = append(out, pub)
-			}
-			return out
-		})
+			return slices.DeleteFunc(slices.Clone(cur), func(r string) bool { return slices.Contains(out, r) })
+		}, acc)
+	if code != 0 || pub == dev.Recipient() {
+		return code
+	}
+	now := time.Now().UnixMilli()
+	switch {
+	case action == "add":
+		openDoor(dev, pub, a.signerSeen(pub), now)
+	case *wholeVault:
+		for _, k := range out {
+			closeDoor(dev, k, now)
+		}
+	default:
+		return 0 // out of some files only: it still opens the others
+	}
+	if err := a.saveDoors(dev, out...); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // reencrypt changes the keys of files with one approval: edit gives the new key
 // list for each file (the same list means nothing to do). id decrypts; nil means
 // this computer's key. Everything is re-encrypted in memory before writing.
-func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, files []string, auditFields map[string]any, edit func([]string) []string) int {
+// acc is what the approval shows about who opens them: with the keys approved
+// before, the only ones that may be in the new lists (doc 06 §58).
+func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, files []string, auditFields map[string]any, edit func([]string) []string, acc *request.Access) int {
+	granted := acc.Granted()
 	stderr, stdout := a.stderr(), a.stdout()
 	var plans []recipientPlan
 	for _, p := range files {
@@ -731,9 +770,13 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			return 1
 		}
 		newList := edit(enc.Recipients)
-		if slices.Equal(newList, enc.Recipients) {
+		if slices.Equal(newList, enc.Recipients) && !slices.ContainsFunc(granted, func(k string) bool { return slices.Contains(newList, k) && !approvedKey(dev, k) }) {
 			fmt.Fprintf(stdout, "%s: nada a fazer\n", p)
 			continue
+		}
+		if err := a.checkDoors(dev, newList, granted...); err != nil {
+			fmt.Fprintf(stderr, "erro: %s: %v\n", a.labelOf(p), err)
+			return 1
 		}
 		if len(newList) == 0 {
 			fmt.Fprintf(stderr, "erro: %s ficaria sem nenhuma chave com acesso\n", p)
@@ -763,6 +806,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
 		return 1
 	}
+	req.Access = acc
 	for i, ref := range req.Files {
 		if ref.SHA256 != sha256Hex(plans[i].data) {
 			fmt.Fprintln(stderr, "erro: um arquivo mudou enquanto o pedido era preparado; tente de novo")
@@ -796,7 +840,7 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 			fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", pl.path, err)
 			return 1
 		}
-		if err := enc.Reencrypt(id, pl.newList); err != nil {
+		if err := a.reencryptTo(dev, enc, id, pl.newList, granted...); err != nil {
 			_ = log.Append("error", req.ID, map[string]any{"error": "não foi possível decifrar", "file": pl.path})
 			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta chave (%v); nada foi gravado\n", pl.path, err)
 			return 1
@@ -856,10 +900,15 @@ func (a *App) cmdRecovery(args []string) int {
 		fmt.Fprintf(stderr, "erro: este computador já tem chave de recuperação (%s); use --force para substituir\n", dev.Config.RecoveryRecipient)
 		return 1
 	}
-	pub, err := a.writeRecovery(dev, *out)
-	if err != nil {
-		fmt.Fprintf(stderr, "erro: %v\n", err)
-		return 1
+	// The key made here opens everything protected from now on: without the
+	// approval, any program of this computer could make one for itself (doc
+	// 06 §58).
+	var pub string
+	if code := a.approveRecovery(dev, func() (err error) {
+		pub, err = a.writeRecovery(dev, *out)
+		return err
+	}); code != 0 {
+		return code
 	}
 	fmt.Fprintf(stdout, "Chave de recuperação gravada em %s\n", *out)
 	fmt.Fprintf(stdout, "Chave pública de recuperação: %s\n", pub)

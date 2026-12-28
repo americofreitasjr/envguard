@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -358,6 +359,9 @@ func TestLostComputer(t *testing.T) {
 	srv := &Server{Now: func() time.Time { return now },
 		TestVault:    func(string) error { return nil },
 		PrepareVault: func(string) (int, error) { return 3, nil },
+		OtherKeys: func() []Holder {
+			return []Holder{{"NOTE-ANA", "age1qv0lw5kx8yhn3c6tu4rm9sa7ejdz2pgf5xq8w0nlk3vyt6hcmu4sr9qzj"}, {"Notebook do trabalho", "age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx"}}
+		},
 		CheckRecovery: func(p string) error {
 			if p != key {
 				return errors.New("open: arquivo de identidade inválido")
@@ -386,8 +390,19 @@ func TestLostComputer(t *testing.T) {
 			t.Error("arquivo que não é a chave sem a mensagem certa, ou configuração salva antes")
 		}
 		h.post("vault", url.Values{"cofre": {"perdi"}, "cofre_url": {u}, "recuperacao": {key}, "trocar": {"1"}})
-		h.post("recovery", url.Values{"action": {"finish"}})
+		// Who still has access (doc 06 §58.6): nothing comes marked.
+		page = h.get()
+		if d := os.Getenv("EG_TELAS"); d != "" {
+			_ = os.WriteFile(filepath.Join(d, "recuperar.html"), []byte(page), 0o600)
+		}
+		if strings.Count(page, `name="ficam"`) != 2 || strings.Contains(page, `value="age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx" checked`) || !strings.Contains(page, "NOTE-ANA") {
+			t.Error("não pergunta quais computadores ainda são seus")
+		}
+		h.post("recovery", url.Values{"action": {"finish"}, "ficam": {"age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx", "age1inventada"}})
 	})
+	if !slices.Equal(res.Keep, []string{"age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx"}) {
+		t.Errorf("ficam: %v", res.Keep)
+	}
 	_ = created
 	if err != nil || res.RecoverWith != key || !res.Rotate || res.RecoveryPath != "" {
 		t.Fatalf("res=%+v err=%v", res, err)

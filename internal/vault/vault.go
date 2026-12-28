@@ -1152,7 +1152,8 @@ const NamesFile = "computadores.json"
 
 // mergeNames joins two versions of NamesFile: what each side changed since the
 // base is kept; when both changed the same key, this computer's wins (names are
-// not secret and either side can rename later).
+// not secret and either side can rename later). Of two access notes (doc 06
+// §58), the newest stays: a removal is not lost to an older grant.
 func mergeNames(base, ours, theirs []byte) []byte {
 	parse := func(b []byte) map[string]string {
 		m := map[string]string{}
@@ -1177,7 +1178,7 @@ func mergeNames(base, ours, theirs []byte) []byte {
 		ov, inO := o[k]
 		theirsChanged := inB != inT || bv != tv
 		oursChanged := inB != inO || bv != ov
-		if !theirsChanged || oursChanged {
+		if !theirsChanged || oursChanged && !(inT && newerNote(k, tv, ov)) {
 			continue
 		}
 		if inT {
@@ -1188,6 +1189,19 @@ func mergeNames(base, ours, theirs []byte) []byte {
 	}
 	data, _ := json.MarshalIndent(out, "", "  ")
 	return append(data, '\n')
+}
+
+// newerNote reports whether a, theirs, is an access note newer than b, ours.
+// Who may write one is checked where it is read (internal/cli/doors.go).
+func newerNote(key, a, b string) bool {
+	at := func(s string) int64 {
+		var n struct {
+			At int64 `json:"em"`
+		}
+		_ = json.Unmarshal([]byte(s), &n)
+		return n.At
+	}
+	return strings.HasPrefix(key, "acesso:") && at(a) > at(b)
 }
 
 // gitErrorLine picks the line of git's stderr that says what failed: the first

@@ -58,6 +58,8 @@ type approveData struct {
 	ChangedVars    []string
 	// SSH shows the server, the key and the command (doc 06 §41.5).
 	SSH *request.SSH
+	// Who opens the files after the approval (doc 06 §58).
+	KeysIn, KeysOut, KeysStay []keyRow
 	// SystemVars: the file replaces these variables of the system (doc 06 §37).
 	SystemVars []string
 	// Inherits are the files of other projects opened too, and what changed
@@ -210,6 +212,10 @@ func pageData(req *request.Request, pathID, csrf string) approveData {
 		k := req.Argv[2]
 		d.KeyHead, d.KeyEnd = k[:len(k)-4], k[len(k)-4:]
 	}
+	if x := req.Access; x != nil {
+		d.KeyHead, d.KeyEnd = "", "" // the lists show every key whole
+		d.KeysIn, d.KeysOut, d.KeysStay = keyRows(x.Add), keyRows(x.Leave), keyRows(x.Stay)
+	}
 	if req.Op == "phone-lost" && len(req.Argv) > 5 {
 		d.NewPhone, d.OldPhones = req.Argv[3], req.Argv[5]
 	}
@@ -341,7 +347,12 @@ func subject(req *request.Request) string {
 			return "Tirar o acesso deste computador ao cofre"
 		}
 		return "Tirar o acesso de um computador"
+	case "access-check":
+		return "Confirmar quem pode abrir os seus segredos"
 	case "recovery-new":
+		if len(req.Argv) > 1 && req.Argv[1] == "create" {
+			return "Criar uma chave de recuperação"
+		}
 		return "Trocar a chave de recuperação"
 	case "recipients-recover":
 		return "Abrir o cofre neste computador com a chave de recuperação"
@@ -862,4 +873,32 @@ func sshSubject(op string, s *request.SSH) string {
 		return "Excluir a chave SSH " + s.Key
 	}
 	return ""
+}
+
+// keyRow is a key on the page: the name, and the key in three parts, so the
+// person compares the beginning and the end. The end alone can be forged.
+type keyRow struct{ Name, Head, Mid, End string }
+
+func keyRows(list []request.Holder) []keyRow {
+	var out []keyRow
+	for _, h := range list {
+		r := keyRow{Name: h.Name, Mid: h.Key}
+		if len(h.Key) > 24 {
+			r.Head, r.Mid, r.End = h.Key[:11], h.Key[11:len(h.Key)-6], h.Key[len(h.Key)-6:]
+		}
+		if r.Name == "" {
+			r.Name = "sem nome"
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// holderNames names keys for the phone: name, beginning and end.
+func holderNames(list []request.Holder) string {
+	var out []string
+	for _, r := range keyRows(list) {
+		out = append(out, visible(r.Name)+" ("+r.Head+"…"+r.End+")")
+	}
+	return listText(out)
 }

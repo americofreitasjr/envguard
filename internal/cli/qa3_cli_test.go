@@ -249,7 +249,7 @@ func TestUninstallRevokeReachesRepository(t *testing.T) {
 	if strings.Contains(enc, self) || !strings.Contains(enc, other.Recipient().String()) {
 		t.Fatal("a retirada do acesso não chegou ao repositório")
 	}
-	if names := gitT(t, bare, "show", vault.Branch+":"+computersFile); strings.Contains(names, self) {
+	if names := gitT(t, bare, "show", vault.Branch+":"+computersFile); strings.Contains(names, `"`+self+`"`) || !strings.Contains(names, doorEntry+self) {
 		t.Fatalf("computadores.json ainda lista este computador: %s", names)
 	}
 	if fileExists(hookPathFor(gone)) {

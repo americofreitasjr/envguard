@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"filippo.io/age"
 
@@ -29,6 +30,7 @@ import (
 // that open with its key, with their new key lists.
 type revokePlan struct {
 	repo  *vault.Repo
+	dev   *keystore.Device
 	pub   string
 	plans []recipientPlan
 }
@@ -48,7 +50,7 @@ func (p *revokePlan) paths() []string {
 func (a *App) planRevoke(dev *keystore.Device) (*revokePlan, error) {
 	repo := a.vaultRepo(dev)
 	pub := dev.Recipient()
-	p := &revokePlan{repo: repo, pub: pub}
+	p := &revokePlan{repo: repo, dev: dev, pub: pub}
 	for _, rel := range repo.Files() {
 		path := filepath.Join(repo.Dir, filepath.FromSlash(rel))
 		data, err := os.ReadFile(path)
@@ -73,6 +75,9 @@ func (a *App) planRevoke(dev *keystore.Device) (*revokePlan, error) {
 		}
 		if len(keep) == 0 {
 			return nil, fmt.Errorf("%s só abre com a chave deste computador; dê acesso a outro computador ou crie a chave de recuperação antes de tirar o acesso daqui", a.labelOf(path))
+		}
+		if err := a.checkDoors(dev, keep); err != nil {
+			return nil, fmt.Errorf("%s: %w", a.labelOf(path), err)
 		}
 		p.plans = append(p.plans, recipientPlan{path: path, data: data, newList: keep})
 	}
@@ -151,7 +156,7 @@ func (a *App) revokeInGit(id age.Identity, rv *revokePlan, req *request.Request,
 		if err != nil {
 			return revokeReverted, fmt.Errorf("não foi possível ler %s: %v", a.labelOf(pl.path), err)
 		}
-		if err := enc.Reencrypt(id, pl.newList); err != nil {
+		if err := a.reencryptTo(rv.dev, enc, id, pl.newList); err != nil {
 			_ = log.Append("error", req.ID, map[string]any{"error": "não foi possível decifrar", "file": pl.path})
 			return revokeReverted, fmt.Errorf("não foi possível decifrar %s com esta chave; nada foi feito", a.labelOf(pl.path))
 		}
@@ -203,6 +208,9 @@ func (a *App) revokeInGit(id age.Identity, rv *revokePlan, req *request.Request,
 		}
 		namesWas = was
 		delete(names, rv.pub)
+		if s, ok := signNote(rv.dev, doorNote{Act: noteClose, Key: rv.pub, At: time.Now().UnixMilli()}); ok {
+			names[doorEntry+rv.pub] = s // the others stop trusting this key
+		}
 		data, _ := json.MarshalIndent(names, "", "  ")
 		if err := writeFileAtomic(namesPath, append(data, '\n'), 0o644); err != nil {
 			return undo(err)

@@ -121,7 +121,8 @@ func TestPreviousRecoveryKey(t *testing.T) {
 	if st := app.homeStatus(); st.RecoveryFile != first || len(st.PreviousRecovery) != 0 {
 		t.Fatalf("antes da chave nova: %q %v", st.RecoveryFile, st.PreviousRecovery)
 	}
-	msg, err := app.newRecoveryKey("") // the vault is empty: no approval
+	approveAll(app) // even with the vault empty (doc 06 §58)
+	msg, err := app.newRecoveryKey("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +312,7 @@ func TestPreviousRecoveryKeyNeverTheOneGiven(t *testing.T) {
 	if err := keystore.Update(app.devicePath(), dev); err != nil {
 		t.Fatal(err)
 	}
+	approveAll(app)
 	if _, err := app.newRecoveryKey(""); err != nil {
 		t.Fatal(err)
 	}

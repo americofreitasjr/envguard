@@ -313,6 +313,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		VaultCheckKey:    hv.checkKey,
 		VaultGrant:       hv.grant,
 		VaultRevoke:      hv.revoke,
+		VaultConfer:      a.confer,
 		VaultRemove:      hv.removeEntry,
 		SSH:              a.sshActions(),
 		VaultLink:        sure.homeVault().link,
@@ -549,6 +550,7 @@ func (a *App) homeStatus() homepage.Status {
 	st.PasskeyHint = len(cfg.Passkeys) == 0 && !cfg.NoPasskeyHint
 	st.PasskeyComputer = release.ComputerPasskeyName()
 	st.RecoveryRecipient = cfg.RecoveryRecipient
+	st.RecoveryUnknown = cfg.RecoveryRecipient != "" && !approvedKey(dev, cfg.RecoveryRecipient)
 	st.RecoveryOnWindows = dev.Annex != nil
 	st.DeviceRecipient = dev.Recipient()
 	st.VaultRemote = cfg.VaultRemote

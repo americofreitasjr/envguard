@@ -289,6 +289,25 @@ func (r *Registry) ProjectOK(id string) bool {
 	return err == nil && ed25519.Verify(ed25519.PublicKey(key), projectMessage(id, p), sig)
 }
 
+// SignerOf is the public signing key (base64) that recipient wrote in its
+// section, when the section carries its valid signature; "" otherwise. The
+// file comes from the repository: the caller decides when to believe it.
+func (r *Registry) SignerOf(recipient string) string {
+	m := r.Machines[recipient]
+	if m == nil {
+		return ""
+	}
+	key, err := base64.StdEncoding.DecodeString(m.Key)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return ""
+	}
+	sig, err := base64.StdEncoding.DecodeString(m.Sig)
+	if err != nil || !ed25519.Verify(ed25519.PublicKey(key), machineMessage(recipient, m), sig) {
+		return ""
+	}
+	return m.Key
+}
+
 // ---------------------------------------------------------------- lookups
 
 // canon is the absolute, cleaned form of p, lowercased on Windows, for

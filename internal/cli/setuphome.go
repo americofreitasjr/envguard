@@ -65,22 +65,22 @@ func (h *setupHandoff) homeReady(url, first string) {
 // key, when set, is the recovery key pasted in the setup (doc 06 §33.6): it
 // is used in memory and wiped when the action ends, approved, denied,
 // expired or canceled.
-func (a *App) recoverFromHome(w *homepage.Window, path string, key *heldKey, rotate bool) (string, error) {
+func (a *App) recoverFromHome(w *homepage.Window, path string, key *heldKey, rotate bool, mine ...string) (string, error) {
 	defer key.wipe()
 	var out bytes.Buffer
 	msg, err := a.withHomeWindow(w, "", "", func(b *App) int {
 		b.Stdout = io.MultiWriter(b.Stdout, &out)
 		if k := key.bytes(); len(k) > 0 {
-			return b.recoverVaultKey(k, rotate)
+			return b.recoverVaultKey(k, rotate, mine...)
 		}
-		return b.recoverVault(path, rotate)
+		return b.recoverVault(path, rotate, mine...)
 	})
 	if err != nil || strings.HasPrefix(msg, "Negado") || !strings.Contains(out.String(), "Seus segredos voltaram") {
 		return msg, err
 	}
-	text := "Seus segredos voltaram: este computador abre o cofre. Agora tire o acesso do computador perdido: em Computadores com acesso, use Tirar acesso na linha dele. Depois, troque as senhas e chaves dos projetos na origem."
+	text := "Seus segredos voltaram: este computador abre o cofre."
 	for _, line := range strings.Split(out.String(), "\n") {
-		if strings.HasPrefix(line, "Nova chave de recuperação") {
+		if strings.Contains(line, "na origem") || strings.HasPrefix(line, "Nova chave de recuperação") {
 			text += " " + strings.TrimSpace(line)
 		}
 	}

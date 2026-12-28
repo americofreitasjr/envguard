@@ -146,6 +146,12 @@ func (a *App) approveLostPhone(ctx context.Context, dev *keystore.Device, p keys
 	if err != nil {
 		return "", err
 	}
+	inVault, outside := a.swapPaths(dev, dev.Recipient())
+	if left := a.strangersOf(dev, append(inVault, outside...)); len(left) > 0 {
+		// They get nothing encrypted here; the page says so before the key
+		// is pasted (doc 06 §58).
+		req.Access = &request.Access{Leave: a.holders(dev, left...)}
+	}
 	log := audit.Open(a.auditPath())
 	if err := log.Append("requested", req.ID, req.AuditFields()); err != nil {
 		return "", err
@@ -280,7 +286,7 @@ func (a *App) planPhoneSwap(dev *keystore.Device, p keystore.Phone, pasted []byt
 	inVault, outside := a.swapPaths(dev, old)
 	var closed []string
 	for _, path := range inVault {
-		f, err := openSwapFile(path, id, old, next.Recipient())
+		f, err := a.openSwapFile(dev, path, id, old, next.Recipient())
 		if err != nil {
 			closed = append(closed, a.labelOf(path))
 			continue
@@ -304,7 +310,7 @@ func (a *App) planPhoneSwap(dev *keystore.Device, p keystore.Phone, pasted []byt
 	}
 	for _, path := range outside {
 		// One that does not open was named before (withoutRecovery).
-		if f, err := openSwapFile(path, id, old, next.Recipient()); err == nil && f != nil {
+		if f, err := a.openSwapFile(dev, path, id, old, next.Recipient()); err == nil && f != nil {
 			s.files = append(s.files, *f)
 		}
 	}
@@ -312,8 +318,10 @@ func (a *App) planPhoneSwap(dev *keystore.Device, p keystore.Phone, pasted []byt
 }
 
 // openSwapFile opens every value of the file with id and gives the key pub
-// access to it; nil when this computer (old) had none.
-func openSwapFile(path string, id *age.X25519Identity, old, pub string) (*swapFile, error) {
+// access to it; nil when this computer (old) had none. A key nobody approved
+// does not get what is encrypted again here: without the phone there is no way
+// to ask, and the person gives the access again later (doc 06 §58).
+func (a *App) openSwapFile(dev *keystore.Device, path string, id *age.X25519Identity, old, pub string) (*swapFile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -326,7 +334,10 @@ func openSwapFile(path string, id *age.X25519Identity, old, pub string) (*swapFi
 		return nil, errors.New("sem esta chave") // a file without values opens with any
 	}
 	had := slices.Contains(enc.Recipients, old)
-	if err := enc.Reencrypt(id, append(slices.Clone(enc.Recipients), pub)); err != nil {
+	rec := id.Recipient().String()
+	left := strangersIn(dev, enc.Recipients, rec)
+	to := slices.DeleteFunc(slices.Clone(enc.Recipients), func(k string) bool { return slices.Contains(left, k) })
+	if err := a.reencryptTo(dev, enc, id, append(to, pub), rec, pub); err != nil {
 		return nil, err
 	}
 	if !had {
@@ -449,12 +460,13 @@ func (a *App) finishPhoneSwap(dev *keystore.Device) {
 		}
 	}
 	names := loadComputerNames(a.vaultDir())
-	if n, ok := names[dev.Replaced]; ok || vaultRecovery(a.vaultDir()) != "" {
+	if n, ok := names[dev.Replaced]; ok || vaultRecovery(a.vaultDir()) != "" || len(dev.Doors) > 0 {
 		if ok {
 			delete(names, dev.Replaced)
 			names[dev.Recipient()] = n
 		}
 		names[recoveryEntry] = dev.Config.RecoveryRecipient
+		noteKeyChange(names, dev, dev.Replaced)
 		data, _ := json.MarshalIndent(names, "", "  ")
 		_ = writeFileAtomic(filepath.Join(a.vaultDir(), computersFile), append(data, '\n'), 0o644)
 	}
@@ -476,8 +488,10 @@ func (a *App) dropKey(dev *keystore.Device, section string, id age.Identity, pub
 		if err != nil || !slices.Contains(enc.Recipients, pub) {
 			continue
 		}
-		keep := slices.DeleteFunc(slices.Clone(enc.Recipients), func(r string) bool { return r == pub })
-		if len(keep) == 0 || enc.Reencrypt(id, keep) != nil {
+		rec := dev.Config.RecoveryRecipient
+		left := strangersIn(dev, enc.Recipients, rec)
+		keep := slices.DeleteFunc(slices.Clone(enc.Recipients), func(r string) bool { return r == pub || slices.Contains(left, r) })
+		if len(keep) == 0 || a.reencryptTo(dev, enc, id, keep, rec) != nil {
 			continue
 		}
 		if writeFileAtomic(p, enc.MarshalEnc(), 0o644) != nil {

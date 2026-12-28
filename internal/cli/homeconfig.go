@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
+	"github.com/americofreitasjr/envguard/internal/request"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -78,7 +80,16 @@ func (a *App) newRecoveryKey(dir string) (string, error) {
 	for _, rel := range repo.Files() {
 		files = append(files, filepath.Join(repo.Dir, filepath.FromSlash(rel)))
 	}
-	if len(files) > 0 {
+	acc := &request.Access{Add: []request.Holder{{Name: recoveryKeyName + " nova", Key: pub}}, Stay: a.whoOpens(dev, files, old)}
+	if old != "" {
+		acc.Leave = []request.Holder{{Name: recoveryKeyName + " antiga", Key: old}}
+	}
+	if len(files) == 0 {
+		// What is protected from now on opens with it (doc 06 §58).
+		if code := a.approveAccess(dev, "recovery-new", []string{"recuperacao", "nova"}, acc, func() error { return nil }); code != 0 {
+			return "", fmt.Errorf("a chave nova não foi aplicada (a aprovação não foi concluída); apague %s", path)
+		}
+	} else {
 		code := a.reencrypt(dev, nil, "recovery-new", []string{"recuperacao", "nova"}, files,
 			map[string]any{"action": "recovery", "recipient": pub, "previous": old},
 			func(cur []string) []string {
@@ -89,15 +100,18 @@ func (a *App) newRecoveryKey(dir string) (string, error) {
 					}
 				}
 				return append(out, pub)
-			})
+			}, acc)
 		if code != 0 {
 			return "", fmt.Errorf("a chave nova não foi aplicada (a aprovação não foi concluída); apague %s", path)
 		}
 	}
 	dev.Config.RecoveryRecipient = pub
 	removable := keptIn(dev, path)
-	if len(files) > 0 {
-		dev.Config.RecoveryTrusted = pub // approved above
+	dev.Config.RecoveryTrusted = pub // approved above
+	now := time.Now().UnixMilli()
+	openDoor(dev, pub, "", now)
+	if old != "" {
+		closeDoor(dev, old, now)
 	}
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		return "", fmt.Errorf("atualizar a configuração deste computador: %w", err)
@@ -105,6 +119,9 @@ func (a *App) newRecoveryKey(dir string) (string, error) {
 	_ = audit.Open(a.auditPath()).Append("recovery_created", "", map[string]any{"recipient": pub, "previous": old})
 	if len(files) > 0 {
 		a.setVaultRecovery(a.vaultRepo(dev), pub)
+		if err := a.saveDoors(dev, pub, old); err != nil {
+			return "", err
+		}
 	}
 	// Only a previous key of this installation, by the key inside the file
 	// (doc 06 §33.5): never another file with the same name.
@@ -150,7 +167,7 @@ func (a *App) includeRecovery(w *homepage.Window) (string, error) {
 					return cur
 				}
 				return append(slices.Clone(cur), pub)
-			})
+			}, &request.Access{Add: b.holders(dev, pub), Stay: b.whoOpens(dev, b.homeVault().vaultFiles(), pub)})
 		if code != 0 {
 			fmt.Fprintln(a.stderr(), "EnvGuard: a chave de recuperação não foi incluída.")
 		}

@@ -59,6 +59,9 @@ type annexConfig struct {
 	Phones               []keystore.Phone `json:"celulares,omitempty"`
 	PhoneRelay           string           `json:"retransmissor,omitempty"`
 	Windows              string           `json:"windows,omitempty"` // public key of the Windows side
+	// Who the person approved on Windows (doc 06 §58).
+	Doors     []keystore.Door `json:"acessos,omitempty"`
+	DoorsSeen bool            `json:"acessos_conferidos,omitempty"`
 }
 
 func annexConfigOf(dev *keystore.Device) annexConfig {
@@ -68,6 +71,19 @@ func annexConfigOf(dev *keystore.Device) annexConfig {
 		ReauthWindowSec: c.ReauthWindowSec, RecoveryRecipient: c.RecoveryRecipient, VaultRemote: c.VaultRemote,
 		PasskeyUser: c.PasskeyUser, Phones: c.Phones, PhoneRelay: c.PhoneRelay, Windows: dev.Recipient(),
 	}
+	if c.RecoveryRecipient != "" && !approvedKey(dev, c.RecoveryRecipient) {
+		x.RecoveryRecipient = "" // it waits for the person here
+	}
+	for _, d := range dev.Doors {
+		d.Signer = "" // only Windows learns from the other computers
+		x.Doors = append(x.Doors, d)
+	}
+	if len(dev.WSL) > 1 { // each distribution also trusts the others
+		for _, e := range dev.WSL {
+			x.Doors = append(x.Doors, keystore.Door{Key: e.Recipient})
+		}
+	}
+	x.DoorsSeen = dev.DoorsSeen
 	if c.Method == keystore.MethodOIDC {
 		x.Issuer, x.ClientID, x.ClientSecret, x.AllowedEmails = c.Issuer, c.ClientID, c.ClientSecret, c.AllowedEmails
 		if c.DefaultMethod == keystore.DefaultPhone || c.DefaultMethod == keystore.DefaultLogin {
@@ -240,7 +256,7 @@ func (a *App) annexApply(path string, dev *keystore.Device, known bool, m *annex
 		if err != nil {
 			return nil, err
 		}
-		dev.Annex = mark
+		dev.Annex, dev.Doors, dev.DoorsSeen = mark, x.Doors, x.DoorsSeen
 		if err := keystore.Save(path, dev); err != nil {
 			return nil, err
 		}
@@ -249,7 +265,7 @@ func (a *App) annexApply(path string, dev *keystore.Device, known bool, m *annex
 	}
 	change := func() map[string]any {
 		x.apply(&dev.Config)
-		dev.Annex = mark
+		dev.Annex, dev.Doors, dev.DoorsSeen = mark, x.Doors, x.DoorsSeen
 		return fields
 	}
 	if !known {
@@ -479,6 +495,13 @@ func (a *App) annexWSL(distro string) (int, error) {
 		return 1, err
 	}
 	files := a.homeVault().vaultFiles()
+	for _, p := range files {
+		if enc, _, err := readEnc(p); err == nil && slices.Contains(enc.Recipients, dev.Recipient()) {
+			if err := a.checkDoors(dev, enc.Recipients); err != nil {
+				return 1, fmt.Errorf("%s: %w", a.labelOf(p), err)
+			}
+		}
+	}
 	argv := []string{"wsl", "usar", distro}
 	var req *request.Request
 	if len(files) > 0 {
@@ -676,13 +699,13 @@ func (a *App) grantApproved(pub string, req *request.Request) error {
 		if slices.Contains(enc.Recipients, pub) {
 			continue
 		}
-		if err := enc.Reencrypt(id, append(slices.Clone(enc.Recipients), pub)); err != nil {
+		if err := a.reencryptTo(dev, enc, id, append(slices.Clone(enc.Recipients), pub), pub); err != nil {
 			return fmt.Errorf("não foi possível decifrar %s com a chave deste computador; o WSL não recebeu acesso", a.labelOf(ref.Path))
 		}
 		paths, outputs = append(paths, ref.Path), append(outputs, enc.MarshalEnc())
 	}
 	if len(paths) == 0 {
-		return nil
+		return a.saveDoors(dev, pub)
 	}
 	if err := audit.Open(a.auditPath()).Append("reencrypted", req.ID, map[string]any{"files": paths, "action": "add", "recipient": pub}); err != nil {
 		return fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
@@ -693,7 +716,7 @@ func (a *App) grantApproved(pub string, req *request.Request) error {
 		}
 	}
 	a.commitVault(dev, "recipients-add", paths...)
-	return nil
+	return a.saveDoors(dev, pub)
 }
 
 // annexSync takes to the WSL what changed here: phones, method, version.

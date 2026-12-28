@@ -73,6 +73,7 @@ var opNames = map[string]string{
 	"recipients-add":     "acesso para outro computador",
 	"recipients-remove":  "retirada de acesso",
 	"recovery-new":       "nova chave de recuperação",
+	"access-check":       "conferência de quem tem acesso",
 	"recipients-recover": "abertura com a chave de recuperação",
 	"vault-remove":       "remoção do cofre",
 	"passkey-add":        "cadastro de passkey",

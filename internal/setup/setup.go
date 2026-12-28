@@ -51,6 +51,8 @@ const GoogleIssuer = "https://accounts.google.com"
 // Result is what was configured. It carries no secret but RecoverKey, the
 // recovery key pasted in "Perdi meu computador" (doc 06 §33.6), which the
 // caller wipes when the opening of the vault ends.
+type Holder struct{ Name, Key string }
+
 type Result struct {
 	Method       string
 	Emails       []string
@@ -81,6 +83,10 @@ type Result struct {
 	// key is the vault's, created on the first computer.
 	SharedRecovery bool
 	Rotate         bool
+	// Others are the keys that open the vault, in "Perdi meu computador";
+	// Keep, the ones the person said are still theirs (doc 06 §58.6).
+	Others []Holder
+	Keep   []string
 	// RecoveryDeleted: "Já guardei: apagar daqui" removed the key file from
 	// this computer (doc 06 §30.9).
 	RecoveryDeleted bool
@@ -175,6 +181,8 @@ type Server struct {
 	// holds (doc 05 §7). Nil TestVault hides the vault choice.
 	TestVault    func(remote string) error
 	PrepareVault func(remote string) (int, error)
+	// OtherKeys are the other computers that open the vault prepared.
+	OtherKeys func() []Holder
 	// TestNewVault checks the optional repository of "Primeiro computador"
 	// (doc 06 §30.4): nil when it is empty (no ref at all), ErrRepoHasVault
 	// or ErrRepoHasContent otherwise. Nothing is sent before the setup ends;
@@ -829,6 +837,9 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		if sess.mode == "perdi" {
 			sess.result.RecoverWith, sess.result.Rotate = sess.recover, sess.rotate
 			sess.result.Recovering = true
+			if s.OtherKeys != nil && sess.result.VaultError == "" {
+				sess.result.Others = s.OtherKeys()
+			}
 			// Handed over to the CLI, which wipes it (doc 06 §33.6).
 			sess.result.RecoverKey, sess.recoverKey = sess.recoverKey, nil
 		} else if (sess.mode == "existente" || sess.mode == "mesmo") && sess.result.VaultError == "" {
@@ -1085,6 +1096,12 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			sess.errMsg = "Escolha onde guardar a chave de recuperação."
 			back(w, r)
 			return
+		}
+		sess.result.Keep = nil
+		for _, o := range sess.result.Others {
+			if slices.Contains(r.PostForm["ficam"], o.Key) {
+				sess.result.Keep = append(sess.result.Keep, o.Key)
+			}
 		}
 		sess.result.Name = strings.TrimSpace(r.PostFormValue("nome"))
 		if sess.result.Name == "" {

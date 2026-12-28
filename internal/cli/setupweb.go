@@ -140,6 +140,20 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			}
 			return nil
 		},
+		OtherKeys: func() []setup.Holder {
+			if dev == nil {
+				return nil
+			}
+			dir := a.vaultDir()
+			names, rec := loadComputerNames(dir), vaultRecovery(dir)
+			var out []setup.Holder
+			for _, k := range a.strangersOf(dev, a.homeVault().vaultFiles()) {
+				if k != rec {
+					out = append(out, setup.Holder{Name: cleanComputerName(names[k]), Key: k})
+				}
+			}
+			return out
+		},
 		PrepareVault: func(remote string) (int, error) {
 			repo := &vault.Repo{Dir: a.vaultDir(), Remote: remote}
 			if remote == "" {
@@ -211,7 +225,7 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		// that starts the opening of the vault there (doc 06 §29.7). A key
 		// pasted stays in memory until that action ends, or the home closes
 		// without it (doc 06 §33.6).
-		with, rotate := res.RecoverWith, res.Rotate
+		with, rotate, keep := res.RecoverWith, res.Rotate, res.Keep
 		key := newHeldKey(res.RecoverKey)
 		defer key.wipe()
 		ho.first = &homepage.FirstAction{
@@ -219,7 +233,7 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			What:  "abrir o cofre com a chave de recuperação",
 			Later: "A aprovação para abrir o cofre abriu numa nova janela.",
 			Run: func(w *homepage.Window) (string, error) {
-				return a.recoverFromHome(w, with, key, rotate)
+				return a.recoverFromHome(w, with, key, rotate, keep...)
 			},
 		}
 		return a.openHomeAt("/cofre", "Abrindo o EnvGuard no Cofre: aprove a abertura do cofre com a chave de recuperação.")
@@ -227,17 +241,15 @@ func (a *App) setupWebHere(path string, detached bool) int {
 		key := newHeldKey(res.RecoverKey)
 		code := 0
 		if k := key.bytes(); len(k) > 0 {
-			code = a.recoverVaultKey(k, res.Rotate)
+			code = a.recoverVaultKey(k, res.Rotate, res.Keep...)
 		} else {
-			code = a.recoverVault(res.RecoverWith, res.Rotate)
+			code = a.recoverVault(res.RecoverWith, res.Rotate, res.Keep...)
 		}
 		key.wipe()
 		if code != 0 {
 			return code
 		}
-		// The next step is on the Cofre page: take the access of the lost
-		// computer (novo 21 da terceira rodada de QA).
-		return a.openHomeAt("/cofre", "Abrindo o EnvGuard no Cofre: em Computadores com acesso, tire o acesso do computador perdido.")
+		return a.openHomeAt("/cofre", "Abrindo o EnvGuard no Cofre: confira quem ainda tem acesso.")
 	case res.SameVault && res.AccessError == "" && srv.SameVault != nil:
 		// The home of this process opens on the Cofre and waits for the
 		// access, syncing by itself (doc 06 §35.2, decision 78).

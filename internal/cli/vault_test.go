@@ -315,7 +315,7 @@ func TestVaultRecipientsWholeVault(t *testing.T) {
 			t.Fatalf("o dispositivo novo não lê %s", rel)
 		}
 	}
-	if msg := gitT(t, app.VaultPath, "log", "-1", "--format=%s"); msg != "recipients-add 2 arquivos" {
+	if msg := gitT(t, app.VaultPath, "log", "-2", "--format=%s"); msg != "computadores\nrecipients-add 2 arquivos" {
 		t.Fatalf("commit: %q", msg)
 	}
 	if out := gitT(t, app.VaultPath, "status", "--porcelain"); out != "" {
@@ -579,6 +579,16 @@ func TestVaultGrantFromHome(t *testing.T) {
 	// (achados A2 e A3).
 	if got := mustDevice(t, appB).Config.RecoveryRecipient; got != recA {
 		t.Fatalf("recuperação de B = %s, queria a do cofre %s", got, recA)
+	}
+	// Nothing is encrypted to it before the person confirms it (doc 06 §58).
+	if v := hvB.view(nil, nil); len(v.Strangers) != 2 || v.Checked || !appB.homeStatus().RecoveryUnknown {
+		t.Fatalf("B sem conferir: %+v", v.Strangers)
+	}
+	if _, err := appB.confer(nil, []string{recA, mustDevice(t, app).Recipient()}); err != nil {
+		t.Fatal(err)
+	}
+	if v := hvB.view(nil, nil); len(v.Strangers) != 0 || !v.Checked || appB.homeStatus().RecoveryUnknown {
+		t.Fatalf("B conferido: %+v", v.Strangers)
 	}
 	for _, c := range hvB.view(nil, nil).Computers {
 		if c.Key == recA {

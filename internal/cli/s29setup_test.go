@@ -166,7 +166,7 @@ func TestRecoverFromHomeNextStep(t *testing.T) {
 	mustRun(t, appB, 0, "setup", "--client-id", "c", "--client-secret", "s", "--email", "dev@example.com")
 	mustRun(t, appB, 0, "vault", "clone", bare)
 	msg, err := appB.recoverFromHome(nil, recov, nil, true)
-	if err != nil || !strings.Contains(msg, "Agora tire o acesso do computador perdido: em Computadores com acesso, use Tirar acesso na linha dele.") || !strings.Contains(msg, "Nova chave de recuperação em ") || strings.Contains(msg, "home →") || strings.Contains(msg, canary) {
+	if err != nil || !strings.Contains(msg, "O computador perdido não abre mais os arquivos de agora.") || !strings.Contains(msg, "Nova chave de recuperação em ") || strings.Contains(msg, "home →") || strings.Contains(msg, canary) {
 		t.Fatalf("resultado: %q %v", msg, err)
 	}
 	if _, err := appB.recoverFromHome(nil, filepath.Join(tmpB, "nao-existe.txt"), nil, false); err == nil {

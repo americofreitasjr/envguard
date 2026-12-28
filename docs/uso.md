@@ -51,7 +51,7 @@ O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\co
 ## Outro computador
 
 1. No computador novo, rode `envguard` e escolha **Já uso o EnvGuard em outro computador**, com o endereço do repositório do cofre.
-2. No computador antigo, abra o EnvGuard → **Cofre → Dar acesso a outro computador**, cole a chave que o novo mostrou e aprove. Confira o final da chave na aprovação: só autorize se você acabou de colá-la.
+2. No computador antigo, abra o EnvGuard → **Cofre → Dar acesso a outro computador**, cole a chave que o novo mostrou e aprove. Confira o começo e o fim da chave na aprovação: só autorize se você acabou de colá-la.
 3. No novo, **Sincronizar**.
 
 **Tirar acesso** (computador vendido ou perdido): na lista de computadores com acesso. Ele deixa de abrir as próximas versões, mas os valores que já passaram por ele podem ter sido copiados: troque as credenciais na origem.

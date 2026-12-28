@@ -2990,3 +2990,63 @@ Código: `internal/rotate` (lista, valor novo e página), `internal/cli/rotate.g
 - **Prazo:** a página fecha com 30 minutos sem uso, ou 4 horas no total. Nada se perde.
 - **Residual:** **Copiar** deixa a chave na área de transferência, que outros programas leem. A página funciona sem script; sem ele, copia-se do texto.
 - **Pendente:** o teste do autor na janela real.
+
+## 58. Só entra quem você aprovou
+
+> Status: **primeira entrega aprovada e implementada em 28/12/2026** (decisões 135 a 139). A segunda (§58.8) ainda não começou. A issue e a página do Figma são abertas junto com a publicação da correção.
+
+**O problema.** A lista de chaves de cada `.env.enc` vem do repositório e não é assinada. Quem escreve no repositório do cofre, ou nos arquivos dele neste computador, podia acrescentar a própria chave. Ela não abria nada na hora, mas recebia o que fosse cifrado depois: trocar uma chave entregava o valor novo; dar acesso a outro computador entregava o arquivo inteiro. Reproduzido em 28/12/2026 com valores fictícios. A aprovação não avisava.
+
+**A regra, em palavras de prédio.** O prédio são os dados, a porta é a chave de um computador, e o porteiro é a aprovação. Só quem está dentro cria uma porta, e o porteiro diz qual está sendo criada.
+
+### 58.1 Como fica
+
+1. Cada computador guarda, na configuração protegida, as chaves que a pessoa aprovou. **Nada é cifrado para uma chave fora dessa lista**, em nenhuma operação.
+2. A verificação vem **antes** de pedir a aprovação e antes de abrir o editor: ninguém digita para perder.
+3. **Usar os segredos não para.** Abrir não cifra nada.
+4. A aprovação mostra a chave inteira, com o começo e o fim em destaque, o nome, quem continua e quem sai. Só o fim da chave pode ser fabricado.
+
+### 58.2 Conferir uma vez
+
+Um computador que já tinha outros com acesso pede uma conferência: **Início → Conferir**. Nada vem marcado, e a página diz que o nome pode ser falso. Confirmar pede a aprovação e não muda nenhum arquivo. Até lá, editar, proteger, trocar chaves e dar ou tirar acesso ficam parados.
+
+Quem só tem este computador, o WSL ligado a ele e a própria chave de recuperação, criada na configuração ou já conferida, não vê a página.
+
+### 58.3 Aparece uma chave que ninguém aprovou
+
+O **Início** e o **Cofre** avisam, e **Ver e resolver** abre a pergunta:
+- **Não reconheço:** saem todas as não aprovadas, de uma vez. O resultado lista os arquivos cujas senhas trocar e lembra de conferir quem escreve no repositório.
+- **É meu, dar acesso:** a pessoa cola a chave inteira, copiada no outro computador. A página não mostra a chave completa.
+
+### 58.4 O que um computador conta ao outro
+
+Dar e tirar acesso gravam no `computadores.json` uma nota assinada (Ed25519, a chave de assinatura do §24). Outro computador só acredita nela se quem assinou estiver aprovado nele e tiver a assinatura conhecida. A decisão mais nova vale; uma nota antiga reposta não devolve o acesso, e a junção de dois computadores fica com a mais nova.
+
+### 58.5 Perdi meu computador
+
+O computador novo não conhece ninguém. O último passo lista quem abre o cofre e pergunta **Quais destes ainda são seus?**, sem nada marcado. O que não for marcado perde o acesso na mesma aprovação, que mostra as duas listas.
+
+### 58.6 Outros caminhos
+
+- **Chave de recuperação.** Criar uma pede sempre a aprovação, também pelo terminal e com o cofre vazio. Antes, um programa podia criar uma para si, e tudo o que fosse protegido depois abriria com ela. A que o repositório informa espera a conferência.
+- **Perdi o celular.** Sem o celular não há como perguntar: as não aprovadas ficam de fora, e a página diz isso antes de a pessoa colar a chave de recuperação.
+- **WSL ligado.** Vale a lista do Windows; é lá que se decide.
+
+### 58.7 Notas da implementação e limites
+
+Código: `internal/cli/doors.go`. `recipientsOf` e `reencryptTo` são as únicas formas de cifrar um arquivo protegido, e o T344 confere isso no código-fonte. A lista fica em `acessos`, no arquivo do dispositivo. `request.Access` leva à aprovação quem entra, sai e fica, e entra no hash; só o que está ali pode receber, além do já aprovado.
+
+- **Mudou em relação às telas aprovadas:** a parada vem ao abrir o editor, não ao salvar. **Salvar sem ela** saiu: virou **Ver e resolver**, com a mesma aprovação.
+- Um programa com o controle deste computador, ou quem já tem uma chave aprovada, continua dentro.
+- Se a chave estranha já estava lá na primeira conferência, só a pessoa pode reconhecê-la.
+- A assinatura do outro computador é aprendida do `projetos.json` quando a pessoa o confere ou lhe dá acesso; se ele ainda não gravou nada lá, as notas dele não valem, e uma chave que ele aprovar aparece aqui como não aprovada.
+- **Computadores com versão anterior continuam com a falha até serem atualizados.** Voltar a uma versão anterior e salvar a configuração apaga a lista; a conferência é pedida de novo.
+- A correção não desfaz o que já foi cifrado para uma chave estranha: tirar e trocar as senhas.
+
+**Decisões (28/12/2026):** **135.** Só recebe o que é cifrado a chave que a pessoa aprovou neste computador ou que um computador aprovado assinou. **136.** Conferir uma vez, com nada marcado. **137.** Comparar a chave inteira ou o começo e o fim. **138.** Tirar uma chave não aprovada tira todas. **139.** Criar a chave de recuperação pede sempre aprovação.
+
+**Testes:** T343 a T354.
+
+### 58.8 Segunda entrega (aprovada, por fazer)
+
+Toda chave aprovada abre o cofre inteiro, inclusive o que for criado depois; nenhuma perde o acesso sozinha; trocar cria a nova, testa e só então fecha a antiga; a última nunca é fechada, e o Início avisa quem tem uma só.
