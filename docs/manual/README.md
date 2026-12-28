@@ -1,6 +1,6 @@
 # Manual funcional do EnvGuard
 
-Versão 0.5.0 · telas refeitas em 19/12/2026, depois das três rodadas de correção da revisão de QA · textos atualizados em 20/12/2026 (doc 06 §29–§35)
+Versão 0.6.0 · telas refeitas em 19/12/2026, depois das três rodadas de correção da revisão de QA · textos atualizados em 20/12/2026 (doc 06 §29–§35) · Projetos, herança e chave de recuperação em 28/12/2026 (doc 06 §53–§56)
 
 Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a proteção de projetos, o uso dos segredos, o cofre, outros computadores, a recuperação, a configuração, a auditoria e a linha de comando. Cada caso de uso foi executado de verdade antes de ser descrito, e as imagens são dessas execuções.
 

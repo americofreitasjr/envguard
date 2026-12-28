@@ -2,6 +2,32 @@
 
 Cada versão publicada tem aqui a sua seção, no formato das notas de release do GitHub. O workflow de Release copia a seção da tag para a página do release e **não publica** se ela faltar. Como escrever: `.claude/skills/release/SKILL.md`.
 
+## v0.6.0 — 28/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Projetos em lista.** Uma linha por projeto, com o estado em uma frase e, quando algo depende de você, o botão que resolve (doc 06 §53).
+* **Uma página para cada projeto.** O comando pronto para copiar e os ambientes ficam à vista. As ações raras ficam em **Mais ações** e no menu **⋯** de cada ambiente.
+* **Herdar variáveis de outro projeto.** Guarde as variáveis comuns num projeto só. Em **Mais ações → Herdar variáveis de…**, cada ambiente passa a receber também as do ambiente de mesmo nome, só para leitura. A aprovação mostra de onde elas vêm (doc 06 §54).
+* **Gerar valor.** No editor, o ícone de dado cria um valor forte, com 32 letras e números. Num endereço de banco, só a senha muda (doc 06 §55).
+* **Escolha onde guardar a chave de recuperação.** Num pendrive, numa pasta do Google Drive ou do OneDrive, em Downloads ou em outra pasta. O nome do arquivo diz a versão, o computador, a data e a hora (doc 06 §56).
+* **Conferir a chave de recuperação.** Mostre a cópia que você guardou, e o EnvGuard diz se é a desta instalação. **Mudar de lugar** copia a chave, confere a cópia e só então apaga o arquivo antigo.
+* **Palavras mais claras.** "Tag" virou "ambiente", "A organizar" virou "arquivos sem projeto" e "Exportar" virou "Baixar uma cópia".
+
+#### Correções
+* O Início dizia que a chave de recuperação estava fora do computador só porque o arquivo tinha saído de Downloads. Agora ele só diz "guardada" depois de você conferir a chave.
+* No WSL ligado pelo Windows, criar outra chave de recuperação podia ser desfeito depois. Agora, só o Windows cuida dela.
+
+#### Atenção ao atualizar
+* **O Início pede para conferir a chave de recuperação uma vez.** A chave não muda, nenhum arquivo é movido, e os arquivos com nomes antigos continuam valendo.
+* **Herança:** depois da primeira, as versões anteriores do EnvGuard não leem mais os projetos daquele cofre. Atualize todos os seus computadores antes de ligar uma.
+* **Gerar um valor** não troca a senha no banco nem no serviço: troque lá também.
+* Os comandos não mudaram: `envguard run dev -- npm start` continua igual.
+* **Ainda beta.** Guarde a chave de recuperação e uma cópia dos segredos fora do computador. Guardar a chave em pendrive e em pastas de nuvem foi testado só com pastas simuladas.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.5.0...v0.6.0
+
 ## v0.6.0-rc.3 — 28/12/2026
 
 ### O que mudou
