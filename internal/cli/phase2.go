@@ -259,7 +259,7 @@ func (a *App) editLocked(path, origin string, byDefault bool, key string) int {
 		return 1
 	}
 	if keys := enc.PlainKeys(); len(keys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Proteger uma pasta\n", *file, strings.Join(keys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
 	recips, err := a.recipientsOf(dev, enc.Recipients)

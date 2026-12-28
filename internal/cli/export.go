@@ -81,7 +81,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			return "", fmt.Errorf("interpretar %s: %w", p, err)
 		}
 		if keys := enc.PlainKeys(); len(keys) > 0 {
-			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Proteger uma pasta", p, strings.Join(keys, ", "))
+			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta", p, strings.Join(keys, ", "))
 		}
 		abs = append(abs, p)
 		parsed[p] = enc

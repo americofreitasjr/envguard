@@ -66,10 +66,11 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 |---|---|---|---|
 | UC-01 | Configurar o primeiro computador | navegador (setup) | código do app ao cadastrar |
 | UC-02 | Ver o que falta para ficar seguro | Início | não |
-| UC-03 | Proteger uma pasta que tem `.env` | Segredos → Arquivos → Proteger uma pasta | não |
-| UC-04 | Proteger uma pasta só com `.env.example` | Segredos → Arquivos → Proteger uma pasta | não |
+| UC-03 | Proteger uma pasta que tem `.env` | Segredos → Arquivos → Mais ações → Proteger uma pasta | não |
+| UC-04 | Proteger uma pasta só com `.env.example` | Segredos → Arquivos → Mais ações → Proteger uma pasta | não |
 | UC-05 | Proteger pelo terminal | `envguard init` | não |
 | UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Segredos → Arquivos → Enviar arquivos | não |
+| UC-54 | Criar um arquivo de segredos do zero | página do projeto, ou Segredos → Arquivos → Criar arquivo | não |
 | UC-07 | Anexar arquivos a um projeto | Segredos → Arquivos, ou a página do projeto | não |
 | UC-52 | Criar um projeto | Segredos → Projetos → Novo projeto | não |
 | UC-53 | Anexar chaves SSH a um projeto | página do projeto | não |
@@ -209,7 +210,7 @@ Ela fica 30 minutos: o rodapé diz "127.0.0.1 · encerra às HH:MM" e tem o bot�
 
 ## 3. Proteger uma pasta
 
-Em **Segredos → Arquivos**, **Proteger uma pasta** abre um modal com três caminhos: **Escolher a pasta…** (ou colar o caminho), **Não lembra onde está?**, que procura projetos com `.env` dentro de uma pasta, e **Só tem o arquivo?**, com **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
+Em **Segredos → Arquivos → Mais ações**, **Proteger uma pasta** abre um modal com três caminhos: **Escolher a pasta…** (ou colar o caminho), **Não lembra onde está?**, que procura projetos com `.env` dentro de uma pasta, e **Só tem o arquivo?**, com **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
 
 ![Projetos, ainda vazio](img/11-projetos-vazio.png)
 
@@ -243,6 +244,10 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 **UC-04 · Projeto só com `.env.example`.** Sem `.env`, o EnvGuard oferece começar do `.env.example`. O modelo continua como está, e os valores de exemplo são trocados depois, no editor ([seção 7](#7-editar-os-valores)).
 
 ![Começar do .env.example](img/15-proteger-example.png)
+
+**Pasta sem `.env` nem modelo.** O modal oferece **Começar do zero**: abre o projeto daquela pasta ou **Novo projeto**, já com a pasta. Lá, use **Criar arquivo** (UC-54).
+
+![Pasta sem .env](img/253-pasta-sem-env.png)
 
 **UC-05 · Pelo terminal.** Dentro da pasta do projeto, `envguard init` abre o EnvGuard já no modal **Proteger uma pasta**, com essa pasta preenchida e o plano à vista, e devolve o terminal. Se o EnvGuard já estiver aberto, ele vai para esse modal ("o EnvGuard já estava aberto; abri de novo na janela do EnvGuard"). Se o plano não pode seguir (projeto já protegido, pasta inválida, `.env` ilegível), o `init` só diz o motivo no terminal, numa frase, e não abre o EnvGuard. Um projeto só com arquivos de ambiente conta como protegido: "este projeto já está protegido (prd, dev). Para usar: envguard run prd -- <comando>".
 
@@ -293,12 +298,12 @@ Um arquivo sem projeto com o mesmo nome de outro que já está lá ganha um núm
 
 **Buscar.** O campo filtra por projeto, pasta, arquivo, ambiente ou variável enquanto você digita; nos projetos que batem só por um ambiente, aparece só ele. **Com aviso** mostra os projetos com algo a resolver. Ao abrir um projeto e voltar por **← Projetos**, a busca continua.
 
-**Mais ações**, no topo da lista: **Baixar uma cópia de vários projetos** ([seção 8](#8-baixar-uma-cópia)), **Escolher as pastas de vários projetos** (UC-20), **Mostrar arquivos que não existem mais** e **Excluir vários arquivos** ([seção 9](#9-excluir-arquivos-protegidos)). Cada item só aparece quando serve para algo.
+**Mais ações**, no topo da lista: **Proteger uma pasta** (só na aba **Arquivos**, [seção 3](#3-proteger-uma-pasta)), **Baixar uma cópia de vários projetos** ([seção 8](#8-baixar-uma-cópia)), **Escolher as pastas de vários projetos** (UC-20), **Mostrar arquivos que não existem mais** e **Excluir vários arquivos** ([seção 9](#9-excluir-arquivos-protegidos)). Cada item só aparece quando serve para algo.
 
 **A página do projeto.** **Abrir** leva a ela. O que se usa todo dia fica à vista:
 
 - **Usar no terminal:** o comando pronto, com **Copiar**. Rode na pasta do projeto e troque `npm start` pelo seu comando. O segundo comando, com o nome do projeto, funciona em qualquer pasta. Sem pasta neste computador, só ele aparece.
-- **Arquivos:** um arquivo de segredos para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar arquivos** traz os que estão sem projeto, ou envia outros.
+- **Arquivos:** um arquivo de segredos para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar arquivos** traz os que estão sem projeto, ou envia outros. **Criar arquivo** começa um do zero (UC-54).
 - **Chaves SSH:** as chaves deste projeto. **Ver a chave** abre a aba dela; **Anexar chaves** e **Tirar** só organizam (UC-53).
 
 ![A página de um projeto](img/240-projeto.png)
@@ -350,6 +355,26 @@ A aprovação mostra **Herda de**. No primeiro uso depois de uma mudança na her
 ![Primeiro uso depois de herdar](img/218-aprovar-herda.png)
 
 Se o arquivo de origem for excluído, alterado de um jeito que não abre, ou se este computador não tiver acesso a ele, o comando para e diz qual é, em vez de rodar sem as variáveis. A página do projeto mostra o mesmo aviso. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira herança: atualize-os antes.
+
+**UC-54 · Criar um arquivo de segredos do zero.** Na página do projeto, **Criar arquivo**: diga o **ambiente** (`dev`, `hml`, `prd`…). Se o projeto já tem outros arquivos, escolha com o que começar: os **mesmos nomes** de um deles ou **em branco**. Vêm só os nomes; os valores ficam para você preencher.
+
+![Criar arquivo](img/248-criar-arquivo.png)
+
+Um ambiente que o projeto já tem é recusado embaixo do campo.
+
+![Ambiente repetido](img/249-criar-repetido.png)
+
+**Continuar** abre o editor de sempre, na mesma janela, com **Adicionar variável** e **Gerar valor**. Não pede aprovação, porque nenhum segredo guardado aparece. É preciso pelo menos uma variável, e uma variável pode ficar sem valor: o rodapé diz quantas faltam.
+
+![Editor com os nomes de outro ambiente](img/250-criar-editor-nomes.png)
+
+![Editor de um arquivo novo](img/251-criar-editor.png)
+
+**Criar arquivo** cifra e guarda no cofre. Antes disso, nada é gravado: **Cancelar**, fechar a janela ou deixar passar os 10 minutos não deixa arquivo nenhum. Os valores nunca passam por um arquivo em texto puro. Editar depois pede aprovação, como qualquer arquivo.
+
+![Arquivo criado](img/252-criar-feito.png)
+
+Pela aba **Arquivos**, **Criar arquivo** faz o mesmo sem um projeto. No fim, o EnvGuard pergunta de qual projeto ele é; **Cancelar** deixa para depois.
 
 **UC-07 · Anexar arquivos a um projeto.** A aba **Arquivos** lista todos os arquivos do cofre, com o nome do projeto ou "sem projeto". Marque um ou vários dos sem projeto e clique em **Anexar a um projeto**.
 
@@ -1037,7 +1062,7 @@ aviso: envguard log sai do terminal numa próxima versão; use o EnvGuard (envgu
 - **Sem tela ainda:** o código já usado, **Mais 10 minutos** no editor, o envio de um `.age` baixado, a página de **Fechar o EnvGuard**, a espera do acesso no WSL e a caixa de juntar um `.env` antigo. **Criar repositório privado no GitHub** foi fotografado, mas o `gh` real não foi testado.
 - **Instalador e PATH:** a pergunta do `install.sh` não foi testada num terminal real neste ambiente.
 
-- **Telas de 28/12/2026 (v0.7.0):** 90 imagens refeitas de uma vez. As que ficaram são de 22 a 28/12/2026 e já têm o menu e as palavras de hoje; algumas do celular e do editor não mudaram desde então.
+- **Telas de 28/12/2026 (v0.7.0):** 90 imagens refeitas de uma vez. As que ficaram são de 22 a 28/12/2026 e já têm o menu e as palavras de hoje; algumas do celular e do editor não mudaram desde então. As de **Criar arquivo** (UC-54) e as da aba **Arquivos** foram feitas depois, no mesmo dia.
 
 ## 19. Achados do teste
 

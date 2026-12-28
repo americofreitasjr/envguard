@@ -33,6 +33,12 @@
   var expired = false;
   var leaving = false;      // a submit that leaves the page is on its way
   var total = 0;
+  var novo = rows.hasAttribute("data-novo"); // a file that does not exist yet (doc 06 §60)
+  var touched = false;      // the person wrote something in the new file
+
+  // unsaved: there is something to lose. The names a new file starts with
+  // are not the person's work.
+  function unsaved() { return novo ? touched : total > 0; }
 
   function q(row, sel) { return row.querySelector(sel); }
   function keyInput(row) { return q(row, ".key input"); }
@@ -112,7 +118,7 @@
       row.hidden = has(names, row.getAttribute("data-nome"));
       if (!row.hidden) vars++;
     });
-    if (countEl) countEl.textContent = vars + (vars === 1 ? " variável" : " variáveis");
+    if (countEl) countEl.textContent = novo && vars === 0 ? "nenhuma variável" : vars + (vars === 1 ? " variável" : " variáveis");
     total = counts.changed + counts.renamed + counts["new"] + counts.removed;
     var parts = [];
     if (counts.changed) parts.push(counts.changed + (counts.changed > 1 ? " alteradas" : " alterada"));
@@ -125,7 +131,13 @@
     else if (total === 0) statusEl.textContent = "Nenhuma alteração";
     else statusEl.textContent = total + (total > 1 ? " alterações · " : " alteração · ") + parts.join(" · ");
     save.disabled = total === 0 || !!problem || expired;
-    save.textContent = total > 0 ? "Salvar " + total + (total > 1 ? " alterações" : " alteração") : "Salvar";
+    if (novo && !problem) {
+      var blank = 0;
+      for (n in after) if (after[n] === "") blank++;
+      statusEl.classList.remove("dirty");
+      statusEl.textContent = blank ? blank + (blank > 1 ? " variáveis" : " variável") + " ainda sem valor" : "Nada foi gravado ainda";
+    }
+    save.textContent = novo ? "Criar arquivo" : total > 0 ? "Salvar " + total + (total > 1 ? " alterações" : " alteração") : "Salvar";
   }
 
   function toggleEye(btn) {
@@ -194,6 +206,7 @@
     if (v.type === "password") toggleEye(q(row, ".eye"));
     q(row, ".copiar").hidden = !(navigator.clipboard && navigator.clipboard.writeText);
     note(row, "Se outro sistema usa este valor, troque lá também depois de salvar.", true);
+    touched = true;
     refresh();
   }
 
@@ -309,6 +322,7 @@
 
   rows.addEventListener("input", function (ev) {
     var row = ev.target.closest(".row");
+    touched = true;
     if (row && ev.target === valInput(row)) forget(row);
     refresh();
   });
@@ -316,7 +330,7 @@
   function guardSubmit(ev, title, text, ok) {
     if (expired) { ev.preventDefault(); showExpired(); return; }
     if (confirmed) { confirmed = false; leaving = true; return; }
-    if (total === 0) return;
+    if (!unsaved()) return;
     ev.preventDefault();
     askDiscard(ev.target, ev.submitter, title, text, ok);
   }
@@ -332,7 +346,8 @@
       return;
     }
     if (ev.submitter === cancelBtn) {
-      guardSubmit(ev, "Descartar as alterações?",
+      if (novo) guardSubmit(ev, "Descartar o arquivo?", "Ele ainda não foi criado, e o que você escreveu vai se perder.", "Descartar");
+      else guardSubmit(ev, "Descartar as alterações?",
         "As alterações que você fez ainda não foram salvas e vão se perder.", "Descartar");
     }
   });
@@ -349,7 +364,7 @@
   // asks first, like Cancelar (achado 23 da QA). Salvar, and Cancelar or
   // Baixar already confirmed, leave without asking.
   window.addEventListener("beforeunload", function (ev) {
-    if (leaving || expired || total === 0) return;
+    if (leaving || expired || !unsaved()) return;
     ev.preventDefault();
     ev.returnValue = "";
   });
@@ -365,7 +380,7 @@
     expired = true;
     save.disabled = true;
     expira.className = "err-msg";
-    expira.textContent = "A edição fechou por tempo e nada foi salvo.";
+    expira.textContent = novo ? "O tempo acabou e nada foi criado." : "A edição fechou por tempo e nada foi salvo.";
     var volta = expira.getAttribute("data-volta");
     if (volta) {
       var a = document.createElement("a");
@@ -427,5 +442,16 @@
   var existing = rows.querySelectorAll(".row");
   for (var i = 0; i < existing.length; i++) setIcons(existing[i]);
   if (herdadas) herdadas.querySelectorAll(".row").forEach(setIcons);
+  if (novo) {
+    // The names of another environment, without values; or one empty line.
+    rows.querySelectorAll(".nome-inicial").forEach(function (h) {
+      addRow();
+      keyInput(rows.lastElementChild).value = h.value;
+      h.remove();
+    });
+    if (!rows.querySelector(".row")) addRow();
+    var first = rows.querySelector(".row");
+    (keyInput(first).value ? valInput(first) : keyInput(first)).focus();
+  }
   refresh();
 })();

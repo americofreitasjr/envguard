@@ -83,7 +83,7 @@ func (s *Server) attachRoutes(mux *http.ServeMux, host, base string) {
 		if err != nil {
 			return "", &newProjErrors{name: err}
 		}
-		s.redirectTo(w, r, base+"/projetos?"+url.Values{"projeto": {id}}.Encode(), name+" criado. Anexe os arquivos e as chaves SSH dele, se quiser.")
+		s.redirectTo(w, r, base+"/projetos?"+url.Values{"projeto": {id}}.Encode(), name+" criado. Crie ou anexe os arquivos dele, quando quiser.")
 		return "", errAnswered
 	}))
 	mux.HandleFunc(base+"/projeto/conferir", s.action(host, base, "/projetos", func(r *http.Request) (string, error) {
@@ -129,6 +129,10 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 	d.CanNewProj = s.NewProject != nil && st.Configured
 	d.CanKeys = s.ProjectKeys != nil && s.SSH != nil && st.Configured
 	d.CanDetach = s.DetachFile != nil && st.Configured
+	d.CanCreate = s.canCreate(st)
+	if d.CanCreate && r.Method == http.MethodGet && r.URL.Query().Get("criar") != "" {
+		d.NewFile = d.createView("")
+	}
 	if q := r.URL.Query(); d.CanNewProj && r.Method == http.MethodGet && q.Get("novo") != "" {
 		d.NewProj = &newProjView{Name: q.Get("nome"), Dir: q.Get("pasta")}
 	}

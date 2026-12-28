@@ -31,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/editor"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/gitinfo"
 	"github.com/americofreitasjr/envguard/internal/logpage"
@@ -427,6 +428,10 @@ type Server struct {
 	// NewProject registers a project by its name (doc 06 §59); the folder of
 	// this computer is optional. It gives the project's id.
 	NewProject func(name, dir string) (string, error)
+	// CreateFile opens the editor of a new file (doc 06 §60), in a project or
+	// without one. from is a file of the same project whose names come
+	// first, without values. saved is called after the file is in the vault.
+	CreateFile func(project, tag, from string, saved func(NewFile)) (*editor.Session, error)
 	// ConfirmProject signs again the name and the default the person checked;
 	// ProjectKeys attaches SSH keys, or takes one out (drop);
 	// ProjectDefault marks the default of a project without a folder here;
@@ -594,6 +599,7 @@ type Server struct {
 	searched []string // folders of Procurar in this home (memory only)
 	// files sent from the browser, waiting for Proteger (upload.go)
 	uploads map[string]*pendingUpload
+	drafts  []*draft // Criar arquivo, oldest first
 }
 
 // homePages are the pages of the home (GET).
@@ -705,6 +711,9 @@ type pageData struct {
 	Protect    string // folder chosen in the Proteger modal
 	Plan       *ProtectPlan
 	PlanError  string
+	PlanNew    string // where to start from nothing, when the folder has no .env
+	CanCreate  bool
+	NewFile    *newFileView
 	PlanNote   string // what the search for a folder found
 	CanProtect bool
 	CanUpload  bool
@@ -1227,6 +1236,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
 	mux.HandleFunc(base+"/projeto/renomear", s.renameProject(host, base))
 	s.attachRoutes(mux, host, base)
+	s.createRoutes(mux, host, base)
 	mux.HandleFunc(base+"/projeto/juntar", s.joinProject(host, base))
 	mux.HandleFunc(base+"/projeto/herdar", s.setInherit(host, base))
 	mux.HandleFunc(base+"/projeto/pasta", s.addFolder(host, base))
@@ -2043,6 +2053,7 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 			s.fillOrganize(&d, r, err)
 		}
 		d.reopenNew(r, err)
+		d.reopenCreate(r, err)
 		if err != nil && strings.HasSuffix(r.URL.Path, "/excluir") {
 			s.fillDelete(&d, r, err)
 		}
@@ -2367,7 +2378,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		q := r.URL.Query()
 		d.Query = strings.TrimSpace(q.Get("q"))
 		d.Filter = q.Get("filtro")
-		d.Folder = strings.TrimSpace(q.Get("pasta"))
+		if q.Get("novo") == "" { // there it is the folder of Novo projeto
+			d.Folder = strings.TrimSpace(q.Get("pasta"))
+		}
 		// Procurar projetos em… (achado 27; doc 06 §32.1): ~ is the home
 		// folder, and a folder that does not exist, or one as wide as a whole
 		// disk, is said in words. A folder searched stays in the search while
@@ -2502,6 +2515,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			plan, err := s.ProtectPlan(d.Protect)
 			if err != nil {
 				d.PlanError = err.Error()
+				if errors.Is(err, ErrNoEnv) && d.CanCreate && d.CanNewProj {
+					d.PlanNew = d.startHere(d.Protect)
+				}
 			} else {
 				d.Plan = &plan
 			}

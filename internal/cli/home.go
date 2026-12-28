@@ -387,6 +387,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		Registry:         a.homeRegistry,
 		RenameProject:    sure.renameProject,
 		NewProject:       sure.newProject,
+		CreateFile:       a.createFile,
 		ConfirmProject:   sure.confirmProject,
 		ProjectKeys:      sure.projectKeys,
 		ProjectDefault:   sure.projectDefault,

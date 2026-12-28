@@ -174,6 +174,30 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 	return vt, entry, nil
 }
 
+// projectPlace is where the files of a registry project go: its folder in this
+// computer or, without one, its place in the vault. name is the project's.
+func (a *App) projectPlace(project string) (dir, entry, name string, err error) {
+	reg, _, err := a.loadRegistry()
+	if err != nil {
+		return "", "", "", err
+	}
+	id, p := reg.Resolve(project)
+	if p == nil {
+		return "", "", "", errors.New("esse projeto não existe mais; escolha outro")
+	}
+	if _, mine := a.myRegistry(); mine != nil {
+		for _, f := range sortedKeys(mine.Folders) {
+			if rid, _ := reg.Resolve(mine.Folders[f]); rid == id {
+				if _, err := checkFolder(f); err != nil {
+					break // the folder is gone: straight into the vault
+				}
+				return f, "", p.Name, nil
+			}
+		}
+	}
+	return "", p.Entry, p.Name, nil // no folder here: straight into the vault
+}
+
 // numberedEnv is .env with the number freeName gives (.env-2.enc).
 var numberedEnv = regexp.MustCompile(`^(\.env)-[0-9]+(\.enc)$`)
 
@@ -188,25 +212,8 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	}
 	entry := ""
 	if project != "" {
-		reg, _, err := a.loadRegistry()
-		if err != nil {
+		if dir, entry, _, err = a.projectPlace(project); err != nil {
 			return "", err
-		}
-		id, p := reg.Resolve(project)
-		if p == nil {
-			return "", errors.New("esse projeto não existe mais; escolha outro")
-		}
-		dir = ""
-		if _, mine := a.myRegistry(); mine != nil {
-			for _, f := range sortedKeys(mine.Folders) {
-				if rid, _ := reg.Resolve(mine.Folders[f]); rid == id {
-					dir = f
-					break
-				}
-			}
-		}
-		if dir == "" {
-			entry = p.Entry // no folder here: straight into the vault
 		}
 	}
 	if entry == "" {

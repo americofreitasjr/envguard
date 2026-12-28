@@ -3123,7 +3123,7 @@ Risco: R62. **Testes:** T363 a T373.
 
 ## 60. Criar um arquivo do zero (issue #54)
 
-**Proposta de 28/12/2026, à espera da aprovação do autor.** Hoje um arquivo de segredos só nasce de um `.env` ou de um `.env.example`. Quem começa do zero precisa escrever antes um arquivo em texto puro, que é o que o EnvGuard quer evitar.
+**Aprovado e implementado em 28/12/2026.** Até a v0.7.0-rc.2, um arquivo de segredos só nascia de um `.env` ou de um `.env.example`. Quem começa do zero precisa escrever antes um arquivo em texto puro, que é o que o EnvGuard quer evitar.
 
 ### 60.1 Telas
 
@@ -3131,7 +3131,7 @@ Risco: R62. **Testes:** T363 a T373.
 2. O modal pergunta o **ambiente**. Se o projeto já tem outros arquivos, pergunta também com o que começar: em branco, ou com os mesmos nomes de variáveis de um deles. Só os nomes, que a tela já mostra hoje sem aprovação; nunca os valores.
 3. **Continuar** abre o editor de sempre, com **Adicionar variável** e **Gerar valor**. O botão é **Criar arquivo**.
 4. Pela página do projeto, o arquivo já nasce nele. Pela aba Arquivos, nasce sem projeto, e o fim oferece **Colocar num projeto**, como no envio.
-5. Proteger uma pasta sem `.env` nem modelo oferece **Criar arquivo**, em vez de só dizer que não achou nada.
+5. Proteger uma pasta sem `.env` nem modelo oferece **Começar do zero**, que leva a **Criar arquivo**, em vez de só dizer que não achou nada.
 
 ### 60.2 Regras
 
@@ -3140,14 +3140,25 @@ Risco: R62. **Testes:** T363 a T373.
 3. Os valores vão da página para a memória e saem cifrados. Nunca há um arquivo em texto puro no disco.
 4. O arquivo abre com todas as chaves aprovadas (§58.8). Enquanto **conferir quem tem acesso** estiver pendente, criar também espera.
 5. Um ambiente que o projeto já tem é recusado embaixo do campo, antes de abrir o editor, e conferido de novo ao gravar.
-6. É preciso ao menos uma variável. Uma variável pode ficar sem valor: o editor e a página do projeto dizem quantas faltam.
+6. É preciso ao menos uma variável. Uma variável pode ficar sem valor: o editor diz quantas faltam, e o aviso depois de criar diz quais.
 7. A auditoria registra a criação e os nomes, sem valores.
 
-### 60.3 Decisões a aprovar
+### 60.3 Decisões do autor (28/12/2026)
 
 - **152.** Criar um arquivo não pede aprovação.
 - **153.** Dá para começar com os nomes de outro ambiente do mesmo projeto, sem os valores.
 - **154.** Variável sem valor é aceita, com aviso.
 - **155.** Na aba Arquivos, Proteger uma pasta vai para Mais ações.
 
-Os testes entram no doc 03 depois da aprovação.
+### 60.4 Notas de implementação
+
+- `internal/cli/newfile.go` escolhe o lugar, cifra e grava; `internal/homepage/create.go` tem o modal e serve o editor. O editor é o mesmo (`editor.Session` com `New`), servido pela própria janela, porque não há liberação a aprovar.
+- O lugar é o de sempre: na pasta do projeto deste computador, o endereço dela no cofre; sem pasta, o lugar do projeto; sem projeto, `a-organizar/`. O arquivo se chama `.env.<ambiente>.enc` no projeto e `<ambiente>.env.enc` sem projeto.
+- As chaves e o ambiente são conferidos ao abrir e de novo ao gravar. Se alguém ganhou ou perdeu acesso enquanto a pessoa escrevia, nada é gravado, e a tela pede para criar de novo.
+- Os nomes só vêm de um arquivo do próprio projeto; outro caminho no pedido é recusado.
+- Quais variáveis ficaram sem valor só se sabe ao criar: depois, o vazio também está cifrado. Por isso a página do projeto não mantém a contagem.
+- **Começar do zero** abre o projeto daquela pasta ou, sem um, **Novo projeto** com a pasta preenchida.
+- Não há risco novo: o caminho é o do envio de arquivos (R60), sem ler nenhum valor.
+- No mesmo teste, um erro da rc.2: ao voltar do seletor de pastas para **Novo projeto**, **Proteger uma pasta** abria por cima.
+
+Testes T374 a T381 (doc 03).

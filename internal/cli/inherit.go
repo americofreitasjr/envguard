@@ -176,7 +176,7 @@ func (a *App) inheritedFor(t encTarget, env string) ([]inheritedEnv, error) {
 			return nil, fmt.Errorf("não foi possível ler %s, de onde %s herda variáveis: %v", name, p.Name, err)
 		}
 		if keys := enc.PlainKeys(); len(keys) > 0 {
-			return nil, fmt.Errorf("o ambiente %s, de onde %s herda variáveis, contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Proteger uma pasta", name, p.Name, strings.Join(keys, ", "))
+			return nil, fmt.Errorf("o ambiente %s, de onde %s herda variáveis, contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta", name, p.Name, strings.Join(keys, ", "))
 		}
 		if !slices.Contains(enc.Recipients, s.Recipient) {
 			return nil, fmt.Errorf("este computador não tem acesso a %s, de onde %s herda variáveis; dê acesso em outro computador: EnvGuard → Cofre", name, p.Name)

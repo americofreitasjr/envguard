@@ -459,6 +459,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T371 | Nome ou padrão mudado fora do EnvGuard não funciona até a pessoa conferir (R62) | implementado (28/12/2026) |
 | T372 | Tirar um arquivo do projeto não o exclui nem muda; arquivo herdado não sai | implementado (28/12/2026) |
 | T373 | Chaves SSH em vários projetos: assinadas, versão 3 só enquanto há chaves, juntar conserva | implementado (28/12/2026) |
+| T374 | Editor de um arquivo novo (doc 06 §60): exige uma variável, aceita sem valor e diz qual, cancelar não cria | implementado (28/12/2026) |
+| T375 | Criar arquivo pela janela: recusa embaixo do campo, pedido sem token ou com arquivo de fora recusado, aviso no fim, oferta de projeto | implementado (28/12/2026) |
+| T376 | O arquivo nasce cifrado no projeto ou sem projeto; o valor não está em texto puro em nenhum lugar; a auditoria só tem nomes; nenhuma aprovação | implementado (28/12/2026) |
+| T377 | Nada é gravado antes de Criar arquivo: abrir, cancelar, fechar e gravar vazio não mudam o disco | implementado (28/12/2026) |
+| T378 | Ambiente repetido recusado ao abrir e ao gravar | implementado (28/12/2026) |
+| T379 | Começar com os nomes de outro ambiente não traz valor | implementado (28/12/2026) |
+| T380 | O arquivo novo abre em todas as chaves aprovadas e em nenhuma outra; espera a conferência; acesso tirado no meio não recebe nada (R60) | implementado (28/12/2026) |
+| T381 | Pasta sem nada a proteger oferece começar do zero | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

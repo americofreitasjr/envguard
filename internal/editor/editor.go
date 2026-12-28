@@ -46,6 +46,8 @@ type Changes struct {
 	// audit list names); the result page shows them once, as renamed, like
 	// the editor's footer (achado 18 da QA).
 	Renamed []Rename
+	// Blank are the variables of a new file saved without a value.
+	Blank []string
 }
 
 // Rename is a variable that got another name.
@@ -97,6 +99,10 @@ type Session struct {
 	// approval came in the home's window (doc 06 §27.3): saving or canceling
 	// goes back there. Fixed by the process, never read from the page.
 	Back string
+	// New is a file that does not exist yet (doc 06 §60): the page says so,
+	// needs at least one variable and starts with Names, without values.
+	New   bool
+	Names []string
 	// Export, when set, starts a separate export request for this file (doc 01
 	// §10.8). It must return at once: the approval opens in a new window.
 	Export func() error
@@ -187,6 +193,9 @@ type pageData struct {
 	Inherited   []Inherited
 	InheritNote string
 	Script      template.JS
+	// New and Names: see Session.
+	New   bool
+	Names []string
 }
 
 func randomHex(n int) (string, error) {
@@ -245,6 +254,9 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			}
 			if expired {
 				p := expiredPage
+				if s.New {
+					p.Title, p.Message = "O tempo acabou e nada foi criado", "Crie o arquivo de novo no EnvGuard."
+				}
 				p.back(s.Back)
 				writeResult(w, p)
 				return
@@ -343,6 +355,10 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			s.render(w, base, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if ch.Empty() && s.New {
+			s.render(w, base, "escreva pelo menos uma variável", http.StatusBadRequest)
+			return
+		}
 		if ch.Empty() {
 			closeWith(w, resultPage{Kind: "info", Title: "Nada alterado", Message: "Nenhuma alteração. Pode fechar esta janela."}, nil)
 			return
@@ -351,11 +367,19 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 			closeWith(w, resultPage{Kind: "error", Title: "Não foi salvo", Message: "Não foi salvo: " + err.Error()}, err)
 			return
 		}
+		if s.New {
+			closeWith(w, resultPage{Kind: "ok", Title: "Arquivo criado", Changes: ch}, nil)
+			return
+		}
 		closeWith(w, resultPage{Kind: "ok", Title: "Alterações salvas no " + s.FileLabel,
 			Message: "Pode fechar esta janela. O terminal mostra o mesmo resumo, só com nomes.", Changes: ch}, nil)
 	}))
 	mount("/cancel", guard(func(w http.ResponseWriter, r *http.Request) {
 		if !s.checkPost(w, r) {
+			return
+		}
+		if s.New {
+			closeWith(w, resultPage{Kind: "info", Title: "Nada foi criado"}, ErrCancelled)
 			return
 		}
 		closeWith(w, resultPage{Kind: "info", Title: "Edição cancelada", Message: "Nada foi alterado. Pode fechar esta janela."}, ErrCancelled)
@@ -389,7 +413,7 @@ func (s *Session) render(w http.ResponseWriter, base, errMsg string, status int)
 }
 
 func (s *Session) renderData(w http.ResponseWriter, base, errMsg, info string, status int) {
-	data := pageData{FileLabel: s.FileLabel, Project: s.Project, Back: s.Back, Count: len(s.File.Vars()), Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS)}
+	data := pageData{FileLabel: s.FileLabel, Project: s.Project, Back: s.Back, Count: len(s.File.Vars()), Csrf: s.csrf, Base: base, Error: errMsg, Info: info, CanExport: s.Export != nil, Script: template.JS(pageJS), New: s.New, Names: s.Names}
 	if !s.deadline.IsZero() {
 		data.Left = max(int(time.Until(s.deadline).Seconds()), 0)
 	}
@@ -520,6 +544,14 @@ func (s *Session) apply(r *http.Request) ([]byte, Changes, error) {
 		if !orig[k] {
 			ch.Added = append(ch.Added, k)
 		}
+	}
+	if s.New {
+		for k, v := range final {
+			if v == "" {
+				ch.Blank = append(ch.Blank, k)
+			}
+		}
+		sort.Strings(ch.Blank)
 	}
 	sort.Strings(ch.Added)
 	sort.Strings(ch.Changed)

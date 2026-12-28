@@ -138,7 +138,7 @@ func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 	} else if tpl := child.findEnvTemplate(); tpl != "" {
 		plan.Steps = append(plan.Steps, fmt.Sprintf("Começar a partir do %s (o %s continua como está; troque os valores de exemplo no editor)", tpl, tpl))
 	} else {
-		return plan, errors.New("não há .env nem .env.example nesta pasta. Crie o .env com as variáveis e tente de novo")
+		return plan, homepage.ErrNoEnv
 	}
 	if gi, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); !strings.Contains(string(gi), "!.env.enc") {
 		plan.Steps = append(plan.Steps, "Fazer o git ignorar o .env (.gitignore)")
@@ -240,10 +240,19 @@ func (a *App) projectLabel(dir string) string {
 	return filepath.Base(dir)
 }
 
+// saidErr is an error said as a sentence; errors.Is still finds the cause.
+type saidErr struct {
+	msg   string
+	cause error
+}
+
+func (e *saidErr) Error() string { return e.msg }
+func (e *saidErr) Unwrap() error { return e.cause }
+
 // sentenceErr makes err a whole sentence: capital letter and final period.
 func sentenceErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	return errors.New(sentence(err.Error()))
+	return &saidErr{sentence(err.Error()), err}
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EnvGuard · Editar {{if .Project}}{{.Project}} · {{end}}{{.FileLabel}}</title>
+<title>EnvGuard · {{if .New}}Criar{{else}}Editar{{end}} {{if .Project}}{{.Project}} · {{end}}{{.FileLabel}}</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
 <style>
 {{egStyle}}
@@ -70,7 +70,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 <button type="submit" class="padrao" disabled tabindex="-1" aria-hidden="true"></button>
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>Editar variáveis</h1><div class="sub">{{if .Project}}{{.Project}} · {{end}}{{.FileLabel}} · <span id="count">{{.Count}} {{if eq .Count 1}}variável{{else}}variáveis{{end}}</span></div></div>
+<div><h1>{{if .New}}Criar arquivo{{else}}Editar variáveis{{end}}</h1><div class="sub">{{if .Project}}{{.Project}} · {{end}}{{.FileLabel}} · <span id="count">{{.Count}} {{if eq .Count 1}}variável{{else}}variáveis{{end}}</span></div></div>
 </div>
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Info}}<div class="ok-msg">{{.Info}}</div>{{end}}
@@ -79,7 +79,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 <div class="warnbox prazo" id="expira" role="status" hidden data-segundos="{{.Left}}"{{if .Back}} data-volta="{{.Back}}"{{end}}><span id="expira-texto"></span><button type="button" class="btn" id="mais-tempo" hidden data-eg="mais-tempo" data-acao="{{.Base}}/prazo" data-csrf="{{.Csrf}}" data-restantes="{{.More}}">Mais 10 minutos</button></div>
 <noscript><div>Esta página precisa de JavaScript para editar.</div></noscript>
 <div class="cols"><span>VARIÁVEL</span><span>VALOR</span></div>
-<div class="rows" id="rows">
+<div class="rows" id="rows"{{if .New}} data-novo{{end}}>{{range .Names}}<input type="hidden" class="nome-inicial" value="{{.}}">{{end}}
 {{range .Rows}}
 <div class="row{{if .Target}} target{{end}}" data-kind="existing"{{if .Target}} id="variavel"{{end}}>
 <input type="hidden" name="o{{.Index}}" value="{{.Key}}">
@@ -105,7 +105,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 <div class="foot">
 <span class="status" id="status">Nenhuma alteração</span>
 <button type="submit" class="btn" id="cancel" formaction="{{.Base}}/cancel" formnovalidate>Cancelar</button>
-<button type="submit" class="btn primary" id="save" disabled>Salvar</button>
+<button type="submit" class="btn primary" id="save" disabled>{{if .New}}Criar arquivo{{else}}Salvar{{end}}</button>
 </div>
 </form>
 {{if .CanExport}}<form class="export" id="exportar" method="post" action="{{.Base}}/exportar"><input type="hidden" name="csrf" value="{{.Csrf}}"><span>Baixar os valores salvos deste arquivo (aprovação separada; cifrado com senha ou texto puro)</span><button type="submit" class="btn">Baixar…</button></form>{{end}}

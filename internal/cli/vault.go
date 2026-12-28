@@ -154,7 +154,7 @@ func (a *App) missingInProject(name string, vt encTarget) error {
 		names = append(names, f.Name)
 	}
 	if len(names) == 0 {
-		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Segredos → Arquivos → Proteger uma pasta", name, project)
+		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta", name, project)
 	}
 	return fmt.Errorf("%s não existe em %s; os arquivos deste projeto: %s", name, project, strings.Join(names, ", "))
 }
