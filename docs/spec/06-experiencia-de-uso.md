@@ -3120,3 +3120,34 @@ Código: `internal/registry/keys.go`, `internal/cli/byname.go`, `internal/homepa
 **Decisões (28/12/2026):** **146.** Projeto é um cadastro com nome; a pasta é opcional. **147.** Três abas: Projetos, Arquivos, Chaves SSH. **148.** O envio não pergunta o projeto; ele é escolhido no fim, uma vez para todos. **149.** Uma chave SSH pode estar em vários projetos, e anexar não dá acesso. **150.** `run projeto[:ambiente]`; o ambiente da pasta atual vence o nome do projeto. **151.** Sem ambiente padrão, o comando não escolhe.
 
 Risco: R62. **Testes:** T363 a T373.
+
+## 60. Criar um arquivo do zero (issue #54)
+
+**Proposta de 28/12/2026, à espera da aprovação do autor.** Hoje um arquivo de segredos só nasce de um `.env` ou de um `.env.example`. Quem começa do zero precisa escrever antes um arquivo em texto puro, que é o que o EnvGuard quer evitar.
+
+### 60.1 Telas
+
+1. **Criar arquivo** aparece na página do projeto, ao lado de **Anexar arquivos** (em destaque quando o projeto não tem arquivo), e na aba **Arquivos**, ao lado de **Enviar arquivos**. Para caber, **Proteger uma pasta** vai para **Mais ações** na aba Arquivos.
+2. O modal pergunta o **ambiente**. Se o projeto já tem outros arquivos, pergunta também com o que começar: em branco, ou com os mesmos nomes de variáveis de um deles. Só os nomes, que a tela já mostra hoje sem aprovação; nunca os valores.
+3. **Continuar** abre o editor de sempre, com **Adicionar variável** e **Gerar valor**. O botão é **Criar arquivo**.
+4. Pela página do projeto, o arquivo já nasce nele. Pela aba Arquivos, nasce sem projeto, e o fim oferece **Colocar num projeto**, como no envio.
+5. Proteger uma pasta sem `.env` nem modelo oferece **Criar arquivo**, em vez de só dizer que não achou nada.
+
+### 60.2 Regras
+
+1. Criar não pede aprovação, como enviar e proteger: nenhum valor guardado é mostrado. Editar depois pede, como hoje.
+2. Nada é gravado antes de **Criar arquivo**. Cancelar, fechar ou deixar o prazo passar não deixa arquivo, nem vazio.
+3. Os valores vão da página para a memória e saem cifrados. Nunca há um arquivo em texto puro no disco.
+4. O arquivo abre com todas as chaves aprovadas (§58.8). Enquanto **conferir quem tem acesso** estiver pendente, criar também espera.
+5. Um ambiente que o projeto já tem é recusado embaixo do campo, antes de abrir o editor, e conferido de novo ao gravar.
+6. É preciso ao menos uma variável. Uma variável pode ficar sem valor: o editor e a página do projeto dizem quantas faltam.
+7. A auditoria registra a criação e os nomes, sem valores.
+
+### 60.3 Decisões a aprovar
+
+- **152.** Criar um arquivo não pede aprovação.
+- **153.** Dá para começar com os nomes de outro ambiente do mesmo projeto, sem os valores.
+- **154.** Variável sem valor é aceita, com aviso.
+- **155.** Na aba Arquivos, Proteger uma pasta vai para Mais ações.
+
+Os testes entram no doc 03 depois da aprovação.
