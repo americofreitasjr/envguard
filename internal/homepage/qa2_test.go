@@ -139,7 +139,7 @@ func TestHomeBackgroundResults(t *testing.T) {
 	base := s.Status
 	s.Status = func() Status { st := base(); mu.Lock(); st.WindowSec = win; mu.Unlock(); return st }
 	s.SetWindow = func(_ *Window, sec int) (string, error) { mu.Lock(); win = sec; mu.Unlock(); return "", nil }
-	s.NewRecovery = func(*Window) (string, error) {
+	s.NewRecovery = func(*Window, string) (string, error) {
 		return "Chave de recuperação nova em /home/ana/Downloads/recuperacao-envguard.txt. Apague a antiga de /home/ana.", nil
 	}
 	ran := make(chan struct{}, 1)
@@ -202,7 +202,7 @@ func TestHomeBackgroundResults(t *testing.T) {
 	s.SetWindow = func(*Window, int) (string, error) { return "", nil }
 	post("/config/intervalo", url.Values{"segundos": {"900"}})
 	next("/configuracao", "o intervalo não mudou; continua 5 minutos")
-	s.NewRecovery = func(*Window) (string, error) { return "", errors.New("pedido negado") }
+	s.NewRecovery = func(*Window, string) (string, error) { return "", errors.New("pedido negado") }
 	post("/config/recuperacao", url.Values{})
 	next("/configuracao", "pedido negado")
 	// Denied in the home's window: "Negado." as it came, never the

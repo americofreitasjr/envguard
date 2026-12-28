@@ -147,9 +147,17 @@ Cada opção mostra só os campos que usa: **Endereço do repositório do cofre*
 
 ![Passo 2: seus segredos](img/05-setup-passo2.png)
 
-**Passo 3: chave de recuperação e nome.** A chave de recuperação é criada em Downloads (`recuperacao-envguard.txt`). Copie para um pendrive ou gerenciador de senhas e apague daqui. **Abrir a pasta** abre a pasta da chave no gerenciador de arquivos (no WSL, no Explorador do Windows). **Já guardei: apagar daqui** pergunta "Você copiou a chave para fora deste computador?" e apaga só o arquivo que o setup acabou de criar. Apagar remove o arquivo, mas não limpa o disco. O nome do computador vem preenchido com o nome da instalação (por exemplo, "DEV-2024 · Linux"); mude se quiser, por exemplo para "Notebook da Ana". Esse nome aparece na barra lateral do EnvGuard, no título das janelas, na aprovação e na lista de computadores com acesso. Deixar o campo vazio mantém o nome sugerido.
+**Passo 3: chave de recuperação e nome.** Escolha **onde guardar a chave de recuperação**: um pendrive ligado (o recomendado), uma pasta do Google Drive ou do OneDrive, **Downloads** ou **Outra pasta…**. Só aparece o que o computador tem, e nada é criado antes de você escolher.
 
-![Passo 3: chave de recuperação e nome](img/06-setup-passo3.png)
+![Onde guardar a chave de recuperação](img/220-chave-onde.png)
+
+O EnvGuard dá o nome ao arquivo, por exemplo `recuperacao-envguard-release-NOTE-ANA-windows-2026-12-28-1016.txt`: a versão (`release` ou `rc`, a de teste), o computador, o sistema, a data e a hora. Assim, dá para guardar várias chaves juntas sem trocar o nome. Os arquivos com nomes antigos continuam valendo.
+
+Depois de gravar, ele lê o arquivo de volta e diz "Chave guardada e conferida". Num pendrive, pede para tirá-lo. **Guardar em outro lugar também** faz uma segunda cópia da mesma chave.
+
+![Chave guardada no pendrive](img/221-chave-guardada.png)
+
+O nome do computador vem preenchido com o nome da instalação (por exemplo, "DEV-2024 · Linux"); mude se quiser, por exemplo para "Notebook da Ana". Esse nome aparece na barra lateral do EnvGuard, no título das janelas, na aprovação e na lista de computadores com acesso. Deixar o campo vazio mantém o nome sugerido.
 
 No fim, a página resume o método, o nome, onde está a chave de recuperação e a chave pública deste computador. Em seguida, **a mesma janela** vira o EnvGuard, já pronta para **Proteger um projeto**: nenhuma janela nova abre. Se o EnvGuard não abrir em até um minuto, a página diz como abri-la (pelo atalho ou com `envguard`).
 
@@ -157,9 +165,17 @@ No fim, a página resume o método, o nome, onde está a chave de recuperação 
 
 ## 2. Início
 
-**UC-02 · Ver o que falta.** A primeira página do EnvGuard é uma lista do que falta para os segredos ficarem seguros, com o pendente primeiro: tirar a chave de recuperação do computador, conectar um repositório privado (com o botão **Conectar**), arquivos sem projeto ("1 arquivo sem projeto", com **Escolher o projeto**), arquivos que este computador não abre, `.env` em texto puro esquecido. O que está certo aparece com ✓, por exemplo a configuração do computador, o cofre com cópia no repositório privado e a integridade da auditoria. Nada aqui libera valores.
+**UC-02 · Ver o que falta.** A primeira página do EnvGuard é uma lista do que falta para os segredos ficarem seguros, com o pendente primeiro: conferir a chave de recuperação e tirá-la do alcance do computador, conectar um repositório privado (com o botão **Conectar**), arquivos sem projeto ("1 arquivo sem projeto", com **Escolher o projeto**), arquivos que este computador não abre, `.env` em texto puro esquecido. O que está certo aparece com ✓, por exemplo a configuração do computador, o cofre com cópia no repositório privado e a integridade da auditoria. Nada aqui libera valores.
 
-- **Chave de recuperação ainda aqui:** o item "Tire a chave de recuperação deste computador" tem **Abrir a pasta** e **Já guardei: apagar daqui**, como no setup. O EnvGuard só apaga o arquivo da chave de recuperação atual, em Downloads ou na pasta pessoal; nunca o pendrive nem outro lugar.
+- **Chave de recuperação:** o item tem três estados.
+  - **Confira a chave de recuperação** (amarelo): o EnvGuard não a encontrou no computador, mas ainda não sabe se a sua cópia é a certa. Use **Conferir a chave**.
+  - **A chave de recuperação está ao alcance deste computador** (amarelo): ela está numa pasta que os programas daqui podem ler, inclusive numa pasta sincronizada. Use **Mudar de lugar** ou **Já guardei: apagar daqui**. Se ela está num pendrive ligado, basta tirá-lo.
+  - **Chave de recuperação guardada** (verde): você conferiu, e ela não está ao alcance.
+
+  Quem já usava o EnvGuard confere a chave uma vez depois de atualizar. No WSL ligado pelo Windows o item não aparece: a chave é a mesma, e quem cuida dela é o Windows.
+
+  ![A chave ao alcance do computador](img/222-chave-alcance.png)
+
 - **`.env` esquecido:** o Início olha as pastas dos seus projetos neste computador. Um `.env` (ou `.env.local`, `.env.prd`…) em texto puro aparece como "**.env sem proteção em loja-api**: um agente de IA consegue ler esse arquivo.", com **Proteger** (para o `.env`) ou a dica "Use Adicionar ambiente e escolha .env.local" (para os outros nomes). Os modelos (`.env.example`, `.env.sample`, `.env.template`) não contam. O conteúdo não é lido.
 
 ![Início com pendentes](img/10-home-inicio.png)
@@ -674,7 +690,7 @@ Ao concluir, tudo segue **na mesma janela**: a página final vai à aprovação 
 
 ![Recuperação: computador configurado](img/122-perdi-concluir.png)
 
-A chave nova fica em Downloads (`recuperacao-envguard-2.txt`): copie para fora do computador e apague daqui (Configuração → Recuperação, **Já guardei: apagar daqui**). A chave usada para abrir o cofre não é apagada pelo EnvGuard, esteja onde estiver.
+A chave nova fica em Downloads, com o nome do computador, a data e a hora: leve para fora do computador em Configuração → Recuperação, **Mudar de lugar**. A chave usada para abrir o cofre não é apagada pelo EnvGuard, esteja onde estiver.
 
 ![Cofre do computador recuperado](img/124-c-cofre.png)
 
@@ -716,9 +732,19 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique, c
 
 ![Aprovação sem código](img/112-aprovar-sem-codigo.png)
 
-**UC-26 · Criar outra chave de recuperação.** **Criar outra** gera uma chave nova em Downloads. A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico. O Início avisa enquanto a chave atual estiver no computador, e a Configuração tem os mesmos botões do setup: **Abrir a pasta** e **Já guardei: apagar daqui**.
+**UC-26 · Criar outra chave de recuperação.** **Criar outra** pergunta onde guardar, como no setup, e gera uma chave nova. A antiga deixa de abrir os arquivos de agora, mas ainda abre as versões antigas no histórico.
+
+**Conferir a chave.** Escolha o arquivo da chave ou cole o texto dela. O EnvGuard diz se é a desta instalação; ele só compara, e não guarda a chave. Se ela for de outra instalação (por exemplo, a de teste) ou de outro cofre, ele avisa para não apagar: ela pode abrir outro cofre. Conferir não pede aprovação, porque não libera nada.
+
+![Conferir a chave de recuperação](img/223-chave-conferir.png)
+
+**Mudar de lugar.** O EnvGuard copia a chave para o lugar escolhido, confere a cópia e só então apaga o arquivo antigo. Se a pasta antiga é sincronizada, o arquivo sai também da nuvem.
+
+![Mudar a chave de lugar](img/224-chave-mudar.png)
 
 **Chave anterior.** Enquanto uma chave anterior desta instalação estiver em Downloads ou na pasta pessoal, a Configuração mostra: "**Chave anterior em ~/Downloads/recuperacao-envguard.txt.** Ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório.", com **Apagar a chave anterior**. O EnvGuard reconhece a chave pelo conteúdo, não pelo nome do arquivo. Ele só apaga chaves que esta instalação já usou como recuperação: a da instalação de teste ou de outro cofre fica. Um arquivo com a chave atual e uma anterior juntas não é apagado. Apagar remove o arquivo, mas não limpa o disco.
+
+*A tela abaixo é de antes da escolha do lugar.*
 
 ![Criar outra chave de recuperação](img/113-nova-recuperacao.png)
 

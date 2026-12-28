@@ -2890,7 +2890,7 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 ## 56. Chave de recuperação: escolher onde guardar e conferir (issue #50)
 
-> Status: **proposta de 28/12/2026**, a partir de um achado e de uma ideia do autor. Figma: página "#50 · Chave de recuperação: onde guardar e conferir".
+> Status: **aprovado e implementado em 28/12/2026** (decisões 128–130), a partir de um achado e de uma ideia do autor. Figma: página "#50 · Chave de recuperação: onde guardar e conferir".
 
 **O problema.** O Início mostra "Chave de recuperação fora deste computador" quando o arquivo não está em Downloads nem na pasta pessoal. Ele não sabe se há uma cópia: mover o arquivo para Documentos, ou apagá-lo sem copiar, dá o mesmo verde. Com a versão de teste ao lado, os dois arquivos têm nomes quase iguais, e a pessoa pode apagar a chave errada.
 
@@ -2904,25 +2904,32 @@ Novo, só como atalho: Ambiente → ⋯ → **Copiar o comando deste ambiente**.
 
 **Pasta sincronizada.** Ela tem cópia fora, mas também abre neste computador, e um programa daqui pode ler a chave. Por isso, continua em amarelo enquanto o arquivo abrir. Uma pasta que fica trancada, como o Cofre Pessoal do OneDrive, passa a verde quando tranca. Apagar um arquivo de pasta sincronizada avisa que ele sai também da nuvem.
 
-**Segurança.** A chave colada ou escolhida só é comparada, na memória, e apagada em seguida; não vai para a auditoria, mensagens ou arquivos temporários. O computador guarda só a data da conferência e o lugar. Conferir não pede aprovação, porque não revela nem libera nada. Risco novo proposto: **R58**, chave de recuperação perdida ou deixada ao alcance de programas; residual: a pessoa pode apagar a cópia depois de conferir.
+**Segurança.** A chave colada ou escolhida só é comparada, na memória, e apagada em seguida; não vai para a auditoria, mensagens ou arquivos temporários. O computador guarda só a data da conferência e o lugar. Conferir não pede aprovação, porque não revela nem libera nada. Risco novo: **R58**, chave de recuperação perdida ou deixada ao alcance de programas; residual: a pessoa pode apagar a cópia depois de conferir.
 
 **Quem já usa.** Na primeira abertura, o item volta a pedir a conferência, uma vez.
 
-**No WSL.** São dois casos, conferidos no código em 28/12/2026:
+**No WSL.** São dois casos:
 
-- **WSL ligado pelo Windows (§44).** A chave de recuperação é a mesma dos dois lados, e o arquivo fica no Windows. Hoje há dois problemas:
-  1. O WSL só procura nas pastas do Linux. Ele mostra "fora deste computador" mesmo com o arquivo em Downloads do Windows.
-  2. **Criar outra** funciona no WSL, mas a mudança não vai para o Windows na hora: ele só passa a usar a chave nova depois de sincronizar o cofre. Se antes disso o Windows mandar a configuração dele, a chave antiga volta para o WSL.
-
-  Proposta: quem cuida da chave é o Windows. O WSL mostra "Chave de recuperação cuidada no Windows", com uma marca neutra (nem verde nem amarela), porque ele não conferiu nada, e não tem Criar outra, Conferir nem Mudar de lugar. Um pedido desses feito no WSL é recusado pelo código, não só escondido na tela. Se o WSL achar o arquivo numa pasta que ele alcança, avisa mesmo assim.
-- **WSL configurado sozinho.** A chave é dele, e tudo desta seção vale lá. O seletor oferece as pastas do Windows (C:). Pendrive e Google Drive (G:) em geral não aparecem no WSL: a tela diz isso e sugere uma pasta do Windows. O nome do arquivo leva a distribuição (`…-wsl-ubuntu-<data>-<hora>.txt`).
-- **Onde o WSL procura:** as pastas do Linux e, em `/mnt/c/Users`, as mesmas pastas do Windows do item 6. Só lê pastas; não chama programas do Windows.
-- **O Windows não procura dentro do WSL**, porque isso ligaria o WSL. Um arquivo esquecido lá é avisado pela janela do WSL.
+- **WSL ligado pelo Windows (§44).** A chave de recuperação é a mesma dos dois lados, e quem cuida dela é o Windows. O item não aparece no Início do WSL; a Configuração diz "É a mesma do Windows. Para conferir, mudar de lugar ou criar outra, abra o EnvGuard no Windows.", sem botões. Criar, conferir e mudar de lugar feitos no WSL são recusados pelo código, não só escondidos na tela (`errOnWindows`). O WSL só olha as pastas do Linux: um arquivo da chave esquecido lá é avisado.
+- **WSL configurado sozinho.** A chave é dele, e tudo desta seção vale lá. A lista oferece a Área de Trabalho e o OneDrive do Windows, e o EnvGuard procura também nas pastas do Windows. Pendrive e Google Drive em geral não aparecem no WSL. O nome do arquivo leva a distribuição (`…-wsl-ubuntu-<data>-<hora>.txt`).
+- **O Windows não procura dentro do WSL**, porque isso ligaria o WSL.
 - **Permissão:** numa pasta do Windows, a restrição `0600` do Linux pode não valer. Por isso, o arquivo lá conta como "ao alcance deste computador".
 
-**Testes propostos:** T327 (lugares oferecidos conforme o que existe), T328 (nome com versão, computador, lado, data e hora, na normal e na de teste; sem gravar por cima; leitura de volta; nomes antigos aceitos), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação), T332 (WSL ligado pelo Windows: não afirma que a chave está guardada e recusa criar, conferir e mudar), T333 (WSL sozinho: oferece e procura nas pastas do Windows, sem chamar programas de lá).
+**Testes:** T327 (lugares oferecidos conforme o que existe), T328 (nome com versão, computador, lado, data e hora, na normal e na de teste; sem gravar por cima; leitura de volta; nomes antigos aceitos), T329 (conferir: a certa, a de outra instalação, arquivo inválido; nada gravado nem registrado), T330 (os três estados, também com pendrive ligado e pasta trancada), T331 (apagar numa pasta sincronizada avisa; só apaga a chave desta instalação), T332 (WSL ligado pelo Windows: o item não aparece, e o código recusa criar, conferir e mudar), T333 (WSL sozinho: oferece e procura nas pastas do Windows), T334 (quem já usa: a configuração e o arquivo de uma versão anterior continuam valendo).
 
-**Decisões para o autor:**
-- **128. Pasta sincronizada fica em amarelo enquanto abrir.** Recomendado: **sim**.
-- **129. Pedir a conferência uma vez a quem já usa.** Recomendado: **sim**; hoje o verde não prova nada.
-- **130. No WSL ligado pelo Windows, a chave é cuidada só no Windows.** Recomendado: **sim**.
+**Decisões do autor (28/12/2026):**
+- **128.** Pasta sincronizada fica em amarelo enquanto abrir.
+- **129.** Quem já usa confere a chave uma vez.
+- **130.** No WSL ligado pelo Windows, a chave é cuidada só no Windows.
+
+### 56.1 Notas de implementação
+
+- `internal/keyplace` diz os lugares, onde procurar e o nome do arquivo; `internal/cli/recoverykeep.go` cria, confere e muda; `internal/homepage/recoverykey.go` tem as rotas.
+- Na configuração inicial, a chave só é criada depois de escolher o lugar. Se o lugar falhar, dá para escolher outro ou continuar sem a chave.
+- A chave gravada num pendrive e lida de volta já conta como conferida. Nos outros lugares, a pessoa confere. **Já guardei: apagar daqui** volta a pedir a conferência, agora da cópia.
+- Na configuração ficam dois campos novos e opcionais: `recovery_checked` (a chave pública conferida) e `recovery_checked_at` (a data).
+- No WSL sozinho, a pasta do usuário do Windows é perguntada ao Windows uma vez, em segundo plano (`cmd.exe`), com espera de até 2 segundos. A proposta dizia que nenhum programa do Windows seria chamado.
+- **Perdi meu computador** (`recover --rotate`) continua gravando a chave nova em Downloads.
+- **Apagar a chave anterior** continua olhando só Downloads e a pasta pessoal.
+
+**Versões já instaladas.** Atualizar não troca a chave, não move arquivos e não pede aprovação; só volta a pedir a conferência. Conferido com o código da v0.5.0 lendo e gravando a mesma configuração: ela abre normalmente. Se uma versão anterior gravar a configuração, a conferência se perde e é pedida de novo; a chave não muda. As versões anteriores acham os arquivos com os nomes novos, e a nova acha os antigos. A instalação normal e a de teste, lado a lado, só mexem na própria chave. A configuração enviada ao WSL ligado não mudou.

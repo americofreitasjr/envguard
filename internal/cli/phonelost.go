@@ -400,6 +400,7 @@ func (a *App) applyPhoneSwap(s *phoneSwap, done func(fields map[string]any)) err
 		c.RecoveryRecipient, c.RecoveryFile = s.rec, ""
 	}
 	c.RecoveryTrusted = s.rec // whoever has it just proved it
+	recoveryChecked(c)
 	if err := keystore.Update(a.devicePath(), &next); err != nil {
 		a.undoPhoneSwap(cur)
 		return errors.New("não foi possível gravar a configuração; nada mudou")

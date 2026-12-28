@@ -582,7 +582,7 @@ func TestHomeChecklist(t *testing.T) {
 	u, stop := serve(t, s)
 	body, _ := do(t, "GET", u, 200)
 	stop()
-	pend := strings.Index(body, "Tire a chave de recuperação deste computador")
+	pend := strings.Index(body, "A chave de recuperação está ao alcance deste computador")
 	done := strings.Index(body, "Cofre com cópia no repositório privado")
 	if pend < 0 || done < 0 || pend > done {
 		t.Fatalf("pendência deveria vir antes do que está feito (%d, %d)", pend, done)
@@ -748,7 +748,7 @@ func TestHomeConfigInterval(t *testing.T) {
 		mu.Unlock()
 		return "", nil
 	}
-	s.NewRecovery = func(*Window) (string, error) { return "", nil }
+	s.NewRecovery = func(*Window, string) (string, error) { return "", nil }
 	status := s.Status
 	s.Status = func() Status {
 		st := status()

@@ -89,6 +89,7 @@ func TestWebSetupTOTPThenRun(t *testing.T) {
 			code, _ := totp.Code(secret, now)
 			b.post(u, "totp", url.Values{"code": {code}})
 			b.post(u, "vault", url.Values{"cofre": {"novo"}})
+			b.post(u, "recovery", url.Values{"action": {"guardar"}, "lugar": {keySystem().Downloads()}})
 			b.post(u, "recovery", url.Values{"action": {"finish"}, "nome": {"Notebook de teste"}})
 		}()
 		return nil
@@ -108,7 +109,10 @@ func TestWebSetupTOTPThenRun(t *testing.T) {
 			t.Fatalf("nome do computador no cofre = %q", n)
 		}
 	}
-	rec := filepath.Join(tmp, "recuperacao-envguard.txt")
+	rec := dev.Config.RecoveryFile
+	if filepath.Dir(rec) != tmp {
+		t.Fatalf("chave fora do lugar escolhido: %q", rec)
+	}
 	if info, err := os.Stat(rec); err != nil || (info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/') {
 		t.Fatalf("chave de recuperação ausente ou aberta: %v", err)
 	}

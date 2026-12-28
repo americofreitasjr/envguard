@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/americofreitasjr/envguard/internal/keyplace"
 )
 
 // Seletor de pastas (doc 06 §24.7, issue #16, R35): a modal that lists the
@@ -32,7 +34,8 @@ type pickerEntry struct {
 }
 
 type pickerView struct {
-	For         string // proteger, cofre or projeto
+	At          string // the page it is on: projetos or configuracao
+	For         string // proteger, cofre, projeto, envio, chave or mudar-chave
 	Project     string // project id, with For == projeto
 	ProjectName string
 	Dir         string
@@ -280,9 +283,11 @@ func crumbsOf(dir string) []crumb {
 
 // buildPicker fills the picker from the query (escolher, projeto, em).
 func (s *Server) buildPicker(q url.Values) *pickerView {
-	pv := &pickerView{For: q.Get("escolher")}
+	pv := &pickerView{For: q.Get("escolher"), At: "projetos"}
 	switch pv.For {
 	case "proteger", "cofre":
+	case "chave", "mudar-chave": // the recovery key (doc 06 §56)
+		pv.At = "configuracao"
 	case "projeto":
 		p := s.regProject(q.Get("projeto"))
 		if p == nil {
@@ -300,6 +305,13 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 		return nil
 	}
 	pv.Shortcuts = pickerShortcuts()
+	if pv.At == "configuracao" && s.RecoveryPlaces != nil {
+		for _, p := range s.RecoveryPlaces() {
+			if p.Kind != keyplace.Local {
+				pv.Shortcuts = append(pv.Shortcuts, crumb{p.Name, p.Path})
+			}
+		}
+	}
 	dir := strings.TrimSpace(q.Get("em"))
 	if dir == "" && len(pv.Shortcuts) > 0 {
 		dir = pv.Shortcuts[0].Path

@@ -80,7 +80,7 @@ func TestDoneFollowsToHome(t *testing.T) {
 	var out strings.Builder
 	second := &Server{SinglePort: port, Install: "wsl:Ubuntu", Out: &out,
 		Save:           func(keystore.Config) (string, error) { return "", errors.New("não deveria salvar") },
-		CreateRecovery: func() (string, error) { return "", nil },
+		CreateRecovery: func(string) (string, bool, error) { return "", false, nil },
 		OpenBrowser:    func(string) error { t.Error("o segundo setup abriu uma página"); return nil },
 	}
 	if res, err := second.Run(context.Background()); res != nil || !errors.Is(err, ErrAlreadyOpen) || !strings.Contains(out.String(), "a configuração está terminando; tente em alguns segundos") {

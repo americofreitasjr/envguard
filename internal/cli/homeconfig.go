@@ -33,11 +33,11 @@ func (a *App) setWindowFromHome(w *homepage.Window, sec int) (string, error) {
 // approval, when the vault has files, comes in the home's window (doc 06
 // §29.2). Its error says which unused file to delete, so it is kept even
 // when the approval was denied.
-func (a *App) newRecoveryFromHome(w *homepage.Window) (string, error) {
+func (a *App) newRecoveryFromHome(w *homepage.Window, dir string) (string, error) {
 	var msg string
 	var err error
 	denied, _ := a.withHomeWindow(w, "", "", func(b *App) int {
-		msg, err = b.newRecoveryKey()
+		msg, err = b.newRecoveryKey(dir)
 		return 0
 	})
 	if err != nil {
@@ -49,18 +49,22 @@ func (a *App) newRecoveryFromHome(w *homepage.Window) (string, error) {
 	return a.annexAfter(msg, nil)
 }
 
-// newRecoveryKey creates a recovery key in Downloads and, with one approval,
+// newRecoveryKey creates a recovery key in dir (Downloads, when empty; doc 06
+// §56) and, with one approval,
 // re-encrypts every vault file for it, dropping the previous one. Only then
 // the configuration points to the new key: a denied approval changes nothing
 // but leaves the unused file, which the message names. The result, for the
 // page, says where the new key is and asks to delete the previous one
 // (achado 89 da bateria de QA).
-func (a *App) newRecoveryKey() (string, error) {
+func (a *App) newRecoveryKey(dir string) (string, error) {
 	dev := a.loadDevice()
 	if dev == nil {
 		return "", errors.New("este computador ainda não foi configurado")
 	}
-	path, err := recoveryPath()
+	if dev.Annex != nil {
+		return "", errOnWindows
+	}
+	path, err := recoveryPath(dir)
 	if err != nil {
 		return "", err
 	}
@@ -90,7 +94,8 @@ func (a *App) newRecoveryKey() (string, error) {
 			return "", fmt.Errorf("a chave nova não foi aplicada (a aprovação não foi concluída); apague %s", path)
 		}
 	}
-	dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = pub, path
+	dev.Config.RecoveryRecipient = pub
+	removable := keptIn(dev, path)
 	if len(files) > 0 {
 		dev.Config.RecoveryTrusted = pub // approved above
 	}
@@ -103,7 +108,7 @@ func (a *App) newRecoveryKey() (string, error) {
 	}
 	// Only a previous key of this installation, by the key inside the file
 	// (doc 06 §33.5): never another file with the same name.
-	msg := recoveryCreatedText(path, a.previousRecoveryFiles(dev.Config), old != "")
+	msg := recoveryCreatedText(path, a.previousRecoveryFiles(dev.Config), old != "", removable)
 	fmt.Fprintln(a.stderr(), "EnvGuard: "+msg)
 	return msg, nil
 }
@@ -111,8 +116,11 @@ func (a *App) newRecoveryKey() (string, error) {
 // recoveryCreatedText is the result of Criar outra chave de recuperação.
 // The previous key no longer opens the files of now, but the history of the
 // vault keeps versions encrypted for it too: it must go as well.
-func recoveryCreatedText(path string, old []string, hadOld bool) string {
+func recoveryCreatedText(path string, old []string, hadOld, removable bool) string {
 	msg := "Chave de recuperação nova em " + path + ". Guarde-a fora do computador e apague o arquivo daqui."
+	if removable {
+		msg = "Chave de recuperação nova guardada e conferida em " + path + ". Agora tire o pendrive."
+	}
 	const history = "ela não abre os arquivos de agora, mas ainda abre as versões antigas guardadas no histórico do repositório"
 	switch {
 	case len(old) > 0:

@@ -138,9 +138,15 @@ func (h *harness) post(action string, form url.Values) (int, string) {
 
 func run(t *testing.T, srv *Server, flow func(h *harness)) (*Result, error) {
 	t.Helper()
+	return run2(t, srv, func(string) (string, bool, error) { return "/home/u/recuperacao-envguard.txt", false, nil }, flow)
+}
+
+// run2 is run with the test's own CreateRecovery.
+func run2(t *testing.T, srv *Server, create func(string) (string, bool, error), flow func(h *harness)) (*Result, error) {
+	t.Helper()
 	h := &harness{t: t, client: &http.Client{Timeout: 10 * time.Second}}
 	srv.Save = func(cfg keystore.Config) (string, error) { c := cfg; h.saved = &c; return "age1pub", nil }
-	srv.CreateRecovery = func() (string, error) { return "/home/u/recuperacao-envguard.txt", nil }
+	srv.CreateRecovery = create
 	srv.Out = io.Discard
 	if srv.Timeout == 0 {
 		srv.Timeout = 10 * time.Second
@@ -608,7 +614,7 @@ func TestConfiguredElsewhere(t *testing.T) {
 	srv.Save = func(keystore.Config) (string, error) {
 		return "", &os.PathError{Op: "open", Path: "/x", Err: os.ErrExist}
 	}
-	srv.CreateRecovery = func() (string, error) { return "", nil }
+	srv.CreateRecovery = func(string) (string, bool, error) { return "", false, nil }
 	srv.Out, srv.Timeout = io.Discard, 10*time.Second
 	done := make(chan struct{})
 	srv.OpenBrowser = func(u string) error {
@@ -705,7 +711,7 @@ func TestSingleSetup(t *testing.T) {
 		// A second setup of the same installation.
 		second := &Server{SinglePort: port, Install: "wsl:Ubuntu", Out: io.Discard,
 			Save:           func(keystore.Config) (string, error) { return "", errors.New("não deveria salvar") },
-			CreateRecovery: func() (string, error) { return "", nil },
+			CreateRecovery: func(string) (string, bool, error) { return "", false, nil },
 			OpenBrowser:    func(string) error { t.Error("o segundo setup abriu uma página própria"); return nil },
 		}
 		first.OpenBrowser = func(u string) error { reopened <- u; return nil }
@@ -873,4 +879,10 @@ func TestT166NewVaultRepository(t *testing.T) {
 	if res2 := order[len(order)-1]; res2 != "preparar " {
 		t.Fatalf("o cofre não foi criado novo: %v", order)
 	}
+}
+
+func readAll(r *http.Response) string {
+	defer r.Body.Close()
+	b, _ := io.ReadAll(r.Body)
+	return string(b)
 }

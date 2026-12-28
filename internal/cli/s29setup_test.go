@@ -59,6 +59,7 @@ func TestSetupGoesOnToHomeSameWindow(t *testing.T) {
 			code, _ := totp.Code(strings.ReplaceAll(m[1], " ", ""), now)
 			b.post(u, "totp", url.Values{"code": {code}})
 			b.post(u, "vault", url.Values{"cofre": {"novo"}})
+			b.post(u, "recovery", url.Values{"action": {"guardar"}, "lugar": {keySystem().Downloads()}})
 			if p := b.post(u, "recovery", url.Values{"action": {"finish"}}); !strings.Contains(p, `http-equiv="refresh"`) || !strings.Contains(p, "/seguir") {
 				t.Error("a página final não segue para a home")
 			}

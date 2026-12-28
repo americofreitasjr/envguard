@@ -121,11 +121,11 @@ func TestPreviousRecoveryKey(t *testing.T) {
 	if st := app.homeStatus(); st.RecoveryFile != first || len(st.PreviousRecovery) != 0 {
 		t.Fatalf("antes da chave nova: %q %v", st.RecoveryFile, st.PreviousRecovery)
 	}
-	msg, err := app.newRecoveryKey() // the vault is empty: no approval
+	msg, err := app.newRecoveryKey("") // the vault is empty: no approval
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := filepath.Join(downloads, "recuperacao-envguard-2.txt")
+	second := mustDevice(t, app).Config.RecoveryFile
 	if !strings.Contains(msg, "Chave anterior em "+first) || !strings.Contains(msg, "ainda abre as versões antigas guardadas no histórico") {
 		t.Fatalf("resultado da chave nova: %s", msg)
 	}
@@ -311,7 +311,7 @@ func TestPreviousRecoveryKeyNeverTheOneGiven(t *testing.T) {
 	if err := keystore.Update(app.devicePath(), dev); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.newRecoveryKey(); err != nil {
+	if _, err := app.newRecoveryKey(""); err != nil {
 		t.Fatal(err)
 	}
 	if st := app.homeStatus(); len(st.PreviousRecovery) != 0 {

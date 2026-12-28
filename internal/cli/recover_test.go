@@ -58,7 +58,7 @@ func TestRecoverVaultRotates(t *testing.T) {
 	if newRec == "" || newRec == oldRec {
 		t.Fatal("a chave de recuperação não foi trocada")
 	}
-	if _, err := os.Stat(filepath.Join(home, "Downloads", "recuperacao-envguard.txt")); err != nil {
+	if f := mustDevice(t, appB).Config.RecoveryFile; filepath.Dir(f) != filepath.Join(home, "Downloads") || !fileExists(f) {
 		t.Fatal("a nova chave não foi para Downloads")
 	}
 	data, _ := os.ReadFile(filepath.Join(appB.VaultPath, "github.com", "voce", "api", ".env.enc"))
@@ -88,12 +88,12 @@ func TestNewRecoveryKeyFromHome(t *testing.T) {
 	oldData, _ := os.ReadFile(old)
 	_ = os.WriteFile(filepath.Join(home, "recuperacao-envguard.txt"), oldData, 0o600)
 	_ = os.WriteFile(filepath.Join(home, "recuperacao-envguard-9.txt"), []byte("outra coisa"), 0o600)
-	msg, err := app.newRecoveryKey()
+	msg, err := app.newRecoveryKey("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := filepath.Join(home, "Downloads", "recuperacao-envguard.txt")
-	if !fileExists(p) || !strings.Contains(msg, p) {
+	p := mustDevice(t, app).Config.RecoveryFile
+	if filepath.Dir(p) != filepath.Join(home, "Downloads") || !fileExists(p) || !strings.Contains(msg, p) {
 		t.Fatalf("chave fora de Downloads: %s", msg)
 	}
 	// Achado 89: o resultado pede para apagar a anterior e diz onde ela está.
@@ -106,7 +106,7 @@ func TestNewRecoveryKeyFromHome(t *testing.T) {
 		t.Fatal("o cofre não trocou a chave de recuperação")
 	}
 	app.Releaser = countingReleaser(new(int), errors.New("negado"))
-	if _, err := app.newRecoveryKey(); err == nil {
+	if _, err := app.newRecoveryKey(""); err == nil {
 		t.Fatal("aprovação negada deveria falhar")
 	}
 	if mustDevice(t, app).Config.RecoveryRecipient != newRec {

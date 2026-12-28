@@ -108,7 +108,7 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 	}
 	newRec, newPath := "", ""
 	if rotate {
-		p, err := recoveryPath()
+		p, err := recoveryPath("")
 		if err != nil {
 			fmt.Fprintf(stderr, "erro: %v\n", err)
 			return 1
@@ -157,6 +157,9 @@ func (a *App) recoverVaultWith(dev *keystore.Device, id *age.X25519Identity, rot
 		dev.Config.RecoveryRecipient, dev.Config.RecoveryFile = newRec, newPath
 	}
 	dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient // approved above
+	if newRec == "" {
+		recoveryChecked(&dev.Config) // it just opened the vault
+	}
 	if err := keystore.Update(a.devicePath(), dev); err != nil {
 		fmt.Fprintf(stderr, "erro ao gravar a configuração deste computador: %v\n", err)
 		return 1

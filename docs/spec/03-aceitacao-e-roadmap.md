@@ -412,6 +412,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T324 | Herdar variáveis de…: uma linha por projeto, o que foi marcado volta depois de um erro, sem o CSRF nada muda, nenhum valor na página | implementado (28/12/2026) |
 | T325 | No editor, as herdadas vêm depois, só para leitura e fora do formulário, e contam no total; o ícone só abre uma linha que existe | implementado (28/12/2026) |
 | T326 | Gerar valor: 32 letras e números, sorteio sem vício, e só a senha de um endereço muda (doc 06 §55) | implementado (28/12/2026) |
+| T327 | Onde guardar a chave de recuperação: só os lugares que existem, pendrive recomendado, "Outra pasta…"; nada é criado antes de escolher (doc 06 §56) | implementado (28/12/2026) |
+| T328 | O nome do arquivo diz versão, computador, lado, data e hora; nunca grava por cima; lê de volta; os nomes antigos valem | implementado (28/12/2026) |
+| T329 | Conferir: a certa, a anterior, a de outra instalação e a inválida; a chave não aparece na página, na saída, na auditoria nem na configuração | implementado (28/12/2026) |
+| T330 | Início: confira, ao alcance, pendrive ligado e guardada; sumir de Downloads não conta como guardada | implementado (28/12/2026) |
+| T331 | Mudar de lugar copia, confere e só então apaga; só a chave desta instalação é apagada; pasta sincronizada avisa | implementado (28/12/2026) |
+| T332 | WSL ligado pelo Windows: o item não aparece, e criar, conferir e mudar são recusados pelo código | implementado (28/12/2026) |
+| T333 | WSL sozinho: oferece e procura nas pastas do Windows | implementado (28/12/2026) |
+| T334 | Configuração e arquivo de uma versão anterior continuam valendo; só a conferência é pedida | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

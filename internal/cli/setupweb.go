@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -161,25 +160,12 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			if dev == nil {
 				return errors.New("a configuração deste computador ainda não foi salva")
 			}
-			return removeRecoveryFile(p, dev.Config.RecoveryRecipient)
+			return removeKept(dev, p)
 		},
-		CreateRecovery: func() (string, error) {
-			if dev == nil {
-				return "", errors.New("a configuração deste computador ainda não foi salva")
-			}
-			p, err := recoveryPath()
-			if err != nil {
-				return "", err
-			}
-			if _, err := a.writeRecovery(dev, p); err != nil {
-				return "", err
-			}
-			dev.Config.RecoveryTrusted = dev.Config.RecoveryRecipient
-			if err := keystore.Update(path, dev); err != nil {
-				return "", err
-			}
-			return p, nil
-		},
+		Places:         a.recoveryPlaces,
+		Browse:         func(dir string) any { return homepage.Browse(dir) },
+		CheckFolder:    homepage.CheckFolder,
+		CreateRecovery: func(dir string) (string, bool, error) { return a.setupRecovery(dev, dir) },
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	res, err := srv.Run(ctx)
@@ -314,28 +300,4 @@ func (a *App) openHomeAt(start, msg string) int {
 		return a.serveHome(nil, start, h.assumeWindow)
 	}
 	return a.runHome(nil, start)
-}
-
-// recoveryPath picks a new file in Downloads (or the home folder when there is
-// none), never an existing one. The home checks there whether it is still on
-// this computer (doc 06 §13.2-18).
-func recoveryPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	if info, err := os.Stat(filepath.Join(home, "Downloads")); err == nil && info.IsDir() {
-		home = filepath.Join(home, "Downloads")
-	}
-	for i := 1; i < 100; i++ {
-		name := "recuperacao-envguard.txt"
-		if i > 1 {
-			name = fmt.Sprintf("recuperacao-envguard-%d.txt", i)
-		}
-		p := filepath.Join(home, name)
-		if _, err := os.Stat(p); os.IsNotExist(err) {
-			return p, nil
-		}
-	}
-	return "", errors.New("não foi possível escolher um nome para a chave de recuperação")
 }

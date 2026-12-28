@@ -12,6 +12,7 @@ internal/gitinfo    89
 internal/install    95
 internal/editor     94
 internal/homepage   85
+internal/keyplace   70
 internal/keystore   82
 internal/passkey    83
 internal/phone      75

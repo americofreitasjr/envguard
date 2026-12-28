@@ -117,6 +117,7 @@ func (a *autoApprover) setup(u string) {
 	a.mu.Unlock()
 	a.postPage(u, "totp", url.Values{"code": {a.code()}})
 	a.postPage(u, "vault", url.Values{"cofre": {"novo"}})
+	a.postPage(u, "recovery", url.Values{"action": {"guardar"}, "lugar": {keySystem().Downloads()}})
 	a.postPage(u, "recovery", url.Values{"action": {"finish"}, "nome": {"Notebook da Ana"}})
 }
 
@@ -167,13 +168,9 @@ func TestSmokeJourney(t *testing.T) {
 	chdirTemp(t, tmp)
 	mustRun(t, app, 0, "setup")
 	step("setup")
-	rec := filepath.Join(home, "recuperacao-envguard.txt")
-	if !fileExists(rec) {
-		if m, _ := filepath.Glob(filepath.Join(home, "*", "recuperacao-envguard*.txt")); len(m) > 0 {
-			rec = m[0]
-		} else {
-			t.Fatal("chave de recuperação não foi gravada")
-		}
+	rec := mustDevice(t, app).Config.RecoveryFile
+	if !fileExists(rec) || filepath.Dir(rec) != keySystem().Downloads() {
+		t.Fatalf("chave de recuperação não foi gravada no lugar escolhido: %q", rec)
 	}
 
 	// 2. Proteger o .env do projeto loja (vai para o cofre).

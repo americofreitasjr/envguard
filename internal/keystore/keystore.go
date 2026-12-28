@@ -114,6 +114,12 @@ type Config struct {
 	// (doc 06 §33.5): a path, not a secret. The home checks it by the public
 	// key derived from the secret key inside, never by its name.
 	RecoveryFile string `json:"recovery_file,omitempty"`
+	// RecoveryChecked is RecoveryRecipient when the person showed the copy
+	// kept, or when it was written to a pendrive and read back, at
+	// RecoveryCheckedAt (doc 06 §56). A version before v0.6.0-rc.3 drops both
+	// when it saves: the copy is then only asked for again.
+	RecoveryChecked   string `json:"recovery_checked,omitempty"`
+	RecoveryCheckedAt string `json:"recovery_checked_at,omitempty"` // 2026-12-28
 	// ReauthWindowSec is how long after a full authentication (login or code)
 	// run and edit are approved with the click alone. 0 (default) authenticates
 	// every request. Capped at MaxReauthWindowSec.

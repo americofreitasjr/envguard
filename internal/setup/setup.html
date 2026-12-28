@@ -25,6 +25,8 @@ h1 { font-size:22px; margin:0 0 4px; } .sub { margin:0; font-size:14px; }
 .note.warn { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn-ink); }
 .note.err { background:var(--bad-bg); border-color:var(--bad-line); color:var(--bad); }
 .note.ok { background:var(--ok-bg); border-color:var(--ok-line); color:var(--ok); }
+.pastas { display:flex; flex-direction:column; gap:10px; } .pastas .linha { display:flex; flex-wrap:wrap; gap:8px; } .pastas .atual { font-weight:600; overflow-wrap:anywhere; } .pastas .lista { border:1px solid var(--line); border-radius:var(--radius); max-height:280px; overflow:auto; display:flex; flex-direction:column; } .pastas .lista a { padding:9px 14px; color:inherit; text-decoration:none; } .pastas .lista a:hover { background:var(--primary-bg); } .pastas .lista .hint { padding:9px 14px; }
+#guardar { display:flex; flex-direction:column; gap:8px; } .opt .hint { display:block; margin-top:2px; }
 .foot { display:flex; gap:12px; align-items:center; }
 .link { border:0; background:none; color:var(--bad); font:500 13px var(--font); cursor:pointer; padding:0; }
 .list { border:1px solid var(--line); border-radius:var(--radius); }
@@ -184,9 +186,28 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 <span class="grow"></span><button class="btn primary" type="submit" form="vault">Continuar</button>
 </div>
 
+{{else if .Choosing}}
+<div><h1>Onde guardar a chave de recuperação?</h1><p class="sub">Ela abre os seus segredos se você perder os computadores. Guarde onde só você alcança.</p></div>
+{{with .Folders}}<div class="pastas">
+<div class="linha">{{range .Crumbs}}<a class="btn" href="{{$.Base}}?pasta={{.Path}}">{{.Name}}</a>{{end}}</div>
+<div class="mono atual">{{.Dir}}</div>
+{{if .Error}}<div class="note warn">{{.Error}}</div>{{end}}
+<div class="lista">{{if .Up}}<a href="{{$.Base}}?pasta={{.Up}}">↰ voltar</a>{{end}}{{range .Dirs}}<a href="{{$.Base}}?pasta={{.Path}}">{{.Name}}</a>{{else}}<span class="hint">Nenhuma pasta aqui.</span>{{end}}</div>
+{{if .More}}<p class="hint">Mais {{.More}} pastas não aparecem.</p>{{end}}
+<form method="post" action="{{$.Base}}/recovery" id="guardar"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="action" value="guardar"><input type="hidden" name="lugar" value="{{.Dir}}"></form></div>
+<div class="foot"><a class="btn ghost" href="{{$.Base}}">Voltar</a><span class="grow"></span><button class="btn primary" type="submit" form="guardar">Guardar nesta pasta</button></div>
+{{else}}<form method="post" action="{{.Base}}/recovery" id="guardar"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="action" value="guardar">
+{{range $i, $p := .Places}}<label class="opt"><input type="radio" name="lugar" value="{{.Path}}"{{if eq $i 0}} checked{{end}}><span><b>{{.Name}}</b>{{if .Recommended}} <span class="badge soft">recomendado</span>{{end}}<span class="hint">{{.Text}}</span></span></label>
+{{end}}{{if .Folders}}{{end}}<label class="opt"><input type="radio" name="lugar" value="outra"{{if not .Places}} checked{{end}}><span><b>Outra pasta…</b><span class="hint">Escolha qualquer pasta deste computador.</span></span></label></form>
+{{range .Places}}{{if eq .Kind "windows"}}<div class="note warn">O Linux do WSL não enxerga pendrives nem o Google Drive do Windows. Guarde numa pasta do Windows e leve de lá.</div>{{end}}{{end}}
+<p class="hint">O nome do arquivo diz a versão, o computador, a data e a hora.</p>
+<div class="foot">{{if .RecoveryPath}}<form method="post" action="{{.Base}}/recovery"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit" name="action" value="voltar">Voltar</button></form>{{else if .KeyFailed}}<form method="post" action="{{.Base}}/recovery"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit" name="action" value="finish">Continuar sem a chave</button></form>{{end}}<span class="grow"></span><button class="btn primary" type="submit" form="guardar">Guardar a chave</button></div>{{end}}
+
 {{else if eq .State "recovery"}}
 <div><h1>Último passo</h1><p class="sub">{{if .Result.SharedRecovery}}A chave de recuperação é a mesma do seu primeiro computador: ela abre o cofre inteiro, inclusive os arquivos que este computador vier a criar.{{else if .Result.Recovering}}Depois de concluir, aprove no navegador a abertura do cofre com a chave de recuperação.{{else}}A chave de recuperação abre os seus segredos se você perder os computadores.{{end}}</p></div>
 {{if .Result.RecoveryDeleted}}<div class="note"><b>Chave apagada deste computador.</b> Guarde bem a cópia que você fez: só ela abre os seus segredos se você perder os computadores. Apagar remove o arquivo, mas não limpa o disco.</div>
+{{else if .Result.RecoveryRemovable}}<div class="note"><b>Chave guardada e conferida em <span class="mono">{{.RecoveryPath}}</span></b><br>O EnvGuard leu o arquivo de volta.</div>
+<div class="note warn"><b>Agora tire o pendrive.</b> Enquanto ele estiver no computador, outro programa pode ler a chave.</div>
 {{else if .RecoveryPath}}<div class="note warn"><b>Chave criada em {{.RecoveryPath}}</b><br>Copie para um pendrive ou gerenciador de senhas e apague daqui. O Início do EnvGuard avisa enquanto ela estiver neste computador.</div>
 {{if .RecoveryButtons}}<div class="rec-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
 <form method="post" action="{{.Base}}/recovery"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit" name="action" value="pasta">Abrir a pasta</button></form>
@@ -195,6 +216,7 @@ dt { color:var(--muted); } dd { margin:0; font-weight:500; word-break:break-all;
 {{else if .Result.SharedRecovery}}<div class="note">Nenhuma chave nova é criada aqui. Se a do primeiro computador ainda estiver nele, tire de lá e guarde fora dos computadores.</div>
 {{else if .Result.Recovering}}<div class="note">{{if .Result.Rotate}}Uma chave de recuperação nova será criada e a antiga deixa de abrir o cofre.{{else}}A chave de recuperação continua a mesma.{{end}}</div>
 {{else}}<form method="post" action="{{.Base}}/recovery"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit" name="action" value="create">Tentar criar a chave de recuperação de novo</button></form>{{end}}
+{{if and .CanChoose .RecoveryPath (not .Result.RecoveryDeleted)}}<form method="post" action="{{.Base}}/recovery"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit" name="action" value="outro">Guardar em outro lugar também</button></form>{{end}}
 <form method="post" action="{{.Base}}/recovery" id="fim"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="action" value="finish">
 <label class="field" for="nome" style="margin:0"><b>Nome deste computador</b>
 <input id="nome" name="nome" value="{{.Name}}" maxlength="60" style="font:inherit;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px">

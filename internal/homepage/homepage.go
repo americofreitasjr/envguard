@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/instance"
+	"github.com/americofreitasjr/envguard/internal/keyplace"
 	"html/template"
 	"io"
 	"net"
@@ -70,7 +71,13 @@ type Status struct {
 	DeviceRecipient   string
 	RecoveryRecipient string
 	DevicePath        string
-	RecoveryFile      string // the recovery key file still on this computer, if found
+	RecoveryFile      string // the recovery key file within reach of this computer, if found
+	// RecoveryIn is the kind of place RecoveryFile is in; RecoveryChecked,
+	// the day the copy was last checked, or ""; RecoveryOnWindows, the WSL
+	// that leaves the key to the Windows (doc 06 §56).
+	RecoveryIn        keyplace.Kind
+	RecoveryChecked   string
+	RecoveryOnWindows bool
 	// PreviousRecovery are the files of previous recovery keys of this
 	// installation still in Downloads or in the personal folder (doc 06
 	// §33.5).
@@ -302,6 +309,12 @@ type Server struct {
 	// RecoveryPrevious is "Apagar a chave anterior" (doc 06 §33.5): the CLI
 	// finds and checks the files again; the page sends no path.
 	RecoveryPrevious func() (string, error)
+	// RecoveryPlaces are the places offered for the key; RecoveryMove takes
+	// the key found here to dir; RecoveryCheck compares the key given with
+	// the current one and never keeps it (doc 06 §56).
+	RecoveryPlaces func() []keyplace.Place
+	RecoveryMove   func(dir string) (string, error)
+	RecoveryCheck  func(text []byte) error
 	// ProtectPlan and Protect are "Proteger um projeto" (doc 06 §13.1): the plan
 	// changes nothing; Protect encrypts, like init, without approval.
 	ProtectPlan func(dir string) (ProtectPlan, error)
@@ -448,7 +461,7 @@ type Server struct {
 	// ActionWait is how long closing by Stop or by the time limit waits for
 	// the action in progress (dar acesso, recifrar, …); 0 => 3 minutes.
 	ActionWait      time.Duration
-	NewRecovery     func(w *Window) (string, error)
+	NewRecovery     func(w *Window, dir string) (string, error)
 	IncludeRecovery func(w *Window) (string, error)
 	// Vault feeds the Cofre page; nil hides it. The other Vault* run the page's
 	// actions: sync (prefer resolves conflicts to one side), test and connect a
@@ -580,6 +593,8 @@ type checkItem struct {
 	Link, Label string
 	// Recovery: Abrir a pasta and Já guardei: apagar daqui (doc 06 §30.9).
 	Recovery bool
+	// Check: Conferir a chave (doc 06 §56).
+	Check bool
 }
 
 type pageData struct {
@@ -598,6 +613,11 @@ type pageData struct {
 	NoTerminal bool
 	// RecoveryActions: Abrir a pasta and Já guardei: apagar daqui (§30.9).
 	RecoveryActions bool
+	// CanCheck and CanMoveKey: Conferir a chave and Mudar de lugar (doc 06 §56);
+	// CheckError is why the key given is not the one; Places, where to keep it.
+	CanCheck, CanMoveKey bool
+	CheckError           string
+	Places               []keyplace.Place
 	// CanPrevious: "Apagar a chave anterior" (doc 06 §33.5).
 	CanPrevious bool
 	Status      Status
@@ -1108,6 +1128,17 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return s.RecoveryDelete()
 	}))
+	mux.HandleFunc(base+"/config/recuperacao/mudar", s.actionW(host, base, "/configuracao", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.RecoveryMove == nil {
+			return "", errNotFound
+		}
+		dir, err := s.recoveryDir(w, r, base, "mudar-chave")
+		if err != nil {
+			return "", err
+		}
+		return s.RecoveryMove(dir)
+	}))
+	mux.HandleFunc(base+"/config/recuperacao/conferir", s.checkRecovery(host, base))
 	mux.HandleFunc(base+"/config/recuperacao/apagar-anterior", s.action(host, base, "/configuracao", func(r *http.Request) (string, error) {
 		if s.RecoveryPrevious == nil {
 			return "", errNotFound
@@ -1258,8 +1289,12 @@ func (s *Server) Run(ctx context.Context) error {
 		if s.NewRecovery == nil {
 			return "", errNotFound
 		}
+		dir, err := s.recoveryDir(w, r, base, "chave")
+		if err != nil {
+			return "", err
+		}
 		return s.lend(r.Context(), w, base, "/configuracao", "Criando a chave nova. A aprovação abriu numa nova janela; depois, o resultado aparece aqui.", opKind{what: "criar a chave de recuperação"}, func(win *Window) (string, error) {
-			msg, err := s.NewRecovery(win)
+			msg, err := s.NewRecovery(win, dir)
 			if err != nil {
 				fmt.Fprintf(s.out(), "EnvGuard: %v\n", err)
 			}
@@ -2055,12 +2090,15 @@ func rootsOf(list []projects.Project) []string {
 
 // uninstallChecks is what to confirm before removing everything (doc 06 §11).
 func uninstallChecks(base string, st Status, v *VaultView) []checkItem {
-	rec := checkItem{Title: "Chave de recuperação fora deste computador", Done: st.RecoveryRecipient != "" && st.RecoveryFile == "",
+	rec := checkItem{Title: "Chave de recuperação conferida, fora deste computador", Done: st.RecoveryChecked != "" && st.RecoveryFile == "",
 		Text: "Sem ela e sem outro computador, os segredos do cofre não abrem mais.", Link: base + "/configuracao#recuperacao", Label: "Ver"}
 	if st.RecoveryRecipient == "" {
 		rec.Text, rec.Label, rec.Bad = "Ainda não foi criada.", "Criar", true
 	}
 	items := []checkItem{rec}
+	if st.RecoveryOnWindows {
+		items = nil // the key is the Windows's, and stays (doc 06 §56)
+	}
 	if v != nil && v.Exists {
 		c := checkItem{Title: "Cofre com cópia em dia no repositório privado", Done: v.Remote != "" && v.Pending == 0 && len(v.Dirty) == 0,
 			Text: "Remover tudo apaga o cofre deste computador.", Link: base + "/projetos#exportar", Label: "Baixar uma cópia antes"}
@@ -2096,6 +2134,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		NoTerminal:      s.NoTerminal,
 		RecoveryActions: s.RecoveryFolder != nil && s.RecoveryDelete != nil,
 		CanPrevious:     s.RecoveryPrevious != nil,
+		CanCheck:        s.RecoveryCheck != nil && st.RecoveryRecipient != "" && !st.RecoveryOnWindows,
+		CanMoveKey:      s.RecoveryMove != nil && st.RecoveryFile != "" && !st.RecoveryOnWindows,
 		Install:         s.InstallName,
 		Csrf:            s.csrf,
 		CanExport:       s.Export != nil && st.Configured,
@@ -2463,6 +2503,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			}
 		}
 		d.CanConfig = st.Configured && s.SetWindow != nil
+		if s.RecoveryPlaces != nil && st.Configured && !st.RecoveryOnWindows {
+			d.Places = s.RecoveryPlaces()
+		}
+		if f := r.URL.Query().Get("escolher"); f == "chave" || f == "mudar-chave" {
+			d.PageURL = base + "/configuracao"
+			d.Picker = s.buildPicker(r.URL.Query())
+		}
 		d.CanRepo = st.Configured && st.VaultExists && s.VaultTest != nil && s.VaultConnect != nil
 		d.ConnectPage = "configuracao"
 		d.Gh = d.CanRepo && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
@@ -2538,15 +2585,27 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 	}
 	add(checkItem{Done: true, Title: "Computador configurado", Text: "Aprovação por " + st.Method + "."})
 	switch {
+	case st.RecoveryRecipient == "" && st.RecoveryOnWindows:
 	case st.RecoveryRecipient == "":
 		add(checkItem{Title: "Crie a chave de recuperação", Text: "Sem ela, perder este computador é perder os segredos.",
-			Link: base + "/configuracao#recuperacao", Label: "Criar"})
+			Link: base + "/configuracao#nova-recuperacao", Label: "Criar"})
+	case st.RecoveryFile != "" && st.RecoveryIn == keyplace.Removable:
+		add(checkItem{Title: "Tire o pendrive da chave de recuperação", Text: "A chave está em " + st.RecoveryFile + ". Enquanto o pendrive estiver ligado, um programa daqui pode ler."})
 	case st.RecoveryFile != "":
-		add(checkItem{Title: "Tire a chave de recuperação deste computador",
-			Text:     "Ela ainda está em " + st.RecoveryFile + ". Copie para um pendrive ou gerenciador de senhas e apague daqui.",
+		add(checkItem{Title: "A chave de recuperação está ao alcance deste computador",
+			Text:     "Ela está em " + st.RecoveryFile + ", e um programa daqui pode ler. Leve para um pendrive, um gerenciador de senhas ou uma pasta trancada.",
 			Recovery: true})
+	case st.RecoveryOnWindows:
+		// The key is the same of the Windows, which looks after it.
+	case st.RecoveryChecked != "" || !d.CanCheck:
+		it := checkItem{Done: true, Title: "Chave de recuperação guardada", Check: d.CanCheck}
+		if st.RecoveryChecked != "" {
+			it.Text = "Conferida em " + st.RecoveryChecked + ". O EnvGuard não a encontrou neste computador."
+		}
+		add(it)
 	default:
-		add(checkItem{Done: true, Title: "Chave de recuperação fora deste computador"})
+		add(checkItem{Title: "Confira a chave de recuperação", Check: true,
+			Text: "Mostre a cópia que você guardou, e o EnvGuard diz se é a que abre os seus segredos."})
 	}
 	if v != nil {
 		switch {

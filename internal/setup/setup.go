@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/appwindow"
 	"github.com/americofreitasjr/envguard/internal/formkey"
+	"github.com/americofreitasjr/envguard/internal/keyplace"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/phone"
 	"github.com/americofreitasjr/envguard/internal/totp"
@@ -82,6 +84,8 @@ type Result struct {
 	// RecoveryDeleted: "Já guardei: apagar daqui" removed the key file from
 	// this computer (doc 06 §30.9).
 	RecoveryDeleted bool
+	// RecoveryRemovable: RecoveryPath is in a pendrive (doc 06 §56).
+	RecoveryRemovable bool
 	// ConnectTo is the empty repository of "Primeiro computador" (doc 06
 	// §30.4), saved as the vault's remote; the home sends the vault there.
 	ConnectTo string
@@ -155,8 +159,16 @@ type Server struct {
 	AppIssuer string
 	// Save creates the device file from cfg and returns its public key.
 	Save func(cfg keystore.Config) (string, error)
-	// CreateRecovery writes the recovery key file and returns its path.
-	CreateRecovery func() (string, error)
+	// CreateRecovery writes the recovery key file in dir (Downloads, when
+	// empty), reads it back and returns its path, and whether it leaves with a
+	// pendrive. Called again, it keeps another copy of the same key in dir.
+	CreateRecovery func(dir string) (path string, removable bool, err error)
+	// Places are the places offered in step 3, Browse lists the folders of
+	// "Outra pasta…" and CheckFolder checks the one chosen (doc 06 §56).
+	// Without Places, the key goes to Downloads when the setup is saved.
+	Places      func() []keyplace.Place
+	Browse      func(dir string) any
+	CheckFolder func(dir string) (string, error)
 	// TestVault checks the remote of an existing vault before anything is
 	// saved; PrepareVault creates the vault after the device is saved: a clone
 	// when remote is set, a new vault otherwise, returning how many files it
@@ -301,6 +313,11 @@ type pageData struct {
 	HomeNext    bool
 	// RecoveryButtons shows Abrir a pasta and Já guardei: apagar daqui.
 	RecoveryButtons bool
+	// Choosing: where to keep the key, among Places or in Folders, the
+	// listing of "Outra pasta…" (doc 06 §56).
+	Choosing, KeyFailed, CanChoose bool
+	Places                         []keyplace.Place
+	Folders                        any
 	// NewRepo shows the optional repository of "Primeiro computador";
 	// NewURL is what was typed in it.
 	NewRepo bool
@@ -313,17 +330,19 @@ type pageData struct {
 }
 
 type session struct {
-	left     []string // what Desinstalar could not remove
-	mu       sync.Mutex
-	touched  time.Time // last action on the page: the time limit counts from it
-	state    state
-	emails   []string
-	secret   string
-	errMsg   string
-	notice   string
-	result   Result
-	reauth   int    // chosen reauthentication window, seconds
-	vaultURL string // remote of an existing vault, if chosen
+	// choosing: step 3 asks where to keep the key; keyFailed, a place failed.
+	choosing, keyFailed bool
+	left                []string // what Desinstalar could not remove
+	mu                  sync.Mutex
+	touched             time.Time // last action on the page: the time limit counts from it
+	state               state
+	emails              []string
+	secret              string
+	errMsg              string
+	notice              string
+	result              Result
+	reauth              int    // chosen reauthentication window, seconds
+	vaultURL            string // remote of an existing vault, if chosen
 	// connectURL is the empty repository given in "Primeiro computador"
 	// (doc 06 §30.4): saved as the vault's remote, without approval, as the
 	// first address.
@@ -472,6 +491,7 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			Error:  sess.errMsg, Notice: sess.notice,
 			WindowNotice: windowNotice(),
 			RecoveryPath: sess.result.RecoveryPath, Result: sess.result,
+			CanChoose:       s.Places != nil,
 			RecoveryButtons: s.OpenFolder != nil && s.DeleteRecovery != nil,
 			NewRepo:         s.TestNewVault != nil, NewURL: sess.connectURL,
 			VaultChoice: s.TestVault != nil, VaultURL: sess.vaultURL, VaultMode: sess.mode,
@@ -493,6 +513,12 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			d.InWindow = appwindow.InWindow(r)
 			if sess.state == stRemove || sess.state == stRemoved {
 				d.Program, d.Kept = s.Uninstall.View()
+			}
+		}
+		if d.Choosing = sess.state == stRecovery && sess.choosing; d.Choosing {
+			d.Places, d.KeyFailed = s.Places(), sess.keyFailed
+			if q := r.URL.Query(); q.Has("pasta") && s.Browse != nil {
+				d.Folders = s.Browse(q.Get("pasta"))
 			}
 		}
 		sess.errMsg, sess.notice = "", ""
@@ -764,6 +790,16 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 		}
 		back(w, r)
 	})
+	createRecovery := func(dir string) bool {
+		p, removable, err := s.CreateRecovery(dir)
+		if err != nil {
+			sess.errMsg = "Não foi possível guardar a chave de recuperação: " + err.Error()
+			sess.keyFailed = true
+			return false
+		}
+		sess.result.RecoveryPath, sess.result.RecoveryRemovable, sess.result.RecoveryDeleted = p, removable, false
+		return true
+	}
 	// commit saves the device; false when this computer was configured in
 	// another window meanwhile (the page then says so and the setup ends).
 	commit = func(cfg keystore.Config) bool {
@@ -799,10 +835,10 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			// The vault already has a recovery key; this computer uses it once
 			// it has access (a key made here would open nothing).
 			sess.result.SharedRecovery = true
-		} else if p, err := s.CreateRecovery(); err != nil {
-			sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
+		} else if s.Places != nil {
+			sess.choosing = true
 		} else {
-			sess.result.RecoveryPath = p
+			createRecovery("")
 		}
 		if sess.mode == "mesmo" && sess.result.VaultError == "" {
 			// The request to the other side goes at the end of step 3, with
@@ -1007,12 +1043,46 @@ func (s *Server) Run(ctx context.Context) (*Result, error) {
 			back(w, r)
 			return
 		}
-		if r.PostFormValue("action") == "create" && sess.result.RecoveryPath == "" && !sess.result.Recovering && !sess.result.SharedRecovery {
-			if p, err := s.CreateRecovery(); err != nil {
-				sess.errMsg = "Não foi possível criar a chave de recuperação: " + err.Error()
-			} else {
-				sess.result.RecoveryPath = p
+		own := !sess.result.Recovering && !sess.result.SharedRecovery
+		switch act := r.PostFormValue("action"); {
+		case act == "create" && own && s.Places == nil:
+			if sess.result.RecoveryPath == "" {
+				createRecovery("")
 			}
+			back(w, r)
+			return
+		case act == "outro" && own && s.Places != nil && sess.result.RecoveryPath != "" && !sess.result.RecoveryDeleted:
+			sess.choosing = true
+			back(w, r)
+			return
+		case act == "voltar" && sess.result.RecoveryPath != "":
+			sess.choosing = false
+			back(w, r)
+			return
+		case act == "guardar" && own && sess.choosing:
+			dir := r.PostFormValue("lugar")
+			if dir == "outra" {
+				http.Redirect(w, r, base+"?pasta=", http.StatusSeeOther)
+				return
+			}
+			if !slices.ContainsFunc(s.Places(), func(p keyplace.Place) bool { return p.Path == dir }) {
+				d, err := s.CheckFolder(dir)
+				if err != nil {
+					sess.errMsg = "Escolha outra pasta: " + err.Error() + "."
+					back(w, r)
+					return
+				}
+				dir = d
+			}
+			if createRecovery(dir) {
+				sess.choosing = false
+			}
+			back(w, r)
+			return
+		case sess.choosing && sess.result.RecoveryPath == "" && !sess.keyFailed:
+			// The setup ends without a key only when it could not be written:
+			// the Início then asks for one.
+			sess.errMsg = "Escolha onde guardar a chave de recuperação."
 			back(w, r)
 			return
 		}

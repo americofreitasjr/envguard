@@ -59,7 +59,7 @@ Não copie a chave de um computador para outro: ela sairia da proteção e você
 
 ## Recuperação
 
-A chave de recuperação é criada no último passo da configuração, em `Downloads`. Leve-a para um pendrive ou gerenciador de senhas e apague daqui; o Início avisa enquanto ela estiver no computador. Em **Configuração → Recuperação** você cria outra (a antiga deixa de abrir o cofre) ou a inclui nos arquivos que ainda não a têm.
+No último passo da configuração, você escolhe onde guardar a chave de recuperação: um pendrive (o recomendado), uma pasta do Google Drive ou do OneDrive, Downloads ou outra pasta. O nome do arquivo diz a versão, o computador, a data e a hora. O Início avisa enquanto ela estiver ao alcance do computador e só diz "guardada" depois que você a confere. Em **Configuração → Recuperação** você confere a chave, muda de lugar, cria outra (a antiga deixa de abrir o cofre) ou a inclui nos arquivos que ainda não a têm.
 
 **Perdi meu computador:** num computador novo, rode `envguard` e escolha **Perdi meu computador**, com o endereço do repositório e o caminho da chave de recuperação. Uma aprovação abre o cofre neste computador; por padrão, a chave de recuperação é trocada em seguida, porque ela passou por um computador novo. Depois, tire o acesso do computador perdido.
 

@@ -828,6 +828,10 @@ func (a *App) cmdRecovery(args []string) int {
 	if dev == nil {
 		return 1
 	}
+	if dev.Annex != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", errOnWindows)
+		return 1
+	}
 	if dev.Config.RecoveryRecipient != "" && !*force {
 		fmt.Fprintf(stderr, "erro: este computador já tem chave de recuperação (%s); use --force para substituir\n", dev.Config.RecoveryRecipient)
 		return 1
@@ -869,21 +873,16 @@ func writeRecoveryFile(path string) (string, error) {
 		return "", err
 	}
 	pub := id.Recipient().String()
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return "", fmt.Errorf("criar %s: %w", path, err)
-	}
-	content := "# EnvGuard — chave de RECUPERAÇÃO.\n" +
+	content := []byte("# EnvGuard — chave de RECUPERAÇÃO.\n" +
 		"# Guarde fora desta máquina (papel ou cofre) e apague este arquivo daqui.\n" +
-		"# public key: " + pub + "\n" + id.String() + "\n"
-	if _, err := f.WriteString(content); err != nil {
-		f.Close()
-		os.Remove(path)
-		return "", fmt.Errorf("gravar %s: %w", path, err)
+		"# public key: " + pub + "\n" + id.String() + "\n")
+	defer wipeBytes(content)
+	if err := writeKeyFile(path, content); err != nil {
+		return "", err
 	}
-	if err := f.Close(); err != nil {
+	if !recoveryKeyOf(path, pub) {
 		os.Remove(path)
-		return "", fmt.Errorf("gravar %s: %w", path, err)
+		return "", fmt.Errorf("a chave gravada em %s não foi lida de volta; escolha outro lugar", path)
 	}
 	return pub, nil
 }

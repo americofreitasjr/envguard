@@ -366,6 +366,9 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		RecoveryFolder:   a.recoveryFolderFromHome,
 		RecoveryDelete:   a.recoveryDeleteFromHome,
 		RecoveryPrevious: a.recoveryPreviousDeleteFromHome,
+		RecoveryPlaces:   a.recoveryPlaces,
+		RecoveryMove:     a.recoveryMoveFromHome,
+		RecoveryCheck:    a.recoveryCheckFromHome,
 		UploadStore:      sure.uploadStore,
 		Downloads:        a.homeDownloads(),
 		OriginalRemoved:  a.originalRemoved,
@@ -541,13 +544,20 @@ func (a *App) homeStatus() homepage.Status {
 	st.PasskeyHint = len(cfg.Passkeys) == 0 && !cfg.NoPasskeyHint
 	st.PasskeyComputer = release.ComputerPasskeyName()
 	st.RecoveryRecipient = cfg.RecoveryRecipient
+	st.RecoveryOnWindows = dev.Annex != nil
 	st.DeviceRecipient = dev.Recipient()
 	st.VaultRemote = cfg.VaultRemote
 	st.VaultExists = a.vaultRepo(dev).Exists()
 	if st.RecoveryRecipient != "" {
 		// Only the current key, by the public key derived from the secret
 		// key in the file (doc 06 §30.9).
-		st.RecoveryFile = currentRecoveryFileOf(cfg)
+		st.RecoveryFile = currentRecoveryFileOf(dev)
+		if st.RecoveryFile != "" {
+			st.RecoveryIn = keyPlaces(dev).KindOf(st.RecoveryFile)
+		}
+		if day, err := time.Parse(time.DateOnly, cfg.RecoveryCheckedAt); err == nil && cfg.RecoveryChecked == st.RecoveryRecipient {
+			st.RecoveryChecked = day.Format("02/01/2006")
+		}
 		// The previous keys of this installation still here (doc 06 §33.5).
 		st.PreviousRecovery = a.previousRecoveryFiles(cfg)
 	}

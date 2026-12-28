@@ -450,6 +450,7 @@ func TestT166SetupConnectsEmptyRepository(t *testing.T) {
 			}
 			// The repository goes away before the end: the sending fails.
 			_ = os.RemoveAll(remote)
+			b.post(u, "recovery", url.Values{"action": {"guardar"}, "lugar": {keySystem().Downloads()}})
 			b.post(u, "recovery", url.Values{"action": {"finish"}})
 		}()
 		return nil

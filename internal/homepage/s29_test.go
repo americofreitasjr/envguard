@@ -91,7 +91,7 @@ func TestHomeOperationsLendWindow(t *testing.T) {
 	s.SetWindow = func(w *Window, _ int) (string, error) { return lent(w) }
 	s.PasskeyAdd = func(w *Window, _, _ string) (string, error) { return lent(w) }
 	s.PasskeyRemove = func(w *Window, _ string) (string, error) { return lent(w) }
-	s.NewRecovery = lent
+	s.NewRecovery = func(w *Window, _ string) (string, error) { return lent(w) }
 	s.IncludeRecovery = lent
 	s.Delete = func(w *Window, _ []string) (string, error) { return lent(w) }
 	s.Resign = lent
