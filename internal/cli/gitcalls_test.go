@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -640,6 +641,24 @@ func TestGitQueueJobCommitIsSent(t *testing.T) {
 	}
 	if names := gitT(t, bare, "show", vault.Branch+":projetos.json"); !strings.Contains(names, "Pela fila") {
 		t.Fatal("o commit feito pela ação da fila não foi enviado ao repositório")
+	}
+}
+
+// Closing waits for the question running in a project folder: a git left
+// there would write in it (the index) after the home ended. T149.
+func TestGitQueueCloseWaitsLocalLane(t *testing.T) {
+	app, _ := vaultProject(t, "git@github.com:voce/loja.git", "SECRET=EGCAN-25jc00aa11bb22cc\n")
+	q := newGitQueue(app)
+	var ended atomic.Bool
+	running := make(chan struct{})
+	q.localCh <- func() {
+		close(running)
+		time.Sleep(300 * time.Millisecond)
+		ended.Store(true)
+	}
+	<-running
+	if !q.close(30*time.Second) || !ended.Load() {
+		t.Fatal("fechou com uma consulta a uma pasta de projeto ainda rodando")
 	}
 }
 

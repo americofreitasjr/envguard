@@ -826,10 +826,18 @@ func (q *gitQueue) close(limit time.Duration) bool {
 	}
 	select {
 	case <-q.stopped:
-		return true
 	case <-time.After(limit):
 		return false
 	}
+	// The question in the local lane ends too, so no git is left in a project
+	// folder; it only reads, so what was sent does not depend on it.
+	if q.localCh != nil {
+		select {
+		case <-q.localStopped:
+		case <-time.After(min(limit, gitinfo.Timeout)):
+		}
+	}
+	return true
 }
 
 func capitalize(s string) string {
