@@ -128,6 +128,7 @@ type gitQueue struct {
 var homeJobWait = 10 * time.Second
 
 func newGitQueue(a *App) *gitQueue {
+	a.regc() // before the worker, which shares it with the window
 	q := &gitQueue{
 		a:        a,
 		interval: gitRoundInterval,

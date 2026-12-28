@@ -157,3 +157,14 @@ func TestHomeApprovalDoesNotWaitForInterval(t *testing.T) {
 		t.Fatalf("o pedido de 3 arquivos levou %v: cada chamada ao git esperou o intervalo da fila", took)
 	}
 }
+
+// The registry's cache exists before the worker runs: made by whoever came
+// first, the window and the worker could each have its own (found by the
+// race detector when the window opens right after the setup).
+func TestQueueSharesRegistryCache(t *testing.T) {
+	app, _, _ := newTestApp(t, t.TempDir())
+	app.send = newGitQueue(app)
+	if app.reg == nil {
+		t.Fatal("a fila começou sem o cache do registro")
+	}
+}
