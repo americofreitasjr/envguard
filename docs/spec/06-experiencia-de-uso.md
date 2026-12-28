@@ -3162,3 +3162,86 @@ Risco: R62. **Testes:** T363 a T373.
 - No mesmo teste, um erro da rc.2: ao voltar do seletor de pastas para **Novo projeto**, **Proteger uma pasta** abria por cima.
 
 Testes T374 a T381 (doc 03).
+
+## 61. Aplicações dentro do projeto (issue #55)
+
+**Proposta de 28/12/2026, à espera da aprovação do autor.** Um projeto costuma ter mais de um programa, como um site e uma API, cada um com `dev` e `prd`. Hoje o projeto aceita um arquivo só por ambiente, e a pasta é do projeto inteiro. Além disso, um arquivo sem projeto não pode ser editado.
+
+| Projeto Loja: aplicação | Ambiente | Pasta neste computador |
+|---|---|---|
+| site | dev | `~/src/site` |
+| site | prd | `~/src/site` |
+| api | dev | `~/src/api-dev` |
+| api | prd | `~/src/api-prd` |
+
+### 61.1 Telas
+
+1. **Projeto continua sendo a raiz.** Na página dele, os arquivos aparecem agrupados pela aplicação, cada um com a sua pasta. Sem aplicação, a página fica como hoje.
+2. **Aplicação (opcional)** é um campo do arquivo, ao lado do Ambiente, em Criar arquivo, Enviar arquivos e Anexar. Não tem cadastro próprio; as que o projeto já usa vêm como sugestão.
+3. **A pasta é do arquivo.** "Pastas e computadores", no menu do projeto, sai. No ⋯ do arquivo, **Aplicação, ambiente e pasta** muda os três e substitui **Trocar o nome do ambiente**.
+4. **Novo projeto** pede só o nome.
+5. **Arquivo sem projeto** ganha **Editar valores**, com a aprovação de sempre.
+6. A aba **Arquivos** passa a se chamar **Variáveis** (§62).
+
+### 61.2 Regras
+
+1. No mesmo projeto, só é recusado o mesmo par aplicação e ambiente. A recusa fica embaixo do campo.
+2. Vários arquivos podem ter a mesma pasta, e cada computador tem as suas. Uma pasta continua sendo de um projeto só.
+3. O nome da aplicação segue a regra do ambiente: a-z, 0-9, `-` e `_`.
+4. Mudar aplicação, ambiente ou pasta não pede aprovação e fica na auditoria.
+5. **Herdar variáveis** (§54) continua por ambiente: o `dev` de cada aplicação recebe o `dev` da origem. Se a origem tem aplicações, a pessoa escolhe qual delas.
+
+### 61.3 `run` e `edit`
+
+- **Na pasta com um arquivo só:** `envguard run -- cmd`.
+- **Na pasta com mais de um:** `envguard run dev -- cmd`. Sem o ambiente, vale o padrão, se ele for de um dos arquivos da pasta; senão, o comando lista e não escolhe.
+- **De qualquer pasta:** `envguard run loja/api:dev -- cmd`. `loja:dev` funciona enquanto só um arquivo da Loja for `dev`; com mais de um, o comando lista os que existem.
+- **A aprovação** mostra projeto, aplicação e ambiente.
+- Uma subpasta usa a pasta cadastrada mais próxima acima dela, como hoje.
+
+### 61.4 Segurança e formato
+
+- A aplicação e a pasta ficam no `projetos.json`, dentro das partes assinadas. Quem escreve no repositório do cofre não consegue fazer `loja/api:dev` entregar o arquivo de outra aplicação (amplia o R62).
+- O `projetos.json` passa à versão 4 quando algum arquivo tiver aplicação ou pasta própria. As versões anteriores do EnvGuard recusam o arquivo, em vez de escolher o arquivo errado: todos os computadores precisam atualizar antes.
+- **O que já existe continua funcionando.** Na primeira mudança feita num projeto, a pasta dele passa para cada arquivo, sem perguntar. Os comandos de hoje não mudam.
+
+### 61.5 Decisões a aprovar
+
+- **156.** Projeto é a raiz; Aplicação é um campo opcional do arquivo.
+- **157.** A pasta é do arquivo, em cada computador, e não mais do projeto.
+- **158.** Só o par aplicação e ambiente não se repete no projeto.
+- **159.** Arquivo sem projeto pode ser editado.
+- **160.** O comando é `projeto/aplicação:ambiente`.
+
+## 62. Arquivos seguros (issue #56)
+
+**Proposta de 28/12/2026, à espera da aprovação do autor.** Nem todo segredo é uma lista de variáveis: há certificados, JSON de conta de serviço e keystores.
+
+### 62.1 Telas
+
+1. **Segredos** passa a ter quatro abas: **Projetos**, **Variáveis** (a atual Arquivos), **Arquivos seguros** e **Chaves SSH**.
+2. **Enviar arquivo seguro:** um ou vários, de qualquer tipo, com até **10 MB** cada. Dá para marcar os projetos na hora ou depois. No fim, oferece apagar o original de Downloads (§31.5).
+3. **Baixar** entrega o arquivo ao navegador e lembra de apagá-lo depois de usar.
+4. No ⋯: **Renomear**, **Anexar a projetos**, **Substituir** e **Excluir**.
+5. A página do projeto ganha a seção **Arquivos seguros**.
+
+### 62.2 Regras
+
+1. Um arquivo seguro pode estar em vários projetos, como uma chave SSH. Anexar só organiza e não dá acesso.
+2. Enviar não pede aprovação. Baixar, substituir e excluir pedem autenticação completa, sem valer o intervalo sem novo código.
+3. O conteúdo é cifrado na memória para todas as chaves aprovadas (§58) e nunca é gravado aberto pelo EnvGuard. O nome, o tamanho e a data ficam visíveis, como os nomes das variáveis.
+4. Dar e tirar acesso, Completar o acesso, Perdi meu computador e a chave de recuperação valem também para eles.
+5. O EnvGuard não abre nem mostra o conteúdo, e o arquivo sai sempre como download.
+6. O limite existe porque o cofre é um repositório git e guarda cada versão enviada. Substituir muito um arquivo grande faz o cofre crescer, e a tela diz isso.
+7. Computadores com versão anterior ignorariam esses arquivos ao tirar um acesso. Por isso, o primeiro arquivo seguro também passa o `projetos.json` à versão 4.
+
+**Fora:** entregar o arquivo direto a um comando, porque exigiria gravá-lo aberto no disco, onde um agente consegue ler.
+
+### 62.3 Decisões a aprovar
+
+- **161.** Quatro abas; Arquivos passa a se chamar Variáveis.
+- **162.** Qualquer tipo de arquivo, com até 10 MB.
+- **163.** Enviar não pede aprovação; baixar, substituir e excluir pedem.
+- **164.** O uso direto num comando fica fora.
+
+Os testes e os riscos novos dos §61 e §62 entram nos docs 03 e 01 depois da aprovação.
