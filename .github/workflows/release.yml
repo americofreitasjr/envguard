@@ -181,7 +181,7 @@ jobs:
           sh scripts/release-notes.sh "$TAG" > notes.md
           printf '\n---\n\n' >> notes.md
           cat >> notes.md <<EOF
-          **▶ Passo a passo em 80 s** (instalar, configurar, cifrar e rodar com Node), narrado e legendado em português:
+          **▶ Passo a passo em 75 s** (instalar, configurar com o celular, proteger e rodar com Node), narrado e legendado em português:
 
           [![Vídeo: EnvGuard passo a passo](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/assets/video-poster.jpg)](https://americofreitasjr.github.io/envguard/#video)
 

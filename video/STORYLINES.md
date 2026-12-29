@@ -1,5 +1,7 @@
 # Vídeo do EnvGuard — três roteiros
 
+> Roteiros da primeira versão (dezembro de 2026). O vídeo atual, da v0.7.0, segue a ideia B com o texto do [SCRIPT.md](SCRIPT.md).
+
 Vídeo de referência para a página do GitHub: download, instalação, configuração e uso. 1920×1080, narração em pt-BR, até 2 min.
 
 ## B (recomendado) — Uma linha atravessa tudo

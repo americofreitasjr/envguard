@@ -3,57 +3,52 @@ mode: collaborative
 ---
 # Storyboard — EnvGuard
 
-## Frame 1: O agente lê o .env (0-8s)
-- act: Ato 1
+## Frame 1: O agente lê o .env (0-6s)
+- act: -
 - status: posed
 - reads: O cursor do agente de IA chega no .env e os valores acendem em vermelho.
 
-## Frame 2: A linha se cifra (8-14s)
+## Frame 2: Cifrado, num cofre seu (6-13s)
 - act: -
 - status: posed
-- reads: O valor vira texto cifrado e o escudo do EnvGuard fecha sobre ele.
+- reads: O valor vira texto cifrado e o escudo do EnvGuard aparece.
 
-## Frame 3: Passo 1: instalar (14-27s)
-- act: Ato 2
-- status: posed
-- reads: O one-liner do curl é digitado e a instalação confere o hash; ao lado, o comando do PowerShell.
-
-## Frame 4: Passo 2: configurar (27-41s)
+## Frame 3: Passo 1: instalar (13-21s)
 - act: -
 - status: posed
-- reads: envguard setup abre a página real; você escolhe o app autenticador.
+- reads: PowerShell no Windows; curl no Linux e no Mac.
 
-## Frame 5: QR e código (41-47s)
+## Frame 4: Passo 2: configurar (21-28s)
 - act: -
 - status: posed
-- reads: O QR passa para o celular e o código de 6 dígitos é digitado na página.
+- reads: envguard abre a página com o QR; o celular lê e fica pareado.
 
-## Frame 6: Chave de recuperação (47-53s)
+## Frame 5: Chave de recuperação (28-35s)
 - act: -
 - status: posed
-- reads: A página mostra só o caminho do arquivo, que vai para um pendrive.
+- reads: O arquivo da chave vai para um pendrive.
 
-## Frame 7: Passo 3: cifrar (53-65s)
+## Frame 6: Passo 3: proteger (35-44s)
 - act: -
 - status: posed
-- reads: envguard init: o .env vira .env.enc e entra no git; o .env some.
+- reads: envguard init mostra o plano; os valores vão para o cofre e o .env some.
 
-## Frame 8: Passo 4: rodar (65-81s)
+## Frame 7: Passo 4: rodar (44-52s)
 - act: -
 - status: posed
-- reads: envguard run entra no package.json; npm run start:dev abre a aprovação com o comando em destaque.
+- reads: envguard run entra no package.json e o pedido chega ao celular.
 
-## Frame 9: Aprovado (81-88s)
-- act: Ato 3
-- status: posed
-- reads: Código digitado e Autorizar: os segredos chegam só ao processo do Node.
-
-## Frame 10: Pedido do agente negado (88-93s)
+## Frame 8: Aprovar e negar (52-61s)
 - act: -
 - status: posed
-- reads: Um pedido que você não fez aparece e é negado.
+- reads: Aprovado com o rosto, o programa sobe; o pedido do agente é negado.
 
-## Frame 11: EnvGuard (93-101s)
+## Frame 9: Chaves e arquivos (61-68s)
+- act: -
+- status: posed
+- reads: Chaves SSH, Arquivos seguros e Projetos na janela.
+
+## Frame 10: EnvGuard (68-74s)
 - act: -
 - status: posed
 - reads: Escudo, nome e o link do repositório.

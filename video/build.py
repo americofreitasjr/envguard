@@ -1,11 +1,14 @@
 # Gera compositions/captions.html e index.html a partir do roteiro e das vozes.
 import re, subprocess, json
-scenes=[('hook',8),('cipher',6),('install',10),('setup',10),('app',9),('init',10),('run',11.5),('approve',9),('outro',7)]
+scenes=[('hook',6.2),('cipher',6.4),('install',8),('setup',7.8),('recovery',6.4),('init',8.8),('run',8.4),('approve',8.6),('vault',7.2),('outro',5.8)]
 VO=0.4
-rows=[l for l in open('SCRIPT.md') if l.startswith('| 0')]
+rows=[l for l in open('SCRIPT.md') if re.match(r'\| [01]\d ',l)]
+assert len(rows)==len(scenes)
 spoken={sid:[c.strip() for c in r.split('|')][2] for (sid,_),r in zip(scenes,rows)}
-MERGE=[('ponto env ponto enc','.env.enc'),('ponto env','.env'),('env guard','envguard'),('Passo um','Passo 1'),('Passo dois','Passo 2'),
-       ('Passo três','Passo 3'),('Passo quatro','Passo 4'),('package json','package.json'),('start dev','start:dev')]
+MERGE=[('ponto env','.env'),('O env guard guarda','O EnvGuard guarda'),('env guard ínit','envguard init'),('env guard run','envguard run'),('env guard','envguard'),
+       ('Passo um','Passo 1'),('Passo dois','Passo 2'),('Passo três','Passo 3'),('Passo quatro','Passo 4'),('péquidj djêison','package.json'),
+       ('côrl','curl'),('quê érre','QR'),('ésse ésse agá','SSH')]
+LIGA={'de','do','da','o','a','os','as','e','com','se','que','num','no','na','para'}
 def tokens(text):
     words=text.split(); out=[]; i=0
     while i<len(words):
@@ -14,7 +17,7 @@ def tokens(text):
             n=len(a.split())
             seg=' '.join(words[i:i+n]); core=seg.rstrip('.,:')
             if core.lower()==a.lower():
-                hit=(n,b+seg[len(core):]); break
+                hit=(n,(b if seg[0]!='E' else 'EnvGuard')+seg[len(core):]); break
         if hit: out.append(hit[1]); i+=hit[0]
         else: out.append(words[i]); i+=1
     return out, len(words)
@@ -50,11 +53,15 @@ for sid,d in scenes:
     import math
     for c,_ in merged:
         n=math.ceil(len(c)/6); size=math.ceil(len(c)/n)
-        for k in range(0,len(c),size):
-            part=c[k:k+size]
+        k=0
+        while k<len(c):
+            e=min(k+size,len(c))
+            # não termina a linha em palavra curta de ligação
+            while e<len(c) and e-k>2 and toks[c[e-1]].lower() in LIGA: e-=1
+            part=c[k:e]; k=e
             groups.append((' '.join(toks[j] for j in part), times[part[0]][0], times[part[-1]][1]))
     t0+=d
-total=t0
+total=round(t0,2)
 # legendas
 divs=[]; js=[]
 for i,(txt,a,b) in enumerate(groups):
@@ -88,15 +95,15 @@ cap=f'''<template>
 '''
 open('compositions/captions.html','w').write(cap)
 st={}; t=0
-for sid,d in scenes: st[sid]=t; t+=d
+for sid,d in scenes: st[sid]=round(t,2); t+=d
 hosts=[]
 for sid,d in scenes:
     hosts.append(f'      <div id="{sid}" data-composition-id="{sid}" data-composition-src="compositions/{sid}.html" data-start="{st[sid]}" data-duration="{d}" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080"></div>')
 hosts.append(f'      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{total}" data-track-index="1" data-track-kind="captions" data-width="1920" data-height="1080"></div>')
 for sid,a,D in audio:
     hosts.append(f'      <audio id="vo-{sid}" src="assets/voice/{sid}.wav" data-start="{a:.2f}" data-duration="{D:.2f}" data-track-index="2" data-volume="1"></audio>')
-sfx=[('click',st['setup']+7.7),('click',st['setup']+9.4),('click',st['approve']+2.1),('click',st['approve']+6.5),
-     ('whoosh',st['setup']+3.0),('whoosh-short',st['run']+7.0),('whoosh-short',st['app']+0.6),('pop',st['approve']+6.65),('impact-bass-1',st['outro']+0.85)]
+sfx=[('whoosh',st['setup']+2.0),('pop',st['setup']+4.8),('whoosh-short',st['recovery']+2.0),('click',st['init']+4.25),('whoosh-short',st['run']+4.3),('pop',st['run']+5.3),
+     ('click',st['approve']+1.65),('pop',st['approve']+2.75),('click',st['approve']+6.55),('impact-bass-1',st['outro']+0.85)]
 for i,(n,a) in enumerate(sorted(sfx,key=lambda x:x[1])):
     D=dur(f'assets/sfx/{n}.mp3')
     lane=4 if n=='pop' else 3
