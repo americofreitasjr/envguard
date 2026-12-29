@@ -238,6 +238,11 @@ func (a *App) swapPaths(dev *keystore.Device, pub string) (inVault, outside []st
 			outside = append(outside, filepath.Join(dir, n))
 		}
 	}
+	for _, pl := range m.Files {
+		for _, n := range encNames(pl.Folder) {
+			outside = append(outside, filepath.Join(pl.Folder, n))
+		}
+	}
 	slices.Sort(outside)
 	return inVault, slices.Compact(outside)
 }

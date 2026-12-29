@@ -378,6 +378,7 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		OrganizeLink:     sure.organizeLink,
 		OrganizeTag:      sure.organizeTag,
 		SetTag:           sure.setTag,
+		SetPlace:         sure.setPlace,
 		RenameFile:       sure.renameFile,
 		FolderDefault:    a.homeDefault,
 		SetDefault:       sure.setDefault,

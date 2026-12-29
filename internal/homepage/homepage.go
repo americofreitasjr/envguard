@@ -362,12 +362,15 @@ type Server struct {
 	// deleted (event original_removed, only the path).
 	OriginalRemoved func(path string) error
 	Organize        func() []OrganizeFile
-	OrganizeLink    func(rel, project, dir, name, tag string, merge bool) (string, error)
+	OrganizeLink    func(rel, project, dir, name string, at FilePlace, merge bool) (string, error)
 	// Notice is an alert left by the background sending of the vault (doc 06
 	// §25.2), shown once on the next page.
 	Notice      func() string
 	OrganizeTag func(rel, tag string) (string, error)
 	SetTag      func(file, tag string) (string, error)
+	// SetPlace changes the application, the environment and the folder here
+	// of a file of a project (doc 06 §61).
+	SetPlace func(file string, at FilePlace) (string, error)
 	// RenameFile renames a protected file of the vault (doc 06 §36.1).
 	RenameFile func(file, name string) (string, error)
 	// FolderDefault and SetDefault: the default file of a folder (doc 06 §22).
@@ -431,7 +434,7 @@ type Server struct {
 	// CreateFile opens the editor of a new file (doc 06 §60), in a project or
 	// without one. from is a file of the same project whose names come
 	// first, without values. saved is called after the file is in the vault.
-	CreateFile func(project, tag, from string, saved func(NewFile)) (*editor.Session, error)
+	CreateFile func(project string, at FilePlace, from string, saved func(NewFile)) (*editor.Session, error)
 	// ConfirmProject signs again the name and the default the person checked;
 	// ProjectKeys attaches SSH keys, or takes one out (drop);
 	// ProjectDefault marks the default of a project without a folder here;
@@ -633,6 +636,11 @@ type row struct {
 	// receives; InheritProblem, why it does not (doc 06 §54).
 	Inherited      []InheritedVar
 	InheritProblem string
+	// App is the application of the file; Own, that Dir is a folder of its
+	// own (doc 06 §61). Head starts the files of an application.
+	App  string
+	Own  bool
+	Head string
 }
 
 // checkItem is one line of the Início checklist.
@@ -725,6 +733,9 @@ type pageData struct {
 	Organize   []OrganizeFile // "A organizar" (doc 06 §15.3)
 	Link       *linkView      // "Ligar a um projeto" modal
 	TagEdit    *tagView       // "Trocar tag" modal
+	Place      *placeView     // Aplicação, ambiente e pasta (doc 06 §61)
+	CanPlace   bool
+	Apps       []string // the applications suggested
 	CanTag     bool
 	RenameEdit *renameView // "Renomear" modal of a file (doc 06 §36.1)
 	CanRename  bool
@@ -1232,6 +1243,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc(base+"/enviar/apagar", s.action(host, base, "/projetos", s.removeOriginal))
 	mux.HandleFunc(base+"/organizar/ligar", s.organizeLink(host, base))
 	mux.HandleFunc(base+"/tag", s.setTag(host, base))
+	mux.HandleFunc(base+"/lugar", s.setPlace(host, base))
 	mux.HandleFunc(base+"/renomear", s.renameFile(host, base))
 	mux.HandleFunc(base+"/padrao", s.setDefault(host, base))
 	mux.HandleFunc(base+"/projeto/renomear", s.renameProject(host, base))
@@ -2054,6 +2066,7 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		}
 		d.reopenNew(r, err)
 		d.reopenCreate(r, err)
+		d.reopenPlace(r, err)
 		if err != nil && strings.HasSuffix(r.URL.Path, "/excluir") {
 			s.fillDelete(&d, r, err)
 		}
@@ -2431,7 +2444,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Groups = filterGroups(d.AllGroups, d.Query, d.Filter)
 		d.fillProject(projectKey(q))
 		if d.Proj == nil && q.Get("aba") == "arquivos" {
-			d.Tab, d.Title = "arquivos", "Arquivos"
+			d.Tab, d.Title = "arquivos", "Variáveis"
 		}
 		d.setPageURL()
 		d.Picker = s.buildPicker(q)
@@ -2503,6 +2516,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 				}
 			}
 		}
+		d.fillPlace(s, r)
 		d.CanRename = s.RenameFile != nil && st.Configured
 		if f := q.Get("renomear-arquivo"); f != "" && d.CanRename {
 			for _, rw := range d.Rows {

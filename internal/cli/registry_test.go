@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,7 +261,7 @@ func TestOrganizeLinkByProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.organizeLink(rel, id, "", "", "hml", false); err != nil {
+	if _, err := app.organizeLink(rel, id, "", "", homepage.FilePlace{Tag: "hml"}, false); err != nil {
 		t.Fatal(err)
 	}
 	entry := filepath.Join(app.VaultPath, "github.com", "voce", "loja")
@@ -271,16 +272,16 @@ func TestOrganizeLinkByProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	rel, _, _ = app.uploadStore("prd.env", []byte("A=EGCAN-24ol00aa11bb22ee\n"))
-	if _, err := app.organizeLink(rel, id, "", "", "hml", false); err == nil || !strings.Contains(err.Error(), "já é de hml.env.enc") {
+	if _, err := app.organizeLink(rel, id, "", "", homepage.FilePlace{Tag: "hml"}, false); err == nil || !strings.Contains(err.Error(), "já é de hml.env.enc") {
 		t.Fatalf("tag repetida sem pasta aqui: %v", err)
 	}
-	if _, err := app.organizeLink(rel, id, "", "", "prd", false); err != nil {
+	if _, err := app.organizeLink(rel, id, "", "", homepage.FilePlace{Tag: "prd"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(entry, "prd.env.enc")); err != nil {
 		t.Fatal("sem pasta aqui, não foi para o cofre do projeto")
 	}
-	if _, err := app.organizeLink(rel, "ffffffffffffffff", "", "", "", false); err == nil {
+	if _, err := app.organizeLink(rel, "ffffffffffffffff", "", "", homepage.FilePlace{}, false); err == nil {
 		t.Fatal("projeto inexistente aceito")
 	}
 }

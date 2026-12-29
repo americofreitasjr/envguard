@@ -138,6 +138,14 @@ type regLookup struct {
 	ID       string
 	Project  *registry.Project
 	Tampered bool // this machine's section is not signed by this machine
+	// Wide: Folder is a folder of the project, and not only of some files.
+	// Placed are the files whose own folder is dir (doc 06 §61); elsewhere,
+	// the ones that do not follow the folder of the project. Signed: a
+	// computer of the registry vouches for the project.
+	Wide      bool
+	Placed    []string
+	elsewhere map[string]bool
+	Signed    bool
 }
 
 func (a *App) regFind(dir string) regLookup {
@@ -153,12 +161,33 @@ func (a *App) regFind(dir string) regLookup {
 	if errors.Is(err, registry.ErrTampered) {
 		return regLookup{Tampered: true}
 	}
-	folder, id := registry.FolderFor(m, dir)
+	folder, id := reg.FolderFor(m, dir)
 	id, p := reg.Resolve(id)
 	if folder == "" || p == nil || !vault.ValidEntry(p.Entry) {
 		return regLookup{}
 	}
-	return regLookup{Folder: folder, ID: id, Project: p}
+	wide := m.HasFolder(folder)
+	if !wide {
+		// The folder of a file inside the folder of its project: the other
+		// files of the project go on as they were.
+		best := 0
+		for _, f := range sortedKeys(m.Folders) {
+			rid, _ := reg.Resolve(m.Folders[f])
+			if _, in := relInside(f, dir); in && rid == id && len(canonDir(f)) > best {
+				best, folder, wide = len(canonDir(f)), f, true
+			}
+		}
+	}
+	lk := regLookup{Folder: folder, ID: id, Project: p, Wide: wide, Signed: reg.ProjectOK(id)}
+	if len(m.Files) > 0 {
+		lk.Placed, lk.elsewhere = reg.PlacedAt(m, id, dir), map[string]bool{}
+		for file := range p.Files {
+			if _, own := reg.FileFolder(m, id, file); own {
+				lk.elsewhere[file] = true
+			}
+		}
+	}
+	return lk
 }
 
 // regTampered reports whether this machine's section was changed outside
@@ -235,6 +264,12 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 	for f, id := range mine.Folders {
 		if rid, _ := reg.Resolve(id); rid != "" && rid != id {
 			mine.Folders[f] = rid
+		}
+	}
+	for fid, pl := range mine.Files {
+		if rid, _ := reg.Resolve(pl.Project); rid != "" && rid != pl.Project {
+			pl.Project = rid
+			mine.Files[fid] = pl
 		}
 	}
 	changed, err := change(reg, mine)

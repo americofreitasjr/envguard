@@ -52,7 +52,7 @@ func (s *Server) forgottenEnvs() []forgotten {
 				continue
 			}
 			for _, n := range plainEnvNames(fo.Path) {
-				if n == ".env" && f.EnvDir == "" {
+				if n == ".env" && f.EnvDir == "" && !fo.Own {
 					f.EnvDir = fo.Path
 				}
 				if !seen[n] {
@@ -73,7 +73,7 @@ func (s *Server) forgottenEnvs() []forgotten {
 // Adicionar arquivo…
 func (f forgotten) Other() string {
 	for _, n := range f.Names {
-		if n != ".env" {
+		if n != ".env" || f.EnvDir == "" {
 			return n
 		}
 	}

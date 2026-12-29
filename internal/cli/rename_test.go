@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/americofreitasjr/envguard/internal/homepage"
 )
 
 // T210 and T211 (doc 06 §36.1): a file sent as .env.example is renamed to
@@ -26,11 +28,11 @@ func TestT210RenameVaultFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.organizeLink(rel, "", proj, "", "", false); err != nil {
+	if _, err := app.organizeLink(rel, "", proj, "", homepage.FilePlace{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rel2, _, _ := app.uploadStore("dev.env", []byte("API_KEY="+canary+"2\n"))
-	if _, err := app.organizeLink(rel2, "", proj, "", "dev", false); err != nil {
+	if _, err := app.organizeLink(rel2, "", proj, "", homepage.FilePlace{Tag: "dev"}, false); err != nil {
 		t.Fatal(err)
 	}
 	vdir := filepath.Join(app.VaultPath, "local", "gateway")
@@ -114,7 +116,7 @@ func TestT215RenameImplicitDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.organizeLink(rel, "", proj, "", "", false); err != nil {
+	if _, err := app.organizeLink(rel, "", proj, "", homepage.FilePlace{}, false); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(app.VaultPath, "local", "loja", ".env.enc")

@@ -2,6 +2,7 @@ package homepage
 
 import (
 	"errors"
+	"html/template"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -34,7 +35,7 @@ type pickerEntry struct {
 
 type pickerView struct {
 	At          string // the page it is on: projetos or configuracao
-	For         string // proteger, cofre, projeto, novo, chave or mudar-chave
+	For         string // proteger, cofre, projeto, novo, arquivo, criar, chave or mudar-chave
 	Project     string // project id, with For == projeto
 	ProjectName string
 	Dir         string
@@ -58,6 +59,12 @@ type pickerView struct {
 	// Refuse: Dir cannot be the folder of a new project (the refusals of
 	// the picker: the root, the home folder, a folder with other projects).
 	Refuse string
+	// Keep goes along with For == arquivo or criar (doc 06 §61): what was
+	// typed in the form; Back and Hash, the page of the form.
+	Keep, Back template.URL
+	Hash       string
+	Typed      string            // the folder already in the form
+	Fields     map[string]string // Back, for the pasted path
 }
 
 // pickerDir checks a folder chosen in the picker: absolute (or starting with
@@ -290,6 +297,12 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 			return nil
 		}
 		pv.Project, pv.ProjectName = p.ID, p.Name
+	case "arquivo", "criar": // the folder of a file (doc 06 §61)
+		p := s.regProject(q.Get("projeto"))
+		if p == nil {
+			return nil
+		}
+		pv.Project, pv.ProjectName = p.ID, p.Name
 	case "novo": // the folder of Novo projeto (doc 06 §59)
 		pv.NewName = q.Get("nome")
 	default:
@@ -323,6 +336,9 @@ func (s *Server) buildPicker(q url.Values) *pickerView {
 		pv.Wide = tooWide(d)
 		pv.OwnerID, pv.Owner = s.folderOwner(d, pv.Project)
 		pv.Contains = strings.Join(s.folderContains(d, pv.Project), ", ")
+	}
+	if pv.For == "arquivo" || pv.For == "criar" {
+		pv.fillFile(s, q)
 	}
 	if pv.For == "novo" {
 		if _, err := s.newProjectDir(d); err != nil {

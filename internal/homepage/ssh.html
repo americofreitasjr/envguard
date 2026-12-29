@@ -1,4 +1,4 @@
-{{define "segredos-abas"}}<nav class="seg abas" aria-label="Segredos"><a href="{{.Base}}/projetos"{{if and (eq .Page "projetos") (not .Tab)}} class="on" aria-current="page"{{end}}>Projetos</a><a href="{{.Base}}/projetos?aba=arquivos"{{if eq .Tab "arquivos"}} class="on" aria-current="page"{{end}}>Arquivos</a>{{if .HasSSH}}<a href="{{.Base}}/ssh"{{if eq .Page "ssh"}} class="on" aria-current="page"{{end}}>Chaves SSH</a>{{end}}</nav>{{end}}
+{{define "segredos-abas"}}<nav class="seg abas" aria-label="Segredos"><a href="{{.Base}}/projetos"{{if and (eq .Page "projetos") (not .Tab)}} class="on" aria-current="page"{{end}}>Projetos</a><a href="{{.Base}}/projetos?aba=arquivos"{{if eq .Tab "arquivos"}} class="on" aria-current="page"{{end}}>Variáveis</a>{{if .HasSSH}}<a href="{{.Base}}/ssh"{{if eq .Page "ssh"}} class="on" aria-current="page"{{end}}>Chaves SSH</a>{{end}}</nav>{{end}}
 
 {{define "ssh-css"}}
 .abas { margin-bottom:20px; } .abas a { padding:7px 16px; }

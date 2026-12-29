@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -21,6 +23,7 @@ const maxEncRead = 1 << 20
 // protectedFile is one protected file of a project, with its tag (doc 06 §15).
 type protectedFile struct {
 	Name   string
+	App    string // its application inside the project (doc 06 §61)
 	Tag    string
 	Target encTarget
 }
@@ -72,22 +75,36 @@ func (a *App) projectFiles(dir string) []protectedFile {
 	for _, n := range encNames(dir) {
 		names[n] = true
 	}
+	lk := a.regFind(dir)
 	if vt, ok := a.vaultTarget(filepath.Join(dir, "x.enc")); ok {
+		sub := path.Dir(strings.TrimPrefix(vt.VaultRel, vt.entryOf(lk)+"/"))
 		for _, n := range encNames(filepath.Dir(vt.Path)) {
-			names[n] = true
+			// Not the ones used in another folder; asking resolveEnc for them
+			// would come back here, for the list of its error.
+			if !lk.notInFolder(path.Join(sub, n)) {
+				names[n] = true
+			}
 		}
 	}
-	var out []protectedFile
+	out := a.placed(lk)
+	have := map[string]bool{}
+	for _, f := range out {
+		have[f.Target.Path] = true
+	}
 	for n := range names {
 		t, err := a.resolveEnc(filepath.Join(dir, n))
-		if err != nil {
+		if err != nil || have[t.Path] {
 			continue
 		}
 		enc, _, err := readEnc(t.Path)
 		if err != nil {
 			continue
 		}
-		out = append(out, protectedFile{Name: n, Tag: enc.Tag(), Target: t})
+		app := ""
+		if t.InVault && lk.Project != nil {
+			app = lk.Project.App(strings.TrimPrefix(t.VaultRel, lk.Project.Entry+"/"))
+		}
+		out = append(out, protectedFile{Name: n, App: app, Tag: enc.Tag(), Target: t})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -96,7 +113,7 @@ func (a *App) projectFiles(dir string) []protectedFile {
 func tagList(files []protectedFile) []string {
 	var tags []string
 	for _, f := range files {
-		if f.Tag != "" {
+		if f.Tag != "" && !slices.Contains(tags, f.Tag) {
 			tags = append(tags, f.Tag)
 		}
 	}
@@ -107,27 +124,34 @@ func tagList(files []protectedFile) []string {
 // resolveTag picks the file of the current folder's project with tag (doc 06
 // §15.4). No file, or more than one, is an error that lists the options: the
 // CLI never chooses on its own.
-func (a *App) resolveTag(tag string) (encTarget, error) {
+func (a *App) resolveTag(tag, cmd string) (encTarget, error) {
 	files := a.projectFiles(a.cwd())
 	var hits []string
 	var hit encTarget
+	var same []protectedFile
+	apps := false
 	for _, f := range files {
 		if f.Tag == tag {
 			hits = append(hits, f.Name)
 			hit = f.Target
+			same = append(same, f)
+			apps = apps || f.App != ""
 		}
+	}
+	if lk := a.regFind(a.cwd()); len(hits) > 1 && apps && lk.Project != nil {
+		return encTarget{}, fmt.Errorf("mais de uma aplicação de %s tem o ambiente %s nesta pasta; diga qual: %s", lk.Project.Name, tag, nameCommands(lk.Project, same, cmd))
 	}
 	switch {
 	case len(hits) == 1:
 		return hit, nil
 	case len(hits) > 1:
-		return encTarget{}, fmt.Errorf("mais de um arquivo tem o ambiente %s (%s); troque o ambiente de um deles no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente", tag, strings.Join(hits, ", "))
+		return encTarget{}, fmt.Errorf("mais de um arquivo tem o ambiente %s (%s); troque o ambiente de um deles no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta", tag, strings.Join(hits, ", "))
 	}
 	if tags := tagList(files); len(tags) > 0 {
 		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; este projeto tem: %s", tag, strings.Join(tags, ", ")))
 	}
 	if len(files) > 0 {
-		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente", tag))
+		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta", tag))
 	}
 	return encTarget{}, noEnvError(fmt.Sprintf("esta pasta não tem arquivos protegidos, e nenhum projeto se chama %s. Proteja a pasta ou crie o projeto no EnvGuard: Segredos", tag))
 }
@@ -139,7 +163,7 @@ func (a *App) tagOwner(dir, tag, except string) string {
 		return ""
 	}
 	for _, f := range a.projectFiles(dir) {
-		if f.Tag == tag && f.Name != except {
+		if f.Tag == tag && f.App == "" && f.Name != except {
 			return f.Name
 		}
 	}
@@ -154,6 +178,9 @@ func (a *App) noDefaultHint(cmd string) string {
 	files := a.projectFiles(a.cwd())
 	if len(files) == 0 {
 		return ""
+	}
+	if lk := a.regFind(a.cwd()); lk.Project != nil && slices.ContainsFunc(files, func(f protectedFile) bool { return f.App != "" }) {
+		return fmt.Sprintf("esta pasta tem mais de um arquivo de %s; diga qual: %s", lk.Project.Name, nameCommands(lk.Project, files, cmd))
 	}
 	if tags := tagList(files); len(tags) > 0 {
 		return fmt.Sprintf("este projeto não tem .env.enc nem ambiente padrão; escolha pelo ambiente: envguard %s <ambiente> (ambientes: %s), ou marque um ambiente padrão no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão", cmd, strings.Join(tags, ", "))
@@ -293,14 +320,17 @@ func (a *App) pickEnc(file, tag string, explicit bool, cmd string) (t encTarget,
 	}
 	here := a.cwd()
 	a = a.inDir(a.filesDir())
+	if err := a.regFind(a.cwd()).unsignedPlaces(); err != nil {
+		return encTarget{}, false, err
+	}
 	if tag != "" {
-		t, err = a.resolveTag(tag)
+		t, err = a.resolveTag(tag, cmd)
 		return t, false, err
 	}
 	fd := a.folderDefault(a.cwd())
 	if fd.Stale {
 		fmt.Fprintf(a.stderr(), "aviso: %s\n", staleDefaultWarning(fd.Marked))
-	} else if fd.Marked != "" && fd.File != nil {
+	} else if (fd.Marked != "" || fd.Only) && fd.File != nil {
 		return fd.File.Target, true, nil
 	}
 	t, err = a.resolveEnc(file)

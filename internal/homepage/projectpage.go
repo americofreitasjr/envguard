@@ -171,30 +171,39 @@ func (g group) Chips() []envChip {
 }
 
 // runCommand is the command that uses the file, as the terminal takes it:
-// by the environment, by the default, or by the file's name.
+// nothing when it is the only one of its folder, by the environment, by the
+// default, by the project's name, or by the file's name.
 func (g group) runCommand(rw row) string {
-	same := 0
+	bin := instance.Command()
+	if g.notHere() || g.Project != nil && rw.Dir == "" {
+		return g.NameCommand(rw)
+	}
+	here, same := 0, 0
 	for _, o := range g.Rows {
-		if !o.Missing && o.Tag == rw.Tag {
+		if o.Missing || o.Dir != rw.Dir {
+			continue
+		}
+		if here++; o.Tag == rw.Tag {
 			same++
 		}
 	}
-	bin := instance.Command()
-	if g.notHere() {
-		return g.NameCommand(rw)
-	}
 	switch {
+	case rw.Own && here == 1:
+		return bin + " run -- npm start"
 	case rw.Tag != "" && same == 1:
 		return bin + " run " + rw.Tag + " -- npm start"
 	case rw.Default:
 		return bin + " run -- npm start"
+	case rw.App != "":
+		return g.NameCommand(rw)
 	}
 	return bin + " run -f " + ShellArg(rw.Base) + " -- npm start"
 }
 
-// usable: envguard run can use the file from a folder of this computer.
+// usable: envguard run can use the file from a folder of this computer, or by
+// the name of the project.
 func (g group) usable(rw row) bool {
-	return !rw.Missing && rw.Problem == "" && (rw.Dir != "" || g.Project != nil && !g.Project.Here)
+	return !rw.Missing && rw.Problem == "" && (rw.Dir != "" || g.Project != nil && (!g.Project.Here || g.ShowDirs()))
 }
 
 // Command is the one of the project's page: the default environment, else

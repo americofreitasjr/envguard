@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/registry"
 	"github.com/americofreitasjr/envguard/internal/sshkeys"
 	"github.com/americofreitasjr/envguard/internal/vault"
@@ -224,12 +225,12 @@ func TestT372DetachFile(t *testing.T) {
 	if _, err := app.detachFile(loose[0].File); err == nil {
 		t.Error("tirou de um projeto um arquivo sem projeto")
 	}
-	if _, err := app.organizeLink(loose[0].Rel, panel, "", "", "dev", false); err != nil {
+	if _, err := app.organizeLink(loose[0].Rel, panel, "", "", homepage.FilePlace{Tag: "dev"}, false); err != nil {
 		t.Fatal(err)
 	}
 	// .env-2 only avoided a clash among the loose ones.
 	vaultEnv(t, app, "a-organizar", ".env-2.enc", "hml", "K="+cName+"\n")
-	if msg, err := app.organizeLink("a-organizar/.env-2.enc", panel, "", "", "hml", false); err != nil || !strings.Contains(msg, ".env.enc guardado em Painel Web") {
+	if msg, err := app.organizeLink("a-organizar/.env-2.enc", panel, "", "", homepage.FilePlace{Tag: "hml"}, false); err != nil || !strings.Contains(msg, ".env.enc guardado em Painel Web") {
 		t.Errorf("%q %v", msg, err)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -131,7 +130,10 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 	d.CanDetach = s.DetachFile != nil && st.Configured
 	d.CanCreate = s.canCreate(st)
 	if d.CanCreate && r.Method == http.MethodGet && r.URL.Query().Get("criar") != "" {
-		d.NewFile = d.createView("")
+		q := r.URL.Query()
+		if d.NewFile = d.createView(""); d.NewFile != nil && q.Has("ambiente") {
+			d.NewFile.FilePlace, d.NewFile.From = placeOf(q), q.Get("nomes") // back from the folder picker
+		}
 	}
 	if q := r.URL.Query(); d.CanNewProj && r.Method == http.MethodGet && q.Get("novo") != "" {
 		d.NewProj = &newProjView{Name: q.Get("nome"), Dir: q.Get("pasta")}
@@ -147,7 +149,7 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 				if g.NoFolder {
 					name = rw.Name
 				}
-				in = append(in, fileLine{File: rw.File, Name: rw.Base, Tag: rw.Tag, Count: rw.Total(), Project: name, URL: d.OpenURL(g), Missing: rw.Missing})
+				in = append(in, fileLine{File: rw.File, Name: rw.Base, Tag: rw.Tag, Count: rw.Total(), Project: rw.inProject(name), URL: d.OpenURL(g), Missing: rw.Missing})
 			}
 		}
 		sort.SliceStable(in, func(i, j int) bool { return strings.ToLower(in[i].Project) < strings.ToLower(in[j].Project) })
@@ -188,22 +190,6 @@ func (d *pageData) keyProjects(ps []RegProject) {
 	}
 }
 
-// projectTags are the environments a project already has, with their files.
-func (s *Server) projectTags(id string) map[string]string {
-	out := map[string]string{}
-	if id == "" {
-		return out
-	}
-	list, _, _ := s.index(s.status(), "")
-	ps := s.regView().Projects
-	for _, p := range list {
-		if !p.Missing && p.Tag != "" && projectOf(ps, toRow(p)) == id {
-			out[p.Tag] = filepath.Base(p.Rel)
-		}
-	}
-	return out
-}
-
 // renameLoose renames a file without a project; it gives its new place.
 func (s *Server) renameLoose(rel, name string) (string, error) {
 	for _, f := range s.Organize() {
@@ -230,6 +216,11 @@ func (g group) Attached() string {
 		keys = len(g.Project.Keys)
 	}
 	var parts []string
+	if g.Project != nil {
+		if n := len(g.Project.Apps()); n > 0 {
+			parts = append(parts, plural(n, "aplicação", "aplicações"))
+		}
+	}
 	if files > 0 {
 		parts = append(parts, plural(files, "arquivo", "arquivos"))
 	}
@@ -243,29 +234,52 @@ func (g group) Attached() string {
 }
 
 // NameCommand is the command that uses the file by the project's name, from
-// any folder; "" when the name or the environment is not enough.
+// any folder; "" when the name, the application and the environment are not
+// enough.
 func (g group) NameCommand(rw row) string {
 	if g.Project == nil || g.Project.Slug == "" || rw.Missing || rw.Problem != "" {
 		return ""
 	}
-	return byName(g.Project.Slug, rw.Tag, rw.Default)
+	same := 0
+	for _, o := range g.Rows {
+		if !o.Missing && o.Tag == rw.Tag && o.App != rw.App {
+			same++
+		}
+	}
+	if rw.App == "" && same > 0 && !rw.Default {
+		return ""
+	}
+	return byName(g.Project.Slug, FilePlace{App: rw.App, Tag: rw.Tag}, rw.Default)
 }
 
-func byName(slug, tag string, isDefault bool) string {
+func byName(slug string, at FilePlace, isDefault bool) string {
+	if at.App != "" {
+		slug += "/" + at.App
+	}
 	switch {
-	case isDefault:
+	case at.Tag != "" && at.App != "":
+		return fmt.Sprintf("%s run %s:%s -- npm start", instance.Command(), slug, at.Tag)
+	case isDefault || at.App != "":
 		return fmt.Sprintf("%s run %s -- npm start", instance.Command(), slug)
-	case tag != "":
-		return fmt.Sprintf("%s run %s:%s -- npm start", instance.Command(), slug, tag)
+	case at.Tag != "":
+		return fmt.Sprintf("%s run %s:%s -- npm start", instance.Command(), slug, at.Tag)
 	}
 	return ""
 }
 
-func (s *Server) nameCommand(id, tag string, isDefault bool) string {
+func (s *Server) nameCommand(id string, at FilePlace, isDefault bool) string {
 	if p := s.regProject(id); p != nil && p.Slug != "" {
-		return strings.Replace(byName(p.Slug, tag, isDefault), "npm start", "<comando>", 1)
+		return strings.Replace(byName(p.Slug, at, isDefault), "npm start", "<comando>", 1)
 	}
 	return ""
+}
+
+// inProject names the project of a file with its application: "Loja · api".
+func (rw row) inProject(project string) string {
+	if rw.App == "" {
+		return project
+	}
+	return project + " · " + rw.App
 }
 
 // AnyCommand is Command by the project's name, shown next to the one of the

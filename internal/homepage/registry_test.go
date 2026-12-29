@@ -25,7 +25,7 @@ func postValues(t *testing.T, u string, form url.Values) (int, string) {
 }
 
 // T96 with the registry (doc 06 §24.6): one line per project; its page has
-// the files, and Pastas e computadores the folders.
+// the files, and Pastas do projeto the folders.
 func TestProjectsByRegistry(t *testing.T) {
 	s, _, _, cloneA, cloneB, _, _ := groupServer(t)
 	var mu sync.Mutex
@@ -145,7 +145,7 @@ func TestOrganizeLinkByName(t *testing.T) {
 	s.Registry = func() RegView {
 		return RegView{Projects: []RegProject{{ID: "0123456789abcdef", Name: "Loja", Entry: "github.com/acme/loja"}}}
 	}
-	s.OrganizeLink = func(rel, project, dir, name, tag string, merge bool) (string, error) {
+	s.OrganizeLink = func(rel, project, dir, name string, at FilePlace, merge bool) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		got = [2]string{project, dir}

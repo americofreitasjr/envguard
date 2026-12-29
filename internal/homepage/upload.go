@@ -44,6 +44,8 @@ type upFile struct {
 	// TagErr and DefErr are the refusals of the environment and of the
 	// default, each under its own field.
 	TagErr, DefErr string
+	// App is the application, asked when the file has a project (doc 06 §61).
+	App, AppErr string
 	// NameErr is the refusal of "Guardar como", shown under that field.
 	NameErr string
 	// Project is the project the file goes to: the one whose page sent it,
@@ -433,12 +435,12 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		return "", nil
 	}
 	bad := false
-	tags := map[string]map[string]string{} // project → environment → file
+	tags := map[string]map[FilePlace]string{} // project → application and environment → file
 	for i, f := range p.files {
 		if f.Err != "" {
 			continue
 		}
-		f.TagErr, f.DefErr, f.NameErr = "", "", ""
+		f.TagErr, f.AppErr, f.DefErr, f.NameErr = "", "", "", ""
 		f.Project = r.PostFormValue(fmt.Sprintf("projeto-%d", i))
 		if f.Project != "" && !s.knownProject(f.Project) {
 			f.Project = "" // deleted meanwhile: the file stays without one
@@ -451,14 +453,21 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 		} else {
 			f.Tag = tag
 		}
-		if f.Project != "" && f.Tag != "" && f.TagErr == "" {
-			if tags[f.Project] == nil {
-				tags[f.Project] = s.projectTags(f.Project)
+		f.App = ""
+		if f.Project != "" {
+			typed := strings.TrimSpace(r.PostFormValue(fmt.Sprintf("app-%d", i)))
+			if f.App, err = envfile.NormalizeTag(typed); err != nil {
+				f.App, f.AppErr, bad = typed, "use até 32 letras sem acento, números, - ou _", true
 			}
-			if other := tags[f.Project][f.Tag]; other != "" {
-				f.TagErr, bad = fmt.Sprintf("o ambiente %s já é de %s neste projeto; escolha outro", f.Tag, other), true
+		}
+		if at := (FilePlace{App: f.App, Tag: f.Tag}); f.Project != "" && f.Tag != "" && f.TagErr+f.AppErr == "" {
+			if tags[f.Project] == nil {
+				tags[f.Project] = s.pairs(f.Project)
+			}
+			if other := tags[f.Project][at]; other != "" {
+				f.TagErr, bad = takenBy(at, s.projectLabel(f.Project, ""), other), true
 			} else {
-				tags[f.Project][f.Tag] = f.Name
+				tags[f.Project][at] = f.Name
 			}
 		}
 		if f.Template {
@@ -499,7 +508,7 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 				name = strings.TrimSuffix(f.SaveAs, ".enc") + ".enc"
 				final = name
 			}
-			_, err := s.OrganizeLink(f.Rel, f.Project, "", name, f.Tag, false)
+			_, err := s.OrganizeLink(f.Rel, f.Project, "", name, FilePlace{App: f.App, Tag: f.Tag}, false)
 			if err == nil {
 				p.done = append(p.done, fmt.Sprintf("✓ %s guardado em %s", final, s.projectLabel(f.Project, "")))
 				p.ok++
@@ -520,9 +529,9 @@ func (s *Server) destinations(r *http.Request) (string, error) {
 						run = "envguard run -- <comando>"
 					}
 				}
-				if dir != "" {
+				if dir != "" && f.App == "" {
 					run = "cd " + ShellDir(dir) + " && " + run
-				} else if run = s.nameCommand(f.Project, f.Tag, f.Default); run == "" {
+				} else if run = s.nameCommand(f.Project, FilePlace{App: f.App, Tag: f.Tag}, f.Default); run == "" {
 					continue
 				}
 				if !containsString(p.examples, run) {
@@ -597,7 +606,7 @@ func (s *Server) uploadPage(id string) *uploadView {
 		return v
 	}
 	for _, f := range p.files {
-		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, TagErr: f.TagErr, DefErr: f.DefErr, NameErr: f.NameErr, Project: f.Project, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
+		v.Rows = append(v.Rows, upFile{Name: f.Name, Count: f.Count, Err: f.Err, Rel: f.Rel, Tag: f.Tag, TagErr: f.TagErr, App: f.App, AppErr: f.AppErr, DefErr: f.DefErr, NameErr: f.NameErr, Project: f.Project, Default: f.Default, From: f.From, Template: f.Template, SaveAs: f.SaveAs})
 		if f.Err == "" {
 			v.Valid++
 		}
@@ -648,7 +657,7 @@ func (s *Server) projectFolderHere(id string) string {
 			continue
 		}
 		for _, f := range p.Folders {
-			if f.Mine {
+			if f.Mine && !f.Own {
 				return f.Path
 			}
 		}

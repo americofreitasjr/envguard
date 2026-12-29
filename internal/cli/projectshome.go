@@ -93,6 +93,26 @@ func (a *App) homeRegistry() homepage.RegView {
 			addFolder(s.Recipient, mine, f, mine.Folders[f], true)
 		}
 	}
+	// The files with an application or a folder of their own (doc 06 §61).
+	repo := &vault.Repo{Dir: a.vaultDir()}
+	for _, id := range reg.IDs() {
+		rp, p := byID[id], reg.Projects[id]
+		if rp == nil || !vault.ValidEntry(p.Entry) {
+			continue
+		}
+		rp.Safe = p.Safe
+		for _, file := range sortedKeys(p.Files) {
+			rf := homepage.RegFile{File: repo.Path(p.Entry, filepath.FromSlash(file)), App: p.App(file)}
+			rf.Folder, rf.Own = reg.FileFolder(mine, id, file)
+			rp.Files = append(rp.Files, rf)
+		}
+		for _, f := range reg.FileFolders(mine, id) {
+			if !mine.HasFolder(f) {
+				addFolder(s.Recipient, mine, f, id, true)
+				rp.Folders[len(rp.Folders)-1].Own = true
+			}
+		}
+	}
 	for _, key := range sortedKeys(reg.Machines) {
 		if key == s.Recipient {
 			continue
@@ -360,10 +380,13 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		return ""
 	}
 	own, lost := effective(pi), effective(pf)
-	intoEnvs, fromEnvs := slices.Sorted(maps.Keys(a.entryEnvs(pi.Entry))), slices.Sorted(maps.Keys(a.entryEnvs(pf.Entry)))
+	intoEnvs, fromEnvs := slices.Sorted(maps.Keys(a.projectEnvs(pi))), slices.Sorted(maps.Keys(a.projectEnvs(pf)))
 	kept := own
 	if kept == "" {
 		kept = lost
+	}
+	if msg := pairClash(a.namedFiles(into, pi), a.namedFiles(from, pf)); msg != "" && pf.Entry != pi.Entry {
+		return "", fmt.Errorf("os dois projetos têm %s; mude a aplicação ou o ambiente de um deles antes de juntar", msg)
 	}
 	if pf.Entry == pi.Entry {
 		intoEnvs = nil // the same files: every environment of from is one of into
@@ -424,10 +447,20 @@ func (a *App) joinProjects(into, from string) (string, error) {
 		}
 		pi.Inherit = joinInherit(reg, into, from, intoEnvs, fromEnvs)
 		pi.Attach(pf.Keys...)
-		pf.Into, pf.Entry, pf.Inherit, pf.Keys = into, pi.Entry, nil, nil
+		pi.AttachSafe(pf.Safe...)
+		for _, file := range sortedKeys(pf.Files) {
+			pi.TakeFile(file, pf.Files[file])
+		}
+		pf.Into, pf.Entry, pf.Inherit, pf.Keys, pf.Files, pf.Safe = into, pi.Entry, nil, nil, nil, nil
 		for f, id := range mine.Folders {
 			if id == from {
 				mine.Folders[f] = into
+			}
+		}
+		for fid, pl := range mine.Files {
+			if pl.Project == from {
+				pl.Project = into
+				mine.Files[fid] = pl
 			}
 		}
 		return []string{into, from}, nil
@@ -492,6 +525,11 @@ func (a *App) addProjectFolder(id, dir string) (string, error) {
 			return nil, errors.New("projeto fora da lista")
 		}
 		name = p.Name
+		for _, pid := range reg.IDs() {
+			if other := reg.Projects[pid]; pid != id && other.Into == "" && len(reg.PlacedAt(mine, pid, dir)) > 0 {
+				return nil, fmt.Errorf("%s é a pasta de um arquivo de %s; escolha outra", dir, other.Name)
+			}
+		}
 		mine.AddFolder(dir, id)
 		return nil, nil
 	})
@@ -551,6 +589,15 @@ func (a *App) resignRegistryNow() int {
 	for _, f := range sortedKeys(m.Folders) {
 		req.Files = append(req.Files, request.FileRef{Path: f})
 	}
+	// Which file uses each folder of its own (doc 06 §61).
+	for _, id := range reg.IDs() {
+		p := reg.Projects[id]
+		for _, file := range sortedKeys(p.Files) {
+			if f, _ := reg.FileFolder(m, id, file); f != "" {
+				req.Files = append(req.Files, request.FileRef{Path: f + " (" + originName(p.Name, p.App(file)) + " · " + path.Base(file) + ")"})
+			}
+		}
+	}
 	return a.authorizeRequest(req, "projects", func() (map[string]any, error) {
 		unlock := a.lockVault()
 		defer unlock()
@@ -559,7 +606,7 @@ func (a *App) resignRegistryNow() int {
 			return nil, err
 		}
 		cur := reg.Machines[s.Recipient]
-		if cur == nil || !sameFolders(cur.Folders, m.Folders) {
+		if cur == nil || !maps.Equal(cur.Folders, m.Folders) || !maps.Equal(cur.Files, m.Files) {
 			return nil, errors.New("as pastas mudaram durante a aprovação; confira de novo")
 		}
 		reg.Sign(s)
@@ -574,18 +621,6 @@ func (a *App) resignRegistryNow() int {
 		}
 		return map[string]any{"action": "resign", "folders": len(cur.Folders)}, nil
 	})
-}
-
-func sameFolders(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
 }
 
 // realPath resolves links in the longest part of p that exists, so a folder

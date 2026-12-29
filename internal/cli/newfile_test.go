@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/americofreitasjr/envguard/internal/editor"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 )
 
@@ -31,10 +32,24 @@ type draftPage struct {
 func openDraft(t *testing.T, app *App, project, tag, from string) (*draftPage, error) {
 	t.Helper()
 	d := &draftPage{}
-	ses, err := app.createFile(project, tag, from, func(f homepage.NewFile) { d.made = &f })
+	ses, err := app.createFile(project, homepage.FilePlace{Tag: tag}, from, func(f homepage.NewFile) { d.made = &f })
 	if err != nil {
 		return nil, err
 	}
+	d.open(t, ses)
+	return d, nil
+}
+
+// startDraftPage is openDraft for a session already made.
+func startDraftPage(t *testing.T, ses *editor.Session) *draftPage {
+	t.Helper()
+	d := &draftPage{}
+	d.open(t, ses)
+	return d
+}
+
+func (d *draftPage) open(t *testing.T, ses *editor.Session) {
+	t.Helper()
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -49,7 +64,6 @@ func openDraft(t *testing.T, app *App, project, tag, from string) (*draftPage, e
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	d.page = string(b)
-	return d, nil
 }
 
 func (d *draftPage) post(t *testing.T, path string, kv ...string) string {
@@ -168,7 +182,7 @@ func TestT377NothingBeforeSaving(t *testing.T) {
 	d.post(t, "/save", "TOKEN", cNew)
 	same("gravar depois de cancelar")
 
-	ses, err := app.createFile("", "dev", "", func(homepage.NewFile) {})
+	ses, err := app.createFile("", homepage.FilePlace{Tag: "dev"}, "", func(homepage.NewFile) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,9 +200,9 @@ func TestT377NothingBeforeSaving(t *testing.T) {
 func TestT378RepeatedEnvironment(t *testing.T) {
 	l, panel := panelSetup(t)
 	app := l.app
-	var bad *homepage.TagRefused
+	var bad *homepage.PlaceErrors
 	for project, tag := range map[string]string{panel: "PRD", l.loja: "dev"} {
-		if _, err := openDraft(t, app, project, tag, ""); !errors.As(err, &bad) || !strings.Contains(bad.Msg, "já tem o ambiente "+strings.ToLower(tag)) {
+		if _, err := openDraft(t, app, project, tag, ""); !errors.As(err, &bad) || !strings.Contains(bad.Tag, "já tem o ambiente "+strings.ToLower(tag)) {
 			t.Errorf("%s repetido: %v", tag, err)
 		}
 	}

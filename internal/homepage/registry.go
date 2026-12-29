@@ -22,6 +22,7 @@ type RegFolder struct {
 	Machine string // name of the machine
 	Path    string
 	Mine    bool // a folder of this machine: it can be removed
+	Own     bool // only of some files of the project (doc 06 §61)
 }
 
 // RegProject is one project of the registry.
@@ -29,12 +30,14 @@ type RegProject struct {
 	ID, Name, Entry string
 	Default         string
 	Folders         []RegFolder
-	Machines        int      // machines with a folder
-	Here            bool     // this machine has a folder
-	Inherits        bool     // it inherits variables from other projects (doc 06 §54)
-	Keys            []string // SSH keys attached, by id (doc 06 §59)
-	Slug            string   // the name in envguard run, "" when it cannot be used
-	Unsigned        bool     // the project's signature does not check: warn
+	Machines        int       // machines with a folder
+	Here            bool      // this machine has a folder
+	Inherits        bool      // it inherits variables from other projects (doc 06 §54)
+	Keys            []string  // SSH keys attached, by id (doc 06 §59)
+	Slug            string    // the name in envguard run, "" when it cannot be used
+	Files           []RegFile // the ones with an application or a folder of their own (doc 06 §61)
+	Safe            []string  // secure files attached, by id (doc 06 §62)
+	Unsigned        bool      // the project's signature does not check: warn
 	// Effective is the file envguard run uses without a tag: the marked
 	// default, else the project's .env.enc, else none. Filled by the page
 	// for the Juntar modal, as the CLI decides it (achados 1 e 3 da quarta

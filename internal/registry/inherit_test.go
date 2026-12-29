@@ -52,7 +52,7 @@ func TestT316InheritSignedAndVersioned(t *testing.T) {
 	if data, _ = got.Marshal(); !strings.Contains(string(data), `"versao": 1`) {
 		t.Errorf("sem herança, a versão não volta:\n%s", data)
 	}
-	if _, err := Parse([]byte(`{"versao": 4}`)); err == nil {
+	if _, err := Parse([]byte(`{"versao": 5}`)); err == nil {
 		t.Error("versão desconhecida aceita")
 	}
 }

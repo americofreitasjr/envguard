@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -35,11 +36,15 @@ type folderDefault struct {
 	Marked string         // the name in padroes.json, "" if none
 	Stale  bool           // Marked names a file that no longer exists here
 	File   *protectedFile // the file used: Marked, else .env.enc; nil if none
+	// Only: File is the only one of the folder, used without a mark (doc 06
+	// §61.3).
+	Only bool
 }
 
 func (a *App) folderDefault(dir string) folderDefault {
 	fd := folderDefault{Marked: a.loadDefaults().Get(dir)}
-	if lk := a.regFind(dir); lk.Project != nil {
+	lk := a.regFind(dir)
+	if lk.Project != nil {
 		// The default is the project's, the same in every folder and machine
 		// (doc 06 §24.5).
 		fd.Marked = lk.Project.Default
@@ -55,13 +60,27 @@ func (a *App) folderDefault(dir string) folderDefault {
 	}
 	if fd.Marked != "" {
 		if fd.File = pick(fd.Marked); fd.File == nil {
-			fd.Stale = true
+			// A folder of some files only (doc 06 §61) may not have it.
+			fd.Stale = !lk.inProject(a, fd.Marked)
 		}
 	}
 	if fd.File == nil {
 		fd.File = pick(".env.enc")
 	}
+	if fd.File == nil && !fd.Stale && len(files) == 1 && len(lk.Placed) == 1 {
+		fd.File, fd.Only = &files[0], true
+	}
 	return fd
+}
+
+// inProject says whether name is a file of the project kept elsewhere: only
+// with files that have a folder of their own.
+func (lk regLookup) inProject(a *App, name string) bool {
+	if lk.Project == nil || lk.elsewhere == nil || lk.Wide && !lk.elsewhere[name] && len(lk.Placed) == 0 {
+		return false
+	}
+	_, err := os.Stat(a.vaultFileTarget(lk.Project, name).Path)
+	return err == nil
 }
 
 // homeDefault feeds the Projetos page (selo "padrão" and the stale warning).
@@ -102,7 +121,7 @@ func (a *App) markDefault(req *request.Request, t encTarget, byDefault bool) {
 	// In a subfolder without files of its own, the default is the one of the
 	// folder run and edit use (filesDir), as in the project folder.
 	if fd := a.folderDefault(a.filesDir()); fd.File != nil && sameFile(fd.File.Target.Path, t.Path) {
-		req.Default = true
+		req.Default = !fd.Only
 	}
 	if !byDefault {
 		return

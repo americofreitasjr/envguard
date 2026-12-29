@@ -109,7 +109,7 @@ func (a *App) deleteNow(files []string) (string, error) {
 		return "", fmt.Errorf("não foi possível gravar a auditoria (%v)", err)
 	}
 	repo := a.vaultRepo(dev)
-	var rels []string
+	var rels, left []string
 	gone := 0
 	for _, ref := range req.Files {
 		data, err := os.ReadFile(ref.Path)
@@ -136,6 +136,7 @@ func (a *App) deleteNow(files []string) (string, error) {
 		}
 		if rel, ok := repo.Contains(ref.Path); ok {
 			rels = append(rels, rel)
+			left = append(left, ref.Path)
 			fields["vault"] = rel
 		}
 		_ = log.Append("deleted", req.ID, fields)
@@ -153,13 +154,14 @@ func (a *App) deleteNow(files []string) (string, error) {
 			fmt.Fprintf(a.stderr(), "aviso: exclusão gravada no cofre, mas não enviada ao repositório privado (%v); vai no próximo envio\n", err)
 		}
 	}
+	a.forgetFiles(left...)
 	fmt.Fprintf(a.stderr(), "EnvGuard: %d de %s %s.\n", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
 	if gone == 0 {
 		return "", errors.New("nenhum arquivo foi excluído")
 	}
-	msg := fmt.Sprintf("%d de %s %s. Para reimportar, use Segredos → Arquivos → Enviar arquivos.", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
+	msg := fmt.Sprintf("%d de %s %s. Para reimportar, use Segredos → Variáveis → Enviar arquivos.", gone, count(len(req.Files), "arquivo", "arquivos"), plural(gone, "excluído", "excluídos"))
 	if gone == 1 && len(req.Files) == 1 {
-		msg = "Arquivo excluído. Para reimportar, use Segredos → Arquivos → Enviar arquivos."
+		msg = "Arquivo excluído. Para reimportar, use Segredos → Variáveis → Enviar arquivos."
 	}
 	return msg, nil
 }

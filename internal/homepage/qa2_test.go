@@ -215,7 +215,7 @@ func TestHomeBackgroundResults(t *testing.T) {
 // Achado 48: Início counts the files in A organizar.
 func TestHomeOrganizeOnStart(t *testing.T) {
 	s, _, _ := setup(t)
-	s.OrganizeLink = func(string, string, string, string, string, bool) (string, error) { return "", nil }
+	s.OrganizeLink = func(string, string, string, string, FilePlace, bool) (string, error) { return "", nil }
 	s.Organize = func() []OrganizeFile {
 		return []OrganizeFile{{Rel: "a-organizar/dev.env.enc", Name: "dev.env.enc"}, {Rel: "a-organizar/prd.env.enc", Name: "prd.env.enc"}}
 	}

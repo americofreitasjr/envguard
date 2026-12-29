@@ -31,10 +31,14 @@ const File = "projetos.json"
 // that does not know the inheritance refuses the file instead of running
 // without the inherited variables. With SSH keys attached to a project (§59),
 // it is VersionKeys, or that version would write the project without them.
+// With applications, folders of files (§61) or secure files (§62), it is
+// VersionApps: an older version would give a command the wrong file, or leave
+// the secure files out when it takes an access away.
 const (
 	Version        = 1
 	VersionInherit = 2
 	VersionKeys    = 3
+	VersionApps    = 4
 )
 
 // Registry is projetos.json.
@@ -42,6 +46,8 @@ type Registry struct {
 	Version  int                 `json:"versao"`
 	Projects map[string]*Project `json:"projetos"`
 	Machines map[string]*Machine `json:"maquinas"` // key: the machine's age recipient
+	// Safe: the vault has secure files (doc 06 §62).
+	Safe bool `json:"arquivos_seguros,omitempty"`
 }
 
 // Project is one project: shared by every machine.
@@ -57,9 +63,13 @@ type Project struct {
 	Inherit []Inherit `json:"herda,omitempty"`
 	// Keys are the SSH keys attached to the project (doc 06 §59), by their id
 	// in ssh.json. It only organizes: attaching gives no access.
-	Keys     []string `json:"chaves,omitempty"`
-	SignedBy string   `json:"assinado_por,omitempty"`
-	Sig      string   `json:"assinatura,omitempty"`
+	Keys []string `json:"chaves,omitempty"`
+	// Files says the application of the files that have one (doc 06 §61), by
+	// their path inside the project; Safe are the secure files attached (§62).
+	Files    map[string]FileInfo `json:"arquivos,omitempty"`
+	Safe     []string            `json:"arquivos_seguros,omitempty"`
+	SignedBy string              `json:"assinado_por,omitempty"`
+	Sig      string              `json:"assinatura,omitempty"`
 }
 
 // Inherit is one project whose variables another one reads (doc 06 §54):
@@ -67,6 +77,9 @@ type Project struct {
 type Inherit struct {
 	From string `json:"projeto"` // project id
 	Name string `json:"nome"`    // its name when linked, for the message once it is gone
+	// App is the application of the origin that gives the variables (doc 06
+	// §61.2); "" when it has none.
+	App string `json:"aplicacao,omitempty"`
 	// Envs are the environments that inherited when the link was saved: a
 	// missing one is an error, never a command without its variables. Except
 	// are the ones the person left out. An environment in neither, created
@@ -86,7 +99,10 @@ type Machine struct {
 	Name    string            `json:"nome,omitempty"`
 	Key     string            `json:"chave"`  // Ed25519 public key, base64
 	Folders map[string]string `json:"pastas"` // folder → project id
-	Sig     string            `json:"assinatura"`
+	// Files are the folders of the files that have one of their own, by the
+	// id of the file (doc 06 §61).
+	Files map[string]Place `json:"arquivos,omitempty"`
+	Sig   string           `json:"assinatura"`
 }
 
 // New is an empty registry.
@@ -117,7 +133,7 @@ func Parse(data []byte) (*Registry, error) {
 	if err := json.Unmarshal(data, r); err != nil {
 		return nil, fmt.Errorf("%s inválido: %w", File, err)
 	}
-	if r.Version != Version && r.Version != VersionInherit && r.Version != VersionKeys {
+	if r.Version < Version || r.Version > VersionApps {
 		return nil, fmt.Errorf("%s: versão %d não suportada", File, r.Version)
 	}
 	if r.Projects == nil {
@@ -151,8 +167,24 @@ func (r *Registry) Marshal() ([]byte, error) {
 			r.Version = max(r.Version, VersionInherit)
 		}
 		if len(p.Keys) > 0 {
-			r.Version = VersionKeys
+			r.Version = max(r.Version, VersionKeys)
 		}
+		if len(p.Files) > 0 || len(p.Safe) > 0 {
+			r.Version = VersionApps
+		}
+		for _, h := range p.Inherit {
+			if h.App != "" {
+				r.Version = VersionApps
+			}
+		}
+	}
+	for _, m := range r.Machines {
+		if len(m.Files) > 0 {
+			r.Version = VersionApps
+		}
+	}
+	if r.Safe {
+		r.Version = VersionApps
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
@@ -195,13 +227,13 @@ func NewID() string {
 // ---------------------------------------------------------------- signatures
 
 func machineMessage(recipient string, m *Machine) []byte {
-	c := Machine{Name: m.Name, Key: m.Key, Folders: m.Folders}
+	c := Machine{Name: m.Name, Key: m.Key, Folders: m.Folders, Files: m.Files}
 	data, _ := json.Marshal(c)
 	return append([]byte("envguard-registro-maquina-v1\n"+recipient+"\n"), data...)
 }
 
 func projectMessage(id string, p *Project) []byte {
-	c := Project{Name: p.Name, Entry: p.Entry, Default: p.Default, Into: p.Into, Inherit: p.Inherit, Keys: p.Keys, SignedBy: p.SignedBy}
+	c := Project{Name: p.Name, Entry: p.Entry, Default: p.Default, Into: p.Into, Inherit: p.Inherit, Keys: p.Keys, Files: p.Files, Safe: p.Safe, SignedBy: p.SignedBy}
 	data, _ := json.Marshal(c)
 	return append([]byte("envguard-registro-projeto-v1\n"+id+"\n"), data...)
 }
@@ -334,19 +366,29 @@ func canon(p string) string {
 	return p
 }
 
-// FolderFor is the most specific folder of m that contains dir, with its
-// project id; "" when none does.
-func FolderFor(m *Machine, dir string) (folder, id string) {
+// FolderFor is the most specific folder of m that contains dir, of a project
+// or of one of its files (doc 06 §61), with the project id; "" when none does.
+func (r *Registry) FolderFor(m *Machine, dir string) (folder, id string) {
 	if m == nil || dir == "" {
 		return "", ""
 	}
 	d := canon(dir)
 	best := ""
-	for f, pid := range m.Folders {
+	consider := func(f, pid string) {
 		cf := canon(f)
 		if d == cf || strings.HasPrefix(d, strings.TrimSuffix(cf, string(filepath.Separator))+string(filepath.Separator)) {
 			if len(cf) > len(best) {
 				best, folder, id = cf, f, pid
+			}
+		}
+	}
+	for f, pid := range m.Folders {
+		consider(f, pid)
+	}
+	if len(m.Files) > 0 {
+		for _, pid := range r.IDs() {
+			for _, f := range r.FileFolders(m, pid) {
+				consider(f, pid)
 			}
 		}
 	}
@@ -444,6 +486,11 @@ func (r *Registry) Remove(id string, m *Machine) []string {
 		for f, pid := range m.Folders {
 			if gone[pid] {
 				delete(m.Folders, f)
+			}
+		}
+		for fid, pl := range m.Files {
+			if gone[pl.Project] {
+				m.forget(fid)
 			}
 		}
 	}

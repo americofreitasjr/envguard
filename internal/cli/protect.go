@@ -87,6 +87,9 @@ func (a *App) planProtect(dir string) (homepage.ProtectPlan, error) {
 	if err != nil {
 		return plan, err
 	}
+	if err := a.filesOnly(dir); err != nil {
+		return plan, err
+	}
 	child, _, _ := a.inFolder(dir)
 	existing, encErr := child.resolveEnc(".env.enc")
 	hasEnc := encErr == nil

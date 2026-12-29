@@ -21,8 +21,16 @@ func mutateField(t *testing.T, v reflect.Value, i int) {
 		for _, k := range f.MapKeys() {
 			m.SetMapIndex(k, f.MapIndex(k))
 		}
-		m.SetMapIndex(reflect.ValueOf("/src/outra"), reflect.ValueOf("outro-projeto"))
+		val := reflect.New(f.Type().Elem()).Elem()
+		if val.Kind() == reflect.String {
+			val.SetString("outro-projeto")
+		} else {
+			val.Field(0).SetString("outro")
+		}
+		m.SetMapIndex(reflect.ValueOf("/src/outra"), val)
 		f.Set(m)
+	case reflect.Bool:
+		f.SetBool(!f.Bool())
 	case reflect.Slice:
 		f.Set(reflect.Append(f, reflect.Zero(f.Type().Elem())))
 	default:

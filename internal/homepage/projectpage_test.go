@@ -23,7 +23,7 @@ func withProtect(s *Server) {
 func withUpload(s *Server) {
 	s.UploadStore = func(string, []byte) (string, string, error) { return "", "", nil }
 	s.Organize = func() []OrganizeFile { return nil }
-	s.OrganizeLink = func(string, string, string, string, string, bool) (string, error) { return "", nil }
+	s.OrganizeLink = func(string, string, string, string, FilePlace, bool) (string, error) { return "", nil }
 	s.OrganizeTag = func(string, string) (string, error) { return "", nil }
 }
 
@@ -136,7 +136,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 	files, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
 	for _, want := range []string{">Proteger uma pasta</a>", ">Enviar arquivos</a>", ">Anexar a um projeto</a>", ">Baixar uma cópia</a>", ">Excluir o arquivo</a>"} {
 		if !strings.Contains(files, want) {
-			t.Errorf("a aba Arquivos não tem %q", want)
+			t.Errorf("a aba Variáveis não tem %q", want)
 		}
 	}
 	const id = "0123456789abcdef"
@@ -166,7 +166,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 			t.Errorf("%s não abre sobre a página do projeto, ou não volta para ela", text)
 		}
 	}
-	for _, want := range []string{`>Editar valores</button>`, `href="#pastas-projeto">Pastas e computadores</a>`, `/projeto/remover-pasta?projeto=` + id, ">Tirar da lista</button>"} {
+	for _, want := range []string{`>Editar valores</button>`, `href="#pastas-projeto">Pastas do projeto</a>`, `/projeto/remover-pasta?projeto=` + id, ">Tirar da lista</button>"} {
 		if !strings.Contains(proj, want) {
 			t.Errorf("o projeto não tem %q", want)
 		}

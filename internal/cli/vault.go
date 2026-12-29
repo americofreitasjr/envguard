@@ -62,6 +62,14 @@ type encTarget struct {
 	Twin        string // the vault copy, when the project also has the file
 }
 
+// entryOf is the vault entry of the project of lk.
+func (t encTarget) entryOf(lk regLookup) string {
+	if lk.Project == nil {
+		return ""
+	}
+	return lk.Project.Entry
+}
+
 // projectEntry finds the vault entry of the project that contains dir: the
 // normalized git remote, or a manual link (projects without remote). root is
 // the project folder.
@@ -119,22 +127,36 @@ func (a *App) resolveEnc(name string) (encTarget, error) {
 		return encTarget{Path: p, InVault: true, VaultRel: rel}, nil
 	}
 	vt, hasEntry := a.vaultTarget(p)
+	lk := a.regFind(filepath.Dir(p))
+	if hasEntry && len(lk.Placed) > 0 {
+		// A file whose own folder is this one (doc 06 §61).
+		var hits []protectedFile
+		for _, f := range a.placed(lk) {
+			if path.Base(f.Name) == filepath.Base(p) {
+				hits = append(hits, f)
+			}
+		}
+		if _, err := os.Stat(p); len(hits) == 1 && err != nil {
+			return hits[0].Target, nil
+		}
+	}
+	away := hasEntry && lk.notInFolder(strings.TrimPrefix(vt.VaultRel, vt.entryOf(lk)+"/"))
 	if _, err := os.Stat(p); err == nil {
 		t := encTarget{Path: p, ProjectDir: vt.ProjectDir, ProjectFile: p}
-		if hasEntry {
+		if hasEntry && !away {
 			if _, err := os.Stat(vt.Path); err == nil {
 				t.Twin = vt.Path
 			}
 		}
 		return t, nil
 	}
-	if hasEntry {
+	if hasEntry && !away {
 		if _, err := os.Stat(vt.Path); err == nil {
 			return vt, nil
 		}
 	}
 	if hasEntry {
-		if hint := a.otherFolderHint(vt, p); hint != "" {
+		if hint := a.otherFolderHint(vt, p); hint != "" && !away {
 			return encTarget{}, fmt.Errorf("%s não existe nesta pasta; %s", name, hint)
 		}
 		return encTarget{}, a.missingInProject(name, vt)
@@ -154,7 +176,7 @@ func (a *App) missingInProject(name string, vt encTarget) error {
 		names = append(names, f.Name)
 	}
 	if len(names) == 0 {
-		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta", name, project)
+		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta", name, project)
 	}
 	return fmt.Errorf("%s não existe em %s; os arquivos deste projeto: %s", name, project, strings.Join(names, ", "))
 }
@@ -247,12 +269,18 @@ func (a *App) newRequest(op string, t encTarget, argv []string) (req *request.Re
 		if t.InVault {
 			// The project is the file's, never the one of the folder where
 			// the command runs (doc 06 §59: run by the project's name).
+			if app := a.appOf(t.Path); app != "" {
+				req.Project += " · " + app
+			}
 			return req, nil
 		}
 		dir = a.cwd()
 	}
 	if lk := a.regFind(dir); lk.Project != nil {
 		req.Project = lk.Project.Name
+	}
+	if app := a.appOf(t.Path); app != "" {
+		req.Project += " · " + app // the application too (doc 06 §61.3)
 	}
 	return req, nil
 }

@@ -104,16 +104,16 @@ func TestFolderFor(t *testing.T) {
 	root := t.TempDir()
 	api := filepath.Join(root, "api")
 	_ = os.MkdirAll(filepath.Join(api, "src"), 0o755)
-	m := &Machine{Folders: map[string]string{}}
+	r, m := New(), &Machine{Folders: map[string]string{}}
 	m.AddFolder(root, "aaaaaaaaaaaaaaaa")
 	m.AddFolder(api, "bbbbbbbbbbbbbbbb")
-	if f, id := FolderFor(m, filepath.Join(api, "src")); f != api || id != "bbbbbbbbbbbbbbbb" {
+	if f, id := r.FolderFor(m, filepath.Join(api, "src")); f != api || id != "bbbbbbbbbbbbbbbb" {
 		t.Fatalf("api/src → %s %s", f, id)
 	}
-	if f, id := FolderFor(m, root); f != root || id != "aaaaaaaaaaaaaaaa" {
+	if f, id := r.FolderFor(m, root); f != root || id != "aaaaaaaaaaaaaaaa" {
 		t.Fatalf("raiz → %s %s", f, id)
 	}
-	if f, _ := FolderFor(m, root+"-outra"); f != "" {
+	if f, _ := r.FolderFor(m, root+"-outra"); f != "" {
 		t.Fatal("pasta com o mesmo prefixo não é a mesma")
 	}
 	if !m.RemoveFolder(api) || m.RemoveFolder(api) {
@@ -139,7 +139,7 @@ func TestResolveAndClean(t *testing.T) {
 	if got := CleanName("  Lo\nja\x00 "); got != "Loja" {
 		t.Fatalf("CleanName = %q", got)
 	}
-	if _, err := Parse([]byte(`{"versao":4}`)); err == nil {
+	if _, err := Parse([]byte(`{"versao":5}`)); err == nil {
 		t.Fatal("versão nova aceita")
 	}
 	r2, err := Parse([]byte(`{"versao":1,"projetos":{"x":{"nome":"a","entrada":"local/a"}},"maquinas":{"k":null}}`))

@@ -60,7 +60,8 @@ func uploadServer(t *testing.T) (*Server, string, *fakeOrganize) {
 		}
 		return out
 	}
-	s.OrganizeLink = func(rel, project, d, name, tag string, merge bool) (string, error) {
+	s.OrganizeLink = func(rel, project, d, name string, at FilePlace, merge bool) (string, error) {
+		tag := at.Tag
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if _, ok := f.stored[rel]; !ok {
@@ -241,7 +242,7 @@ func TestUploadToOrganize(t *testing.T) {
 	}
 	f.mu.Unlock()
 	if strings.Count(page, `form="soltos" name="ligar"`) != 3 {
-		t.Fatal("os arquivos sem projeto não estão na aba Arquivos")
+		t.Fatal("os arquivos sem projeto não estão na aba Variáveis")
 	}
 	// The id is gone after the final screen.
 	if code, page = postForm(t, u+"/enviar/destino?envio="+id, form); code != http.StatusBadRequest || !strings.Contains(page, "expirou") {

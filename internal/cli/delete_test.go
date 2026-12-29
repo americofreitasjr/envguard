@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,7 @@ func TestDeleteFiles(t *testing.T) {
 		}
 	}
 	for _, n := range []string{"dev", "prd"} {
-		if _, err := app.organizeLink("a-organizar/"+n+".env.enc", "", proj, "", n, false); err != nil {
+		if _, err := app.organizeLink("a-organizar/"+n+".env.enc", "", proj, "", homepage.FilePlace{Tag: n}, false); err != nil {
 			t.Fatal(err)
 		}
 	}

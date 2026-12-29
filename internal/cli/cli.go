@@ -166,7 +166,7 @@ var retired = map[string]string{
 	"recovery":   "Configuração → Recuperação",
 	"vault":      "Cofre",
 	"log":        "Auditoria",
-	"encrypt":    "Segredos → Arquivos → Mais ações → Proteger uma pasta",
+	"encrypt":    "Segredos → Variáveis → Mais ações → Proteger uma pasta",
 }
 
 type stringList []string
@@ -630,7 +630,11 @@ func (a *App) cmdInit(args []string) int {
 
 	target := arquivo + ".enc"
 	if _, err := os.Stat(a.at(target)); err == nil {
-		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use o EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta (para levá-lo ao cofre: Segredos → Projetos → Mover para o cofre)\n", target)
+		fmt.Fprintf(stderr, "erro: %s já existe no projeto; para juntar variáveis novas, use o EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta (para levá-lo ao cofre: Segredos → Projetos → Mover para o cofre)\n", target)
+		return 1
+	}
+	if err := a.filesOnly(a.cwd()); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
 	// Doc 05: by default the file goes to the vault, at the project's entry.
@@ -695,7 +699,7 @@ func (a *App) cmdInit(args []string) int {
 			if other := a.tagOwner(a.cwd(), t, filepath.Base(target)); other == "" {
 				tag = t
 			} else {
-				fmt.Fprintf(stderr, "aviso: o ambiente %s já é de %s; %s fica sem ambiente (troque no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente)\n", t, other, filepath.Base(target))
+				fmt.Fprintf(stderr, "aviso: o ambiente %s já é de %s; %s fica sem ambiente (troque no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta)\n", t, other, filepath.Base(target))
 			}
 		}
 	}
@@ -1006,7 +1010,7 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 
@@ -1104,7 +1108,7 @@ func (a *App) cmdRun(args []string) int {
 	}
 	if plainKeys := encFile.PlainKeys(); len(plainKeys) > 0 {
 		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": "valores sem cifra", "keys": plainKeys})
-		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta\n", *file, strings.Join(plainKeys, ", "))
+		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta\n", *file, strings.Join(plainKeys, ", "))
 		return 1
 	}
 	id, err := dev.AgeIdentity()

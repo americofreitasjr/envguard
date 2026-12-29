@@ -66,12 +66,12 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 |---|---|---|---|
 | UC-01 | Configurar o primeiro computador | navegador (setup) | código do app ao cadastrar |
 | UC-02 | Ver o que falta para ficar seguro | Início | não |
-| UC-03 | Proteger uma pasta que tem `.env` | Segredos → Arquivos → Mais ações → Proteger uma pasta | não |
-| UC-04 | Proteger uma pasta só com `.env.example` | Segredos → Arquivos → Mais ações → Proteger uma pasta | não |
+| UC-03 | Proteger uma pasta que tem `.env` | Segredos → Variáveis → Mais ações → Proteger uma pasta | não |
+| UC-04 | Proteger uma pasta só com `.env.example` | Segredos → Variáveis → Mais ações → Proteger uma pasta | não |
 | UC-05 | Proteger pelo terminal | `envguard init` | não |
-| UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Segredos → Arquivos → Enviar arquivos | não |
-| UC-54 | Criar um arquivo de segredos do zero | página do projeto, ou Segredos → Arquivos → Criar arquivo | não |
-| UC-07 | Anexar arquivos a um projeto | Segredos → Arquivos, ou a página do projeto | não |
+| UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Segredos → Variáveis → Enviar arquivos | não |
+| UC-54 | Criar um arquivo de segredos do zero | página do projeto, ou Segredos → Variáveis → Criar arquivo | não |
+| UC-07 | Anexar arquivos a um projeto | Segredos → Variáveis, ou a página do projeto | não |
 | UC-52 | Criar um projeto | Segredos → Projetos → Novo projeto | não |
 | UC-53 | Anexar chaves SSH a um projeto | página do projeto | não |
 | UC-08 | Trocar o nome de um ambiente | Projeto → ⋯ | não |
@@ -210,7 +210,7 @@ Ela fica 30 minutos: o rodapé diz "127.0.0.1 · encerra às HH:MM" e tem o bot�
 
 ## 3. Proteger uma pasta
 
-Em **Segredos → Arquivos → Mais ações**, **Proteger uma pasta** abre um modal com três caminhos: **Escolher a pasta…** (ou colar o caminho), **Não lembra onde está?**, que procura projetos com `.env` dentro de uma pasta, e **Só tem o arquivo?**, com **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
+Em **Segredos → Variáveis → Mais ações**, **Proteger uma pasta** abre um modal com três caminhos: **Escolher a pasta…** (ou colar o caminho), **Não lembra onde está?**, que procura projetos com `.env` dentro de uma pasta, e **Só tem o arquivo?**, com **Enviar arquivos**. Proteger não pede aprovação, porque cifrar não revela nada.
 
 ![Projetos, ainda vazio](img/11-projetos-vazio.png)
 
@@ -255,7 +255,7 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ## 4. Enviar arquivos .env pelo navegador
 
-**UC-06 · Enviar um ou vários `.env`.** Em **Segredos → Arquivos → Enviar arquivos**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação. Você não precisa ter um projeto.
+**UC-06 · Enviar um ou vários `.env`.** Em **Segredos → Variáveis → Enviar arquivos**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação. Você não precisa ter um projeto.
 
 Na página de um projeto, **Anexar arquivos → Enviar outros arquivos** abre o mesmo envio, e os arquivos já vão para ele.
 
@@ -462,7 +462,7 @@ $ envguard run qa -- npm start
 erro: nenhum arquivo deste projeto tem o ambiente qa; este projeto tem: dev, hml, prd
 ```
 
-Num projeto sem nenhum ambiente, a segunda mensagem termina com "dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Trocar o nome do ambiente". `envguard run -f .env.test.enc -- npm test` escolhe pelo nome do arquivo; um nome que não existe cita o projeto e os arquivos dele. Um comando que não existe não chega a pedir aprovação: "erro: comando não encontrado: X; nada foi pedido".
+Num projeto sem nenhum ambiente, a segunda mensagem termina com "dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta". `envguard run -f .env.test.enc -- npm test` escolhe pelo nome do arquivo; um nome que não existe cita o projeto e os arquivos dele. Um comando que não existe não chega a pedir aprovação: "erro: comando não encontrado: X; nada foi pedido".
 
 **Fora de um projeto.** Na pasta pessoal: "erro: esta é a sua pasta pessoal, não a pasta de um projeto. Entre na pasta do projeto: cd <pasta> && envguard run -- <comando>" (na raiz, "esta é a raiz do sistema"). Numa pasta sem nada: "erro: .env.enc não existe nesta pasta. Para proteger o projeto, crie o .env com as variáveis e rode envguard init". Numa pasta com `.env` (ou só `.env.example`) ainda não protegido: "erro: o .env desta pasta ainda não está protegido. Proteja com envguard init (abre o EnvGuard em Proteger) e rode de novo." O EnvGuard só confere se o arquivo existe; não lê o `.env`.
 

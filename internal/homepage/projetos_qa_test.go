@@ -172,11 +172,11 @@ func TestUploadNamesAndFolders(t *testing.T) {
 	var mu sync.Mutex
 	var names []string
 	link := s.OrganizeLink
-	s.OrganizeLink = func(rel, project, d, name, tag string, merge bool) (string, error) {
+	s.OrganizeLink = func(rel, project, d, name string, at FilePlace, merge bool) (string, error) {
 		mu.Lock()
 		names = append(names, name)
 		mu.Unlock()
-		if _, err := link(rel, project, d, name, tag, merge); err != nil {
+		if _, err := link(rel, project, d, name, at, merge); err != nil {
 			return "", err
 		}
 		return filepath.Base(rel) + " ligado a local/painel-web", nil
@@ -232,8 +232,8 @@ func TestOrganizeFilteredAndNamed(t *testing.T) {
 		return RegView{Projects: []RegProject{{ID: "aaaa1111aaaa1111", Name: "Loja API Ação", Entry: "local/loja"}}}
 	}
 	link := s.OrganizeLink
-	s.OrganizeLink = func(rel, project, d, name, tag string, merge bool) (string, error) {
-		if _, err := link(rel, project, d, name, tag, merge); err != nil {
+	s.OrganizeLink = func(rel, project, d, name string, at FilePlace, merge bool) (string, error) {
+		if _, err := link(rel, project, d, name, at, merge); err != nil {
 			return "", err
 		}
 		return filepath.Base(rel) + " ligado a local/loja", nil

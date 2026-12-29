@@ -82,6 +82,19 @@ func (a *App) renameFile(file, typed string) (string, error) {
 	fields := map[string]any{"file": absPath(dst), "from": old, "to": name, "vault": nrel}
 	_ = audit.Open(a.auditPath()).Append("rename", "", fields)
 	a.captured(func(sub *App) int { sub.commitMove(dev, "renomear", dst, file); return 0 })
+	if reg, id, rel := a.projectFileOf(dst); id != "" {
+		was := path.Join(path.Dir(rel), old)
+		if _, ok := reg.Projects[id].Files[was]; ok {
+			if err := a.regUpdate(dev, "projetos: arquivo renomeado", func(reg *registry.Registry, _ *registry.Machine) ([]string, error) {
+				if p := reg.Projects[id]; p == nil || !p.MoveFile(was, rel) {
+					return nil, nil
+				}
+				return []string{id}, nil
+			}); err != nil {
+				return "", fmt.Errorf("%s agora se chama %s, mas ficou sem a aplicação e a pasta: %v", old, name, err)
+			}
+		}
+	}
 	msg := fmt.Sprintf("%s agora se chama %s.", old, name)
 	if a.followDefault(dev, file, old, name) {
 		msg += " Ele continua o ambiente padrão: envguard run -- <comando>, sem ambiente, usa este arquivo."

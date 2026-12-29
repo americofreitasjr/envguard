@@ -294,6 +294,11 @@ func (q *gitQueue) refreshReqs() {
 			for f := range m.Folders {
 				add(filepath.Clean(f))
 			}
+			for _, pl := range m.Files {
+				if pl.Folder != "" {
+					add(filepath.Clean(pl.Folder))
+				}
+			}
 		}
 		for _, f := range a.loadLinks() {
 			add(f)

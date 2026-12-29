@@ -81,7 +81,7 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			return "", fmt.Errorf("interpretar %s: %w", p, err)
 		}
 		if keys := enc.PlainKeys(); len(keys) > 0 {
-			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta", p, strings.Join(keys, ", "))
+			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta", p, strings.Join(keys, ", "))
 		}
 		abs = append(abs, p)
 		parsed[p] = enc
@@ -311,6 +311,7 @@ type vaultFile struct {
 	Rel    string // path inside the project, forward slashes
 	Name   string // the project's name
 	Folder string // the project's folder on this computer, if any
+	Own    bool   // Folder is only of this file (doc 06 §61); it may be ""
 }
 
 // vaultFileOf finds the project of a vault file: by the registry (doc 06
@@ -352,9 +353,14 @@ func (a *App) vaultFileOf(file string) (vaultFile, bool) {
 					vf.Folder = folder // the same folder every time
 				}
 			}
+			if id := reg.ByEntry(vf.Entry); id != "" {
+				if own, ok := reg.FileFolder(m, id, vf.Rel); ok {
+					vf.Folder, vf.Own = own, true
+				}
+			}
 		}
 	}
-	if vf.Folder == "" {
+	if vf.Folder == "" && !vf.Own {
 		if f, ok := a.loadLinks()[vf.Entry]; ok {
 			vf.Folder = f
 		}

@@ -347,17 +347,17 @@ func TestT367FilesTab(t *testing.T) {
 	page, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
 	keyShot("arquivos", page)
 	n := strings.Count(page, `form="soltos" name="ligar"`)
-	if n != 3 || strings.Count(page, `<div class="li">`) <= 3 || !strings.Contains(page, `aria-current="page">Arquivos</a>`) {
-		t.Errorf("aba Arquivos com %d sem projeto", n)
+	if n != 3 || strings.Count(page, `<div class="li">`) <= 3 || !strings.Contains(page, `aria-current="page">Variáveis</a>`) {
+		t.Errorf("aba Variáveis com %d sem projeto", n)
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?aba=arquivos&q=hml", http.StatusOK)
 	if strings.Count(page, `form="soltos" name="ligar"`) != 1 || !strings.Contains(page, `name="aba" value="arquivos"`) {
-		t.Error("a busca não vale na aba Arquivos")
+		t.Error("a busca não vale na aba Variáveis")
 	}
 	// An action asked there comes back there.
 	csrf := csrfRe.FindStringSubmatch(page)[1]
-	if _, page := postForm(t, u+"/organizar/ligar?aba=arquivos", url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/dev.env.enc"}, "projeto": {shopID}, "tag": {"dev"}}); !strings.Contains(page, `aria-current="page">Arquivos</a>`) {
-		t.Error("anexar não volta para a aba Arquivos")
+	if _, page := postForm(t, u+"/organizar/ligar?aba=arquivos", url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/dev.env.enc"}, "projeto": {shopID}, "tag": {"dev"}}); !strings.Contains(page, `aria-current="page">Variáveis</a>`) {
+		t.Error("anexar não volta para a aba Variáveis")
 	}
 }
 

@@ -82,18 +82,36 @@ func (a *App) inheritProject(t encTarget) (*registry.Registry, string, *registry
 	return reg, best, reg.Projects[best]
 }
 
-// entryEnvs are the environments kept in a vault entry: environment → file.
+// projectEnvs are the environments of a project, of all its applications.
+func (a *App) projectEnvs(p *registry.Project) map[string]string {
+	out := a.appEnvs(p, "")
+	for _, app := range p.Apps() {
+		for env, file := range a.appEnvs(p, app) {
+			if out[env] == "" {
+				out[env] = file
+			}
+		}
+	}
+	return out
+}
+
+// appEnvs are the environments of one application of a project, or of its
+// files without one: environment → file.
 // A file at the root of the project counts before the ones of its folders; an
 // environment with two files at the same level is ambiguous and gives "".
-func (a *App) entryEnvs(entry string) map[string]string {
+func (a *App) appEnvs(p *registry.Project, app string) map[string]string {
 	out := map[string]string{}
+	entry := p.Entry
 	if !vault.ValidEntry(entry) {
 		return out
 	}
 	root := filepath.Join(a.vaultDir(), filepath.FromSlash(entry))
 	atRoot := map[string]bool{}
-	add := func(p string, top bool) {
-		enc, _, err := readEnc(p)
+	add := func(file string, top bool) {
+		if rel, err := filepath.Rel(root, file); err != nil || p.App(filepath.ToSlash(rel)) != app {
+			return
+		}
+		enc, _, err := readEnc(file)
 		if err != nil {
 			return
 		}
@@ -104,7 +122,7 @@ func (a *App) entryEnvs(entry string) map[string]string {
 			}
 			return
 		}
-		out[env], atRoot[env] = p, top
+		out[env], atRoot[env] = file, top
 	}
 	regular := func(p string) bool {
 		info, err := os.Lstat(p)
@@ -154,15 +172,16 @@ func (a *App) inheritedFor(t encTarget, env string) ([]inheritedEnv, error) {
 			}
 			continue
 		}
-		if seen[from] {
+		if seen[from] || seen[originKey(from, h.App)] {
 			continue
 		}
-		seen[from] = true
-		path, found := a.entryEnvs(o.Entry)[env]
+		seen[originKey(from, h.App)] = true
+		path, found := a.appEnvs(o, h.App)[env]
 		if !found && !h.Had(env) {
 			continue // the origin has no such environment yet
 		}
-		name := envName(o.Name, env)
+		oname := originName(o.Name, h.App)
+		name := envName(oname, env)
 		switch {
 		case !found:
 			return nil, fmt.Errorf("o ambiente %s herda variáveis de %s, que não existe mais. %s", envName(p.Name, env), name, inheritWhere)
@@ -176,12 +195,12 @@ func (a *App) inheritedFor(t encTarget, env string) ([]inheritedEnv, error) {
 			return nil, fmt.Errorf("não foi possível ler %s, de onde %s herda variáveis: %v", name, p.Name, err)
 		}
 		if keys := enc.PlainKeys(); len(keys) > 0 {
-			return nil, fmt.Errorf("o ambiente %s, de onde %s herda variáveis, contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Arquivos → Mais ações → Proteger uma pasta", name, p.Name, strings.Join(keys, ", "))
+			return nil, fmt.Errorf("o ambiente %s, de onde %s herda variáveis, contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta", name, p.Name, strings.Join(keys, ", "))
 		}
 		if !slices.Contains(enc.Recipients, s.Recipient) {
 			return nil, fmt.Errorf("este computador não tem acesso a %s, de onde %s herda variáveis; dê acesso em outro computador: EnvGuard → Cofre", name, p.Name)
 		}
-		out = append(out, inheritedEnv{Project: o.Name, Tag: env, Path: path, SHA256: sha256Hex(data), File: enc})
+		out = append(out, inheritedEnv{Project: oname, Tag: env, Path: path, SHA256: sha256Hex(data), File: enc})
 	}
 	return out, nil
 }
@@ -371,23 +390,23 @@ func (a *App) heirs(file string) []string {
 		return nil
 	}
 	enc, _, err := readEnc(file)
-	if err != nil || !sameFile(a.entryEnvs(p.Entry)[enc.Tag()], file) {
+	if err != nil || !sameFile(a.appEnvs(p, a.appOf(file))[enc.Tag()], file) {
 		return nil
 	}
-	return a.heirEnvs(reg, id, enc.Tag())
+	return a.heirEnvs(reg, id, a.appOf(file), enc.Tag())
 }
 
 // heirEnvs are the environments named env of the projects that inherit from
-// project id.
-func (a *App) heirEnvs(reg *registry.Registry, id, env string) []string {
+// the application app of project id.
+func (a *App) heirEnvs(reg *registry.Registry, id, app, env string) []string {
 	var out []string
 	for _, hid := range reg.HeirsOf(id) {
 		h := reg.Projects[hid]
 		for _, in := range h.Inherit {
-			if from, _ := reg.Resolve(in.From); from != id || in.Skips(env) {
+			if from, _ := reg.Resolve(in.From); from != id || in.App != app || in.Skips(env) {
 				continue
 			}
-			if _, has := a.entryEnvs(h.Entry)[env]; has || in.Had(env) {
+			if _, has := a.projectEnvs(h)[env]; has || in.Had(env) {
 				out = append(out, envName(h.Name, env))
 				break
 			}
@@ -428,25 +447,57 @@ func (a *App) inheritView(id string) homepage.InheritView {
 		case o == nil:
 			v.Gone = append(v.Gone, h.Name)
 		case from != id:
-			if _, dup := linked[from]; !dup {
-				linked[from] = h
+			if _, dup := linked[originKey(from, h.App)]; !dup {
+				linked[originKey(from, h.App)] = h
 			}
 		}
 	}
-	own := a.entryEnvs(p.Entry)
+	own := a.projectEnvs(p)
 	for _, oid := range reg.IDs() {
 		o := reg.Projects[oid]
-		h, on := linked[oid]
-		if oid == id || o.Into != "" || (len(o.Inherit) > 0 && !on) {
+		if oid == id || o.Into != "" {
 			continue
 		}
-		opt := homepage.InheritOption{ID: oid, Name: o.Name, On: on}
-		for _, env := range commonEnvs(own, a.entryEnvs(o.Entry)) {
-			opt.Envs = append(opt.Envs, homepage.InheritEnv{Name: env, On: !h.Skips(env)})
+		for _, app := range a.originApps(o) {
+			h, on := linked[originKey(oid, app)]
+			if len(o.Inherit) > 0 && !on {
+				continue
+			}
+			opt := homepage.InheritOption{ID: originKey(oid, app), Name: originName(o.Name, app), On: on}
+			for _, env := range commonEnvs(own, a.appEnvs(o, app)) {
+				opt.Envs = append(opt.Envs, homepage.InheritEnv{Name: env, On: !h.Skips(env)})
+			}
+			v.Options = append(v.Options, opt)
 		}
-		v.Options = append(v.Options, opt)
 	}
 	return v
+}
+
+// originKey names an origin of the inheritance: a project, or one of its
+// applications.
+func originKey(id, app string) string {
+	if app == "" {
+		return id
+	}
+	return id + "/" + app
+}
+
+// originName is how the pages show it: "comuns", or "comuns · api".
+func originName(project, app string) string {
+	if app == "" {
+		return project
+	}
+	return project + " · " + app
+}
+
+// originApps are what can be inherited from o: its files without an
+// application, when there are some, and each application.
+func (a *App) originApps(o *registry.Project) []string {
+	apps := o.Apps()
+	if len(apps) == 0 || len(a.appEnvs(o, "")) > 0 {
+		return append([]string{""}, apps...)
+	}
+	return apps
 }
 
 // commonEnvs are the environments two projects have, without the ambiguous
@@ -485,23 +536,26 @@ func (a *App) setInherit(id string, choice map[string][]string) (string, error) 
 		var order []string
 		for _, h := range p.Inherit {
 			if oid, o := reg.Resolve(h.From); o != nil && oid != id {
-				if _, dup := old[oid]; !dup {
-					old[oid] = h
-					order = append(order, oid)
+				if key := originKey(oid, h.App); old[key].From == "" {
+					old[key] = h
+					order = append(order, key)
 				}
 			}
 		}
 		for _, oid := range reg.IDs() {
-			if _, had := old[oid]; !had {
-				order = append(order, oid)
+			for _, app := range a.originApps(reg.Projects[oid]) {
+				if key := originKey(oid, app); old[key].From == "" {
+					order = append(order, key)
+				}
 			}
 		}
-		own := a.entryEnvs(p.Entry)
+		own := a.projectEnvs(p)
 		sign := []string{id}
 		var links []registry.Inherit
 		known := 0
-		for _, oid := range order {
-			checked, on := choice[oid]
+		for _, key := range order {
+			oid, app, _ := strings.Cut(key, "/")
+			checked, on := choice[key]
 			if !on {
 				continue
 			}
@@ -513,9 +567,9 @@ func (a *App) setInherit(id string, choice map[string][]string) (string, error) 
 			if len(o.Inherit) > 0 {
 				return nil, fmt.Errorf("%s já herda de outro projeto e não pode ser origem", o.Name)
 			}
-			theirs := a.entryEnvs(o.Entry)
+			theirs := a.appEnvs(o, app)
 			common := commonEnvs(own, theirs)
-			h := registry.Inherit{From: oid, Name: o.Name}
+			h := registry.Inherit{From: oid, Name: o.Name, App: app}
 			for _, env := range common {
 				if slices.Contains(checked, env) {
 					h.Envs = append(h.Envs, env)
@@ -528,7 +582,7 @@ func (a *App) setInherit(id string, choice map[string][]string) (string, error) 
 			}
 			// Left out before and not in both projects now, or with two
 			// files: stays out until the person checks it.
-			for _, env := range old[oid].Except {
+			for _, env := range old[key].Except {
 				if !slices.Contains(common, env) {
 					h.Except = append(h.Except, env)
 				}
@@ -541,7 +595,7 @@ func (a *App) setInherit(id string, choice map[string][]string) (string, error) 
 			sort.Strings(h.Envs)
 			sort.Strings(h.Except)
 			links = append(links, h)
-			from = append(from, o.Name+inheritEnvs(h.Envs))
+			from = append(from, originName(o.Name, app)+inheritEnvs(h.Envs))
 			if !reg.ProjectOK(oid) {
 				sign = append(sign, oid) // chosen by name in the page: confirmed
 			}
@@ -550,7 +604,7 @@ func (a *App) setInherit(id string, choice map[string][]string) (string, error) 
 			return nil, errors.New("escolha o projeto na lista")
 		}
 		changed = !slices.EqualFunc(p.Inherit, links, func(x, y registry.Inherit) bool {
-			return x.From == y.From && x.Name == y.Name && slices.Equal(x.Envs, y.Envs) && slices.Equal(x.Except, y.Except)
+			return x.From == y.From && x.App == y.App && x.Name == y.Name && slices.Equal(x.Envs, y.Envs) && slices.Equal(x.Except, y.Except)
 		})
 		p.Inherit = links
 		return sign, nil
@@ -596,8 +650,8 @@ func joinInherit(reg *registry.Registry, into, from string, intoEnvs, fromEnvs [
 	var out []registry.Inherit
 	has := map[string]bool{into: true, from: true}
 	for _, h := range reg.Projects[into].Inherit {
-		if id, _ := reg.Resolve(h.From); !has[id] {
-			has[id] = true
+		if id, _ := reg.Resolve(h.From); !has[id] && !has[originKey(id, h.App)] {
+			has[originKey(id, h.App)] = true
 			out = append(out, h)
 		}
 	}
@@ -606,10 +660,10 @@ func joinInherit(reg *registry.Registry, into, from string, intoEnvs, fromEnvs [
 	}
 	for _, h := range reg.Projects[from].Inherit {
 		id, _ := reg.Resolve(h.From)
-		if has[id] {
+		if has[id] || has[originKey(id, h.App)] {
 			continue
 		}
-		has[id] = true
+		has[originKey(id, h.App)] = true
 		h.Envs = slices.DeleteFunc(slices.Clone(h.Envs), func(t string) bool { return !slices.Contains(fromEnvs, t) })
 		h.Except = slices.Clone(h.Except)
 		for _, t := range intoEnvs {

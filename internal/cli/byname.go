@@ -22,8 +22,19 @@ import (
 // the project by its name from any folder: loja, or loja:prd.
 
 // isProjectRef tells "projeto:ambiente" from a file name.
+//
+// projeto/aplicação and projeto/aplicação:ambiente too (doc 06 §61.3), but
+// not a path: C:/x, ./x and pasta/.env.enc.
 func isProjectRef(arg string) bool {
-	return strings.Contains(arg, ":") && !strings.ContainsAny(arg, `/\`)
+	if strings.Contains(arg, `\`) {
+		return false
+	}
+	name, env, named := cutLast(arg, ":")
+	project, app, hasApp := strings.Cut(name, "/")
+	if !hasApp {
+		return named && !strings.Contains(env, "/")
+	}
+	return !strings.Contains(env, "/") && registry.Slug(project) != "" && !strings.HasPrefix(project, ".") && envfile.IsTag(strings.ToLower(app))
 }
 
 // pickNamed is pickEnc for what is typed before the --: nothing (the folder's
@@ -37,9 +48,20 @@ func (a *App) pickNamed(file, arg string, explicit bool, cmd string) (encTarget,
 	if name, env, ok := cutLast(arg, ":"); ok {
 		tag, err := envfile.NormalizeTag(env)
 		if err != nil || tag == "" || name == "" {
-			return encTarget{}, false, fmt.Errorf("%q não é projeto:ambiente; por exemplo, loja:dev", arg)
+			return encTarget{}, false, fmt.Errorf("%q não é projeto:ambiente; por exemplo, loja:dev ou loja/api:dev", arg)
 		}
-		return a.pickProject(name, tag, cmd)
+		name, app, err := cutApp(name)
+		if err != nil {
+			return encTarget{}, false, err
+		}
+		return a.pickProject(name, app, tag, cmd)
+	}
+	if strings.Contains(arg, "/") {
+		name, app, err := cutApp(arg)
+		if err != nil {
+			return encTarget{}, false, err
+		}
+		return a.pickProject(name, app, "", cmd)
 	}
 	tag, err := envfile.NormalizeTag(arg)
 	if err != nil {
@@ -61,7 +83,19 @@ func (a *App) pickNamed(file, arg string, explicit bool, cmd string) (encTarget,
 	if len(reg.BySlug(arg)) == 0 && missing != nil {
 		return encTarget{}, false, missing
 	}
-	return a.pickProject(arg, "", cmd)
+	return a.pickProject(arg, "", "", cmd)
+}
+
+// cutApp cuts projeto/aplicação; app is "" without one.
+func cutApp(s string) (name, app string, err error) {
+	name, app, has := strings.Cut(s, "/")
+	if !has {
+		return s, "", nil
+	}
+	if app, err = normalizeApp(app); err != nil || app == "" || name == "" {
+		return "", "", fmt.Errorf("%q não é projeto/aplicação; por exemplo, loja/api:dev", s)
+	}
+	return name, app, nil
 }
 
 // cutLast cuts s around the last sep.
@@ -74,9 +108,9 @@ func cutLast(s, sep string) (before, after string, ok bool) {
 }
 
 // pickProject is the file of the project called ref with the environment env,
-// or its default without one. It never guesses: no default is an error with
+// or its default without one; app, when set, is its application. It never guesses: no default is an error with
 // the commands that work.
-func (a *App) pickProject(ref, env, cmd string) (encTarget, bool, error) {
+func (a *App) pickProject(ref, app, env, cmd string) (encTarget, bool, error) {
 	fail := func(format string, args ...any) (encTarget, bool, error) {
 		return encTarget{}, false, fmt.Errorf(format, args...)
 	}
@@ -111,11 +145,30 @@ func (a *App) pickProject(ref, env, cmd string) (encTarget, bool, error) {
 		return fail("o nome ou o ambiente padrão de %s pode ter sido mudado fora do EnvGuard; confira em Segredos → Projetos → Abrir", p.Name)
 	}
 	files := a.namedFiles(id, p)
+	if app != "" {
+		var apps []string
+		for _, f := range files {
+			if f.App != "" && !slices.Contains(apps, f.App) {
+				apps = append(apps, f.App)
+			}
+		}
+		if !slices.Contains(apps, app) {
+			slices.Sort(apps)
+			if len(apps) == 0 {
+				return fail("o projeto %s não tem aplicações; use %s:<ambiente>", p.Name, registry.Slug(p.Name))
+			}
+			return fail("o projeto %s não tem a aplicação %s; ele tem: %s", p.Name, app, strings.Join(apps, ", "))
+		}
+		files = slices.DeleteFunc(files, func(f protectedFile) bool { return f.App != app })
+	}
 	pick := func(match func(protectedFile) bool) (hit []protectedFile) {
 		for _, f := range files {
 			if match(f) {
 				hit = append(hit, f)
 			}
+		}
+		if slices.ContainsFunc(hit, func(f protectedFile) bool { return f.App != hit[0].App }) {
+			return hit // of two applications: the person says which
 		}
 		// The files at the top of the project come before the ones of its
 		// subfolders, as in the inheritance.
@@ -125,6 +178,9 @@ func (a *App) pickProject(ref, env, cmd string) (encTarget, bool, error) {
 		return hit
 	}
 	slug, bin := registry.Slug(p.Name), instance.Command()
+	if app != "" {
+		slug += "/" + app
+	}
 	var tags []string
 	for _, f := range files {
 		if f.Tag != "" && !slices.Contains(tags, f.Tag) {
@@ -149,6 +205,8 @@ func (a *App) pickProject(ref, env, cmd string) (encTarget, bool, error) {
 		switch hit := pick(func(f protectedFile) bool { return f.Tag == env }); {
 		case len(hit) == 1:
 			return done(hit[0], false)
+		case len(hit) > 1 && slices.ContainsFunc(hit, func(f protectedFile) bool { return f.App != hit[0].App }):
+			return fail("mais de uma aplicação de %s tem o ambiente %s; diga qual: %s", p.Name, env, nameCommands(p, hit, cmd))
 		case len(hit) > 1:
 			return fail("mais de um arquivo de %s tem o ambiente %s; troque o ambiente de um deles no EnvGuard", p.Name, env)
 		case len(tags) > 0:
@@ -162,6 +220,12 @@ func (a *App) pickProject(ref, env, cmd string) (encTarget, bool, error) {
 	}
 	if hit := pick(func(f protectedFile) bool { return f.Name == marked }); len(hit) == 1 {
 		return done(hit[0], true)
+	}
+	if app != "" && len(files) == 1 {
+		return done(files[0], false)
+	}
+	if app == "" && slices.ContainsFunc(files, func(f protectedFile) bool { return f.App != "" }) {
+		return fail("o projeto %s não tem ambiente padrão; diga a aplicação e o ambiente: %s", p.Name, nameCommands(p, files, cmd))
 	}
 	if len(tags) > 0 {
 		return fail("o projeto %s não tem ambiente padrão; diga qual: %s (ambientes: %s)", p.Name, usage(tags[0]), strings.Join(tags, ", "))
@@ -178,6 +242,9 @@ func (a *App) namedFiles(id string, p *registry.Project) []protectedFile {
 	add := func(f protectedFile) {
 		if !have[f.Name] {
 			have[f.Name] = true
+			if f.Target.InVault {
+				f.App = p.App(f.Name)
+			}
 			out = append(out, f)
 		}
 	}
@@ -385,6 +452,7 @@ func (a *App) detachFile(file string) (string, error) {
 	}
 	_ = audit.Open(a.auditPath()).Append("projects", "", map[string]any{"action": "detach_file", "project_name": vf.Name, "moved_from": []string{file}, "to": name})
 	a.captured(func(sub *App) int { sub.commitMove(dev, "desanexar", dst, file); return 0 })
+	a.forgetFiles(file)
 	msg := fmt.Sprintf("%s saiu de %s. Ele continua cifrado em Arquivos, sem projeto.", filepath.Base(file), vf.Name)
 	// A default that names a file no longer there would only warn.
 	if reg, _, err := a.loadRegistry(); err == nil {

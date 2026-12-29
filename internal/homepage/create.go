@@ -18,15 +18,11 @@ import (
 // offers to start from nothing.
 var ErrNoEnv = errors.New("não há .env nem .env.example nesta pasta. Para começar do zero, crie o projeto no EnvGuard e, nele, use Criar arquivo")
 
-// TagRefused is a refusal of the environment, shown under its field.
-type TagRefused struct{ Msg string }
-
-func (e *TagRefused) Error() string { return e.Msg }
-
 // NewFile is a file that Criar arquivo made; only names.
 type NewFile struct {
 	Rel     string // its place among the files without a project, or ""
 	Name    string
+	App     string
 	Tag     string
 	Project string
 	Blank   []string // variables saved without a value
@@ -38,7 +34,7 @@ func (f NewFile) said() string {
 	if f.Project != "" {
 		msg = "Arquivo criado em " + f.Project + ", já cifrado no cofre."
 		if f.Tag != "" {
-			msg = f.Tag + " criado em " + f.Project + ", já cifrado no cofre."
+			msg = appTag(f.App, f.Tag) + " criado em " + f.Project + ", já cifrado no cofre."
 		}
 	}
 	if len(f.Blank) > 0 {
@@ -56,10 +52,10 @@ type namesFrom struct {
 // newFileView is the Criar arquivo modal.
 type newFileView struct {
 	Project *RegProject // nil: without a project
-	Tag     string
-	TagErr  string
-	From    string
-	Envs    []namesFrom
+	FilePlace
+	Bad  PlaceErrors
+	From string
+	Envs []namesFrom
 }
 
 // maxDrafts is how many new files can be open at once; the oldest closes.
@@ -77,7 +73,7 @@ func (s *Server) canCreate(st Status) bool { return s.CreateFile != nil && st.Co
 
 // createView fills the modal from what the project already has.
 func (d *pageData) createView(tag string) *newFileView {
-	v := &newFileView{Tag: tag}
+	v := &newFileView{FilePlace: FilePlace{Tag: tag}}
 	used := map[string]bool{}
 	if d.Proj != nil {
 		if d.Proj.Project == nil {
@@ -90,8 +86,8 @@ func (d *pageData) createView(tag string) *newFileView {
 			}
 			used[rw.Tag] = true
 			if n := rw.Total(); n > 0 {
-				e := namesFrom{File: rw.File, Label: rw.Tag, Count: n}
-				if e.Label == "" {
+				e := namesFrom{File: rw.File, Label: rw.Label(), Count: n}
+				if rw.Tag == "" && rw.App == "" {
 					e.Label = rw.Base
 				}
 				v.Envs = append(v.Envs, e)
@@ -121,16 +117,16 @@ func (d *pageData) reopenCreate(r *http.Request, err error) {
 	if v == nil {
 		return
 	}
-	v.Tag, v.From = strings.TrimSpace(r.PostFormValue("ambiente")), r.PostFormValue("nomes")
-	var bad *TagRefused
+	v.FilePlace, v.From = placeOf(r.PostForm), r.PostFormValue("nomes")
+	var bad *PlaceErrors
 	if errors.As(err, &bad) {
-		v.TagErr, d.Error = bad.Msg, ""
+		v.Bad, d.Error = *bad, ""
 	}
 	d.NewFile = v
 }
 
 // startDraft opens the editor of a new file and gives its address.
-func (s *Server) startDraft(base, project, tag, from string) (string, error) {
+func (s *Server) startDraft(base, project string, in FilePlace, from string) (string, error) {
 	id := newID()
 	if id == "" {
 		return "", errors.New("não foi possível abrir o editor; tente de novo")
@@ -141,7 +137,7 @@ func (s *Server) startDraft(base, project, tag, from string) (string, error) {
 		back = url.Values{"projeto": {project}}
 	}
 	d.home = base + "/projetos?" + back.Encode()
-	ses, err := s.CreateFile(project, tag, from, func(f NewFile) {
+	ses, err := s.CreateFile(project, in, from, func(f NewFile) {
 		s.mu.Lock()
 		d.made = &f
 		s.mu.Unlock()
@@ -198,7 +194,14 @@ func (s *Server) createRoutes(mux *http.ServeMux, host, base string) {
 		if from != "" && !s.fileOfProject(project, from) {
 			return "", errors.New("esse ambiente não é mais do projeto; escolha outro ou comece em branco")
 		}
-		at, err := s.startDraft(base, project, strings.TrimSpace(r.PostFormValue("ambiente")), from)
+		in := placeOf(r.PostForm)
+		if project == "" {
+			in.App, in.Folder = "", ""
+		} else if r.PostFormValue("acao") == "escolher" {
+			s.pickFor(w, r, base, "criar", in, url.Values{"nomes": {from}})
+			return "", errAnswered
+		}
+		at, err := s.startDraft(base, project, in, from)
 		if err != nil {
 			return "", err
 		}
@@ -276,7 +279,7 @@ func (s *Server) fileOfProject(project, file string) bool {
 func (d *pageData) startHere(dir string) string {
 	for _, p := range d.Reg.Projects {
 		for _, f := range p.Folders {
-			if f.Mine && f.Path == dir {
+			if f.Mine && !f.Own && f.Path == dir {
 				return d.Base + "/projetos?" + url.Values{"projeto": {p.ID}, "criar": {"1"}}.Encode() + "#criar"
 			}
 		}

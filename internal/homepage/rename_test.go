@@ -85,11 +85,11 @@ func TestT212UploadTemplateName(t *testing.T) {
 	link := s.OrganizeLink
 	var mu sync.Mutex
 	names := map[string]string{}
-	s.OrganizeLink = func(rel, project, d, name, tag string, merge bool) (string, error) {
+	s.OrganizeLink = func(rel, project, d, name string, at FilePlace, merge bool) (string, error) {
 		mu.Lock()
 		names[rel] = name
 		mu.Unlock()
-		return link(rel, project, d, name, tag, merge)
+		return link(rel, project, d, name, at, merge)
 	}
 	u, stop := serve(t, s)
 	defer stop()

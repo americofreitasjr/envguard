@@ -122,6 +122,7 @@ func (s *Server) buildGroups(rows []row) []group {
 				continue
 			}
 			seenFile[rw.File] = true
+			rw.withPlace(*byProject[id].Project)
 			byProject[id].Rows = append(byProject[id].Rows, rw)
 			continue
 		}
@@ -178,6 +179,7 @@ func (s *Server) buildGroups(rows []row) []group {
 			}
 			return g.Rows[a].Base < g.Rows[b].Base
 		})
+		g.groupApps()
 		seen := map[string]bool{}
 		untagged := false
 		for _, rw := range g.Rows {

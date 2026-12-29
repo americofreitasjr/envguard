@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"filippo.io/age"
 
@@ -28,12 +29,15 @@ import (
 type newPlace struct {
 	vt      encTarget
 	project string
+	folder  string
 }
 
-// newFilePlace checks the environment and finds the place. It runs before the
-// editor opens and again on save, as the vault may have changed meanwhile.
-func (a *App) newFilePlace(project, tag string) (newPlace, error) {
+// newFilePlace checks the application, the environment and the folder, and
+// finds the place. It runs before the editor opens and again on save, as the
+// vault may have changed meanwhile.
+func (a *App) newFilePlace(project string, in homepage.FilePlace) (newPlace, error) {
 	repo := &vault.Repo{Dir: a.vaultDir()}
+	tag := in.Tag
 	if project == "" {
 		name := ".env"
 		if tag != "" {
@@ -47,7 +51,14 @@ func (a *App) newFilePlace(project, tag string) (newPlace, error) {
 	if err != nil {
 		return newPlace{}, err
 	}
+	folder, err := a.checkPlace(project, in.Folder)
+	if err != nil {
+		return newPlace{}, &homepage.PlaceErrors{Folder: sentence(err.Error())}
+	}
 	name := ".env"
+	if in.App != "" {
+		name += "." + in.App
+	}
 	if tag != "" {
 		name += "." + tag
 	}
@@ -67,11 +78,20 @@ func (a *App) newFilePlace(project, tag string) (newPlace, error) {
 		if dir != "" {
 			has = has || len(encNames(dir)) > 0
 		}
-		if has {
-			return newPlace{}, &homepage.TagRefused{Msg: "Escreva o ambiente: " + pname + " já tem outro arquivo."}
+		who := pname
+		if reg, _, err := a.loadRegistry(); err == nil && in.App != "" {
+			id, p := reg.Resolve(project)
+			who = in.App
+			has = slices.ContainsFunc(a.namedFiles(id, p), func(f protectedFile) bool { return f.App == in.App })
 		}
-	} else if other := a.tagOwnerIn(vt, dir, tag, ""); other != "" {
-		return newPlace{}, &homepage.TagRefused{Msg: fmt.Sprintf("%s já tem o ambiente %s. Escolha outro nome ou edite o que existe.", pname, tag)}
+		if has {
+			return newPlace{}, &homepage.PlaceErrors{Tag: "Escreva o ambiente: " + who + " já tem outro arquivo."}
+		}
+	} else if other := a.pairOwner(vt, dir, in.App, tag, ""); other != "" {
+		if in.App != "" {
+			return newPlace{}, &homepage.PlaceErrors{Tag: fmt.Sprintf("%s já tem %s. Escolha outra aplicação ou outro ambiente.", pname, appEnv(in.App, tag))}
+		}
+		return newPlace{}, &homepage.PlaceErrors{Tag: fmt.Sprintf("%s já tem o ambiente %s. Escolha outro nome ou edite o que existe.", pname, tag)}
 	}
 	taken := func(enc string) bool {
 		if dir == "" {
@@ -83,7 +103,7 @@ func (a *App) newFilePlace(project, tag string) (newPlace, error) {
 	if vt, err = at(freeName(filepath.Dir(vt.Path), name, taken)); err != nil {
 		return newPlace{}, err
 	}
-	return newPlace{vt: vt, project: pname}, nil
+	return newPlace{vt: vt, project: pname, folder: folder}, nil
 }
 
 // newFileKeys are the keys that open a new file: every approved one (doc 06
@@ -104,16 +124,21 @@ func (a *App) newFileKeys(dev *keystore.Device) ([]string, []age.Recipient, erro
 // createFile opens the editor of a new file for the home. from, when set, is
 // a file of the same project, checked by the home: only its names are read.
 // saved gets the result, once, after the file is in the vault.
-func (a *App) createFile(project, tag, from string, saved func(homepage.NewFile)) (*editor.Session, error) {
-	tag, err := envfile.NormalizeTag(tag)
+func (a *App) createFile(project string, in homepage.FilePlace, from string, saved func(homepage.NewFile)) (*editor.Session, error) {
+	tag, err := envfile.NormalizeTag(in.Tag)
 	if err != nil {
-		return nil, &homepage.TagRefused{Msg: sentence(err.Error())}
+		return nil, &homepage.PlaceErrors{Tag: sentence(err.Error())}
 	}
+	app, err := normalizeApp(in.App)
+	if err != nil {
+		return nil, &homepage.PlaceErrors{App: sentence(err.Error())}
+	}
+	in.App, in.Tag = app, tag
 	dev, err := a.homeDevice()
 	if err != nil {
 		return nil, err
 	}
-	place, err := a.newFilePlace(project, tag)
+	place, err := a.newFilePlace(project, in)
 	if err != nil {
 		return nil, err
 	}
@@ -134,10 +159,7 @@ func (a *App) createFile(project, tag, from string, saved func(homepage.NewFile)
 	}
 	file := &envfile.File{Recipients: recips}
 	file.SetTag(tag)
-	label := tag
-	if tag == "" {
-		label = "sem ambiente"
-	}
+	label := appEnv(app, tag)
 	head := place.project
 	if head == "" {
 		head = "Sem projeto"
@@ -160,7 +182,7 @@ func (a *App) createFile(project, tag, from string, saved func(homepage.NewFile)
 			if !sameSet(cur, recips) {
 				return errors.New("quem tem acesso ao cofre mudou enquanto você escrevia; crie o arquivo de novo")
 			}
-			place, err := a.newFilePlace(project, tag)
+			place, err := a.newFilePlace(project, in)
 			if err != nil {
 				return err
 			}
@@ -187,7 +209,17 @@ func (a *App) createFile(project, tag, from string, saved func(homepage.NewFile)
 				return fmt.Errorf("não foi possível gravar a auditoria (%v); nada foi guardado", err)
 			}
 			a.captured(func(sub *App) int { sub.commitVault(now, "init", vt.Path); return 0 })
-			res := homepage.NewFile{Name: filepath.Base(vt.Path), Tag: tag, Project: place.project, Blank: ch.Blank}
+			if project != "" {
+				var folder *string
+				if place.folder != "" {
+					folder = &place.folder
+				}
+				if err := a.sure().freshInfo(vt.Path, app, folder); err != nil {
+					_ = os.Remove(vt.Path)
+					return fmt.Errorf("a aplicação e a pasta não foram gravadas, e o arquivo não ficou no cofre: %v", err)
+				}
+			}
+			res := homepage.NewFile{Name: filepath.Base(vt.Path), App: app, Tag: tag, Project: place.project, Blank: ch.Blank}
 			if project == "" {
 				res.Rel = vt.VaultRel
 			}

@@ -39,11 +39,12 @@ func createServer(t *testing.T) (*Server, *created, string) {
 	s.Scan = append(s.Scan, here)
 	id, _ := age.GenerateX25519Identity()
 	c := &created{}
-	s.CreateFile = func(project, tag, from string, saved func(NewFile)) (*editor.Session, error) {
+	s.CreateFile = func(project string, at FilePlace, from string, saved func(NewFile)) (*editor.Session, error) {
+		tag := at.Tag
 		c.calls++
 		c.project, c.tag, c.from = project, tag, from
 		if tag == "prd" {
-			return nil, &TagRefused{Msg: "Loja já tem o ambiente prd. Escolha outro nome ou edite o que existe."}
+			return nil, &PlaceErrors{Tag: "Loja já tem o ambiente prd. Escolha outro nome ou edite o que existe."}
 		}
 		ses := &editor.Session{New: true, Project: "Loja", FileLabel: tag, File: &envfile.File{}, Values: map[string]string{}, Recips: []age.Recipient{id.Recipient()}}
 		if from != "" {
@@ -78,7 +79,7 @@ func TestT375CreateFromTheWindow(t *testing.T) {
 	page, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
 	menu, _, _ := strings.Cut(page, "</details>")
 	if !strings.Contains(page, `criar=1#criar">Criar arquivo</a>`) || !strings.Contains(menu, `<a href="#proteger">Proteger uma pasta</a>`) || strings.Contains(page, `class="btn" href="#proteger"`) {
-		t.Error("aba Arquivos sem Criar arquivo, ou Proteger uma pasta fora de Mais ações")
+		t.Error("aba Variáveis sem Criar arquivo, ou Proteger uma pasta fora de Mais ações")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?projeto="+panelID, http.StatusOK)
 	if !strings.Contains(page, `<a class="btn primary" href="`) || !strings.Contains(page, `projeto=`+panelID+`&amp;criar=1#criar">Criar arquivo</a>`) {
@@ -184,7 +185,7 @@ func TestT375CreateFromTheWindow(t *testing.T) {
 // Another error of the action is said on the page, not lost.
 func TestT375OtherErrorShown(t *testing.T) {
 	s, _, _ := createServer(t)
-	s.CreateFile = func(string, string, string, func(NewFile)) (*editor.Session, error) {
+	s.CreateFile = func(string, FilePlace, string, func(NewFile)) (*editor.Session, error) {
 		return nil, errors.New("falta conferir quem tem acesso")
 	}
 	u, stop := serve(t, s)

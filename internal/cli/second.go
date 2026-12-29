@@ -158,6 +158,9 @@ func (a *App) linkAll(pairs []homepage.LinkPair) (string, error) {
 					return nil, fmt.Errorf("%s já é uma pasta de outro projeto neste computador", p.Folder)
 				}
 			}
+			if id, _ := reg.Resolve(reg.FolderOwner(mine, p.Folder)); id != "" && id != p.ID {
+				return nil, fmt.Errorf("%s já é uma pasta de outro projeto neste computador", p.Folder)
+			}
 			if seen[p.Folder] {
 				return nil, fmt.Errorf("%s foi marcada para dois projetos; marque só um", p.Folder)
 			}

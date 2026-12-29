@@ -108,7 +108,7 @@ func TestOrganizeFromHome(t *testing.T) {
 		t.Fatal("valor em texto puro no cofre")
 	}
 
-	msg, err := app.organizeLink(rel, "", proj, "", "dev", false)
+	msg, err := app.organizeLink(rel, "", proj, "", homepage.FilePlace{Tag: "dev"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,15 +133,15 @@ func TestOrganizeFromHome(t *testing.T) {
 
 	// Same name: a conflict with counts; tag dev taken: an error; joining
 	// only when asked.
-	_, err = app.organizeLink(rel2, "", proj, "dev.env.enc", "hml", false)
+	_, err = app.organizeLink(rel2, "", proj, "dev.env.enc", homepage.FilePlace{Tag: "hml"}, false)
 	var c *homepage.NameConflict
 	if !errors.As(err, &c) || c.Added != 1 || c.Replaced != 1 || c.Suggest != "dev-2.env.enc" {
 		t.Fatalf("conflito de nome: %v", err)
 	}
-	if _, err := app.organizeLink(rel2, "", proj, "outro.env.enc", "dev", false); err == nil || !strings.Contains(err.Error(), "já é de dev.env.enc") {
+	if _, err := app.organizeLink(rel2, "", proj, "outro.env.enc", homepage.FilePlace{Tag: "dev"}, false); err == nil || !strings.Contains(err.Error(), "já é de dev.env.enc") {
 		t.Fatalf("tag repetida aceita: %v", err)
 	}
-	if _, err := app.organizeLink(rel2, "", proj, "dev.env.enc", "", true); err != nil {
+	if _, err := app.organizeLink(rel2, "", proj, "dev.env.enc", homepage.FilePlace{}, true); err != nil {
 		t.Fatal(err)
 	}
 	joined, _ := os.ReadFile(dst)
@@ -155,7 +155,7 @@ func TestOrganizeFromHome(t *testing.T) {
 
 	// run dev in the project folder finds the linked file.
 	chdirTemp(t, proj)
-	if got, err := app.resolveTag("dev"); err != nil || got.Path != dst {
+	if got, err := app.resolveTag("dev", "run"); err != nil || got.Path != dst {
 		t.Fatalf("run dev: %v %v", got.Path, err)
 	}
 	if m, err := app.setTag(dst, "Local"); err != nil || !strings.Contains(m, "local") {

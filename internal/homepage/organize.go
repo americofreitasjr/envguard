@@ -35,8 +35,9 @@ func (c *NameConflict) Error() string {
 // linkFile is one file of the Anexar a um projeto modal.
 type linkFile struct {
 	OrganizeFile
-	On     bool
-	TagErr string
+	On             bool
+	App            string
+	AppErr, TagErr string
 }
 
 // linkView feeds the Anexar a um projeto modal (doc 06 §59): one project for
@@ -65,7 +66,7 @@ func (v linkView) File() *linkFile {
 // linkErrors are the refusals of the modal, each for its field.
 type linkErrors struct {
 	Project, Name, Folder string
-	Tags                  map[string]string // by file
+	Apps, Tags            map[string]string // by file
 }
 
 func (e *linkErrors) Error() string { return "confira os campos marcados" }
@@ -77,6 +78,14 @@ type tagView struct {
 
 func (s *Server) canOrganize(st Status) bool {
 	return s.Organize != nil && s.OrganizeLink != nil && st.Configured
+}
+
+// linkApp is the application typed for a file of the modal.
+func linkApp(r *http.Request, rel string) string {
+	if v := r.PostForm["app:"+rel]; len(v) > 0 {
+		return strings.TrimSpace(v[0])
+	}
+	return ""
 }
 
 // linkTag is the environment typed for a file of the modal.
@@ -105,7 +114,7 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 		if len(rels) == 0 {
 			return "", errors.New("marque pelo menos um arquivo")
 		}
-		bad := &linkErrors{Tags: map[string]string{}}
+		bad := &linkErrors{Apps: map[string]string{}, Tags: map[string]string{}}
 		project, name, dir := r.PostFormValue("projeto"), "", ""
 		switch {
 		case project == "":
@@ -124,25 +133,34 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 		case !s.knownProject(project):
 			bad.Project = "esse projeto não existe mais; escolha outro"
 		}
-		taken := map[string]string{}
+		taken := map[FilePlace]string{}
 		if project != "nova" {
-			taken = s.projectTags(project)
+			taken = s.pairs(project)
 		}
+		places := map[string]FilePlace{}
 		single := len(rels) == 1
 		for _, rel := range rels {
 			env, err := envfile.NormalizeTag(linkTag(r, rel))
 			if err != nil {
 				bad.Tags[rel] = err.Error()
+			}
+			app, aerr := envfile.NormalizeTag(linkApp(r, rel))
+			if aerr != nil {
+				bad.Apps[rel] = "use até 32 letras sem acento, números, - ou _"
+			}
+			if err != nil || aerr != nil {
 				continue
 			}
+			at := FilePlace{App: app, Tag: env}
+			places[rel] = at
 			// Joining to the file of the same name keeps its environment.
-			if other := taken[env]; env != "" && other != "" && !(single && other == path.Base(rel)) {
-				bad.Tags[rel] = fmt.Sprintf("o ambiente %s já é de %s neste projeto; escolha outro", env, other)
+			if other := taken[at]; env != "" && other != "" && !(single && app == "" && other == path.Base(rel)) {
+				bad.Tags[rel] = takenBy(at, s.projectLabel(project, ""), other)
 				continue
 			}
-			taken[env] = path.Base(rel)
+			taken[at] = path.Base(rel)
 		}
-		if bad.Project+bad.Name+bad.Folder != "" || len(bad.Tags) > 0 {
+		if bad.Project+bad.Name+bad.Folder != "" || len(bad.Tags)+len(bad.Apps) > 0 {
 			return "", bad
 		}
 		if project == "nova" {
@@ -163,7 +181,7 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 			case "renomear":
 				as = strings.TrimSpace(r.PostFormValue("nome"))
 			}
-			msg, err := s.OrganizeLink(rels[0], project, "", as, linkTag(r, rels[0]), merge)
+			msg, err := s.OrganizeLink(rels[0], project, "", as, places[rels[0]], merge)
 			if err != nil {
 				return "", err
 			}
@@ -171,12 +189,12 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 		}
 		ok, left := 0, []string{}
 		for _, rel := range rels {
-			_, err := s.OrganizeLink(rel, project, "", "", linkTag(r, rel), false)
+			_, err := s.OrganizeLink(rel, project, "", "", places[rel], false)
 			var c *NameConflict
 			if errors.As(err, &c) {
 				// Another environment with the same file name: it goes in
 				// with a number, as the environment is what tells them apart.
-				_, err = s.OrganizeLink(rel, project, "", c.Suggest, linkTag(r, rel), false)
+				_, err = s.OrganizeLink(rel, project, "", c.Suggest, places[rel], false)
 			}
 			if err != nil {
 				left = append(left, path.Base(rel)+": "+err.Error())
@@ -293,9 +311,9 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 		}
 		lf := linkFile{OrganizeFile: f, On: on}
 		if post {
-			lf.Tag = linkTag(r, f.Rel)
+			lf.Tag, lf.App = linkTag(r, f.Rel), linkApp(r, f.Rel)
 			if bad != nil {
-				lf.TagErr = bad.Tags[f.Rel]
+				lf.TagErr, lf.AppErr = bad.Tags[f.Rel], bad.Apps[f.Rel]
 			}
 		}
 		v.Files = append(v.Files, lf)

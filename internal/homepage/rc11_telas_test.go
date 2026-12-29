@@ -77,7 +77,7 @@ func TestDeleteOrganizeFileText(t *testing.T) {
 	s.Organize = func() []OrganizeFile {
 		return []OrganizeFile{{Rel: "a-organizar/dev.env.enc", File: f, Name: "dev.env.enc"}}
 	}
-	s.OrganizeLink = func(string, string, string, string, string, bool) (string, error) { return "", nil }
+	s.OrganizeLink = func(string, string, string, string, FilePlace, bool) (string, error) { return "", nil }
 	s.Delete = func(*Window, []string) (string, error) { return "", nil }
 	s.DeleteInfo = func(string) (string, string) { return "no cofre", "" }
 	u, stop := serve(t, s)

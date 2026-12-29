@@ -205,7 +205,16 @@ var numberedEnv = regexp.MustCompile(`^(\.env)-[0-9]+(\.enc)$`)
 // tag (doc 06 §15.3): the registry project, when given (doc 06 §24), or the
 // project in dir. A file with the same name in the project is a
 // *homepage.NameConflict unless merge; a tag already used is an error.
-func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (string, error) {
+//
+// at also has its application in the project and its folder in this computer
+// (doc 06 §61); without a folder, it follows the one of the project.
+func (a *App) organizeLink(rel, project, dir, name string, at homepage.FilePlace, merge bool) (string, error) {
+	tag := at.Tag
+	var folder *string
+	app, err := normalizeApp(at.App)
+	if err != nil {
+		return "", err
+	}
 	src, enc, err := a.organizeSource(rel)
 	if err != nil {
 		return "", err
@@ -214,6 +223,13 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	if project != "" {
 		if dir, entry, _, err = a.projectPlace(project); err != nil {
 			return "", err
+		}
+		if at.Folder != "" {
+			clean, err := a.checkPlace(project, at.Folder)
+			if err != nil {
+				return "", err
+			}
+			folder = &clean
 		}
 	}
 	if entry == "" {
@@ -262,7 +278,10 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 			return "", err
 		}
 	}
-	if other := a.tagOwnerIn(vt, dir, tag, name); other != "" {
+	if other := a.pairOwner(vt, dir, app, tag, name); other != "" {
+		if app != "" {
+			return "", fmt.Errorf("este projeto já tem %s; escolha outra aplicação ou outro ambiente", appEnv(app, tag))
+		}
 		return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, other)
 	}
 	out := enc
@@ -296,6 +315,10 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	if newLink != "" {
 		_, _ = a.registerFolder(dev, newLink, vt.ProjectDir, "")
 	}
+	var placeErr error
+	if !merged {
+		placeErr = a.freshInfo(vt.Path, app, folder)
+	}
 	fields := map[string]any{"file": absPath(vt.Path), "from": rel, "vault": vt.VaultRel, "merged": merged}
 	if vt.ProjectDir != "" {
 		fields["project"] = vt.ProjectDir
@@ -303,8 +326,14 @@ func (a *App) organizeLink(rel, project, dir, name, tag string, merge bool) (str
 	if tag != "" {
 		fields["tag"] = tag
 	}
+	if app != "" {
+		fields["application"] = app
+	}
 	_ = audit.Open(a.auditPath()).Append("organize", "", fields)
 	a.captured(func(sub *App) int { sub.commitMove(dev, "organizar", vt.Path, src); return 0 })
+	if placeErr != nil {
+		return "", fmt.Errorf("%s entrou no projeto, mas a aplicação e a pasta não foram gravadas: %v", name, placeErr)
+	}
 	// The file's final name and the project's name, never the vault entry
 	// (achados 44 e 105 da bateria de QA).
 	pname := ""
@@ -405,20 +434,27 @@ func (a *App) setTag(file, tag string) (string, error) {
 	repo := &vault.Repo{Dir: a.vaultDir()}
 	vrel, inVault := repo.Contains(file)
 	if tag != "" && !(inVault && strings.HasPrefix(vrel, projects.OrganizeDir+"/")) {
-		for _, n := range encNames(filepath.Dir(file)) {
-			if n == name {
-				continue
-			}
-			if f, _, err := readEnc(filepath.Join(filepath.Dir(file), n)); err == nil && f.Tag() == tag {
-				return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, n)
-			}
+		other := ""
+		if inVault {
+			other = a.pairOwner(encTarget{Path: file, InVault: true, VaultRel: vrel}, "", a.appOf(file), tag, name)
+		} else {
+			other = a.tagOwner(filepath.Dir(file), tag, name)
 		}
-		if !inVault {
-			if other := a.tagOwner(filepath.Dir(file), tag, name); other != "" {
-				return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, other)
-			}
+		if other != "" {
+			return "", fmt.Errorf("o ambiente %s já é de %s neste projeto; escolha outro ambiente", tag, other)
 		}
 	}
+	return a.writeTag(file, tag)
+}
+
+// writeTag is setTag after the environment was checked.
+func (a *App) writeTag(file, tag string) (string, error) {
+	enc, _, err := readEnc(file)
+	if err != nil {
+		return "", err
+	}
+	old, name := enc.Tag(), filepath.Base(file)
+	vrel, inVault := (&vault.Repo{Dir: a.vaultDir()}).Contains(file)
 	var dev *keystore.Device
 	if inVault {
 		if dev, err = a.homeDevice(); err != nil {
