@@ -12,6 +12,11 @@ import (
 
 const windowsMagic = "EGDPAPI1"
 
+// inUse: another program is reading or replacing the file right now.
+func inUse(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_ACCESS_DENIED)
+}
+
 func toBlob(b []byte) *windows.DataBlob {
 	if len(b) == 0 {
 		return &windows.DataBlob{}

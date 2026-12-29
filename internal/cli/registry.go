@@ -29,7 +29,6 @@ type regCache struct {
 	mu      sync.Mutex
 	signer  *registry.Signer
 	devMod  time.Time // of the device file the signer came from
-	noDev   bool
 	mod     time.Time
 	size    int64
 	loaded  bool
@@ -62,15 +61,21 @@ func (a *App) regSigner() (registry.Signer, bool) {
 	if c.signer != nil && c.devMod.Equal(modTime(a.devicePath())) {
 		return *c.signer, true
 	}
-	if c.noDev {
-		return registry.Signer{}, false
-	}
+	// A failure is not kept: the file may be in use for a moment, and the
+	// projects would be gone from the pages until EnvGuard closed (doc 06 §64).
 	dev := a.loadDeviceQuiet()
 	if dev == nil {
-		c.noDev = true
 		return registry.Signer{}, false
 	}
 	return a.signerFrom(c, dev)
+}
+
+// signerError says why regSigner did not work.
+func (a *App) signerError() error {
+	if _, err := os.Stat(a.devicePath()); os.IsNotExist(err) {
+		return errors.New("este computador ainda não foi configurado")
+	}
+	return errors.New("não foi possível abrir a configuração deste computador agora; nada foi perdido, tente de novo em instantes")
 }
 
 func (a *App) signerFrom(c *regCache, dev *keystore.Device) (registry.Signer, bool) {
@@ -231,7 +236,7 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 		dev = a.loadDeviceQuiet()
 	}
 	if !ok {
-		return errors.New("este computador ainda não foi configurado")
+		return a.signerError()
 	}
 	repo := a.vaultRepo(dev)
 	if !repo.Exists() {

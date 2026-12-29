@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
+	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/projects"
 	"github.com/americofreitasjr/envguard/internal/registry"
@@ -382,6 +383,35 @@ func (a *App) pullBeforeEdit(dev *keystore.Device) bool {
 		fmt.Fprintf(a.stderr(), "aviso: não foi possível sincronizar o cofre antes de editar (%v); editando a versão local\n", err)
 	}
 	return true
+}
+
+// vaultNews brings what the other computers sent, for a command that did not
+// find a name here: the WSL and the second computer only learn of a project or
+// server when they ask (doc 06 §64). It says whether it is worth looking again.
+// Without a private repository, or in the window (the git queue syncs), no.
+func (a *App) vaultNews() bool {
+	dev := a.loadDeviceQuiet()
+	if dev == nil || dev.Config.VaultRemote == "" || a.send != nil {
+		return false
+	}
+	repo := a.vaultRepo(dev)
+	if !repo.Exists() {
+		return false
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, vault.GitTimeout)
+	defer cancel()
+	_, err := repo.Sync(ctx)
+	a.regInvalidate()
+	var ce *vault.ConflictError
+	switch {
+	case errors.As(err, &ce):
+		fmt.Fprintf(a.stderr(), "aviso: a sincronização do cofre parou num conflito; resolva no EnvGuard (%s → Cofre)\n", instance.Command())
+	case err != nil:
+		fmt.Fprintf(a.stderr(), "aviso: não foi possível buscar as novidades do cofre (%v)\n", plainGitError(err))
+	}
+	return err == nil
 }
 
 // ---------------------------------------------------------------- vault command

@@ -22,6 +22,8 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * **A última chave nunca é fechada.** Antes de tirar o acesso deste computador, o EnvGuard exige outra chave que já funcione.
 
 #### Correções
+* No Windows, os projetos e as chaves SSH podiam sumir da janela até fechar e abrir o EnvGuard, sem nada ter sido perdido no cofre. Se não for possível ler, a tela agora diz isso (doc 06 §64).
+* O que era criado no Windows não aparecia no terminal do Ubuntu (WSL) nem nos outros computadores até abrir o EnvGuard neles. Agora `envguard ssh`, `run` e `edit` buscam as novidades quando não acham o nome.
 * Um projeto novo não abria nos seus outros computadores, mesmo com acesso ao cofre.
 * **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
 * Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.

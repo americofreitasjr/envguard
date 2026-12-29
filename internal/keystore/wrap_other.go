@@ -20,3 +20,6 @@ func unwrap(data []byte) ([]byte, error) {
 	}
 	return data[len(plainMagic):], nil
 }
+
+// inUse: here a file is read and replaced at the same time without error.
+func inUse(error) bool { return false }

@@ -359,12 +359,31 @@ func write(path string, d *Device) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return rename(tmpName, path)
+	return patient(func() error { return rename(tmpName, path) })
+}
+
+// patient runs f again for a moment while another EnvGuard has the file: on
+// Windows, reading it during the swap, or swapping it during a read, fails
+// (doc 06 §64).
+func patient(f func() error) error {
+	err := f()
+	for wait := 5 * time.Millisecond; err != nil && busy(err) && wait < 500*time.Millisecond; wait *= 2 {
+		time.Sleep(wait)
+		err = f()
+	}
+	return err
 }
 
 // rename is os.Rename; tests replace it to see a failed swap leaves no
 // temporary file behind.
 var rename = os.Rename
+
+// readFile is os.ReadFile, and busy says the file is in use for a moment;
+// tests replace them.
+var (
+	readFile = os.ReadFile
+	busy     = inUse
+)
 
 func Load(path string) (*Device, error) {
 	if runtime.GOOS != "windows" {
@@ -376,7 +395,8 @@ func Load(path string) (*Device, error) {
 			return nil, fmt.Errorf("o arquivo %s tem permissões abertas; execute: chmod 600 %s", path, path)
 		}
 	}
-	data, err := os.ReadFile(path)
+	var data []byte
+	err := patient(func() (err error) { data, err = readFile(path); return err })
 	if err != nil {
 		return nil, err
 	}

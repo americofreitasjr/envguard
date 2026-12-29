@@ -30,11 +30,16 @@ import (
 func (a *App) homeRegistry() homepage.RegView {
 	var v homepage.RegView
 	s, ok := a.regSigner()
-	if !ok || !a.vaultRepo(nil).Exists() {
+	if !a.vaultRepo(nil).Exists() {
+		return v
+	}
+	if !ok {
+		v.Unread = a.signerError().Error()
 		return v
 	}
 	reg, _, err := a.loadRegistry()
 	if err != nil {
+		v.Unread = err.Error()
 		return v
 	}
 	mine, err := reg.Mine(s)

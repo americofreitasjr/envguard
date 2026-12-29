@@ -65,6 +65,7 @@ type RegView struct {
 	Projects []RegProject
 	Tampered bool // this machine's section was changed outside EnvGuard
 	Migrate  *MigratePlan
+	Unread   string // why the projects could not be read: never shown as if there were none
 }
 
 // regView reads the registry callback, or nothing.

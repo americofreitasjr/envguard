@@ -72,7 +72,7 @@ func (a *App) sshKeyOfFile(file string) (string, *sshkeys.Key) {
 func (a *App) sshStore() (*sshkeys.Store, registry.Signer, error) {
 	me, ok := a.regSigner()
 	if !ok {
-		return nil, me, errors.New("este computador ainda não foi configurado")
+		return nil, me, a.signerError()
 	}
 	st, err := sshkeys.Load(a.vaultDir())
 	return st, me, err
@@ -490,7 +490,15 @@ func (a *App) cmdSSH(args []string) int {
 	if dev == nil {
 		return 1
 	}
+	if name == "" {
+		a.vaultNews() // the list is of all computers (doc 06 §64)
+	}
 	st, me, err := a.sshStore()
+	if err == nil && name != "" {
+		if id, ferr := st.FindServer(name); ferr == nil && id == "" && a.vaultNews() {
+			st, me, err = a.sshStore()
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1

@@ -42,6 +42,15 @@ func isProjectRef(arg string) bool {
 // project:environment. When the word is both, the environment of the folder
 // wins: a project created later never changes what a command already uses.
 func (a *App) pickNamed(file, arg string, explicit bool, cmd string) (encTarget, bool, error) {
+	t, byDefault, err := a.pickNamedHere(file, arg, explicit, cmd)
+	var none noEnvError
+	if errors.As(err, &none) && a.vaultNews() {
+		return a.pickNamedHere(file, arg, explicit, cmd)
+	}
+	return t, byDefault, err
+}
+
+func (a *App) pickNamedHere(file, arg string, explicit bool, cmd string) (encTarget, bool, error) {
 	if explicit || arg == "" {
 		return a.pickEnc(file, "", explicit, cmd)
 	}
@@ -131,10 +140,10 @@ func (a *App) pickProject(ref, app, env, cmd string) (encTarget, bool, error) {
 			}
 		}
 		if len(names) == 0 {
-			return fail("nenhum projeto se chama %s; crie um no EnvGuard: Segredos → Projetos → Novo projeto", ref)
+			return encTarget{}, false, noEnvError(fmt.Sprintf("nenhum projeto se chama %s; crie um no EnvGuard: Segredos → Projetos → Novo projeto", ref))
 		}
 		slices.Sort(names)
-		return fail("nenhum projeto se chama %s; os seus projetos: %s", ref, strings.Join(names, ", "))
+		return encTarget{}, false, noEnvError(fmt.Sprintf("nenhum projeto se chama %s; os seus projetos: %s", ref, strings.Join(names, ", ")))
 	case len(ids) > 1:
 		return fail("mais de um projeto se chama %s; troque o nome de um deles no EnvGuard: Segredos → Projetos → Abrir → Mais ações → Renomear o projeto", ref)
 	}

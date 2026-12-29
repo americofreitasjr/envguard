@@ -218,6 +218,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{with .Protected}}<div class="ok-msg protegido"><b>{{.Name}}</b> protegido
 <pre>{{.Command}}</pre>{{range .Notes}}<div>{{.}}</div>{{end}}</div>{{end}}
 {{if and .Error (not (or .UploadOpen .DeleteOpen .DeleteOne .Link .LinkEntry .TagEdit .Place .RenameEdit .Rename .Join .Herdar .Picker .NewProj .NewFile (and .Upload (not .Upload.Done))))}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{with .Reg.Unread}}<div class="err-msg"><b>Os projetos não aparecem porque não foi possível lê-los agora.</b> Eles continuam guardados no cofre: não crie de novo. Motivo: {{.}}.</div>{{end}}
 {{if .Reg.Tampered}}<div class="err-msg"><b>A lista de pastas deste computador foi alterada fora do EnvGuard.</b> O <code>envguard run</code> e a edição estão parados até você conferir as pastas deste computador e gravar de novo, com aprovação.
 <form method="post" action="{{.Base}}/projetos/regravar{{.Qs}}" style="margin-top:8px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn" type="submit">Conferir e gravar de novo</button></form></div>{{end}}
 {{with .Reg.Migrate}}<div class="warnbox" style="margin-bottom:16px"><b>Seus projetos no novo formato.</b> Cada projeto passa a ter um nome, as pastas de cada computador e um ambiente padrão, iguais em todos os computadores. <a class="btn primary" href="#migrar">Conferir</a></div>{{end}}

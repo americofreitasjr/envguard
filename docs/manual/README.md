@@ -1171,7 +1171,7 @@ envguard ssh servidor-prod
 envguard ssh servidor-prod docker ps
 ```
 
-A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é aberta, e quem pediu pode rodar qualquer coisa até ela fechar. `envguard ssh` sozinho lista os servidores.
+A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é aberta, e quem pediu pode rodar qualquer coisa até ela fechar. `envguard ssh` sozinho busca as novidades do cofre e lista os servidores, também os cadastrados em outro computador ou no Windows.
 
 ![Aprovar uma conexão](img/184-ssh-aprovar.png)
 
