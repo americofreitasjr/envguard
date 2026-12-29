@@ -47,6 +47,17 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.8 — 29/12/2026
+
+### O que mudou
+
+#### Correções
+* Os cliques estavam lentos no Windows. Num cofre com muitos projetos, a tela Projetos passou de 1,2 segundo para 0,1 (doc 06 §67).
+* Um projeto sem arquivos não podia ser excluído. Agora ele sai da lista, sem pedir aprovação. As chaves SSH e os arquivos seguros anexados a ele continuam no cofre.
+* Um arquivo criado e logo depois movido ou excluído podia impedir o cofre de registrar as outras mudanças do mesmo momento.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.8
+
 ## v0.7.0-rc.7 — 29/12/2026
 
 ### O que mudou
