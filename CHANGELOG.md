@@ -42,6 +42,20 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.6 — 29/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Página do projeto em abas.** Variáveis, Arquivos seguros e Chaves SSH ficam a um clique, com a quantidade de cada uma (doc 06 §65).
+* **Projeto grande sem rolar tanto.** Com mais de 6 arquivos, as aplicações começam fechadas, com os ambientes e os avisos na linha. A busca acha por aplicação, ambiente ou nome da variável, nunca pelo valor.
+* **Botões mais curtos.** A aba já diz do que se trata: **Novo**, **Anexar** e **Enviar**. O nome inteiro aparece ao parar o mouse em cima.
+
+#### Atenção ao atualizar
+* **Criar arquivo** agora se chama **Novo**, na aba Variáveis e na página do projeto. **Enviar arquivos** virou **Enviar**.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.6
+
 ## v0.7.0-rc.5 — 29/12/2026
 
 ### O que mudou
