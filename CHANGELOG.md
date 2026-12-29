@@ -40,6 +40,20 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.5 — 29/12/2026
+
+### O que mudou
+
+#### Correções
+* No Windows, os projetos e as chaves SSH podiam sumir da janela até fechar e abrir o EnvGuard, sem nada ter sido perdido no cofre. Se não for possível ler, a tela agora diz isso (doc 06 §64).
+* O que era criado no Windows não aparecia no terminal do Ubuntu (WSL) nem nos outros computadores até abrir o EnvGuard neles. Agora `envguard ssh`, `run` e `edit` buscam as novidades quando não acham o nome.
+
+#### Atenção ao atualizar
+* Se, na rc.4, os projetos ou as chaves sumiram da janela, não crie de novo: eles estão no cofre e voltam ao fechar e abrir o EnvGuard.
+* Um valor mudado em outro computador só chega ao `envguard run` depois de abrir o EnvGuard ou usar **Sincronizar**.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.5
+
 ## v0.7.0-rc.4 — 29/12/2026
 
 ### O que mudou
