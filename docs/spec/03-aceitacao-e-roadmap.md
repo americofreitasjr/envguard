@@ -526,6 +526,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T438 | Uma tela lê os projetos uma vez, e a tela depois de uma ação mostra o que mudou | implementado (29/12/2026) |
 | T439 | A atualização em segundo plano não segura a tela e confere cada pasta uma vez | implementado (29/12/2026) |
 | T440 | Cada pasta é resolvida uma vez por tela, e a seguinte confere de novo | implementado (29/12/2026) |
+| T441 | A lista de projetos não mostra "Protegido"; mostra o último uso e os avisos (`TestT311*`, revistos) | implementado (29/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

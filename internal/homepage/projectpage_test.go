@@ -50,15 +50,15 @@ func TestT311WorstState(t *testing.T) {
 	}{
 		".env antes de tudo":        {group{Project: away, Plain: env, Rows: []row{warned}}, groupState{Warn: true, Text: "Há um .env sem proteção nesta pasta", Protect: "/src/a"}},
 		"outro nome":                {group{Project: here, Plain: local, Rows: []row{ok}}, groupState{Warn: true, Text: "Há um arquivo sem proteção nesta pasta: .env.local", Upload: "a"}},
-		"sem pasta não é aviso":     {group{Project: away, Rows: []row{ok}}, groupState{Text: "Protegido"}},
+		"sem pasta não é aviso":     {group{Project: away, Rows: []row{ok}}, groupState{}},
 		"sem pasta, fora da lista":  {group{NoFolder: true, Rows: []row{ok}}, groupState{Warn: true, Text: "Escolha onde cada um fica neste computador"}},
 		"não assinado":              {group{Project: &RegProject{ID: "a", Here: true, Unsigned: true}, Rows: []row{ok}}, groupState{Warn: true, Text: "Confira o nome e o ambiente padrão"}},
 		"ambiente padrão que sumiu": {group{Project: here, Stale: "x.enc", Rows: []row{ok}}, groupState{Warn: true, Text: "O ambiente padrão não existe mais"}},
 		"aviso de um arquivo":       {group{Project: here, Rows: []row{ok, warned}}, groupState{Warn: true, Text: ".env.enc: valor sem cifra"}},
 		"só arquivos que sumiram":   {group{Rows: []row{gone}}, groupState{Warn: true, Text: "Os arquivos não existem mais"}},
 		"vazio":                     {group{Project: here}, groupState{}},
-		"nunca usado":               {group{Project: here, Rows: []row{ok}}, groupState{Text: "Protegido"}},
-		"o uso mais recente":        {group{Project: here, Rows: []row{older, used, gone}}, groupState{Text: "Protegido · último uso há 5 min · run"}},
+		"nunca usado":               {group{Project: here, Rows: []row{ok}}, groupState{}},
+		"o uso mais recente":        {group{Project: here, Rows: []row{older, used, gone}}, groupState{Text: "Último uso há 5 min · run"}},
 	} {
 		if got := c.g.State(); got != c.want {
 			t.Errorf("%s: %+v, quero %+v", name, got, c.want)
@@ -86,7 +86,7 @@ func TestT311ListButtons(t *testing.T) {
 			t.Errorf("%s sem %s: %s", name, want, line)
 		}
 	}
-	if line := listLine(t, page, "Aplicativo"); !strings.Contains(line, `est ok">✓ Protegido`) || strings.Contains(line, "btn primary") {
+	if line := listLine(t, page, "Aplicativo"); strings.Contains(line, "Protegido") || strings.Contains(line, "✓") || strings.Contains(line, "btn primary") {
 		t.Errorf("projeto protegido com botão, ou sem o estado: %s", line)
 	}
 	only, _ := do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)

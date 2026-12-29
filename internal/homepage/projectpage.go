@@ -77,7 +77,8 @@ type groupState struct {
 }
 
 // State is the worst state of the project (doc 06 §53): a plain .env, no
-// folder here, another warning, or protected.
+// folder here or another warning; with nothing to solve, the last use. It does
+// not say "Protegido": everything in the vault is (doc 06 §68).
 func (g group) State() groupState {
 	const plain = "Há um .env sem proteção nesta pasta"
 	if g.Plain != nil {
@@ -120,13 +121,10 @@ func (g group) State() groupState {
 		return groupState{Warn: true, Text: "Os arquivos não existem mais"}
 	}
 	if last := g.lastUse(); last != "" {
-		return groupState{Text: "Protegido · último uso " + last}
+		return groupState{Text: "Último uso " + last}
 	}
-	return groupState{Text: "Protegido"}
+	return groupState{}
 }
-
-// OK: nothing to solve and something protected (the green line).
-func (st groupState) OK() bool { return !st.Warn && strings.HasPrefix(st.Text, "Protegido") }
 
 // lastUse is the last operation on any file of the project.
 func (g group) lastUse() string {

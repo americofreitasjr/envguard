@@ -32,6 +32,7 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
 * Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.
 * Os cliques estavam lentos no Windows. As telas abrem até dez vezes mais rápido num cofre com muitos projetos (doc 06 §67).
+* Na lista, um projeto só com chaves SSH parecia desprotegido, porque não tinha o selo "Protegido". O selo saiu: tudo o que está no cofre está protegido. A linha mostra o último uso e os avisos (doc 06 §68).
 * Um projeto sem arquivos não podia ser excluído. Agora ele sai da lista, sem pedir aprovação (doc 06 §67).
 * Um arquivo criado e logo depois movido ou excluído podia impedir o cofre de registrar as outras mudanças do mesmo momento.
 * No envio de arquivos, "Projeto" pedia uma pasta e o erro aparecia embaixo de Ambiente. Agora cada erro fica no seu campo.

@@ -2758,7 +2758,7 @@ O endereço, o app no celular e as telas não mudam.
 | `.env` na pasta | Há um .env sem proteção nesta pasta | **Proteger** |
 | Sem pasta aqui | Escolha onde ele fica neste computador | **Escolher a pasta** |
 | Outro aviso do arquivo ou do projeto | O aviso, em uma frase | **Abrir** |
-| Nenhum | Protegido · último uso | **Abrir** |
+| Nenhum | Último uso (o "Protegido" saiu no §68) | **Abrir** |
 
 2. **A página do projeto**, com endereço próprio. Voltar, recarregar e concluir uma ação mantêm a pessoa nela.
    - **Usar no terminal:** o comando com o ambiente padrão, pronto para copiar. Sem pasta neste computador, o aviso toma o lugar do comando. Sem ambiente padrão, o comando leva o primeiro ambiente da lista.
@@ -3496,3 +3496,9 @@ Medido com um cofre fictício de 27 projetos e 79 arquivos, no Windows:
 - **Uma conferência por pasta.** Resolver os links de uma pasta custa caro no Windows e era feito quatro vezes por arquivo.
 - **Nada de disco com a tela esperando.** A atualização em segundo plano conferia as pastas segurando o cadeado das respostas do git.
 - Fica aberto: a primeira tela, logo ao abrir, ainda leva cerca de 1,5 s.
+
+## 68. A lista de projetos sem o selo "Protegido"
+
+**Implementado em 29/12/2026**, a pedido do autor (decisão 180). Revê o §53.
+
+O selo dizia que as variáveis estavam no cofre e que não sobrou `.env` na pasta. Um projeto só com chaves SSH não o mostrava e parecia desprotegido, quando tudo o que está no cofre está protegido. A linha mostra só o que informa: o último uso ou, se houver algo a resolver, o aviso e o botão. Um `.env` esquecido na pasta continua avisado.

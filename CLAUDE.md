@@ -29,6 +29,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 - Doc 06 §65 (página do projeto em abas, aplicações que recolhem com mais de 6 arquivos e busca por nomes; o que está aberto fica só no endereço; `internal/homepage/tabs.go`; T420–T424; issue #58) aprovado e implementado em 29/12/2026, decisões 171–174; notas no §65.4 e §65.5 (botões de uma palavra); teste do autor na janela real pendente.
 - Doc 06 §66 (Projetos e Segredos no menu; as abas Variáveis, Arquivos seguros e Chaves SSH são a mesma tela em Segredos e no projeto; o que nasce no projeto fica nele e a ação volta para onde começou; `internal/homepage/secrets.go`; T425–T432; issue #59) aprovado e implementado em 29/12/2026, decisões 175–179; notas no §66.6; teste do autor na janela real pendente.
 - Doc 06 §67 (excluir um projeto vazio, sem aprovação; cliques lentos no Windows: uma leitura por tela em `internal/homepage/pagereads.go`; T433–T440) corrigido em 29/12/2026; falta conferir na instalação do autor.
+- Doc 06 §68 (a lista de projetos sem o selo "Protegido"; T441) implementado em 29/12/2026, decisão 180; falta refazer a tela do manual.
 - Atualização assinada (R26): o release precisa do secret `ENVGUARD_RELEASE_SIGNING_KEY` e da variável `ENVGUARD_RELEASE_PUBLIC_KEY` (gerados pelo autor com `go run ./cmd/releasesign genkey`); sem eles, a home só mostra o comando do instalador.
 - Build e testes: `go build ./cmd/envguard`, `go test ./...` (veja CONTRIBUTING.md).
 

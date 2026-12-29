@@ -319,9 +319,11 @@ Cancelar, concluir ou voltar de uma aprovação leva você para onde começou.
 | Há um `.env` sem proteção nesta pasta | **Proteger** |
 | Há um arquivo sem proteção nesta pasta: `.env.local` | **Enviar arquivos** |
 | Outro aviso (por exemplo, o ambiente padrão não existe mais) | só **Abrir**; a página do projeto explica |
-| Protegido · último uso 28/12 14:02 · run | só **Abrir** |
+| Nada a resolver: Último uso 28/12 14:02 · run | só **Abrir** |
 
 ![A lista de projetos](img/239-projetos.png)
+
+*A imagem é de uma versão anterior e ainda mostra "Protegido" antes do último uso. O selo saiu, porque tudo o que está no cofre está protegido.*
 
 **Buscar.** O campo filtra por projeto, pasta, arquivo, ambiente ou variável enquanto você digita; nos projetos que batem só por um ambiente, aparece só ele. **Com aviso** mostra os projetos com algo a resolver. Ao abrir um projeto e voltar por **← Projetos**, a busca continua.
 
