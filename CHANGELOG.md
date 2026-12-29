@@ -44,12 +44,29 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.7 — 29/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Projetos no menu.** **Projetos** fica acima de **Segredos**, que mostra tudo o que está no cofre em três abas: Variáveis, Arquivos seguros e Chaves SSH (doc 06 §66).
+* **A página do projeto faz tudo o que Segredos faz.** Criar ou trazer uma chave SSH, enviar um arquivo seguro, adicionar e testar um servidor: tudo sem sair do projeto. O que você cria, traz ou envia ali já fica nele, e você volta para lá no fim.
+* **Excluir sem surpresa.** Antes de excluir um arquivo seguro ou uma chave SSH usada em outros projetos, a tela diz quais e oferece só tirar deste.
+* **Busca em todas as abas**, por nomes e nunca por valores. Em Segredos, **Sem projeto** mostra só o que falta organizar.
+* **Projetos desta chave.** Escolha em quais projetos uma chave SSH aparece, direto em Segredos.
+
+#### Atenção ao atualizar
+* **Projetos** saiu das abas de Segredos e foi para o menu.
+* **Proteger uma pasta** fica em **Segredos → Mais ações**, em qualquer aba.
+* As ações menos usadas de cada chave e de cada servidor foram para o **⋯** da linha.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.7
+
 ## v0.7.0-rc.6 — 29/12/2026
 
 ### O que mudou
 
 #### Novidades
-* **Excluir sem surpresa.** Antes de excluir um arquivo seguro ou uma chave SSH usada em outros projetos, a tela diz quais e oferece só tirar deste (doc 06 §66).
 * **Página do projeto em abas.** Variáveis, Arquivos seguros e Chaves SSH ficam a um clique, com a quantidade de cada uma (doc 06 §65).
 * **Projeto grande sem rolar tanto.** Com mais de 6 arquivos, as aplicações começam fechadas, com os ambientes e os avisos na linha. A busca acha por aplicação, ambiente ou nome da variável, nunca pelo valor.
 * **Botões mais curtos.** A aba já diz do que se trata: **Novo**, **Anexar** e **Enviar**. O nome inteiro aparece ao parar o mouse em cima.
