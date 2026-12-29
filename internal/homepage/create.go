@@ -134,7 +134,7 @@ func (s *Server) startDraft(base, project string, in FilePlace, from string) (st
 	d := &draft{id: id, routes: map[string]http.HandlerFunc{}}
 	back := url.Values{"aba": {"arquivos"}}
 	if project != "" {
-		back = url.Values{"projeto": {project}}
+		back = url.Values{"projeto": {project}, "aberta": {appKey(in.App)}}
 	}
 	d.home = base + "/projetos?" + back.Encode()
 	ses, err := s.CreateFile(project, in, from, func(f NewFile) {

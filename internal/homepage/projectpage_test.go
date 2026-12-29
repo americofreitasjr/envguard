@@ -146,7 +146,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 		"Renomear o projeto":            "renomear=" + id + "#renomear",
 		"Baixar uma cópia dos segredos": "exportar_projeto=" + id + "#exportar",
 		"Juntar com outro projeto":      "juntar=" + id + "#juntar",
-		"Excluir o projeto do cofre":    "remover=github.com%2facme%2fapp#remover-cofre",
+		"Excluir o projeto do cofre":    "remover=github.com%2Facme%2Fapp#remover-cofre",
 		"Adicionar pasta":               "escolher=projeto#seletor",
 		"Trocar o nome do ambiente":     "#trocar-tag",
 		"Renomear o arquivo":            "#renomear-arquivo",

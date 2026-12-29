@@ -59,7 +59,7 @@ func TestExportLinksMarkFileOrProject(t *testing.T) {
 	if strings.Contains(page, `class="modal open" id="exportar"`) {
 		t.Error("o modal abriu sem pedir")
 	}
-	esc := strings.NewReplacer("/", "%2f", `\`, "%5c", ":", "%3a")
+	esc := strings.NewReplacer("/", "%2F", `\`, "%5C", ":", "%3A")
 	rowLink := `href="` + pathOf(u) + `/projetos?projeto=` + esc.Replace(filepath.Dir(prd)) + `&amp;exportar=` + esc.Replace(prd) + `#exportar">Baixar uma cópia</a>`
 	page = openProject(t, u, page, "api-pagamentos")
 	if !strings.Contains(page, rowLink) {

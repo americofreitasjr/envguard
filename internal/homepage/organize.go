@@ -185,6 +185,7 @@ func (s *Server) organizeLink(host, base string) http.HandlerFunc {
 			if err != nil {
 				return "", err
 			}
+			openApp(r, places[rels[0]].App)
 			return s.withProjectName(msg), nil
 		}
 		ok, left := 0, []string{}

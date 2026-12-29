@@ -126,7 +126,7 @@ func (s *Server) safeRoutes(mux *http.ServeMux, host, base string) {
 	post("/baixar", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		id, page := val(r, "id"), safePage
 		if p := val(r, "do-projeto"); p != "" {
-			page = "/projetos?" + url.Values{"projeto": {p}}.Encode()
+			page = "/projetos?" + url.Values{"projeto": {p}, "parte": {partSafe}}.Encode()
 		}
 		return s.lend(r.Context(), w, base, page, "A aprovação para baixar abriu numa nova janela.", opKind{what: "baixar o arquivo seguro", cont: true, kind: "exportar"}, func(win *Window) (string, error) {
 			name, msg, err := x.Download(win, id)

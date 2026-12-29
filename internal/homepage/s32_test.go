@@ -35,7 +35,7 @@ func TestProjectsHasVaultActions(t *testing.T) {
 	page := openProject(t, u, list, "api-pagamentos") + openProject(t, u, list, "Loja")
 	for _, want := range []string{
 		`formaction="` + pathOf(u) + `/cofre/mover?projeto=` + url.QueryEscape(filepath.Dir(enc)) + `" name="arquivo" value="` + enc + `"`,
-		`href="` + pathOf(u) + `/projetos?projeto=aaaa1111aaaa1111&amp;remover=github.com%2fana%2floja#remover-cofre"`,
+		`href="` + pathOf(u) + `/projetos?projeto=aaaa1111aaaa1111&amp;remover=github.com%2Fana%2Floja#remover-cofre"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Projetos sem %q", want)

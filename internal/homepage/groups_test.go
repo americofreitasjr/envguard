@@ -123,7 +123,7 @@ func TestProjectsGrouped(t *testing.T) {
 		t.Error("aviso do ambiente padrão inexistente ausente")
 	}
 	// Vault files without a folder here: Escolher a pasta.
-	if proj := openProject(t, u, page, "Sem pasta neste computador"); !strings.Contains(proj, `&amp;entrada=local%2fantigo#ligar">Escolher a pasta`) {
+	if proj := openProject(t, u, page, "Sem pasta neste computador"); !strings.Contains(proj, `&amp;entrada=local%2Fantigo#ligar">Escolher a pasta`) {
 		t.Error("arquivo sem pasta aqui sem Escolher a pasta")
 	}
 

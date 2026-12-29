@@ -3369,7 +3369,7 @@ Testes T417 a T419 (doc 03).
 
 ## 65. Página do projeto em abas (issue #58)
 
-**Proposta de 29/12/2026, a aprovar.** Num projeto com muitos arquivos de variáveis, é preciso rolar a página inteira para chegar a Arquivos seguros e Chaves SSH. Achado do autor.
+**Aprovado pelo autor em 29/12/2026 e implementado no mesmo dia.** Num projeto com muitos arquivos de variáveis, é preciso rolar a página inteira para chegar a Arquivos seguros e Chaves SSH. Achado do autor.
 
 ### 65.1 Telas
 
@@ -3388,8 +3388,17 @@ Testes T417 a T419 (doc 03).
 
 Nada muda no cofre, nos comandos nem na segurança: a busca usa só nomes, que já aparecem na tela.
 
-### 65.3 Decisões a aprovar
+### 65.3 Decisões aprovadas
 
 - **171.** Três abas na página do projeto, com a quantidade.
 - **172.** Aplicações recolhidas em projetos com mais de 6 arquivos.
 - **173.** Busca dentro do projeto, só por nomes.
+
+### 65.4 Notas da implementação
+
+- `internal/homepage/tabs.go`. A aba, a aplicação aberta, a busca e **Abrir todas** ficam só no endereço (`parte`, `aberta`, `busca` e `todas`), e as ações e as aprovações levam o endereço de volta.
+- A busca vai com Enter ou **Buscar**, como na aba Variáveis de Segredos. Não filtra enquanto se digita.
+- Mudar a aplicação de um arquivo volta com a aplicação nova aberta. Anexar vários arquivos de uma vez volta com todas recolhidas.
+- Os arquivos sem pasta neste computador que não são de um projeto continuam numa lista só, agora com a busca.
+
+Testes T420 a T423 (doc 03).

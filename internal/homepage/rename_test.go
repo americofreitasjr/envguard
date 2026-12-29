@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -32,10 +31,8 @@ func TestT210RenameFileFromHome(t *testing.T) {
 	defer stop()
 	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	page := openProject(t, u, list, "app")
-	// The page escapes the path as html/template does: lowercase %xx.
-	hexRe := regexp.MustCompile(`%[0-9A-F]{2}`)
 	esc := func(p string) string {
-		return "renomear-arquivo=" + hexRe.ReplaceAllStringFunc(strings.ReplaceAll(url.QueryEscape(p), "+", "%20"), strings.ToLower) + "#renomear-arquivo"
+		return "renomear-arquivo=" + url.QueryEscape(p) + "#renomear-arquivo"
 	}
 	if !strings.Contains(page, esc(vaultFile)) {
 		t.Fatal("arquivo do cofre sem Renomear…")

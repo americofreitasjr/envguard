@@ -42,7 +42,9 @@ func projectKey(q url.Values) string {
 // project it was asked on, or the list.
 func projectsPage(r *http.Request) string {
 	if k := projectKey(r.URL.Query()); k != "" {
-		return "/projetos?" + url.Values{"projeto": {k}}.Encode()
+		v := url.Values{"projeto": {k}}
+		readProjView(r.URL.Query()).put(v)
+		return "/projetos?" + v.Encode()
 	}
 	return "/projetos"
 }
@@ -320,6 +322,7 @@ func (d *pageData) fillProject(key string) {
 // and ListURL (← Projetos, with the search).
 func (d *pageData) setPageURL() {
 	list := listQuery(d.Query, d.Filter)
+	d.ListQuery = list
 	d.ListURL = d.Base + "/projetos"
 	if list != "" {
 		d.ListURL += "?" + list
@@ -334,6 +337,7 @@ func (d *pageData) setPageURL() {
 	if d.ProjKey != "" {
 		v, _ := url.ParseQuery(list)
 		v.Set("projeto", d.ProjKey)
+		d.View.put(v)
 		if d.ShowMissing {
 			v.Set("ausentes", "1")
 		}
@@ -370,6 +374,7 @@ func editBack(r *http.Request) string {
 	v, _ := url.ParseQuery(listQuery(r.PostFormValue("q"), r.PostFormValue("filtro")))
 	if k := projectKey(r.URL.Query()); k != "" {
 		v.Set("projeto", k)
+		readProjView(r.URL.Query()).put(v)
 	}
 	return v.Encode()
 }
@@ -378,7 +383,9 @@ func editBack(r *http.Request) string {
 // already has a query.
 func withProject(r *http.Request) string {
 	if k := projectKey(r.URL.Query()); k != "" {
-		return "&" + url.Values{"projeto": {k}}.Encode()
+		v := url.Values{"projeto": {k}}
+		readProjView(r.URL.Query()).put(v)
+		return "&" + v.Encode()
 	}
 	return ""
 }

@@ -249,7 +249,11 @@ func (s *Server) setPlace(host, base string) http.HandlerFunc {
 			s.pickFor(w, r, base, "arquivo", at, url.Values{"lugar": {files[0]}})
 			return "", errAnswered
 		}
-		return s.SetPlace(files[0], at)
+		msg, err := s.SetPlace(files[0], at)
+		if err == nil {
+			openApp(r, at.App)
+		}
+		return msg, err
 	})
 }
 

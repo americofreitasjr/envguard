@@ -772,6 +772,14 @@ type pageData struct {
 	AllGroups []group
 	Proj      *group
 	ProjKey   string
+	// View, Tabs, AppGroups, Long (many files), Folds (applications that start
+	// closed), FoundText and ListQuery are the page of a project in tabs
+	// (doc 06 §65).
+	View                 projView
+	Tabs                 []partTab
+	AppGroups            []appGroup
+	Long, Folds          bool
+	FoundText, ListQuery string
 	// WarnProjects counts the projects with something to solve ("Com aviso").
 	WarnProjects int
 	// PageURL, Qs and ListURL: see setPageURL.
@@ -2468,6 +2476,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if d.Proj == nil && q.Get("aba") == "arquivos" {
 			d.Tab, d.Title = "arquivos", "Variáveis"
 		}
+		d.View = readProjView(q)
 		d.setPageURL()
 		d.Picker = s.buildPicker(q)
 		if p := s.regProject(q.Get("renomear")); p != nil {
@@ -2496,6 +2505,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 		s.fillOrganize(&d, r, nil)
 		s.fillAttach(&d, r)
+		d.fillParts()
 		s.fillDelete(&d, r, nil)
 		s.fillExport(&d, r)
 		// "Não lembra onde está?" (doc 06 §53): the search answers inside

@@ -306,14 +306,27 @@ Um arquivo sem projeto com o mesmo nome de outro que já está lá ganha um núm
 
 **Mais ações**, no topo da lista: **Proteger uma pasta** (só na aba **Variáveis**, [seção 3](#3-proteger-uma-pasta)), **Baixar uma cópia de vários projetos** ([seção 8](#8-baixar-uma-cópia)), **Escolher as pastas de vários projetos** (UC-20), **Mostrar arquivos que não existem mais** e **Excluir vários arquivos** ([seção 9](#9-excluir-arquivos-protegidos)). Cada item só aparece quando serve para algo.
 
-**A página do projeto.** **Abrir** leva a ela. O que se usa todo dia fica à vista:
+**A página do projeto.** **Abrir** leva a ela. Três abas, cada uma com a quantidade, separam o que o projeto tem: **Variáveis**, **Arquivos seguros** e **Chaves SSH**. Em **Variáveis**:
 
 - **Usar no terminal:** o comando pronto, com **Copiar**. Rode na pasta do projeto, ou na de cada aplicação, e troque `npm start` pelo seu comando. O segundo comando, com o nome do projeto, funciona em qualquer pasta. Sem pasta neste computador, só ele aparece.
-- **Variáveis:** um arquivo para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso, a pasta dele neste computador e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar arquivos** traz os que estão sem projeto, ou envia outros. **Criar arquivo** começa um do zero (UC-54). Com aplicações, os arquivos aparecem agrupados por elas.
+- **Variáveis:** um arquivo para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso, a pasta dele neste computador e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar arquivos** traz os que estão sem projeto, ou envia outros. **Criar arquivo** começa um do zero (UC-54). Com aplicações, os arquivos aparecem agrupados por elas; clique na linha de uma para abrir ou fechar.
+
+Nas outras abas:
+
 - **Arquivos seguros:** os certificados e outros arquivos deste projeto. **Tirar** só organiza ([seção 23](#23-arquivos-seguros)).
 - **Chaves SSH:** as chaves deste projeto. **Ver a chave** abre a aba dela; **Anexar chaves** e **Tirar** só organizam (UC-53).
 
 ![A página de um projeto](img/240-projeto.png)
+
+**Projeto com mais de 6 arquivos.** As aplicações começam fechadas. A linha mostra os ambientes, quantos arquivos ela tem e qualquer aviso. **Abrir todas** e **Recolher todas** valem para a lista inteira. **Buscar** acha por aplicação, ambiente, arquivo ou nome de variável, e nunca por valor:
+
+![Buscar no projeto](img/265-projeto-busca.png)
+
+Depois de editar, renomear ou mudar um arquivo, você volta para a mesma aba, com a aplicação dele aberta.
+
+![A aba Arquivos seguros do projeto](img/266-projeto-seguros.png)
+
+As telas de janelas abertas sobre a página do projeto, mais abaixo, ainda mostram ao fundo a página sem as abas.
 
 O **⋯** de cada ambiente tem **Copiar o comando deste ambiente**, **Usar como ambiente padrão** (UC-32), **Aplicação, ambiente e pasta** (UC-08), **Renomear o arquivo** (UC-38), **Baixar uma cópia**, **Tirar deste projeto** e **Excluir este ambiente**. Tirar não exclui: o arquivo volta para a aba **Variáveis**, sem projeto. Um arquivo antigo que ainda está na pasta do projeto tem também **Mover para o cofre**.
 
@@ -396,7 +409,7 @@ Escolha o projeto uma vez, para todos, ou **Projeto novo**, só com o nome. Conf
 
 Um arquivo fica num projeto só. Para mudar de projeto, use **Tirar deste projeto** e anexe ao outro.
 
-**UC-53 · Anexar chaves SSH a um projeto.** Na página do projeto, **Anexar chaves**: marque quantas quiser. A mesma chave pode estar em vários projetos. Serve só para achar: não dá acesso a nada, e conectar continua pedindo a sua aprovação. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira chave anexada: atualize-os antes.
+**UC-53 · Anexar chaves SSH a um projeto.** Na página do projeto, na aba **Chaves SSH**, **Anexar chaves**: marque quantas quiser. A mesma chave pode estar em vários projetos. Serve só para achar: não dá acesso a nada, e conectar continua pedindo a sua aprovação. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira chave anexada: atualize-os antes.
 
 ![Anexar chaves](img/246-anexar-chaves.png)
 
@@ -1276,7 +1289,7 @@ As versões anteriores ficam no histórico do cofre. Por isso, trocar muitas vez
 
 ![O aviso depois de baixar](img/259-seguro-baixado.png)
 
-**Renomear** e **Anexar a projetos** ficam no ⋯ e não pedem aprovação. Um arquivo pode estar em vários projetos. Anexar só organiza e não dá acesso a ninguém. Na página do projeto, a seção **Arquivos seguros** tem **Anexar arquivos**, **Baixar** e **Tirar**.
+**Renomear** e **Anexar a projetos** ficam no ⋯ e não pedem aprovação. Um arquivo pode estar em vários projetos. Anexar só organiza e não dá acesso a ninguém. Na página do projeto, a aba **Arquivos seguros** tem **Anexar arquivos**, **Baixar** e **Tirar**.
 
 ![Anexar a projetos](img/260-seguro-projetos.png)
 

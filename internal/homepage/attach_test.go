@@ -244,13 +244,13 @@ func TestT366ProjectPageAttaches(t *testing.T) {
 	if l := listLine(t, list, "Painel Web"); !strings.Contains(l, "nada anexado") || strings.Contains(l, "est av") {
 		t.Errorf("projeto sem pasta e sem arquivos: %s", l)
 	}
-	page := openProject(t, u, list, "Loja")
+	page, _ := do(t, http.MethodGet, u+"/projetos?parte=chaves&projeto="+shopID, http.StatusOK)
 	keyShot("projeto", page)
 	csrf := csrfRe.FindStringSubmatch(page)[1]
 	if !strings.Contains(page, "Servidor da loja") || !strings.Contains(page, `name="chave" value="k2"`) || strings.Contains(page, `name="chave" value="k1"`) {
 		t.Error("chaves anexadas e livres trocadas")
 	}
-	back := "?projeto=" + shopID
+	back := "?parte=chaves&projeto=" + shopID
 	if code, _ := postForm(t, u+"/projeto/chaves"+back, url.Values{"csrf": {csrf}, "projeto": {shopID}}); code != http.StatusBadRequest {
 		t.Errorf("anexar sem marcar = %d", code)
 	}

@@ -113,7 +113,7 @@ func TestT400SafeTab(t *testing.T) {
 		}
 		at += i
 	}
-	page, _ = do(t, http.MethodGet, u+"/projetos?projeto="+shopID, http.StatusOK)
+	page, _ = do(t, http.MethodGet, u+"/projetos?parte=seguros&projeto="+shopID, http.StatusOK)
 	keyShot("projeto-seguros", page)
 	for _, w := range []string{"Certificados e outros arquivos deste projeto.", "certificado-a1.pfx", `name="tirar" value="` + pfxID + `"`, `name="do-projeto" value="` + shopID + `"`} {
 		if !strings.Contains(page, w) {
