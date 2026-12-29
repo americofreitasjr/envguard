@@ -78,17 +78,17 @@ func TestT375CreateFromTheWindow(t *testing.T) {
 
 	page, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
 	menu, _, _ := strings.Cut(page, "</details>")
-	if !strings.Contains(page, `criar=1#criar">Criar arquivo</a>`) || !strings.Contains(menu, `<a href="#proteger">Proteger uma pasta</a>`) || strings.Contains(page, `class="btn" href="#proteger"`) {
-		t.Error("aba Variáveis sem Criar arquivo, ou Proteger uma pasta fora de Mais ações")
+	if !strings.Contains(page, `criar=1#criar" title="Novo ambiente" aria-label="Novo ambiente">Novo</a>`) || !strings.Contains(menu, `<a href="#proteger">Proteger uma pasta</a>`) || strings.Contains(page, `class="btn" href="#proteger"`) {
+		t.Error("aba Variáveis sem Novo, ou Proteger uma pasta fora de Mais ações")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?projeto="+panelID, http.StatusOK)
-	if !strings.Contains(page, `<a class="btn primary" href="`) || !strings.Contains(page, `projeto=`+panelID+`&amp;criar=1#criar">Criar arquivo</a>`) {
-		t.Error("projeto sem arquivos não destaca Criar arquivo")
+	if !strings.Contains(page, `<a class="btn primary" href="`) || !strings.Contains(page, `projeto=`+panelID+`&amp;criar=1#criar" title="Novo ambiente" aria-label="Novo ambiente">Novo</a>`) {
+		t.Error("projeto sem arquivos não destaca Novo")
 	}
 
 	page, _ = do(t, http.MethodGet, u+"/projetos?projeto="+shopID+"&criar=1", http.StatusOK)
 	_, modal, _ := strings.Cut(page, `id="criar"`)
-	if !strings.Contains(modal, "novo em Loja") || !strings.Contains(modal, `name="ambiente" value="dev"`) || !strings.Contains(modal, "Os mesmos nomes de prd (2 variáveis)") || !strings.Contains(modal, ">Em branco<") {
+	if !strings.Contains(modal, "de um ambiente de Loja, do zero") || !strings.Contains(modal, `name="ambiente" value="dev"`) || !strings.Contains(modal, "Os mesmos nomes de prd (2 variáveis)") || !strings.Contains(modal, ">Em branco<") {
 		t.Fatalf("modal: %.1500s", modal)
 	}
 	keyShot("criar", page)
@@ -131,7 +131,7 @@ func TestT375CreateFromTheWindow(t *testing.T) {
 		return addr, page
 	}
 	ed, page := open(url.Values{"projeto-id": {shopID}, "ambiente": {"hml"}, "nomes": {file}})
-	if !strings.Contains(ed, "/criando/") || !strings.Contains(page, "<h1>Criar arquivo</h1>") || !strings.Contains(page, `class="nome-inicial" value="DB_PASSWORD"`) || c.from != file || c.project != shopID {
+	if !strings.Contains(ed, "/criando/") || !strings.Contains(page, "<h1>Novo ambiente</h1>") || !strings.Contains(page, `class="nome-inicial" value="DB_PASSWORD"`) || c.from != file || c.project != shopID {
 		t.Fatalf("editor em %s", ed)
 	}
 	mine := csrfRe.FindStringSubmatch(page)[1]

@@ -263,10 +263,10 @@ func TestT366ProjectPageAttaches(t *testing.T) {
 	if code, _ := postForm(t, u+"/projeto/chaves"+back, url.Values{"csrf": {csrf}, "projeto": {shopID}, "tirar": {"k1"}}); code != http.StatusOK || !slices.Equal(reg.Projects[0].Keys, []string{"k2"}) {
 		t.Errorf("tirar chave = %d, %v", code, reg.Projects[0].Keys)
 	}
-	// Anexar arquivos: only the checked ones go.
+	// Anexar: only the checked ones go.
 	page, _ = do(t, http.MethodGet, u+"/projetos"+back+"&anexar=arquivos", http.StatusOK)
 	keyShot("anexar-arquivos", page)
-	if !strings.Contains(page, "Anexar arquivos a Loja") || strings.Count(page, `type="checkbox" name="arquivo"`) != 3 {
+	if !strings.Contains(page, "Anexar variáveis a Loja") || strings.Count(page, `type="checkbox" name="arquivo"`) != 3 {
 		t.Fatal("a janela não lista os arquivos sem projeto")
 	}
 	code, page := postForm(t, u+"/organizar/ligar"+back, url.Values{"csrf": {csrf}, "fixo": {"1"}, "projeto": {shopID}, "arquivo": {"a-organizar/dev.env.enc"}, "tag:a-organizar/dev.env.enc": {"dev"}, "tag:a-organizar/prd.env.enc": {"dev"}})

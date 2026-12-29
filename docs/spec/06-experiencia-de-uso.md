@@ -3374,7 +3374,7 @@ Testes T417 a T419 (doc 03).
 ### 65.1 Telas
 
 1. **Abas na página do projeto**, na mesma ordem das de Segredos e com a quantidade: **Variáveis**, **Arquivos seguros** e **Chaves SSH**. **Usar no terminal** fica em Variáveis. O nome, **Mais ações** e os avisos do projeto ficam acima das abas.
-2. **Aplicações que abrem e fecham**, em Variáveis. A linha recolhida mostra a aplicação, os ambientes, a quantidade de arquivos e os avisos. **Abrir todas** e **Recolher todas** ficam ao lado da busca.
+2. **Aplicações que abrem e fecham**, em Variáveis. A linha recolhida mostra a aplicação, os ambientes e os avisos. **Abrir todas** e **Recolher todas** ficam ao lado da busca.
 3. **Buscar no projeto**, por aplicação, ambiente, nome do arquivo ou nome da variável. Abre só as aplicações com resultado.
 
 ### 65.2 Regras
@@ -3401,4 +3401,13 @@ Nada muda no cofre, nos comandos nem na segurança: a busca usa só nomes, que j
 - Mudar a aplicação de um arquivo volta com a aplicação nova aberta. Anexar vários arquivos de uma vez volta com todas recolhidas.
 - Os arquivos sem pasta neste computador que não são de um projeto continuam numa lista só, agora com a busca.
 
-Testes T420 a T423 (doc 03).
+Testes T420 a T424 (doc 03).
+
+### 65.5 Botões de uma palavra (29/12/2026)
+
+Pedido do autor: "arquivo", nos botões da página do projeto, confundia, porque a pessoa está em **Variáveis** e a aba do lado se chama **Arquivos seguros**.
+
+- **174.** Os botões do topo têm uma palavra só, porque a aba já diz do que se trata: **Novo** (**Nova**, em Chaves SSH), **Anexar** e **Enviar**, em Segredos e na página do projeto. O nome inteiro aparece ao parar o mouse em cima, e o leitor de tela o lê: "Novo ambiente", "Anexar variáveis", "Enviar arquivos .env". Com a lista vazia, o botão do meio da tela continua com o nome inteiro.
+- **Criar arquivo** (§60) passa a ser **Novo ambiente** no título da janela e do editor, e o botão que grava é **Criar**.
+- A linha da aplicação não conta mais os arquivos, porque já mostra os ambientes; sem ambiente, diz quantos são. O topo do projeto mostra só as aplicações, e a aba, a quantidade.
+- "Arquivo" fica onde há um de verdade: enviar, renomear e baixar.

@@ -509,6 +509,7 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T421 | Com mais de 6 arquivos as aplicações começam recolhidas, com ambientes e avisos na linha; com menos, abertas | implementado (29/12/2026) |
 | T422 | Buscar no projeto acha por nomes, abre só o que bate e não mostra valor | implementado (29/12/2026) |
 | T423 | Depois de uma ação ou aprovação, a página volta na mesma aba e com a aplicação do arquivo aberta | implementado (29/12/2026) |
+| T424 | Os botões de uma palavra (Novo, Nova, Anexar, Enviar) têm o nome inteiro na dica e para o leitor de tela | implementado (29/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

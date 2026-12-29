@@ -66,7 +66,7 @@ func TestT389ProjectWithApplications(t *testing.T) {
 	page, _ := do(t, http.MethodGet, u+"/projetos?projeto="+appsID, http.StatusOK)
 	keyShot("projeto-aplicacoes", page)
 	at := 0
-	for _, want := range []string{"2 aplicações · 3 arquivos de variáveis", "Na pasta de cada aplicação.", "run shop/api:dev -- npm start", `<h3 class="apl">api</h3>`, paths["api"], `<h3 class="apl">site</h3>`, paths["site"]} {
+	for _, want := range []string{"2 aplicações</", "Na pasta de cada aplicação.", "run shop/api:dev -- npm start", `<h3 class="apl">api</h3>`, paths["api"], `<h3 class="apl">site</h3>`, paths["site"]} {
 		i := strings.Index(page[at:], want)
 		if i < 0 {
 			t.Fatalf("a página não tem %q nesta ordem", want)

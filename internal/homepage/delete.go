@@ -88,7 +88,7 @@ func (s *Server) deleteAction(w http.ResponseWriter, r *http.Request, base strin
 	if len(list) > 1 {
 		what, name = fmt.Sprintf("os %d arquivos saem", len(list)), fmt.Sprintf("excluir %d arquivos", len(list))
 	}
-	later := "A aprovação abriu numa nova janela. Depois de aprovar, " + what + ". Para reimportar, use Segredos → Variáveis → Enviar arquivos."
+	later := "A aprovação abriu numa nova janela. Depois de aprovar, " + what + ". Para reimportar, use Segredos → Variáveis → Enviar."
 	return s.lend(r.Context(), w, base, projectsPage(r), later, opKind{what: name}, func(win *Window) (string, error) {
 		return s.Delete(win, list)
 	})

@@ -127,14 +127,14 @@ func TestT312EveryActionInReach(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	for _, want := range []string{">Novo projeto</a>", "Não lembra onde está?", ">Enviar arquivos</a>", ">Escolher as pastas de vários projetos</a>", ">Baixar uma cópia de vários projetos</a>", ">Excluir vários arquivos</a>",
+	for _, want := range []string{` title="Novo projeto" aria-label="Novo projeto">Novo</a>`, "Não lembra onde está?", ">Enviar arquivos</a>", ">Escolher as pastas de vários projetos</a>", ">Baixar uma cópia de vários projetos</a>", ">Excluir vários arquivos</a>",
 		"1 arquivo sem projeto"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("a lista não tem %q", want)
 		}
 	}
 	files, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
-	for _, want := range []string{">Proteger uma pasta</a>", ">Enviar arquivos</a>", ">Anexar a um projeto</a>", ">Baixar uma cópia</a>", ">Excluir o arquivo</a>"} {
+	for _, want := range []string{">Proteger uma pasta</a>", ` title="Enviar arquivos .env" aria-label="Enviar arquivos .env">Enviar</a>`, ">Anexar a um projeto</a>", ">Baixar uma cópia</a>", ">Excluir o arquivo</a>"} {
 		if !strings.Contains(files, want) {
 			t.Errorf("a aba Variáveis não tem %q", want)
 		}
@@ -142,7 +142,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 	const id = "0123456789abcdef"
 	proj := openProject(t, u, list, "Aplicativo")
 	for text, q := range map[string]string{
-		"Anexar arquivos":               "anexar=arquivos#anexar",
+		"Anexar":                        "anexar=arquivos#anexar",
 		"Renomear o projeto":            "renomear=" + id + "#renomear",
 		"Baixar uma cópia dos segredos": "exportar_projeto=" + id + "#exportar",
 		"Juntar com outro projeto":      "juntar=" + id + "#juntar",
@@ -153,7 +153,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 		"Baixar uma cópia":              "#exportar",
 		"Excluir este ambiente":         "#excluir-um",
 	} {
-		m := regexp.MustCompile(`href="[^"]*/projetos\?projeto=` + id + `&amp;([^"]*)">` + text + `</a>`).FindStringSubmatch(proj)
+		m := regexp.MustCompile(`href="[^"]*/projetos\?projeto=` + id + `&amp;([^"]*)"(?: title="[^"]*" aria-label="[^"]*")?>` + text + `</a>`).FindStringSubmatch(proj)
 		if m == nil || !strings.Contains(m[1], q) {
 			t.Errorf("%s: %v, quero %s", text, m, q)
 			continue

@@ -204,7 +204,7 @@ func (a *App) pickProject(ref, app, env, cmd string) (encTarget, bool, error) {
 		return bin + " " + cmd + " " + slug + ":" + tag
 	}
 	if len(files) == 0 {
-		return fail("o projeto %s ainda não tem arquivos; anexe no EnvGuard: Segredos → Projetos → Abrir → Anexar arquivos", p.Name)
+		return fail("o projeto %s ainda não tem variáveis; no EnvGuard, abra o projeto e use Novo ou Anexar", p.Name)
 	}
 	done := func(f protectedFile, byDefault bool) (encTarget, bool, error) {
 		f.Target.ByName = p

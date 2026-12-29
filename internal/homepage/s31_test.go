@@ -126,11 +126,11 @@ func TestForgottenEnvInProjectFolder(t *testing.T) {
 	}
 	// Proteger takes only the .env: .env.local still goes by Adicionar
 	// ambiente.
-	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Enviar arquivos no projeto.") {
+	if !strings.Contains(home, "(.env, .env.local). Para .env.local, use Anexar → Enviar outros arquivos no projeto.") {
 		t.Errorf("com .env e .env.local, falta a dica do .env.local: %s", between(home, ".env sem", "</a>"))
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?filtro=aviso", http.StatusOK)
-	if !strings.Contains(listLine(t, page, "Aplicativo"), ">Proteger</a>") || !strings.Contains(between(openProject(t, u, page, "Aplicativo"), "<b>Há um .env sem proteção nesta pasta.</b>", "</div>"), "Para .env.local, use Enviar arquivos.") {
+	if !strings.Contains(listLine(t, page, "Aplicativo"), ">Proteger</a>") || !strings.Contains(between(openProject(t, u, page, "Aplicativo"), "<b>Há um .env sem proteção nesta pasta.</b>", "</div>"), "Para .env.local, use Anexar → Enviar outros arquivos.") {
 		t.Errorf("o projeto com .env e .env.local não diz como proteger o .env.local: %s", listLine(t, page, "Aplicativo"))
 	}
 }
@@ -183,8 +183,8 @@ func TestAddFileToProject(t *testing.T) {
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	page = openProject(t, u, page, "loja-api")
-	if !strings.Contains(page, `projetos?projeto=aaaa1111aaaa1111&amp;anexar=arquivos#anexar">Anexar arquivos</a>`) {
-		t.Fatal("o projeto não tem Anexar arquivos")
+	if !strings.Contains(page, `projetos?projeto=aaaa1111aaaa1111&amp;anexar=arquivos#anexar" title="Anexar variáveis" aria-label="Anexar variáveis">Anexar</a>`) {
+		t.Fatal("o projeto não tem Anexar")
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]
 	page, _ = do(t, http.MethodGet, u+"/projetos?enviar_para=aaaa1111aaaa1111", http.StatusOK)

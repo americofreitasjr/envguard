@@ -27,7 +27,7 @@ func TestT374NewFile(t *testing.T) {
 	}
 	e := start()
 	_, page, _ := e.do(http.MethodGet, "", nil)
-	for _, want := range []string{"<h1>Criar arquivo</h1>", `id="save" disabled>Criar arquivo<`, `id="rows" data-novo>`, `value="DB_URL"`, `value="TOKEN"`} {
+	for _, want := range []string{"<h1>Novo ambiente</h1>", `id="save" disabled>Criar<`, `id="rows" data-novo>`, `value="DB_URL"`, `value="TOKEN"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("falta %s", want)
 		}

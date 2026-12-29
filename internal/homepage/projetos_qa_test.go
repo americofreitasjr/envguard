@@ -150,7 +150,7 @@ func TestProjectsFilterHidesEmpty(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(page, `<div class="name">Vazio</div>`) || !strings.Contains(openProject(t, u, page, "Vazio"), "Nenhum arquivo neste projeto") {
+	if !strings.Contains(page, `<div class="name">Vazio</div>`) || !strings.Contains(openProject(t, u, page, "Vazio"), "Nada aqui ainda.") {
 		t.Error("projeto vazio sem a frase de vazio")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?q=xyz", http.StatusOK)

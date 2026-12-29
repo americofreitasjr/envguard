@@ -109,8 +109,20 @@ type appGroup struct {
 	Open      bool
 }
 
-// Count says how many files the application has.
-func (g appGroup) Count() string { return plural(len(g.Rows), "arquivo", "arquivos") }
+// Untagged is how many files have no environment, 0 for a single one: the
+// line of the application then says only "sem ambiente".
+func (g appGroup) Untagged() int {
+	n := 0
+	for _, rw := range g.Rows {
+		if rw.R.Tag == "" && !rw.R.Missing {
+			n++
+		}
+	}
+	if n == 1 {
+		return 0
+	}
+	return n
+}
 
 // fillParts fills the tabs and the applications of the project shown.
 func (d *pageData) fillParts() {
@@ -193,7 +205,7 @@ func (d *pageData) fillParts() {
 		d.AppGroups[i].Open = !d.Folds || v.All || d.AppGroups[i].Key == v.Open
 	}
 	if find != "" {
-		d.FoundText = fmt.Sprintf("%d de %s.", found, plural(len(d.Proj.Rows), "arquivo", "arquivos"))
+		d.FoundText = plural(found, "resultado", "resultados") + "."
 	}
 }
 

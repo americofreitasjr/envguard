@@ -106,7 +106,7 @@ func TestT400SafeTab(t *testing.T) {
 	keyShot("seguros", page)
 	tabs := page[strings.Index(page, `aria-label="Segredos"`):]
 	at := 0
-	for _, w := range []string{">Projetos<", ">Variáveis<", ">Arquivos seguros<", "Certificados, chaves de serviço", ">Enviar arquivo seguro<", "certificado-a1.pfx", "4,2 KB · enviado em 28/12", ">Loja<", ">Painel Web<", ">Baixar<", ">Renomear<", ">Anexar a projetos<", ">Substituir<", ">Excluir<"} {
+	for _, w := range []string{">Projetos<", ">Variáveis<", ">Arquivos seguros<", "Certificados, chaves de serviço", `title="Enviar arquivo seguro" aria-label="Enviar arquivo seguro">Enviar<`, "certificado-a1.pfx", "4,2 KB · enviado em 28/12", ">Loja<", ">Painel Web<", ">Baixar<", ">Renomear<", ">Anexar a projetos<", ">Substituir<", ">Excluir<"} {
 		i := strings.Index(tabs[at:], w)
 		if i < 0 {
 			t.Fatalf("falta %s, nesta ordem", w)

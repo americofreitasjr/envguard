@@ -146,13 +146,7 @@ func (g group) Sub() string {
 		}
 		return g.Dir
 	}
-	n := 0
-	for _, rw := range g.Rows {
-		if !rw.Missing {
-			n++
-		}
-	}
-	return plural(len(g.Project.Apps()), "aplicação", "aplicações") + " · " + plural(n, "arquivo de variáveis", "arquivos de variáveis")
+	return plural(len(g.Project.Apps()), "aplicação", "aplicações")
 }
 
 // groupApps puts the files of each application together, the ones without an

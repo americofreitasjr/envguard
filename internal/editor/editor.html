@@ -70,7 +70,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 <button type="submit" class="padrao" disabled tabindex="-1" aria-hidden="true"></button>
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z" fill="#0F766E"/><path d="M22 32l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-<div><h1>{{if .New}}Criar arquivo{{else}}Editar variáveis{{end}}</h1><div class="sub">{{if .Project}}{{.Project}} · {{end}}{{.FileLabel}} · <span id="count">{{.Count}} {{if eq .Count 1}}variável{{else}}variáveis{{end}}</span></div></div>
+<div><h1>{{if .New}}Novo ambiente{{else}}Editar variáveis{{end}}</h1><div class="sub">{{if .Project}}{{.Project}} · {{end}}{{.FileLabel}} · <span id="count">{{.Count}} {{if eq .Count 1}}variável{{else}}variáveis{{end}}</span></div></div>
 </div>
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if .Info}}<div class="ok-msg">{{.Info}}</div>{{end}}
@@ -105,7 +105,7 @@ noscript div { margin:16px 28px; color:var(--bad); }
 <div class="foot">
 <span class="status" id="status">Nenhuma alteração</span>
 <button type="submit" class="btn" id="cancel" formaction="{{.Base}}/cancel" formnovalidate>Cancelar</button>
-<button type="submit" class="btn primary" id="save" disabled>{{if .New}}Criar arquivo{{else}}Salvar{{end}}</button>
+<button type="submit" class="btn primary" id="save" disabled>{{if .New}}Criar{{else}}Salvar{{end}}</button>
 </div>
 </form>
 {{if .CanExport}}<form class="export" id="exportar" method="post" action="{{.Base}}/exportar"><input type="hidden" name="csrf" value="{{.Csrf}}"><span>Baixar os valores salvos deste arquivo (aprovação separada; cifrado com senha ou texto puro)</span><button type="submit" class="btn">Baixar…</button></form>{{end}}

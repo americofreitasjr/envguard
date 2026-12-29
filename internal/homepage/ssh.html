@@ -26,7 +26,7 @@
 {{define "ssh-pagina"}}
 <h1>Segredos</h1>
 <p class="sub">Chaves para entrar em outros computadores. A chave privada fica cifrada no cofre e nunca aparece aqui: cada conexão pede a sua aprovação.</p>
-<div class="pagehead"><div class="grow">{{template "segredos-abas" .}}</div>{{if .SSH}}{{if .SSH.Keys}}{{if .SSH.Local}}<a class="btn" href="{{.Base}}/ssh?trazer">Trazer uma que já uso</a>{{end}}<a class="btn primary" href="{{.Base}}/ssh?nova">Criar uma chave</a>{{end}}{{end}}</div>
+<div class="pagehead"><div class="grow">{{template "segredos-abas" .}}</div>{{if .SSH}}{{if .SSH.Keys}}{{if .SSH.Local}}<a class="btn" href="{{.Base}}/ssh?trazer">Trazer uma que já uso</a>{{end}}<a class="btn primary" href="{{.Base}}/ssh?nova" title="Nova chave SSH" aria-label="Nova chave SSH">Nova</a>{{end}}{{end}}</div>
 {{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
 {{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
 {{if not .SSH}}<div class="card"><p>Configure este computador antes de guardar chaves.</p></div>

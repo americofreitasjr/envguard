@@ -16,7 +16,7 @@ import (
 
 // ErrNoEnv: Proteger uma pasta found nothing to protect. The modal then
 // offers to start from nothing.
-var ErrNoEnv = errors.New("não há .env nem .env.example nesta pasta. Para começar do zero, crie o projeto no EnvGuard e, nele, use Criar arquivo")
+var ErrNoEnv = errors.New("não há .env nem .env.example nesta pasta. Para começar do zero, crie o projeto no EnvGuard e, nele, use Novo, na aba Variáveis")
 
 // NewFile is a file that Criar arquivo made; only names.
 type NewFile struct {

@@ -116,8 +116,8 @@ func TestT421AppsFold(t *testing.T) {
 		t.Errorf("aplicações %q, abertas %q", all, open)
 	}
 	for _, m := range appRe.FindAllStringSubmatch(page, -1) {
-		if m[2] == "worker" && (!strings.Contains(m[3], "valor sem cifra") || !strings.Contains(m[3], ">stg<") || !strings.Contains(m[3], "4 arquivos")) {
-			t.Errorf("a linha recolhida esconde o aviso, os ambientes ou a quantidade: %s", m[3])
+		if m[2] == "worker" && (!strings.Contains(m[3], "valor sem cifra") || !strings.Contains(m[3], ">stg<")) {
+			t.Errorf("a linha recolhida esconde o aviso ou os ambientes: %s", m[3])
 		}
 		if m[2] == "api" && strings.Contains(m[3], "valor sem cifra") {
 			t.Error("o aviso está na aplicação errada")
@@ -148,7 +148,7 @@ func TestT422SearchInProject(t *testing.T) {
 		if all, open := openApps(page); all != want || open != want {
 			t.Errorf("busca %q: %q, abertas %q; quero %q", q, all, open, want)
 		}
-		if (want == "") != strings.Contains(page, "Nenhum arquivo com essa busca.") {
+		if (want == "") != strings.Contains(page, "Nada encontrado com essa busca.") {
 			t.Errorf("busca %q sem dizer o resultado", q)
 		}
 		if strings.Contains(page, "valor-ficticio-aberto") {
@@ -156,8 +156,8 @@ func TestT422SearchInProject(t *testing.T) {
 		}
 	}
 	page, _ := do(t, http.MethodGet, u+shopPage+"&busca=canario_aberto", http.StatusOK)
-	if !strings.Contains(page, "<summary>CANARIO_ABERTO</summary>") || !strings.Contains(page, "1 de 8 arquivos.") {
-		t.Error("a busca não diz a variável que achou, ou quantos arquivos")
+	if !strings.Contains(page, "<summary>CANARIO_ABERTO</summary>") || !strings.Contains(page, "1 resultado.") {
+		t.Error("a busca não diz a variável que achou, ou quantos resultados")
 	}
 	// The search has its own form: the one of the files posts to /editar.
 	if !regexp.MustCompile(`</form>\s*<form id="busca-projeto" method="get"`).MatchString(page) {
@@ -208,5 +208,32 @@ func TestT423BackToTheSamePlace(t *testing.T) {
 	r, _ := http.NewRequest(http.MethodPost, "http://x/exportar?aberta=api&parte=chaves&busca=dev&todas=1&projeto="+appsID, nil)
 	if got := projectsPage(r); got != "/projetos?aberta=api&busca=dev&parte=chaves&projeto="+appsID+"&todas=1" {
 		t.Errorf("volta da aprovação: %s", got)
+	}
+}
+
+// T424 (doc 06 §65.5): a button with a single word says the whole action when
+// the mouse is over it and to who does not see the screen.
+func TestT424ShortButtonsHaveTips(t *testing.T) {
+	short := regexp.MustCompile(`<(?:a|button)\b([^>]*)>(Novo|Nova|Anexar|Enviar)</(?:a|button)>`)
+	tip := regexp.MustCompile(` title="([^"]+)" aria-label="([^"]+)"`)
+	seen := 0
+	for _, name := range []string{"homepage.html", "safe.html", "ssh.html"} {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range short.FindAllStringSubmatch(string(b), -1) {
+			if strings.Contains(m[1], `type="submit"`) {
+				continue // inside a modal, whose title says it
+			}
+			seen++
+			w := tip.FindStringSubmatch(m[1])
+			if w == nil || w[1] != w[2] || !strings.HasPrefix(w[1], m[2]+" ") {
+				t.Errorf("%s: %s sem a dica: %s", name, m[2], m[1])
+			}
+		}
+	}
+	if seen < 9 {
+		t.Errorf("só %d botões curtos", seen)
 	}
 }

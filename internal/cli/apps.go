@@ -107,7 +107,7 @@ func (a *App) filesOnly(dir string) error {
 	for _, f := range a.placed(a.regFind(lk.Folder)) {
 		names = append(names, appEnv(f.App, f.Tag))
 	}
-	return fmt.Errorf("esta pasta é de %s, no projeto %s. Para guardar este .env, use Enviar arquivos no projeto, ou copie os valores em Editar valores", joinAnd(names), lk.Project.Name)
+	return fmt.Errorf("esta pasta é de %s, no projeto %s. Para guardar este .env, use Anexar → Enviar outros arquivos no projeto, ou copie os valores em Editar valores", joinAnd(names), lk.Project.Name)
 }
 
 // nameCommands are the commands that tell files apart, by the project's name.

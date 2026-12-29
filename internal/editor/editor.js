@@ -137,7 +137,7 @@
       statusEl.classList.remove("dirty");
       statusEl.textContent = blank ? blank + (blank > 1 ? " variáveis" : " variável") + " ainda sem valor" : "Nada foi gravado ainda";
     }
-    save.textContent = novo ? "Criar arquivo" : total > 0 ? "Salvar " + total + (total > 1 ? " alterações" : " alteração") : "Salvar";
+    save.textContent = novo ? "Criar" : total > 0 ? "Salvar " + total + (total > 1 ? " alterações" : " alteração") : "Salvar";
   }
 
   function toggleEye(btn) {

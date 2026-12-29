@@ -92,7 +92,7 @@ func (f forgotten) item(base string) checkItem {
 		// Proteger takes only the .env: the other names go by Adicionar
 		// arquivo…
 		if o := f.Other(); o != "" {
-			it.Text += " Para " + o + ", use Enviar arquivos no projeto."
+			it.Text += " Para " + o + ", use Anexar → Enviar outros arquivos no projeto."
 		}
 		it.Link, it.Label = base+"/projetos?proteger="+url.QueryEscape(f.EnvDir)+"#proteger", "Proteger"
 		return it

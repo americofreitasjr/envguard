@@ -72,10 +72,10 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-03 | Proteger uma pasta que tem `.env` | Segredos → Variáveis → Mais ações → Proteger uma pasta | não |
 | UC-04 | Proteger uma pasta só com `.env.example` | Segredos → Variáveis → Mais ações → Proteger uma pasta | não |
 | UC-05 | Proteger pelo terminal | `envguard init` | não |
-| UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Segredos → Variáveis → Enviar arquivos | não |
-| UC-54 | Criar um arquivo de segredos do zero | página do projeto, ou Segredos → Variáveis → Criar arquivo | não |
-| UC-07 | Anexar arquivos a um projeto | Segredos → Variáveis, ou a página do projeto | não |
-| UC-52 | Criar um projeto | Segredos → Projetos → Novo projeto | não |
+| UC-06 | Enviar um ou vários `.env` (ou uma cópia baixada) pelo navegador | Segredos → Variáveis → Enviar | não |
+| UC-54 | Começar um ambiente do zero | página do projeto, ou Segredos → Variáveis → Novo | não |
+| UC-07 | Anexar variáveis a um projeto | Segredos → Variáveis, ou a página do projeto | não |
+| UC-52 | Criar um projeto | Segredos → Projetos → Novo | não |
 | UC-53 | Anexar chaves SSH a um projeto | página do projeto | não |
 | UC-08 | Mudar a aplicação, o ambiente ou a pasta de um arquivo | Projeto → ⋯ | não |
 | UC-38 | Renomear um arquivo | Projetos | não |
@@ -251,7 +251,7 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ![Começar do .env.example](img/15-proteger-example.png)
 
-**Pasta sem `.env` nem modelo.** O modal oferece **Começar do zero**: abre o projeto daquela pasta ou **Novo projeto**, já com a pasta. Lá, use **Criar arquivo** (UC-54).
+**Pasta sem `.env` nem modelo.** O modal oferece **Começar do zero**: abre o projeto daquela pasta ou **Novo projeto**, já com a pasta. Lá, use **Novo** (UC-54).
 
 ![Pasta sem .env](img/253-pasta-sem-env.png)
 
@@ -261,9 +261,9 @@ O `.gitignore` do projeto passa a ignorar `.env` e `.env.*`, mas mantém os arqu
 
 ## 4. Enviar arquivos .env pelo navegador
 
-**UC-06 · Enviar um ou vários `.env`.** Em **Segredos → Variáveis → Enviar arquivos**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação. Você não precisa ter um projeto.
+**UC-06 · Enviar um ou vários `.env`.** Em **Segredos → Variáveis → Enviar**, arraste ou escolha até 20 arquivos de até 256 KB. Ao continuar, cada arquivo é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Nada é gravado em texto puro e nada pede aprovação. Você não precisa ter um projeto.
 
-Na página de um projeto, **Anexar arquivos → Enviar outros arquivos** abre o mesmo envio, e os arquivos já vão para ele.
+Na página de um projeto, **Anexar → Enviar outros arquivos** abre o mesmo envio, e os arquivos já vão para ele.
 
 **Cópia baixada do EnvGuard.** O envio também aceita o `.age` de uma cópia cifrada com senha ([seção 8](#8-baixar-uma-cópia)), de um arquivo ou de vários. Preencha antes o campo **Senha, se for uma cópia baixada do EnvGuard** (opcional) e depois escolha o arquivo. Ele é aberto com a senha só na memória, e cada `.env` dentro dele segue o caminho de sempre. Num zip com vários arquivos, a pasta de cada um vem como sugestão de projeto. Uma senha errada responde "Senha errada, ou o arquivo não é uma cópia baixada do EnvGuard." Uma cópia em texto puro de vários arquivos não é aceita: "Este é um zip em texto puro; descompacte e envie os arquivos."
 
@@ -287,7 +287,9 @@ Um arquivo sem projeto com o mesmo nome de outro que já está lá ganha um núm
 
 **Segredos** tem quatro abas: **Projetos**, **Variáveis** (UC-07), **Arquivos seguros** ([seção 23](#23-arquivos-seguros)) e **Chaves SSH** ([seção 20](#20-chaves-ssh)). Um projeto junta os arquivos e as chaves que ele usa.
 
-**UC-52 · Criar um projeto.** **Novo projeto** pede só o nome, que não pode ser igual ao de outro projeto. A aplicação e a pasta são de cada arquivo (UC-08).
+**Os botões do topo** têm uma palavra só, porque a aba já diz do que se trata: **Novo** (ou **Nova**, em Chaves SSH), **Anexar** e **Enviar**. Pare o mouse em cima para ver o nome inteiro, como "Novo ambiente".
+
+**UC-52 · Criar um projeto.** Em **Projetos**, **Novo** pede só o nome, que não pode ser igual ao de outro projeto. A aplicação e a pasta são de cada arquivo (UC-08).
 
 ![Novo projeto](img/238-novo-projeto.png)
 
@@ -309,16 +311,16 @@ Um arquivo sem projeto com o mesmo nome de outro que já está lá ganha um núm
 **A página do projeto.** **Abrir** leva a ela. Três abas, cada uma com a quantidade, separam o que o projeto tem: **Variáveis**, **Arquivos seguros** e **Chaves SSH**. Em **Variáveis**:
 
 - **Usar no terminal:** o comando pronto, com **Copiar**. Rode na pasta do projeto, ou na de cada aplicação, e troque `npm start` pelo seu comando. O segundo comando, com o nome do projeto, funciona em qualquer pasta. Sem pasta neste computador, só ele aparece.
-- **Variáveis:** um arquivo para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso, a pasta dele neste computador e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar arquivos** traz os que estão sem projeto, ou envia outros. **Criar arquivo** começa um do zero (UC-54). Com aplicações, os arquivos aparecem agrupados por elas; clique na linha de uma para abrir ou fechar.
+- **Variáveis:** uma linha para cada ambiente, com quantas variáveis tem, o nome do arquivo, o último uso, a pasta dele neste computador e **Editar valores** ([seção 7](#7-editar-os-valores)). **Anexar** traz as que estão sem projeto, ou envia outras. **Novo** começa um ambiente do zero (UC-54). Com aplicações, os arquivos aparecem agrupados por elas; clique na linha de uma para abrir ou fechar.
 
 Nas outras abas:
 
 - **Arquivos seguros:** os certificados e outros arquivos deste projeto. **Tirar** só organiza ([seção 23](#23-arquivos-seguros)).
-- **Chaves SSH:** as chaves deste projeto. **Ver a chave** abre a aba dela; **Anexar chaves** e **Tirar** só organizam (UC-53).
+- **Chaves SSH:** as chaves deste projeto. **Ver a chave** abre a aba dela; **Anexar** e **Tirar** só organizam (UC-53).
 
 ![A página de um projeto](img/240-projeto.png)
 
-**Projeto com mais de 6 arquivos.** As aplicações começam fechadas. A linha mostra os ambientes, quantos arquivos ela tem e qualquer aviso. **Abrir todas** e **Recolher todas** valem para a lista inteira. **Buscar** acha por aplicação, ambiente, arquivo ou nome de variável, e nunca por valor:
+**Projeto com mais de 6 arquivos.** As aplicações começam fechadas. A linha mostra os ambientes e qualquer aviso. **Abrir todas** e **Recolher todas** valem para a lista inteira. **Buscar** acha por aplicação, ambiente, arquivo ou nome de variável, e nunca por valor:
 
 ![Buscar no projeto](img/265-projeto-busca.png)
 
@@ -326,7 +328,7 @@ Depois de editar, renomear ou mudar um arquivo, você volta para a mesma aba, co
 
 ![A aba Arquivos seguros do projeto](img/266-projeto-seguros.png)
 
-As telas de janelas abertas sobre a página do projeto, mais abaixo, ainda mostram ao fundo a página sem as abas.
+As telas de janelas abertas sobre a página do projeto, mais abaixo, mostram, em parte, a página antiga ao fundo: sem as abas e com os nomes anteriores dos botões.
 
 O **⋯** de cada ambiente tem **Copiar o comando deste ambiente**, **Usar como ambiente padrão** (UC-32), **Aplicação, ambiente e pasta** (UC-08), **Renomear o arquivo** (UC-38), **Baixar uma cópia**, **Tirar deste projeto** e **Excluir este ambiente**. Tirar não exclui: o arquivo volta para a aba **Variáveis**, sem projeto. Um arquivo antigo que ainda está na pasta do projeto tem também **Mover para o cofre**.
 
@@ -377,9 +379,9 @@ A aprovação mostra **Herda de**. No primeiro uso depois de uma mudança na her
 
 Se o arquivo de origem for excluído, alterado de um jeito que não abre, ou se este computador não tiver acesso a ele, o comando para e diz qual é, em vez de rodar sem as variáveis. A página do projeto mostra o mesmo aviso. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira herança: atualize-os antes.
 
-**UC-54 · Criar um arquivo de segredos do zero.** Na página do projeto, **Criar arquivo**: diga o **ambiente** (`dev`, `hml`, `prd`…) e, se quiser, a **aplicação** e a **pasta** (UC-08). Se o projeto já tem outros arquivos, escolha com o que começar: os **mesmos nomes** de um deles ou **em branco**. Vêm só os nomes; os valores ficam para você preencher.
+**UC-54 · Começar um ambiente do zero.** Na página do projeto, **Novo**: diga o **ambiente** (`dev`, `hml`, `prd`…) e, se quiser, a **aplicação** e a **pasta** (UC-08). Se o projeto já tem outros arquivos, escolha com o que começar: os **mesmos nomes** de um deles ou **em branco**. Vêm só os nomes; os valores ficam para você preencher.
 
-![Criar arquivo](img/248-criar-arquivo.png)
+![Novo ambiente](img/248-criar-arquivo.png)
 
 Uma aplicação e um ambiente que o projeto já tem são recusados embaixo do campo.
 
@@ -389,15 +391,15 @@ Uma aplicação e um ambiente que o projeto já tem são recusados embaixo do ca
 
 ![Editor com os nomes de outro ambiente](img/250-criar-editor-nomes.png)
 
-![Editor de um arquivo novo](img/251-criar-editor.png)
+![Editor de um ambiente novo](img/251-criar-editor.png)
 
-**Criar arquivo** cifra e guarda no cofre. Antes disso, nada é gravado: **Cancelar**, fechar a janela ou deixar passar os 10 minutos não deixa arquivo nenhum. Os valores nunca passam por um arquivo em texto puro. Editar depois pede aprovação, como qualquer arquivo.
+**Criar** cifra e guarda no cofre. Antes disso, nada é gravado: **Cancelar**, fechar a janela ou deixar passar os 10 minutos não deixa arquivo nenhum. Os valores nunca passam por um arquivo em texto puro. Editar depois pede aprovação, como qualquer arquivo.
 
 ![Arquivo criado](img/252-criar-feito.png)
 
-Pela aba **Variáveis**, **Criar arquivo** faz o mesmo sem um projeto. No fim, o EnvGuard pergunta de qual projeto ele é; **Cancelar** deixa para depois.
+Pela aba **Variáveis**, **Novo** faz o mesmo sem um projeto. No fim, o EnvGuard pergunta de qual projeto ele é; **Cancelar** deixa para depois.
 
-**UC-07 · Anexar arquivos a um projeto.** A aba **Variáveis** lista todos os arquivos de variáveis do cofre, com o nome do projeto ou "sem projeto". Os sem projeto têm **Editar valores**, com a aprovação de sempre. Marque um ou vários dos sem projeto e clique em **Anexar a um projeto**.
+**UC-07 · Anexar variáveis a um projeto.** A aba **Variáveis** lista todos os arquivos de variáveis do cofre, com o nome do projeto ou "sem projeto". Os sem projeto têm **Editar valores**, com a aprovação de sempre. Marque um ou vários dos sem projeto e clique em **Anexar a um projeto**.
 
 ![A aba Variáveis](img/241-arquivos.png)
 
@@ -409,7 +411,7 @@ Escolha o projeto uma vez, para todos, ou **Projeto novo**, só com o nome. Conf
 
 Um arquivo fica num projeto só. Para mudar de projeto, use **Tirar deste projeto** e anexe ao outro.
 
-**UC-53 · Anexar chaves SSH a um projeto.** Na página do projeto, na aba **Chaves SSH**, **Anexar chaves**: marque quantas quiser. A mesma chave pode estar em vários projetos. Serve só para achar: não dá acesso a nada, e conectar continua pedindo a sua aprovação. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira chave anexada: atualize-os antes.
+**UC-53 · Anexar chaves SSH a um projeto.** Na página do projeto, na aba **Chaves SSH**, **Anexar**: marque quantas quiser. A mesma chave pode estar em vários projetos. Serve só para achar: não dá acesso a nada, e conectar continua pedindo a sua aprovação. Computadores com uma versão anterior do EnvGuard não leem os projetos do cofre depois da primeira chave anexada: atualize-os antes.
 
 ![Anexar chaves](img/246-anexar-chaves.png)
 
@@ -1112,7 +1114,7 @@ aviso: envguard log sai do terminal numa próxima versão; use o EnvGuard (envgu
 - **Sem tela ainda:** o código já usado, **Mais 10 minutos** no editor, o envio de um `.age` baixado, a página de **Fechar o EnvGuard**, a espera do acesso no WSL e a caixa de juntar um `.env` antigo. **Criar repositório privado no GitHub** foi fotografado, mas o `gh` real não foi testado.
 - **Instalador e PATH:** a pergunta do `install.sh` não foi testada num terminal real neste ambiente.
 
-- **Telas de 28/12/2026 (v0.7.0):** 90 imagens refeitas de uma vez. As que ficaram são de 22 a 28/12/2026 e já têm o menu e as palavras de hoje; algumas do celular e do editor não mudaram desde então. As de **Criar arquivo** (UC-54) e as da aba **Variáveis** foram feitas depois, no mesmo dia, assim como as de aplicações e de arquivos seguros.
+- **Telas de 28/12/2026 (v0.7.0):** 90 imagens refeitas de uma vez. As que ficaram são de 22 a 28/12/2026 e já têm o menu e as palavras de hoje; algumas do celular e do editor não mudaram desde então. As de **Novo ambiente** (UC-54) e as da aba **Variáveis** foram feitas depois, no mesmo dia, assim como as de aplicações e de arquivos seguros.
 
 ## 19. Achados do teste
 
@@ -1163,7 +1165,7 @@ Cada chave diz em quais projetos ela está (UC-53).
 
 ![Chaves SSH](img/247-ssh.png)
 
-**UC-40 · Criar uma chave.** **Criar uma chave**, dê um nome e confirme. Ela nasce cifrada no cofre e não vira arquivo.
+**UC-40 · Criar uma chave.** **Nova** (ou **Criar uma chave**, quando ainda não há nenhuma), dê um nome e confirme. Ela nasce cifrada no cofre e não vira arquivo.
 
 ![Criar uma chave](img/181-ssh-criar.png)
 
@@ -1269,7 +1271,7 @@ No fim, o EnvGuard lembra o que não fica nos projetos: tirar o acesso do comput
 
 ![A aba Arquivos seguros](img/255-seguros.png)
 
-**UC-55 · Guardar um arquivo seguro.** Em **Enviar arquivo seguro**, arraste ou escolha um ou vários. Marque os projetos que os usam, se quiser; dá para fazer isso depois. Não pede aprovação.
+**UC-55 · Guardar um arquivo seguro.** Em **Enviar** (ou **Enviar arquivo seguro**, quando ainda não há nenhum), arraste ou escolha um ou vários. Marque os projetos que os usam, se quiser; dá para fazer isso depois. Não pede aprovação.
 
 ![Enviar arquivo seguro](img/256-seguro-enviar.png)
 
@@ -1289,7 +1291,7 @@ As versões anteriores ficam no histórico do cofre. Por isso, trocar muitas vez
 
 ![O aviso depois de baixar](img/259-seguro-baixado.png)
 
-**Renomear** e **Anexar a projetos** ficam no ⋯ e não pedem aprovação. Um arquivo pode estar em vários projetos. Anexar só organiza e não dá acesso a ninguém. Na página do projeto, a aba **Arquivos seguros** tem **Anexar arquivos**, **Baixar** e **Tirar**.
+**Renomear** e **Anexar a projetos** ficam no ⋯ e não pedem aprovação. Um arquivo pode estar em vários projetos. Anexar só organiza e não dá acesso a ninguém. Na página do projeto, a aba **Arquivos seguros** tem **Anexar**, **Baixar** e **Tirar**.
 
 ![Anexar a projetos](img/260-seguro-projetos.png)
 
