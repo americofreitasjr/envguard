@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EnvGuard — saiba quando e como seus segredos são pedidos</title>
-<meta name="description" content="EnvGuard troca o .env em texto puro por um .env.enc cifrado e mostra no navegador cada pedido de segredos, seu ou do agente de IA. Aprovação num clique e auditoria de tudo.">
+<meta name="description" content="EnvGuard guarda o .env cifrado num cofre seu e mostra na tela cada pedido de segredos, seu ou do agente de IA. Você aprova, até pelo celular, e tudo fica registrado.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0F766E">
 <link rel="stylesheet" href="style.css">
@@ -16,7 +16,7 @@
 <div class="wrap">
 <img class="hero-logo" src="logo.svg" alt="">
 <h1>Saiba quando e como seus segredos são pedidos.</h1>
-<p class="lead">O EnvGuard troca o <code>.env</code> em texto puro por um <code>.env.enc</code> cifrado e mostra no navegador cada pedido de segredos, seu ou do agente de IA. Você aprova com um clique e tudo fica registrado. Um binário e três comandos.</p>
+<p class="lead">O EnvGuard tira o <code>.env</code> do disco, guarda cifrado num cofre seu e mostra na tela cada pedido de segredos, seu ou do agente de IA. Você aprova, até pelo celular, e tudo fica registrado.</p>
 <p class="ctas"><a class="btn" href="#video">▶ Ver em 80 s</a><a class="btn btn-sec" href="#instalar">Instalar</a></p>
 <p class="pill"><strong>Beta</strong> Guarde a chave de recuperação fora do computador e uma cópia dos segredos em outro lugar.</p>
 </div>
@@ -37,17 +37,17 @@
 <div class="card">
 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
 <h3>Sem texto puro</h3>
-<p>O <code>.env</code> vira <code>.env.enc</code>, com cada valor cifrado com age. Pode ir para o Git.</p>
+<p>Cada valor do <code>.env</code> é cifrado com age e vai para o cofre, fora do projeto. O cofre é um repositório git privado seu, igual em todos os seus computadores. Guarda também certificados, outros arquivos e chaves SSH.</p>
 </div>
 <div class="card">
 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
 <h3>Cada pedido à vista</h3>
-<p><code>envguard run</code> abre uma página com o comando, a pasta, o projeto e o estado do Git. Você aprova ou nega.</p>
+<p><code>envguard run</code> abre a janela do EnvGuard com o comando, a pasta, o projeto e o estado do Git. Você aprova ou nega. <code>envguard ssh</code> faz o mesmo antes de entrar num servidor.</p>
 </div>
 <div class="card">
 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
 <h3>Tudo registrado</h3>
-<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard</code> abre o app: projetos, cofre, auditoria e configuração, num só lugar.</p>
+<p>Cada pedido, aprovado ou negado, vai para a auditoria. <code>envguard</code> abre o app: projetos, segredos, cofre, auditoria e configuração, num só lugar.</p>
 </div>
 </div>
 </div>
@@ -56,7 +56,7 @@
 <section class="band alt" id="video">
 <div class="wrap">
 <p class="kicker">Veja em 80 segundos</p>
-<p class="sub">Instalar, configurar, cifrar e rodar com Node. Narrado e legendado em português.</p>
+<p class="sub">Instalar, configurar, cifrar e rodar com Node. Narrado e legendado em português. Gravado numa versão anterior: algumas telas mudaram.</p>
 <video class="demo" controls preload="metadata" playsinline poster="video/poster.jpg" src="video/envguard-passo-a-passo.mp4">
 <a href="video/envguard-passo-a-passo.mp4">Baixar o vídeo</a>
 </video>
@@ -68,11 +68,11 @@
 <p class="kicker">Três comandos</p>
 <h2>Simples de propósito.</h2>
 <ol class="steps">
-<li><pre><code>envguard</code></pre><p>Uma vez por computador, fora do agente: três passos no navegador. Escolha o app autenticador ou o login Google.</p></li>
+<li><pre><code>envguard</code></pre><p>Uma vez por computador, fora do agente: três passos na janela. Escolha aprovar pelo celular, com o app autenticador ou com o login Google.</p></li>
 <li><pre><code>envguard init</code></pre><p>Abre "Proteger uma pasta" no EnvGuard: cifra o <code>.env</code> no seu cofre, apaga o texto puro e ajusta o <code>.gitignore</code>.</p></li>
-<li><pre><code>envguard run -- npm run dev</code></pre><p>Abre a aprovação no navegador e roda com os segredos só na memória.</p></li>
+<li><pre><code>envguard run -- npm run dev</code></pre><p>Abre a aprovação e roda com os segredos só na memória.</p></li>
 </ol>
-<ul class="chips"><li>Um binário</li><li>Sem servidor, daemon ou conta</li><li>Windows, WSL e macOS</li><li>Criptografia age</li><li>Código aberto · Apache-2.0</li></ul>
+<ul class="chips"><li>Sem conta nem serviço em segundo plano</li><li>Seus segredos ficam com você</li><li>Windows, WSL, Linux e macOS</li><li>Criptografia age</li><li>Código aberto · Apache-2.0</li></ul>
 </div>
 </section>
 
@@ -86,7 +86,7 @@
 <p class="step-t">1 · O agente roda um comando</p>
 <pre class="mini"><code><span class="hl">agente › npm run dev</span>
 envguard: aguardando
-aprovação no navegador…</code></pre>
+aprovação…</code></pre>
 </div>
 <div class="arrow" aria-hidden="true">→</div>
 <div class="step">
@@ -100,7 +100,7 @@ aprovação no navegador…</code></pre>
 </div>
 <div class="arrow" aria-hidden="true">→</div>
 <div class="step">
-<p class="step-t">3 · Fica na auditoria (<code>log --web</code>)</p>
+<p class="step-t">3 · Fica na auditoria</p>
 <div class="panel">
 <p class="panel-t">Auditoria · 3 eventos</p>
 <table><tr><td>14:02</td><td><span class="tag no">negado</span></td><td>npm run dev</td></tr><tr><td>14:02</td><td><span class="tag">pedido</span></td><td>npm run dev</td></tr><tr><td>09:31</td><td><span class="tag ok">aprovado</span></td><td>npm run dev</td></tr></table>
@@ -117,9 +117,9 @@ aprovação no navegador…</code></pre>
 <p class="sub">O agente roda com os seus privilégios. Barreiras que só atrapalham você não param quem decide contornar a ferramenta. O EnvGuard escolhe dar visibilidade com pouco atrito.</p>
 <div class="limits">
 <div class="lim yes"><h3>Protege contra</h3><ul><li>Agente que lê o <code>.env</code> por erro</li><li>Prompt injection que tenta rodar comandos com os segredos</li><li>Segredos em texto puro no Git, em logs ou arquivos temporários</li><li>Reaproveitar uma autorização para outra operação</li></ul></div>
-<div class="lim"><h3>Não protege contra</h3><ul><li>Agente que extrai de propósito a chave local (X1, X2)</li><li>O que o processo autorizado faz com os segredos</li><li>Código alterado para vazar no próximo <code>run</code> aprovado</li><li>A cópia em texto puro que você exportar</li></ul></div>
+<div class="lim"><h3>Não protege contra</h3><ul><li>Agente que extrai de propósito a chave local</li><li>O que o processo autorizado faz com os segredos</li><li>Código alterado para vazar no próximo <code>run</code> aprovado</li><li>A cópia em texto puro que você exportar</li></ul></div>
 </div>
-<p><a class="more" href="https://github.com/americofreitasjr/envguard#ataques-que-funcionam-de-propósito">Ataques X1–X7 e modelo de ameaças no README →</a></p>
+<p><a class="more" href="https://github.com/americofreitasjr/envguard/blob/main/docs/seguranca.md">Os ataques que funcionam e por quê →</a></p>
 </div>
 </section>
 
@@ -130,10 +130,9 @@ aprovação no navegador…</code></pre>
 <ul>
 <li>Só no Windows (PowerShell, VS Code do Windows): no Windows.</li>
 <li>Só no WSL: no WSL.</li>
-<li>Nos dois: no Windows <b>e</b> no WSL. Cada lado tem a sua instalação e a sua chave; o segundo usa o mesmo cofre do primeiro.</li>
+<li>Nos dois: no Windows. Depois de configurar e conectar o repositório do cofre, ele pergunta <b>Usar também no WSL?</b> e instala lá com uma aprovação.</li>
 <li>Linux ou Mac: nele.</li>
 </ul>
-<p>Usa Windows e WSL? Instale nos dois: o <code>npm run dev</code> do WSL chama o <code>envguard</code> do Linux, não o do Windows.</p>
 <p>Linux, WSL ou macOS:</p>
 <pre><code>curl -fsSL https://github.com/americofreitasjr/envguard/releases/latest/download/install.sh | sh</code></pre>
 <p>Windows (PowerShell):</p>

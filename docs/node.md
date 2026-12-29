@@ -43,7 +43,7 @@ Outros frameworks seguem o mesmo padrão:
 Agora:
 
 ```bash
-npm run start:dev                 # abre a aprovação no navegador; aprove e o app sobe
+npm run start:dev                 # abre a aprovação; aprove e o app sobe
 npm run start:dev -- --port 3001  # argumentos extras continuam funcionando
 ```
 

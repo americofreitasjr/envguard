@@ -2,20 +2,21 @@
 
 Passo a passo com imagens de cada tela e todos os casos de uso: [Manual funcional](manual/README.md).
 
-Tudo o que não é rodar um comando acontece no **EnvGuard**: rode `envguard` num terminal fora do agente de IA. A página fica em `127.0.0.1`, num endereço que só aquele terminal conhece, e fecha quando o terminal fecha (ou depois de 30 minutos, com aviso dois minutos antes). Rodar `envguard` de novo, com o EnvGuard aberto, só traz a aba de volta.
+Tudo o que não é rodar um comando acontece no **EnvGuard**: rode `envguard` num terminal fora do agente de IA. Ele abre numa janela própria e se encerra quando você a fecha. Sem a janela própria, abre no navegador e se encerra depois de 30 minutos, com aviso dois minutos antes. Rodar `envguard` de novo, com o EnvGuard aberto, só o traz de volta.
 
-No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. O EnvGuard do Windows e o do WSL são dois computadores para ele, cada um com o seu EnvGuard.
+No Windows, o atalho **EnvGuard** do Menu Iniciar faz o mesmo. Usa Windows e WSL? Configure no Windows e responda **Usar também no WSL?** no Início: ele instala e configura o WSL com uma aprovação.
 
 ## O que pede aprovação
 
-Pedem o código do app autenticador ou o login, numa nova aba:
+Pedem a sua aprovação, pelo celular, com a passkey, com o código do app autenticador ou com o login:
 
 - usar os segredos (`run`) e editar (`edit`);
 - dar e tirar acesso de um computador, conectar o repositório do cofre, remover um projeto do cofre;
 - mudar o método, as contas ou o intervalo sem novo código; criar a chave de recuperação;
-- baixar uma cópia, atualizar e desinstalar.
+- baixar uma cópia, baixar, substituir ou excluir um arquivo seguro, excluir arquivos e desinstalar;
+- conectar por SSH.
 
-Não pedem: proteger um projeto (cifrar não revela nada), sincronizar o cofre, escolher a pasta de um projeto, procurar projetos e verificar atualização.
+Não pedem: proteger uma pasta, criar ou enviar arquivos (cifrar não revela nada), organizar projetos, sincronizar o cofre e atualizar (só entra uma versão mais nova e assinada pelo projeto).
 
 ## Início
 
@@ -34,10 +35,10 @@ A lista tem uma linha por projeto, com o estado e, quando algo depende de você,
 - **De qualquer pasta:** `envguard run loja -- npm start` usa o ambiente padrão do projeto Loja; `envguard run loja:prd -- npm start` diz o ambiente, e `envguard run loja/api:prd -- npm start`, também a aplicação.
 - **Editar valores:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`. O ícone de dado gera um valor forte.
 - **Herdar variáveis de…** (**Mais ações** do projeto): cada ambiente recebe também as variáveis do ambiente de mesmo nome de outro projeto, só para leitura. Bom para as comuns, que você passa a trocar num lugar só. Se os dois têm a mesma variável, vale a do próprio projeto.
-- **Trocar todas as chaves** (**Mais ações** da lista): um roteiro com todas as variáveis dos projetos, para depois de uma invasão. Em cada uma, você escolhe **Gerar**, **Colar** ou **Não trocar**, troca no serviço e marca a caixa; só então a nova vale. Dá para parar e continuar depois, no mesmo computador.
-- **⋯ de cada ambiente:** copiar o comando, usar como ambiente padrão, mudar a aplicação, o ambiente e a pasta, renomear o arquivo, baixar uma cópia, excluir. Mudar a aplicação, o ambiente ou a pasta não pede aprovação e fica na auditoria.
-- **Baixar uma cópia:** de um ambiente, de um projeto ou de vários (**Mais ações**). Depois da aprovação, escolha o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
-- **Excluir:** um ambiente, pelo ⋯; vários, em **Mais ações** da lista (nada vem marcado, e você digita "excluir N"). Pede autenticação completa. Do cofre, os arquivos saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git.
+- **Trocar todas as chaves** (**Segredos → Mais ações**): um roteiro com todas as variáveis dos projetos, para depois de uma invasão. Em cada uma, você escolhe **Gerar**, **Colar** ou **Não trocar**, troca no serviço e marca a caixa; só então a nova vale. Dá para parar e continuar depois, no mesmo computador.
+- **⋯ de cada arquivo:** copiar o comando, usar como ambiente padrão, mudar a aplicação, o ambiente e a pasta, renomear, baixar uma cópia, tirar do projeto e excluir do cofre. Mudar a aplicação, o ambiente ou a pasta não pede aprovação e fica na auditoria.
+- **Baixar uma cópia:** de um ambiente, de um projeto ou de vários (**Segredos → Mais ações**). Depois da aprovação, escolha o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
+- **Excluir:** um arquivo, pelo ⋯; vários, em **Segredos → Mais ações** (nada vem marcado, e você digita "excluir N"). Pede autenticação completa. Do cofre, os arquivos saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git.
 
 ### Arquivos seguros
 
@@ -45,7 +46,7 @@ A lista tem uma linha por projeto, com o estado e, quando algo depende de você,
 
 - **Enviar** não pede aprovação. No fim, apague o original de Downloads.
 - **Baixar** pede a autenticação completa e entrega o arquivo aberto em Downloads. Apague depois de usar: um programa ou agente de IA consegue ler o que está lá.
-- **⋯:** renomear, anexar a projetos (só organiza), substituir e excluir. As versões anteriores ficam no histórico do cofre; trocar muitas vezes um arquivo grande faz o cofre crescer.
+- **⋯:** renomear, escolher os projetos do arquivo (só organiza), substituir e excluir do cofre. As versões anteriores ficam no histórico do cofre; trocar muitas vezes um arquivo grande faz o cofre crescer.
 - Eles não vão em **Baixar uma cópia** nem chegam a um comando.
 
 ### Arquivos por ambiente
@@ -61,6 +62,10 @@ O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\co
 - **Mover para o cofre:** um `.env.enc` antigo dentro do projeto continua valendo e tem precedência; o ⋯ dele na página do projeto o leva para o cofre.
 - **Excluir o projeto do cofre:** para um projeto encerrado, em **Mais ações** do projeto. Baixe uma cópia antes, se ainda precisar dos valores.
 
+## Chaves SSH
+
+Em **Segredos → Chaves SSH**, ou na página do projeto, **Nova** cria uma chave que já nasce no cofre e **Trazer** guarda uma que você já usa. Depois de **Adicionar servidor**, conecte com `envguard ssh <servidor>`: cada conexão pede a sua aprovação. Servidores atrás de outro, portas e túneis ficam em **Mais opções**. Detalhes no [manual](manual/README.md#20-chaves-ssh).
+
 ## Outro computador
 
 1. No computador novo, rode `envguard` e escolha **Já uso o EnvGuard em outro computador**, com o endereço do repositório do cofre.
@@ -73,14 +78,14 @@ Não copie a chave de um computador para outro: ela sairia da proteção e você
 
 ## Recuperação
 
-No último passo da configuração, você escolhe onde guardar a chave de recuperação: um pendrive (o recomendado), uma pasta do Google Drive ou do OneDrive, Downloads ou outra pasta. O nome do arquivo diz a versão, o computador, a data e a hora. O Início avisa enquanto ela estiver ao alcance do computador e só diz "guardada" depois que você a confere. Em **Configuração → Recuperação** você confere a chave, muda de lugar, cria outra (a antiga deixa de abrir o cofre) ou a inclui nos arquivos que ainda não a têm.
+No último passo da configuração, você escolhe onde guardar a chave de recuperação: um pendrive (o recomendado), uma pasta do Google Drive ou do OneDrive, Downloads ou outra pasta. O nome do arquivo diz a versão, o computador, a data e a hora. O Início avisa enquanto ela estiver ao alcance do computador e só diz "guardada" depois que você a confere. Em **Configuração → Recuperação** você confere a chave, muda de lugar, cria outra ou a inclui nos arquivos que ainda não a têm. Ao criar outra, a anterior continua abrindo o cofre até você conferir a nova e escolher **Fechar a chave anterior**. Se a anterior vazou, faça isso logo.
 
-**Perdi meu computador:** num computador novo, rode `envguard` e escolha **Perdi meu computador**, com o endereço do repositório e o caminho da chave de recuperação. Uma aprovação abre o cofre neste computador; por padrão, a chave de recuperação é trocada em seguida, porque ela passou por um computador novo. Depois, tire o acesso do computador perdido.
+**Perdi meu computador:** num computador novo, rode `envguard` e escolha **Perdi meu computador**, com o endereço do repositório e o caminho da chave de recuperação. Uma aprovação abre o cofre neste computador; por padrão, uma chave de recuperação nova é criada em seguida, porque a usada passou por um computador novo. Confira a nova e feche a anterior. Depois, tire o acesso do computador perdido.
 
 ## Configuração
 
 - **Sem novo código por:** depois de um código ou login, `run` e `edit` pedem só o clique, por até 8 horas. O padrão é a cada pedido. Nesse intervalo, um agente que controle o navegador consegue clicar em Autorizar. Nunca vale para dar acesso, exportar ou mudar a configuração.
-- **Versão:** o EnvGuard verifica atualização ao abrir (pode ser desligado; a consulta revela ao GitHub o seu IP). **Atualizar** confere a assinatura do EnvGuard antes de trocar o programa e reabre o EnvGuard. A versão anterior fica como `envguard.old`.
+- **Versão:** o EnvGuard verifica atualização ao abrir e a cada 6 horas (pode ser desligado; a consulta revela ao GitHub o seu IP). **Atualizar** não pede aprovação: confere a assinatura do EnvGuard antes de trocar o programa e abre a versão nova na mesma janela. A versão anterior fica como `envguard.old`.
 - **Desinstalar:** veja [Instalação e desinstalação](instalacao.md#desinstalação).
 
 ## Auditoria

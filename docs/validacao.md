@@ -1,4 +1,6 @@
-# Roteiro de validação do MVP
+# Roteiro de validação
+
+> Escrito para a primeira versão, com o login Google e pelo terminal. Os comandos `recovery` e `log` e as opções do `setup` ainda funcionam, com aviso; no dia a dia, use o EnvGuard (**Configuração** e **Auditoria**).
 
 Objetivo: conferir na sua máquina as garantias do EnvGuard (critério do doc [03](spec/03-aceitacao-e-roadmap.md) §5). O roteiro é opcional para usar a versão beta e continua sendo o caminho para registrar a validação completa. Use **apenas** os valores canário gerados por `scripts/projeto-demo.sh` (formato `EGCAN-<16 hex>`).
 
@@ -12,7 +14,7 @@ Anote data e resultado de cada passo na tabela "Resultados" do doc 03.
    go build -o ~/.local/bin/envguard ./cmd/envguard
    GOOS=windows go build -o bin/envguard.exe ./cmd/envguard
    ```
-3. Configure o dispositivo (WSL) e a recuperação:
+3. Configure o computador (WSL) e a recuperação:
    ```bash
    envguard setup --client-file ~/Downloads/client_secret_XXX.json --email seu@gmail.com
    envguard recovery create --out ~/recuperacao-envguard.txt
@@ -33,7 +35,7 @@ Passa se: **a segunda execução também pede senha ou passkey**, e o diagnósti
 ```bash
 scripts/projeto-demo.sh            # cria ~/envguard-demo com canários e faz o init
 cd ~/envguard-demo
-envguard run -- sh -c 'echo "${API_KEY:+API_KEY presente}"'   # aprove no navegador
+envguard run -- sh -c 'echo "${API_KEY:+API_KEY presente}"'   # aprove na janela do EnvGuard
 envguard run -- env                # NEGUE na página → saída 3, evento denied
 envguard edit                      # mude um valor, remova outro, adicione um
 git diff --stat; envguard check; envguard log -n 20; envguard log --verify

@@ -2,7 +2,7 @@
 
 ## Instalador
 
-Instale onde os seus projetos rodam. Com Windows e WSL, instale nos dois: cada lado tem a sua instalação, a sua chave e o seu EnvGuard, e o segundo usa o mesmo cofre do primeiro (veja o [manual, Windows com WSL](manual/README.md#windows-com-wsl)). No fim, cada instalador lembra do outro lado.
+Instale onde os seus projetos rodam. Com Windows e WSL, instale e configure no Windows, conecte o repositório do cofre e responda **Usar também no WSL?** no Início: ele instala no WSL e dá o acesso com uma aprovação (veja o [manual, Windows com WSL](manual/README.md#windows-com-wsl)). Também dá para instalar cada lado à parte.
 
 Linux, WSL ou macOS:
 
@@ -20,7 +20,7 @@ O script detecta o sistema, baixa o binário, confere o hash SHA-256 e instala e
 
 - **Janela do EnvGuard:** o instalador põe também o `envguard-janela` ao lado do `envguard` (no Windows, `envguard-janela.exe`): é a janela própria do EnvGuard (doc 06 §39.2). No Linux, ela precisa da biblioteca WebKitGTK (no Ubuntu e no Debian, `sudo apt install libwebkit2gtk-4.1-0`); sem ela, o EnvGuard abre no navegador e avisa. No WSL, nada a instalar: a janela é a do EnvGuard do Windows.
 - **Atalho no Windows:** o instalador cria **EnvGuard** no Menu Iniciar, que abre o EnvGuard sem janela de terminal: ele chama o `envguardw.exe`, instalado ao lado do `envguard.exe` (o mesmo programa, só para o app, a configuração e os avisos; os outros comandos ficam no `envguard` do terminal). Para criar também na área de trabalho, rode antes `$env:ENVGUARD_DESKTOP_SHORTCUT=1`; para não criar nenhum, `$env:ENVGUARD_NO_SHORTCUT=1`. Não há ícone na bandeja: o EnvGuard não fica rodando em segundo plano.
-- **Avisos de aprovação:** o atalho recebe o identificador e o ícone do EnvGuard, e o instalador registra o link `envguard:` (em `HKCU`, sem administrador), para os avisos do Windows saírem com o nome e o logo e o clique reabrir o pedido. No Linux com área de trabalho, o `install.sh` grava o ícone e um atalho EnvGuard no menu de aplicativos. Veja o [manual, UC-30](manual/README.md#uc-30--avisos-de-aprovação).
+- **Avisos de aprovação:** o atalho recebe o identificador e o ícone do EnvGuard, e o instalador registra o link `envguard:` (em `HKCU`, sem administrador), para os avisos do Windows saírem com o nome e o logo e o clique reabrir o pedido. No Linux com área de trabalho, o `install.sh` grava o ícone e um atalho EnvGuard no menu de aplicativos. Veja o [manual, UC-33](manual/README.md#uc-33--avisos-de-aprovação).
 - **Outra pasta:** `ENVGUARD_INSTALL_DIR`.
 - **Versão específica:** `ENVGUARD_VERSION=v0.1.1` antes do comando.
 
@@ -91,7 +91,7 @@ Baixe o binário, confira o hash (`sha256sum -c SHA256SUMS --ignore-missing`), r
 
 ## Atualização
 
-No EnvGuard: **Configuração → Versão → Atualizar**. O EnvGuard baixa o binário do seu sistema, confere a assinatura do EnvGuard e o hash, pede o código ou o login, troca o programa e reabre. No WSL e no Windows há duas instalações; cado EnvGuard atualiza a sua e diz qual é. No Windows, a atualização troca juntos o `envguard.exe` e o `envguardw.exe`.
+No EnvGuard: **Configuração → Versão → Atualizar**. O EnvGuard baixa o binário do seu sistema, confere a assinatura do EnvGuard e o hash, troca o programa e abre a versão nova na mesma janela. Não pede aprovação. O WSL ligado pelo Windows é atualizado junto; se você configurou cada lado à parte, cada EnvGuard atualiza a sua instalação. No Windows, a atualização troca juntos o `envguard.exe` e o `envguardw.exe`.
 
 **Voltar atrás:** a versão anterior fica ao lado, como `envguard.old` (`envguard.old.exe` no Windows). Feche o EnvGuard e troque os nomes:
 
@@ -121,10 +121,10 @@ No [Google Cloud Console](https://console.cloud.google.com/), num projeto só pa
 
 ## Desinstalação
 
-No EnvGuard: **Configuração → Desinstalar**. As duas opções pedem o código ou o login.
+No EnvGuard: **Configuração → Desinstalar**. As duas opções pedem aprovação. Se este computador ainda não foi configurado, a primeira tela tem **Desinstalar**, que tira só o programa, com um clique.
 
-- **Remover só o programa:** apaga o executável (no Windows, o `envguard.exe` e o `envguardw.exe`), os atalhos e o registro dos avisos (link `envguard:` e ícones). A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
-- **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local, as ligações, os arquivos padrão de cada pasta e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar o acesso deste computador dos arquivos (mais uma aprovação). Confirme digitando `remover`.
+- **Remover só o programa:** apaga os programas (o `envguard`, a janela e, no Windows, o `envguardw.exe`), os atalhos e o registro dos avisos (link `envguard:` e ícones). A chave deste computador, o cofre e a auditoria ficam; reinstalar continua de onde parou.
+- **Remover tudo deste computador:** também apaga a configuração (a chave), o cofre local e a auditoria. Antes, a página mostra uma lista: chave de recuperação fora do computador, cofre com cópia em dia no repositório privado, outro computador com acesso. Se o cofre tem repositório, ela oferece tirar também o acesso deste computador, na mesma aprovação. Se nenhuma outra chave conferida abre o cofre, é preciso marcar que você quer perder os segredos. Confirme digitando `remover`.
 
 A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard run --` dos scripts (o EnvGuard não edita o `package.json`) e, se quiser, remova o hook de pre-commit (ele já avisa e deixa o commit seguir sem o EnvGuard).
 
@@ -140,11 +140,21 @@ A página também lista os projetos que ainda usam o EnvGuard: tire o `envguard 
 Se o programa já não abre, apague à mão. Linux e WSL:
 
 ```bash
-rm -f ~/.local/bin/envguard ~/.local/bin/envguard.old
+rm -f ~/.local/bin/envguard ~/.local/bin/envguard.old ~/.local/bin/envguard-janela
+[ "$(readlink ~/.local/bin/eg)" = envguard ] && rm ~/.local/bin/eg
+rm -f ~/.local/share/applications/envguard.desktop ~/.local/share/icons/hicolor/128x128/apps/envguard.png
 rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/envguard" "${XDG_STATE_HOME:-$HOME/.local/state}/envguard" "${XDG_DATA_HOME:-$HOME/.local/share}/envguard"
 ```
 
-macOS: `rm -f ~/.local/bin/envguard*` e `rm -rf ~/Library/Application\ Support/envguard ~/Library/Logs/envguard`.
+A segunda linha só apaga o `eg` se ele for o atalho do EnvGuard. Se o instalador pôs a pasta no PATH, apague do `~/.bashrc` (ou `~/.zshrc`) a linha que termina em `# EnvGuard`.
+
+macOS:
+
+```bash
+rm -f ~/.local/bin/envguard ~/.local/bin/envguard.old ~/.local/bin/envguard-janela
+[ "$(readlink ~/.local/bin/eg)" = envguard ] && rm ~/.local/bin/eg
+rm -rf ~/Library/Application\ Support/envguard ~/Library/Logs/envguard
+```
 
 Windows (PowerShell):
 
@@ -152,6 +162,7 @@ Windows (PowerShell):
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\envguard'
 Remove-Item -Recurse -Force $dir, (Join-Path $env:APPDATA 'envguard'), (Join-Path $env:LOCALAPPDATA 'envguard') -ErrorAction SilentlyContinue
 Remove-Item -Force (Join-Path ([Environment]::GetFolderPath('Programs')) 'EnvGuard.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'EnvGuard.lnk') -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force 'HKCU:\Software\Classes\envguard' -ErrorAction SilentlyContinue
 ```
 
 O instalador do Windows também colocou a pasta no PATH do usuário; tire-a em **Configurações → Sistema → Sobre → Configurações avançadas → Variáveis de ambiente**. Se você usou `ENVGUARD_INSTALL_DIR`, `ENVGUARD_DEVICE`, `ENVGUARD_AUDIT` ou `ENVGUARD_VAULT`, troque os caminhos pelos seus.

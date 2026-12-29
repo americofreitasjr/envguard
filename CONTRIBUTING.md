@@ -13,7 +13,7 @@ Obrigado pelo interesse. O EnvGuard é uma ferramenta de segurança pequena de p
 - **Não implemente criptografia própria.** Use age e as bibliotecas já escolhidas.
 - **Não adicione dependências** sem justificar na issue ou no PR o motivo e a alternativa descartada.
 - **Nenhum valor de segredo** pode aparecer na saída da CLI, em logs, na auditoria, em mensagens de erro ou em arquivos temporários.
-- Mudanças que afetem garantias (G1–G4) ou riscos (R1–R18) precisam atualizar `docs/spec/` e os testes correspondentes.
+- Mudanças que afetem garantias (G1–G4) ou riscos (doc 01 §4) precisam atualizar `docs/spec/` e os testes correspondentes.
 
 ## Fluxo
 
@@ -24,7 +24,7 @@ Obrigado pelo interesse. O EnvGuard é uma ferramenta de segurança pequena de p
 
 ## Ambiente de desenvolvimento
 
-Requer Go 1.24 ou mais recente.
+Requer Go 1.26 ou mais recente.
 
 ```bash
 go build -o bin/envguard ./cmd/envguard
