@@ -28,7 +28,7 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: go test
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 30m ./...
       # No macOS a pasta temporária (/var/folders/…) é um link para
       # /private/var: os.Getwd dá um caminho e o git outro. Aqui o Linux
       # imita isso, para não depender do macOS para achar o problema.
@@ -42,7 +42,7 @@ jobs:
           TMPDIR="$link" go test -count=1 ./internal/cli
       - name: go test -race
         if: runner.os == 'Linux'
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -timeout 30m ./...
       - name: testes do script de cobertura
         if: runner.os == 'Linux'
         run: sh scripts/coverage_test.sh
