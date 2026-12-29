@@ -142,7 +142,8 @@ func TestHomeIndex(t *testing.T) {
 		t.Error("pasta não varrida apareceu no índice")
 	}
 	// Files that no longer exist are hidden by default, and listed on request.
-	if strings.Contains(list, ">legado<") || !strings.Contains(list, "Mostrar arquivos que não existem mais") {
+	files, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
+	if strings.Contains(list, ">legado<") || !strings.Contains(files, "Mostrar arquivos que não existem mais") {
 		t.Error("linha \"não encontrado\" deveria vir escondida")
 	}
 	if all, _ := do(t, http.MethodGet, u+"/projetos?ausentes=1", http.StatusOK); !strings.Contains(all, ">legado<") {

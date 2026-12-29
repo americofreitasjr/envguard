@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/instance"
@@ -27,13 +26,10 @@ type newProjErrors struct{ name, dir error }
 
 func (e *newProjErrors) Error() string { return "Confira os campos marcados." }
 
-// fileLine is one file of the Arquivos tab. Rel is set for the ones without a
-// project, which can be marked.
+// fileLine is a file without a project, in Segredos → Variáveis.
 type fileLine struct {
 	Rel, File, Name, Tag string
 	Count                int
-	Project, URL         string
-	Missing              bool
 }
 
 func errText(err error) string {
@@ -139,35 +135,31 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 		d.NewProj = &newProjView{Name: q.Get("nome"), Dir: q.Get("pasta")}
 	}
 	if d.Tab == "arquivos" {
-		for _, f := range d.Organize {
-			d.Lines = append(d.Lines, fileLine{Rel: f.Rel, File: f.File, Name: f.Name, Tag: f.Tag, Count: f.Count})
-		}
-		var in []fileLine
-		for _, g := range d.Groups {
-			for _, rw := range g.Rows {
-				name := g.Name
-				if g.NoFolder {
-					name = rw.Name
-				}
-				in = append(in, fileLine{File: rw.File, Name: rw.Base, Tag: rw.Tag, Count: rw.Total(), Project: rw.inProject(name), URL: d.OpenURL(g), Missing: rw.Missing})
-			}
-		}
-		sort.SliceStable(in, func(i, j int) bool { return strings.ToLower(in[i].Project) < strings.ToLower(in[j].Project) })
-		d.Lines = append(d.Lines, in...)
+		d.fillVariables()
 	}
 	if d.HasSafe && d.Proj != nil && d.Proj.Project != nil {
+		if d.View.Part == partSafe {
+			s.showSafe(d, r)
+		}
 		for _, f := range s.Safe.List() {
 			if containsString(d.Proj.Project.Safe, f.ID) {
-				d.ProjSafe = append(d.ProjSafe, f)
+				d.ProjSafe++
 			} else {
 				d.FreeSafe = append(d.FreeSafe, f)
 			}
 		}
 	}
 	if d.CanKeys && d.Proj != nil && d.Proj.Project != nil {
-		for _, k := range s.SSH.View().Keys {
+		v := s.SSH.View()
+		if d.View.Part == partKeys {
+			d.SSH = &v
+			d.keyProjects(d.Reg.Projects)
+			s.sshModal(d, r)
+			d.showKeys()
+		}
+		for _, k := range v.Keys {
 			if containsString(d.Proj.Project.Keys, k.ID) {
-				d.ProjKeys = append(d.ProjKeys, k)
+				d.ProjKeys++
 			} else {
 				d.FreeKeys = append(d.FreeKeys, k)
 			}

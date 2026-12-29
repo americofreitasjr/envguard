@@ -189,15 +189,17 @@ func placeOf(v url.Values) FilePlace {
 	return FilePlace{App: strings.TrimSpace(v.Get("aplicacao")), Tag: strings.TrimSpace(v.Get("ambiente")), Folder: strings.TrimSpace(v.Get("pasta-arquivo"))}
 }
 
-// placeRow is the modal for a file of the project shown, nil when it is not
+// placeRow is the modal for a file of the page, nil when it is not
 // there or is not in the vault.
 func (d *pageData) placeRow(file string) *placeView {
-	if d.Proj == nil || d.Proj.Project == nil {
-		return nil
-	}
-	for _, rw := range d.Proj.Rows {
-		if rw.File == file && rw.Entry != "" && !rw.Missing {
-			return &placeView{FilePlace: FilePlace{App: rw.App, Tag: rw.Tag, Folder: rw.Dir}, File: file, Title: rw.Label(), Project: d.Proj.Project}
+	for _, g := range d.Groups {
+		if g.Project == nil {
+			continue
+		}
+		for _, rw := range g.Rows {
+			if rw.File == file && rw.Entry != "" && !rw.Missing {
+				return &placeView{FilePlace: FilePlace{App: rw.App, Tag: rw.Tag, Folder: rw.Dir}, File: file, Title: rw.Label(), Project: g.Project}
+			}
 		}
 	}
 	return nil

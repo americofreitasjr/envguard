@@ -132,7 +132,7 @@ func TestT421AppsFold(t *testing.T) {
 	us, stops := serve(t, small)
 	defer stops()
 	page, _ = do(t, http.MethodGet, us+shopPage, http.StatusOK)
-	if _, open := openApps(page); open != "api,site," || strings.Contains(page, `name="busca"`) {
+	if _, open := openApps(page); open != "api,site," || !strings.Contains(page, `name="busca"`) || strings.Contains(page, "Abrir todas") {
 		t.Errorf("projeto pequeno: abertas %q", open)
 	}
 }
@@ -160,7 +160,7 @@ func TestT422SearchInProject(t *testing.T) {
 		t.Error("a busca não diz a variável que achou, ou quantos resultados")
 	}
 	// The search has its own form: the one of the files posts to /editar.
-	if !regexp.MustCompile(`</form>\s*<form id="busca-projeto" method="get"`).MatchString(page) {
+	if !regexp.MustCompile(`(?s)name="busca"[^>]*><button class="btn" type="submit">Buscar</button></form>.*<form method="post" action="[^"]*/editar`).MatchString(page) {
 		t.Error("a busca está dentro do formulário dos arquivos")
 	}
 	page, _ = do(t, http.MethodGet, u+shopPage+"&busca="+url.QueryEscape(`"><b id=x>`), http.StatusOK)
@@ -214,7 +214,7 @@ func TestT423BackToTheSamePlace(t *testing.T) {
 // T424 (doc 06 §65.5): a button with a single word says the whole action when
 // the mouse is over it and to who does not see the screen.
 func TestT424ShortButtonsHaveTips(t *testing.T) {
-	short := regexp.MustCompile(`<(?:a|button)\b([^>]*)>(Novo|Nova|Anexar|Enviar)</(?:a|button)>`)
+	short := regexp.MustCompile(`<(?:a|button)\b([^>]*)>(Novo|Nova|Trazer|Anexar|Enviar)</(?:a|button)>`)
 	tip := regexp.MustCompile(` title="([^"]+)" aria-label="([^"]+)"`)
 	seen := 0
 	for _, name := range []string{"homepage.html", "safe.html", "ssh.html"} {

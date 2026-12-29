@@ -93,7 +93,7 @@ func (lk regLookup) unsignedPlaces() error {
 	if len(lk.Placed) == 0 || lk.Signed {
 		return nil
 	}
-	return fmt.Errorf("as aplicações ou o ambiente padrão de %s podem ter sido mudados fora do EnvGuard; confira em Segredos → Projetos → Abrir", lk.Project.Name)
+	return fmt.Errorf("as aplicações ou o ambiente padrão de %s podem ter sido mudados fora do EnvGuard; confira em Projetos → Abrir", lk.Project.Name)
 }
 
 // filesOnly refuses to protect a .env in a folder that belongs only to some
@@ -135,7 +135,7 @@ func nameCommands(p *registry.Project, files []protectedFile, cmd string) string
 	slices.Sort(out)
 	msg := strings.Join(out, "; ")
 	if len(none) > 0 {
-		msg += ". Sem aplicação: " + joinAnd(none) + "; dê uma no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta"
+		msg += ". Sem aplicação: " + joinAnd(none) + "; dê uma no EnvGuard: Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta"
 	}
 	return msg
 }

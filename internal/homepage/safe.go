@@ -8,7 +8,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -34,18 +33,6 @@ func (f SafeFile) Line() string {
 		return f.Size
 	}
 	return f.Size + " · enviado em " + f.Sent
-}
-
-// ProjectNames are the projects of the file, or "sem projeto".
-func (f SafeFile) ProjectNames() string {
-	if len(f.Projects) == 0 {
-		return "sem projeto"
-	}
-	var out []string
-	for _, p := range f.Projects {
-		out = append(out, p.Name)
-	}
-	return strings.Join(out, ", ")
 }
 
 // SafeActions are what the page asks of the program. Those with a Window ask
@@ -96,7 +83,7 @@ func (s *Server) safeRoutes(mux *http.ServeMux, host, base string) {
 	x := s.Safe
 	val := func(r *http.Request, k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
 	post := func(path string, fn func(w http.ResponseWriter, r *http.Request) (string, error)) {
-		mux.HandleFunc(base+safePage+path, s.actionW(host, base, safePage, func(w http.ResponseWriter, r *http.Request) (string, error) {
+		mux.HandleFunc(base+safePage+path, s.tabAction(host, base, safePage, func(w http.ResponseWriter, r *http.Request) (string, error) {
 			if !s.safeOn() {
 				return "", errNotFound
 			}
@@ -110,7 +97,7 @@ func (s *Server) safeRoutes(mux *http.ServeMux, host, base string) {
 		if err != nil {
 			return "", err
 		}
-		s.redirectTo(w, r, base+safePage+"?"+url.Values{"enviado": {r.URL.Query().Get("envio")}}.Encode(), msg)
+		s.redirectTo(w, r, withQuery(base+s.tabBack(r, safePage), "enviado", r.URL.Query().Get("envio")), msg)
 		return "", errAnswered
 	})
 	post("/renomear", func(_ http.ResponseWriter, r *http.Request) (string, error) {
@@ -121,14 +108,11 @@ func (s *Server) safeRoutes(mux *http.ServeMux, host, base string) {
 	})
 	post("/excluir", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		id := val(r, "id")
-		return s.lend(r.Context(), w, base, safePage, "A aprovação para excluir abriu numa nova janela.", opKind{what: "excluir o arquivo seguro"}, func(win *Window) (string, error) { return x.Delete(win, id) })
+		return s.lend(r.Context(), w, base, s.tabBack(r, safePage), "A aprovação para excluir abriu numa nova janela.", opKind{what: "excluir o arquivo seguro"}, func(win *Window) (string, error) { return x.Delete(win, id) })
 	})
 	post("/baixar", func(w http.ResponseWriter, r *http.Request) (string, error) {
-		id, page := val(r, "id"), safePage
-		if p := val(r, "do-projeto"); p != "" {
-			page = "/projetos?" + url.Values{"projeto": {p}, "parte": {partSafe}}.Encode()
-		}
-		return s.lend(r.Context(), w, base, page, "A aprovação para baixar abriu numa nova janela.", opKind{what: "baixar o arquivo seguro", cont: true, kind: "exportar"}, func(win *Window) (string, error) {
+		id := val(r, "id")
+		return s.lend(r.Context(), w, base, s.tabBack(r, safePage), "A aprovação para baixar abriu numa nova janela.", opKind{what: "baixar o arquivo seguro", cont: true, kind: "exportar"}, func(win *Window) (string, error) {
 			name, msg, err := x.Download(win, id)
 			if name != "" && err == nil {
 				s.mu.Lock()
@@ -196,7 +180,7 @@ func readSafe(r io.Reader) ([]byte, error) {
 
 // safeShow answers with the page and a modal open.
 func (s *Server) safeShow(w http.ResponseWriter, r *http.Request, base string, m *safeModal) {
-	d := s.build(r, base, safePage, time.Time{})
+	d := s.build(r, base, s.tabPage(r, safePage), time.Time{})
 	d.SafeOpen = m
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if m.Error != "" {
@@ -214,6 +198,9 @@ func (s *Server) safeReceive(host, base string) http.HandlerFunc {
 			return
 		}
 		var ids, projects, lines []string
+		if p := s.inTab(r, partSafe); p != nil { // sent from its page: it stays there
+			projects = []string{p.ID}
+		}
 		var originals []original
 		cut := ""
 		for n := 0; cut == ""; {
@@ -227,7 +214,9 @@ func (s *Server) safeReceive(host, base string) http.HandlerFunc {
 			}
 			if part.FormName() == "projeto" {
 				b, _ := io.ReadAll(io.LimitReader(part, 64))
-				projects = append(projects, string(b))
+				if !containsString(projects, string(b)) {
+					projects = append(projects, string(b))
+				}
 				continue
 			}
 			if part.FormName() != "arquivo" || part.FileName() == "" {
@@ -281,7 +270,7 @@ func (s *Server) safeReceive(host, base string) http.HandlerFunc {
 			p.done, p.ok, p.originals = lines, len(ids), originals
 		}
 		s.mu.Unlock()
-		http.Redirect(w, r, base+safePage+"?"+url.Values{"enviado": {id}}.Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, withQuery(base+s.tabBack(r, safePage), "enviado", id), http.StatusSeeOther)
 	}
 }
 
@@ -313,12 +302,12 @@ func (s *Server) safeReplace(host, base string) http.HandlerFunc {
 		}
 		msg := ""
 		if err == nil {
-			msg, err = s.lend(r.Context(), w, base, safePage, "A aprovação para substituir abriu numa nova janela.", opKind{what: "substituir o arquivo seguro"}, func(win *Window) (string, error) { return s.Safe.Replace(win, id, data) })
+			msg, err = s.lend(r.Context(), w, base, s.tabBack(r, safePage), "A aprovação para substituir abriu numa nova janela.", opKind{what: "substituir o arquivo seguro"}, func(win *Window) (string, error) { return s.Safe.Replace(win, id, data) })
 			switch {
 			case errors.Is(err, errAnswered):
 				return
 			case err == nil:
-				s.redirectAfter(w, r, base, safePage, msg)
+				s.redirectAfter(w, r, base, s.tabPage(r, safePage), msg)
 				return
 			}
 		}
@@ -329,7 +318,7 @@ func (s *Server) safeReplace(host, base string) http.HandlerFunc {
 			}
 		}
 		if m.File.ID == "" {
-			d := s.build(r, base, safePage, time.Time{})
+			d := s.build(r, base, s.tabPage(r, safePage), time.Time{})
 			d.Error = m.Error
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
@@ -354,13 +343,31 @@ func (s *Server) safeFiles() []SafeFile {
 	return list
 }
 
-// fillSafe is the page: its files and, by the address, the open modal.
+// fillSafe is Segredos → Arquivos seguros.
 func (s *Server) fillSafe(d *pageData, r *http.Request) {
 	d.Page, d.Title = "seguros", "Arquivos seguros"
 	if !d.HasSafe {
 		return
 	}
-	d.SafeFiles, d.Reg = s.safeFiles(), s.regView()
+	d.Reg = s.regView()
+	d.fillTab(r)
+	s.showSafe(d, r)
+	files, missing := s.countFiles(d.Status)
+	s.fillSecrets(d, files, missing)
+}
+
+// showSafe sets the list and, by the address, the open modal, in Segredos and
+// in the page of a project.
+func (s *Server) showSafe(d *pageData, r *http.Request) {
+	all := s.safeFiles()
+	for _, f := range all {
+		if len(f.Projects) == 0 {
+			d.Loose++
+		}
+		if d.shows(f.Projects, f.Name) {
+			d.SafeFiles = append(d.SafeFiles, f)
+		}
+	}
 	if r == nil || r.Method != http.MethodGet {
 		return
 	}
@@ -383,13 +390,13 @@ func (s *Server) fillSafe(d *pageData, r *http.Request) {
 	}
 	for _, kind := range []string{"substituir", "renomear", "projetos", "excluir"} {
 		if id := q.Get(kind); id != "" {
-			d.openSafe(kind, id)
+			d.openSafe(all, kind, id)
 		}
 	}
 }
 
-func (d *pageData) openSafe(kind, id string) {
-	for _, f := range d.SafeFiles {
+func (d *pageData) openSafe(all []SafeFile, kind, id string) {
+	for _, f := range all {
 		if f.ID != id {
 			continue
 		}
@@ -401,12 +408,12 @@ func (d *pageData) openSafe(kind, id string) {
 }
 
 // safeRefill opens again the modal of an action that was refused.
-func (d *pageData) safeRefill(r *http.Request) {
+func (s *Server) safeRefill(d *pageData, r *http.Request) {
 	kind, ok := strings.CutPrefix(r.URL.Path, d.Base+safePage+"/")
 	if !ok || kind != "renomear" && kind != "projetos" {
 		return
 	}
-	if d.openSafe(kind, r.PostFormValue("id")); d.SafeOpen != nil {
+	if d.openSafe(s.safeFiles(), kind, r.PostFormValue("id")); d.SafeOpen != nil {
 		d.SafeOpen.Error, d.Error = sentenceOf(d.Error), ""
 		if kind == "renomear" {
 			d.SafeOpen.Name = r.PostFormValue("nome")

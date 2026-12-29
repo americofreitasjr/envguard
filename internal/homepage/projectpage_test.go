@@ -127,14 +127,14 @@ func TestT312EveryActionInReach(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	list, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	for _, want := range []string{` title="Novo projeto" aria-label="Novo projeto">Novo</a>`, "Não lembra onde está?", ">Enviar arquivos</a>", ">Escolher as pastas de vários projetos</a>", ">Baixar uma cópia de vários projetos</a>", ">Excluir vários arquivos</a>",
+	for _, want := range []string{` title="Novo projeto" aria-label="Novo projeto">Novo</a>`, "Não lembra onde está?", ">Enviar arquivos</a>", ">Escolher as pastas de vários projetos</a>",
 		"1 arquivo sem projeto"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("a lista não tem %q", want)
 		}
 	}
 	files, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
-	for _, want := range []string{">Proteger uma pasta</a>", ` title="Enviar arquivos .env" aria-label="Enviar arquivos .env">Enviar</a>`, ">Anexar a um projeto</a>", ">Baixar uma cópia</a>", ">Excluir o arquivo</a>"} {
+	for _, want := range []string{">Proteger uma pasta</a>", ">Baixar uma cópia de vários projetos</a>", ">Excluir vários arquivos</a>", ` title="Enviar arquivos .env" aria-label="Enviar arquivos .env">Enviar</a>`, ">Anexar a um projeto</a>", ">Baixar uma cópia</a>", ">Excluir do cofre</a>"} {
 		if !strings.Contains(files, want) {
 			t.Errorf("a aba Variáveis não tem %q", want)
 		}
@@ -151,7 +151,7 @@ func TestT312EveryActionInReach(t *testing.T) {
 		"Trocar o nome do ambiente":     "#trocar-tag",
 		"Renomear o arquivo":            "#renomear-arquivo",
 		"Baixar uma cópia":              "#exportar",
-		"Excluir este ambiente":         "#excluir-um",
+		"Excluir do cofre":              "#excluir-um",
 	} {
 		m := regexp.MustCompile(`href="[^"]*/projetos\?projeto=` + id + `&amp;([^"]*)"(?: title="[^"]*" aria-label="[^"]*")?>` + text + `</a>`).FindStringSubmatch(proj)
 		if m == nil || !strings.Contains(m[1], q) {

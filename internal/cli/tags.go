@@ -150,13 +150,13 @@ func (a *App) resolveTag(tag, cmd string) (encTarget, error) {
 	case len(hits) == 1:
 		return hit, nil
 	case len(hits) > 1:
-		return encTarget{}, fmt.Errorf("mais de um arquivo tem o ambiente %s (%s); troque o ambiente de um deles no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta", tag, strings.Join(hits, ", "))
+		return encTarget{}, fmt.Errorf("mais de um arquivo tem o ambiente %s (%s); troque o ambiente de um deles no EnvGuard: Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta", tag, strings.Join(hits, ", "))
 	}
 	if tags := tagList(files); len(tags) > 0 {
 		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; este projeto tem: %s", tag, strings.Join(tags, ", ")))
 	}
 	if len(files) > 0 {
-		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; dê um ambiente a um arquivo no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta", tag))
+		return encTarget{}, noEnvError(fmt.Sprintf("nenhum arquivo deste projeto tem o ambiente %s; dê um ambiente a um arquivo no EnvGuard: Projetos → Abrir → ⋯ → Aplicação, ambiente e pasta", tag))
 	}
 	return encTarget{}, noEnvError(fmt.Sprintf("esta pasta não tem arquivos protegidos, e nenhum projeto se chama %s. Proteja a pasta ou crie o projeto no EnvGuard: Segredos", tag))
 }
@@ -188,9 +188,9 @@ func (a *App) noDefaultHint(cmd string) string {
 		return fmt.Sprintf("esta pasta tem mais de um arquivo de %s; diga qual: %s", lk.Project.Name, nameCommands(lk.Project, files, cmd))
 	}
 	if tags := tagList(files); len(tags) > 0 {
-		return fmt.Sprintf("este projeto não tem .env.enc nem ambiente padrão; escolha pelo ambiente: envguard %s <ambiente> (ambientes: %s), ou marque um ambiente padrão no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão", cmd, strings.Join(tags, ", "))
+		return fmt.Sprintf("este projeto não tem .env.enc nem ambiente padrão; escolha pelo ambiente: envguard %s <ambiente> (ambientes: %s), ou marque um ambiente padrão no EnvGuard: Projetos → Abrir → ⋯ → Usar como ambiente padrão", cmd, strings.Join(tags, ", "))
 	}
-	return fmt.Sprintf("este projeto não tem .env.enc nem ambiente padrão; marque um no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão, ou escolha o arquivo: envguard %s -f <arquivo>", cmd)
+	return fmt.Sprintf("este projeto não tem .env.enc nem ambiente padrão; marque um no EnvGuard: Projetos → Abrir → ⋯ → Usar como ambiente padrão, ou escolha o arquivo: envguard %s -f <arquivo>", cmd)
 }
 
 // noEnvError: the folder has no file with that environment, so the word may

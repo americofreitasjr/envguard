@@ -25,12 +25,12 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 
 A lista tem uma linha por projeto, com o estado e, quando algo depende de você, o botão que resolve. **Abrir** leva à página do projeto, com o comando para copiar e os ambientes.
 
-- **Novo** (aba **Projetos**): dê um nome ao projeto. Na página do projeto, crie ou anexe os arquivos de variáveis, os arquivos seguros e as chaves SSH que ele usa.
+- **Novo** (**Projetos**): dê um nome ao projeto. Na página do projeto, crie ou anexe os arquivos de variáveis, os arquivos seguros e as chaves SSH que ele usa.
 - **Aplicação, ambiente e pasta** (⋯ de cada arquivo): num projeto com mais de um programa, diga qual usa o arquivo (`api`, `site`) e a pasta dele neste computador. Dentro dela, o comando não precisa do nome do projeto. Só o mesmo par de aplicação e ambiente não se repete.
-- **Novo** (página do projeto ou aba **Variáveis**): começa um ambiente do zero, sem escrever um `.env` antes. Diga o ambiente, escreva as variáveis no editor e clique em **Criar**. Se o projeto já tem outro ambiente, dá para começar com os mesmos nomes, sem os valores. Não pede aprovação.
-- **Enviar** (aba **Variáveis**): escolha (ou arraste) até 20 arquivos de até 256 KB. Cada um é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Confira o **ambiente** (sugerido pelo nome: `dev`, `hml`, `prd`…) e, no fim, coloque num projeto, crie um ou deixe para depois. Apague os originais.
-- **Anexar a um projeto:** na aba **Variáveis**, marque os que estão sem projeto. Nada é decifrado. Dá também para editar os valores sem escolher um projeto. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar.
-- **Proteger uma pasta** (aba **Variáveis**, em **Mais ações**, ou `envguard init` dentro dela): o EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ele oferece começar do `.env.example` ou do zero. Não lembra onde está? O mesmo modal procura.
+- **Novo** (página do projeto ou **Segredos → Variáveis**): começa um ambiente do zero, sem escrever um `.env` antes. Diga o ambiente, escreva as variáveis no editor e clique em **Criar**. Se o projeto já tem outro ambiente, dá para começar com os mesmos nomes, sem os valores. Não pede aprovação.
+- **Enviar** (página do projeto ou **Segredos → Variáveis**): escolha (ou arraste) até 20 arquivos de até 256 KB. Cada um é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Confira o **ambiente** (sugerido pelo nome: `dev`, `hml`, `prd`…) e, no fim, coloque num projeto, crie um ou deixe para depois. Apague os originais.
+- **Anexar a um projeto:** em **Segredos → Variáveis → Sem projeto**, marque os arquivos. Nada é decifrado. Dá também para editar os valores sem escolher um projeto. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar.
+- **Proteger uma pasta** (**Segredos → Mais ações**, ou `envguard init` dentro dela): o EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ele oferece começar do `.env.example` ou do zero. Não lembra onde está? O mesmo modal procura.
 - **De qualquer pasta:** `envguard run loja -- npm start` usa o ambiente padrão do projeto Loja; `envguard run loja:prd -- npm start` diz o ambiente, e `envguard run loja/api:prd -- npm start`, também a aplicação.
 - **Editar valores:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`. O ícone de dado gera um valor forte.
 - **Herdar variáveis de…** (**Mais ações** do projeto): cada ambiente recebe também as variáveis do ambiente de mesmo nome de outro projeto, só para leitura. Bom para as comuns, que você passa a trocar num lugar só. Se os dois têm a mesma variável, vale a do próprio projeto.
@@ -41,7 +41,7 @@ A lista tem uma linha por projeto, com o estado e, quando algo depende de você,
 
 ### Arquivos seguros
 
-A aba **Arquivos seguros** guarda certificados, chaves de serviço e qualquer outro arquivo de até 10 MB, cifrado no cofre.
+**Arquivos seguros**, em **Segredos** e na página do projeto, guarda certificados, chaves de serviço e qualquer outro arquivo de até 10 MB, cifrado no cofre.
 
 - **Enviar** não pede aprovação. No fim, apague o original de Downloads.
 - **Baixar** pede a autenticação completa e entrega o arquivo aberto em Downloads. Apague depois de usar: um programa ou agente de IA consegue ler o que está lá.

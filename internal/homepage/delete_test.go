@@ -53,8 +53,8 @@ func TestDeleteFromHome(t *testing.T) {
 	s, api, worker, got, mu := deleteServer(t)
 	u, stop := serve(t, s)
 	defer stop()
-	body, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
-	if !strings.Contains(body, `href="#excluir"`) || !strings.Contains(body, `id="excluir"`) || !strings.Contains(body, "não volta depois de excluído") {
+	body, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
+	if !strings.Contains(body, `aba=arquivos#excluir"`) || !strings.Contains(body, `id="excluir"`) || !strings.Contains(body, "não volta depois de excluído") {
 		t.Fatal("modal Excluir ausente")
 	}
 	if strings.Contains(body, `name="f" value="`+api+`" checked`) || strings.Contains(body, canary) {

@@ -78,7 +78,7 @@ func TestT375CreateFromTheWindow(t *testing.T) {
 
 	page, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
 	menu, _, _ := strings.Cut(page, "</details>")
-	if !strings.Contains(page, `criar=1#criar" title="Novo ambiente" aria-label="Novo ambiente">Novo</a>`) || !strings.Contains(menu, `<a href="#proteger">Proteger uma pasta</a>`) || strings.Contains(page, `class="btn" href="#proteger"`) {
+	if !strings.Contains(page, `criar=1#criar" title="Novo ambiente" aria-label="Novo ambiente">Novo</a>`) || !strings.Contains(menu, `aba=arquivos#proteger">Proteger uma pasta</a>`) || strings.Contains(page, `class="btn" href="#proteger"`) {
 		t.Error("aba Variáveis sem Novo, ou Proteger uma pasta fora de Mais ações")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?projeto="+panelID, http.StatusOK)

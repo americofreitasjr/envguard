@@ -185,7 +185,7 @@ var keyValueLabels = map[string]map[string]string{
 var actionLabels = map[string]string{
 	"add": "dar acesso", "remove": "remover", "sync": "sincronizar", "move": "mover para o cofre",
 	"link": "escolher a pasta", "recover": "recuperar o computador", "recovery": "nova chave de recuperação",
-	"migrate": "migrar projetos", "rename": "renomear", "join": "juntar projetos", "create": "projeto criado", "confirm": "nome conferido", "attach_key": "chave SSH anexada", "detach_key": "chave SSH tirada", "detach_file": "arquivo tirado do projeto", "add_folder": "pasta adicionada",
+	"migrate": "migrar projetos", "rename": "renomear", "join": "juntar projetos", "create": "projeto criado", "confirm": "nome conferido", "attach_key": "chave SSH anexada", "detach_key": "chave SSH tirada", "key_projects": "projetos da chave SSH", "detach_file": "arquivo tirado do projeto", "add_folder": "pasta adicionada",
 	"remove_folder": "pasta removida", "resign": "gravar de novo",
 	"ssh_created": "chave criada", "ssh_brought": "chave trazida", "ssh_deleted": "chave excluída", "ssh_file_deleted": "arquivo da chave apagado", "ssh_server": "servidor cadastrado", "ssh_server_removed": "servidor removido",
 	"ssh_tested": "conexão testada", "ssh_installed": "chave instalada no servidor", "ssh_old_removed": "chave antiga tirada do servidor", "ssh_host": "nova identificação aceita",

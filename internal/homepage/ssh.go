@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -164,9 +163,13 @@ type SSHCheck struct {
 // SSHActions are what the page asks of the program. Those with a Window ask
 // an approval.
 type SSHActions struct {
-	View        func() SSHView
-	Create      func(name string) (string, error)
-	Bring       func(file, passphrase, name string) (string, error)
+	View func() SSHView
+	// Create and Bring give the id of the key, to attach it to the project of
+	// the page.
+	Create func(name string) (id, msg string, err error)
+	Bring  func(file, passphrase, name string) (id, msg string, err error)
+	// SetProjects makes projects the ones of the key: it only organizes.
+	SetProjects func(id string, projects []string) (string, error)
 	CheckServer func(f SSHForm) (SSHCheck, error)
 	// ReadHost is CheckServer through the servers in the way; with only the
 	// ID in f, it is CheckHost. Without an answer (denied), msg says so.
@@ -189,7 +192,7 @@ const sshPage = "/ssh"
 
 // sshReopen is the modal that shows again with what was typed.
 type sshReopen struct {
-	Modal string // "nova", "trazer", "servidor", "conferir", "instalar", "caminho"
+	Modal string // "nova", "trazer", "servidor", "conferir", "instalar", "caminho", "projetos"
 	Form  SSHForm
 	Name  string // new key
 	File  string
@@ -228,7 +231,7 @@ func (s *Server) sshAsk(w http.ResponseWriter, r *http.Request, base string, f S
 		s.sshNext = re
 		s.mu.Unlock()
 	}
-	return s.lend(r.Context(), w, base, sshPage, "A aprovação abriu numa nova janela.", opKind{what: "ler a identificação do servidor"}, func(win *Window) (string, error) {
+	return s.lend(r.Context(), w, base, s.tabBack(r, sshPage), "A aprovação abriu numa nova janela.", opKind{what: "ler a identificação do servidor"}, func(win *Window) (string, error) {
 		c, msg, err := s.SSH.ReadHost(win, f)
 		switch {
 		case err == nil && c.Fingerprint != "":
@@ -252,14 +255,35 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 	x := s.SSH
 	val := func(r *http.Request, k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
 	post := func(path string, fn func(w http.ResponseWriter, r *http.Request) (string, error)) {
-		mux.HandleFunc(base+sshPage+path, s.actionW(host, base, sshPage, fn))
+		mux.HandleFunc(base+sshPage+path, s.tabAction(host, base, sshPage, fn))
 	}
 	lend := func(w http.ResponseWriter, r *http.Request, what string, fn func(*Window) (string, error)) (string, error) {
-		return s.lend(r.Context(), w, base, sshPage, "A aprovação abriu numa nova janela.", opKind{what: what}, fn)
+		return s.lend(r.Context(), w, base, s.tabBack(r, sshPage), "A aprovação abriu numa nova janela.", opKind{what: what}, fn)
 	}
-	post("/nova", func(_ http.ResponseWriter, r *http.Request) (string, error) { return x.Create(val(r, "nome")) })
+	// A key made or brought in the page of a project stays in it.
+	keep := func(r *http.Request, id, msg string, err error) (string, error) {
+		p := s.inTab(r, partKeys)
+		if err != nil || p == nil || s.ProjectKeys == nil {
+			return msg, err
+		}
+		if _, err := s.ProjectKeys(p.ID, []string{id}, ""); err != nil && err != ErrLater {
+			return msg + " Ela ficou sem projeto: " + sentence(err.Error()), nil
+		}
+		return msg + " Ela já está no projeto " + p.Name + ".", nil
+	}
+	post("/nova", func(_ http.ResponseWriter, r *http.Request) (string, error) {
+		id, msg, err := x.Create(val(r, "nome"))
+		return keep(r, id, msg, err)
+	})
 	post("/trazer", func(_ http.ResponseWriter, r *http.Request) (string, error) {
-		return x.Bring(val(r, "arquivo"), r.PostFormValue("senha"), val(r, "nome"))
+		id, msg, err := x.Bring(val(r, "arquivo"), r.PostFormValue("senha"), val(r, "nome"))
+		return keep(r, id, msg, err)
+	})
+	post("/projetos", func(_ http.ResponseWriter, r *http.Request) (string, error) {
+		if x.SetProjects == nil {
+			return "", errNotFound
+		}
+		return x.SetProjects(val(r, "chave"), r.PostForm["projeto"])
 	})
 	post("/servidor/conferir", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		f, err := sshForm(r)
@@ -287,7 +311,7 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 		msg, err := x.SaveServer(f)
 		if err == nil && f.Then != "" {
 			// The server in the way is there: back to the one that needs it.
-			http.Redirect(w, r, base+sshPage+"?"+url.Values{"servidor": {f.ThenKey}, "sugestao": {f.Then}}.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, withQuery(withQuery(base+s.tabBack(r, sshPage), "servidor", f.ThenKey), "sugestao", f.Then), http.StatusSeeOther)
 			return "", errAnswered
 		}
 		return msg, err
@@ -339,7 +363,7 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 			if err != nil {
 				return "", err
 			}
-			return s.lend(r.Context(), w, base, sshPage, "A aprovação para baixar a cópia abriu numa nova janela.", opKind{what: "baixar uma cópia da chave " + k.Name, cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
+			return s.lend(r.Context(), w, base, s.tabBack(r, sshPage), "A aprovação para baixar a cópia abriu numa nova janela.", opKind{what: "baixar uma cópia da chave " + k.Name, cont: true, kind: "exportar"}, func(win *Window) (string, error) { return s.Export(win, files) })
 		}
 		return "", errors.New("esta chave não está mais no cofre")
 	})
@@ -386,7 +410,7 @@ func sshForm(r *http.Request) (SSHForm, error) {
 
 // sshShow answers with the page and a modal open.
 func (s *Server) sshShow(w http.ResponseWriter, r *http.Request, base string, re *sshReopen) {
-	d := s.build(r, base, sshPage, time.Time{})
+	d := s.build(r, base, s.tabPage(r, sshPage), time.Time{})
 	s.sshOpen(&d, re)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = pageTmpl.Execute(w, d)
@@ -412,6 +436,9 @@ func (s *Server) sshOpen(d *pageData, re *sshReopen) {
 			}
 		}
 	}
+	if re.Modal == "projetos" && re.KeyIn == nil {
+		return
+	}
 	if (re.Modal == "servidor" || re.Modal == "conferir" || re.Modal == "caminho") && re.KeyIn == nil || re.Modal == "instalar" && re.Srv == nil {
 		return
 	}
@@ -425,7 +452,7 @@ func (s *Server) sshOpen(d *pageData, re *sshReopen) {
 // comes back in the page.
 func (s *Server) sshRefill(d *pageData, r *http.Request) {
 	path, ok := strings.CutPrefix(r.URL.Path, d.Base+sshPage)
-	if !ok || d.Page != "ssh" {
+	if !ok || d.SSH == nil {
 		return
 	}
 	f, _ := sshForm(r)
@@ -449,7 +476,7 @@ func (s *Server) sshRefill(d *pageData, r *http.Request) {
 }
 
 // sshModal opens a modal by the address: ?nova, ?trazer, ?servidor=<chave>,
-// ?editar=<servidor>, ?instalar=<servidor>.
+// ?editar=<servidor>, ?instalar=<servidor>, ?projetos=<chave>.
 func (s *Server) sshModal(d *pageData, r *http.Request) {
 	q := r.URL.Query()
 	s.mu.Lock()
@@ -487,6 +514,8 @@ func (s *Server) sshModal(d *pageData, r *http.Request) {
 				}
 			}
 		}
+	case q.Get("projetos") != "":
+		s.sshOpen(d, &sshReopen{Modal: "projetos", Form: SSHForm{Key: q.Get("projetos")}})
 	case q.Get("instalar") != "":
 		s.sshOpen(d, &sshReopen{Modal: "instalar", Form: SSHForm{ID: q.Get("instalar")}, NewKey: q.Get("chave")})
 	}

@@ -241,7 +241,7 @@ func TestUploadToOrganize(t *testing.T) {
 		t.Fatalf("ligações inesperadas: %v", f.linked)
 	}
 	f.mu.Unlock()
-	if strings.Count(page, `form="soltos" name="ligar"`) != 3 {
+	if strings.Count(page, " · sem projeto</div>") != 3 {
 		t.Fatal("os arquivos sem projeto não estão na aba Variáveis")
 	}
 	// The id is gone after the final screen.

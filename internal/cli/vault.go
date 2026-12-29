@@ -177,7 +177,7 @@ func (a *App) missingInProject(name string, vt encTarget) error {
 		names = append(names, f.Name)
 	}
 	if len(names) == 0 {
-		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Segredos → Variáveis → Mais ações → Proteger uma pasta", name, project)
+		return fmt.Errorf("%s não existe em %s, que ainda não tem arquivos protegidos; proteja no EnvGuard: Segredos → Mais ações → Proteger uma pasta", name, project)
 	}
 	return fmt.Errorf("%s não existe em %s; os arquivos deste projeto: %s", name, project, strings.Join(names, ", "))
 }
@@ -235,7 +235,7 @@ func (a *App) otherFolderHint(vt encTarget, missing string) string {
 
 // twinWarning is shown when the project and the vault both hold the file.
 func twinWarning(t encTarget) string {
-	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: EnvGuard → Segredos → Projetos → Mover para o cofre", filepath.Base(t.ProjectFile))
+	return fmt.Sprintf("há duas versões de %s (no projeto e no cofre); vale a do projeto. Para ficar só com o cofre: EnvGuard → Projetos → Mover para o cofre", filepath.Base(t.ProjectFile))
 }
 
 // newRequest describes an operation on t, with the vault details (doc 05).
@@ -866,7 +866,7 @@ func (a *App) vaultMove(args []string) int {
 	}
 	vt, ok := a.vaultTarget(src)
 	if !ok {
-		fmt.Fprintln(stderr, "erro: este projeto não está num repositório git com endereço (GitHub, GitLab…); escolha a pasta dele no EnvGuard: Segredos → Projetos → Escolher a pasta")
+		fmt.Fprintln(stderr, "erro: este projeto não está num repositório git com endereço (GitHub, GitLab…); escolha a pasta dele no EnvGuard: Projetos → Escolher a pasta")
 		return 1
 	}
 	if existing, err := os.ReadFile(vt.Path); err == nil && string(existing) != string(data) {

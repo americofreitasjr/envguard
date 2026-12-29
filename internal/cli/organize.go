@@ -163,7 +163,7 @@ func (a *App) vaultPlace(projectFile string) (encTarget, string, error) {
 	}
 	entry := vault.LocalEntry(filepath.Base(vt.ProjectDir))
 	if entry == "" {
-		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; escolha a pasta em Segredos → Projetos")
+		return vt, "", errors.New("o nome desta pasta não serve como projeto no cofre; escolha a pasta em Projetos")
 	}
 	if f := a.localEntryTaken(entry, vt.ProjectDir); f != "" {
 		return vt, "", fmt.Errorf("já existe um projeto %s no cofre, na pasta %s", filepath.Base(vt.ProjectDir), f)

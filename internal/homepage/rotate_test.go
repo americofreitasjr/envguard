@@ -48,7 +48,7 @@ func TestT341RotateInWindow(t *testing.T) {
 		tela(t, name, strings.ReplaceAll(b, dir, "/home/ana"))
 		return b
 	}
-	see("x", "/projetos", `/trocar">Trocar todas as chaves</a>`)
+	see("x", "/projetos?aba=arquivos", `/trocar">Trocar todas as chaves</a>`)
 	b := see("57-comecar", "/trocar", "Seu computador foi invadido?", "loja-api</b> <span class=\"est\">· dev, hml e prd", "comuns", `value="`+loja+`" checked`, "Começar")
 	csrf := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(b)[1]
 	send := func(path string, f url.Values, want int) {

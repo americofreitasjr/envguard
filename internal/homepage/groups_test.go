@@ -113,7 +113,7 @@ func TestProjectsGrouped(t *testing.T) {
 	}
 	// The page of the project: files, the default and its stale warning.
 	proj := openProject(t, u, page, "loja")
-	if !regexp.MustCompile(`(?s)<span class="tag env">dev</span>.{0,900}dev\.env\.enc</span></div>\s*<div class="est">Ambiente padrão: `).MatchString(proj) || strings.Count(proj, "Ambiente padrão: vale") != 1 {
+	if !regexp.MustCompile(`dev\.env\.enc</b><span class="tag env">dev</span><span class="tag neutral" title="Vale quando`).MatchString(proj) || strings.Count(proj, ">padrão</span>") != 1 {
 		t.Error("o ambiente padrão deveria ser só o dev")
 	}
 	if strings.Contains(proj, "SITE_KEY") || strings.Contains(proj, canary) {

@@ -40,15 +40,15 @@ func TestSSHPages(t *testing.T) {
 	s.Export = func(*Window, []string) (string, error) { return "", nil }
 	s.SSH = &SSHActions{
 		View: func() SSHView { return view },
-		Create: func(n string) (string, error) {
+		Create: func(n string) (string, string, error) {
 			called = append(called, "nova "+n)
-			return "Chave criada <b>.", nil
+			return "", "Chave criada <b>.", nil
 		},
-		Bring: func(f, p, n string) (string, error) {
+		Bring: func(f, p, n string) (string, string, error) {
 			if p != pass {
 				t.Errorf("senha: %q", p)
 			}
-			return "", errors.New("a senha da chave não confere")
+			return "", "", errors.New("a senha da chave não confere")
 		},
 		CheckServer: func(f SSHForm) (SSHCheck, error) {
 			if f.Port == 23 {
@@ -93,7 +93,7 @@ func TestSSHPages(t *testing.T) {
 		}
 		return body
 	}
-	list := page("lista", "", "Segredos", `aria-current="page">Chaves SSH`, "envguard ssh servidor-prod", "Só no cofre", "Ainda em arquivo", "Testar a chave Trabalho", "Tirar a chave antiga", "Cadastrado em NOTE-ANA", "deixam de achar esta chave")
+	list := page("lista", "", "Segredos", `aria-current="page">Chaves SSH <span>`, "envguard ssh servidor-prod", "Só no cofre", "Ainda em arquivo", "Testar a chave Trabalho", "Tirar a chave antiga", "Cadastrado em NOTE-ANA", "deixam de achar esta chave")
 	page("criar", "?nova", `class="modal open" id="ssh-nova"`, "Criar a chave")
 	page("trazer", "?trazer", `id="ssh-trazer"`, "tem senha", "já no cofre: Pessoal")
 	page("servidor", "?servidor=k1", `id="ssh-servidor"`, "sugestao=banco")
@@ -103,8 +103,8 @@ func TestSSHPages(t *testing.T) {
 	if b, _ := do(t, http.MethodGet, u+"/ssh?instalar=nada", http.StatusOK); strings.Contains(b, "modal open") {
 		t.Error("abriu um modal de um servidor que não existe")
 	}
-	if b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); !strings.Contains(b, `aria-current="page">Projetos`) {
-		t.Error("Projetos sem as abas")
+	if b, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK); !strings.Contains(b, `class="on">Projetos</a>`) || strings.Contains(b, `aria-label="Segredos"`) {
+		t.Error("Projetos não é um item do menu")
 	}
 
 	csrf := csrfRe.FindStringSubmatch(list)[1]
@@ -158,5 +158,5 @@ func TestSSHPages(t *testing.T) {
 		t.Errorf("ações: %s", got)
 	}
 	view = SSHView{Local: view.Local}
-	page("vazia", "", "Guarde aqui as chaves", "Criar uma chave", "Trazer uma que já uso")
+	page("vazia", "", "Nenhuma chave ainda", "Criar uma chave", "Trazer uma que já uso")
 }

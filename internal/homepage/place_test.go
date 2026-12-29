@@ -77,7 +77,7 @@ func TestT389ProjectWithApplications(t *testing.T) {
 		t.Error("aplicações repetidas, ou pastas do projeto onde só há pastas de arquivos")
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
-	if !strings.Contains(page, "Shop · api") || !strings.Contains(page, `form="ed-solto" name="editar"`) {
+	if !strings.Contains(page, ">Shop · api</a>") || !strings.Contains(page, `aria-label="Editar valores de `) {
 		t.Error("Variáveis sem a aplicação, ou sem Editar valores nos arquivos sem projeto")
 	}
 	// Without applications the page stays as it was.

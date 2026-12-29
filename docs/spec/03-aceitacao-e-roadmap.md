@@ -510,6 +510,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T422 | Buscar no projeto acha por nomes, abre só o que bate e não mostra valor | implementado (29/12/2026) |
 | T423 | Depois de uma ação ou aprovação, a página volta na mesma aba e com a aplicação do arquivo aberta | implementado (29/12/2026) |
 | T424 | Os botões de uma palavra (Novo, Nova, Anexar, Enviar) têm o nome inteiro na dica e para o leitor de tela | implementado (29/12/2026) |
+| T425 | Projetos é um item do menu, acima de Segredos, que tem três abas com a quantidade; endereços antigos abrem a aba certa | implementado (29/12/2026) |
+| T426 | Cada aba tem as mesmas ações, na linha e no topo, em Segredos e no projeto; só Anexar e Tirar deste projeto são do projeto | implementado (29/12/2026) |
+| T427 | Chave criada ou trazida no projeto fica nele; se não der para anexar, a tela diz; cancelar, erro e aprovação voltam ao projeto | implementado (29/12/2026) |
+| T428 | Arquivo seguro enviado no projeto fica nele, e Concluir volta para ele | implementado (29/12/2026) |
+| T429 | Excluir diz os outros projetos e oferece só tirar deste | implementado (29/12/2026) |
+| T430 | Buscar e Sem projeto valem nas abas, por nomes, sem perder o lugar | implementado (29/12/2026) |
+| T431 | Projetos desta chave marca os da chave e grava a escolha | implementado (29/12/2026) |
+| T432 | Organizar uma chave recusa projeto fora da lista e não muda a chave | implementado (29/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

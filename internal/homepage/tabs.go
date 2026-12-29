@@ -10,8 +10,8 @@ import (
 )
 
 // The page of a project in tabs (doc 06 §65): Variáveis, Arquivos seguros and
-// Chaves SSH. In Variáveis each application opens and closes, and a long list
-// has a search. What is shown lives only in the address of the page.
+// Chaves SSH, the same ones of Segredos (secrets.go). In Variáveis each
+// application opens and closes. What is shown lives only in the address of the page.
 
 const (
 	partSafe = "seguros"
@@ -19,8 +19,7 @@ const (
 	// noApp is the ?aberta= of the files without an application: never the
 	// name of one, which has no dot.
 	noApp = "."
-	// foldOver: with more files than this, the applications start closed and
-	// the search shows.
+	// foldOver: with more files than this, the applications start closed.
 	foldOver = 6
 )
 
@@ -154,17 +153,14 @@ func (d *pageData) fillParts() {
 		}
 		tab("", "Variáveis", files)
 		if safe {
-			tab(partSafe, "Arquivos seguros", len(d.ProjSafe))
+			tab(partSafe, "Arquivos seguros", d.ProjSafe)
 		}
 		if keys {
-			tab(partKeys, "Chaves SSH", len(d.ProjKeys))
+			tab(partKeys, "Chaves SSH", d.ProjKeys)
 		}
 	}
 
 	d.Long = len(d.Proj.Rows) > foldOver
-	if !d.Long {
-		v.Find = ""
-	}
 	find, apps, found := strings.ToLower(v.Find), d.Proj.HasApps(), 0
 	for i, rw := range d.Proj.Rows {
 		vars, ok := rw.find(find)
@@ -235,12 +231,6 @@ func (r row) find(q string) (vars string, ok bool) {
 		vars = strings.Join(names, ", ")
 	}
 	return vars, len(names) > 0 || has(r.App) || has(r.Tag) || has(r.Base) || r.Dir == "" && has(r.Name)
-}
-
-// At is the address of this page with one more value, such as the modal of a
-// file; app, when given, is the application open when it comes back.
-func (d pageData) At(app, key, value string) string {
-	return d.Base + "/projetos" + d.QsApp(app) + "&" + key + "=" + url.QueryEscape(value)
 }
 
 // QsApp is Qs with the application app open.

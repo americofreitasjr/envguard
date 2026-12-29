@@ -146,10 +146,10 @@ func TestT244SSHKeyOnlyEncrypted(t *testing.T) {
 	r.fileKey("id_antiga")
 	raw, _ := os.ReadFile(filepath.Join(r.home, ".ssh", "id_antiga"))
 	secret := strings.Split(string(raw), "\n")[3]
-	if _, err := r.app.sshBring("id_antiga", "", "Trabalho"); err != nil {
+	if _, _, err := r.app.sshBring("id_antiga", "", "Trabalho"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.app.sshBring("id_antiga", "", "De novo"); err == nil || !strings.Contains(err.Error(), "Trabalho") {
+	if _, _, err := r.app.sshBring("id_antiga", "", "De novo"); err == nil || !strings.Contains(err.Error(), "Trabalho") {
 		t.Fatalf("a mesma chave duas vezes: %v", err)
 	}
 	r.create("Nova")
@@ -366,7 +366,7 @@ func TestT252SSHDeleteFile(t *testing.T) {
 	r := newSSHRig(t)
 	pub := r.fileKey("id_antiga")
 	r.srv.Authorize(t, pub+"\n")
-	if _, err := r.app.sshBring("id_antiga", "", ""); err != nil {
+	if _, _, err := r.app.sshBring("id_antiga", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	key := r.store().KeyIDs()[0]

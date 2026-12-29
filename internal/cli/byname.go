@@ -140,18 +140,18 @@ func (a *App) pickProject(ref, app, env, cmd string) (encTarget, bool, error) {
 			}
 		}
 		if len(names) == 0 {
-			return encTarget{}, false, noEnvError(fmt.Sprintf("nenhum projeto se chama %s; crie um no EnvGuard: Segredos → Projetos → Novo projeto", ref))
+			return encTarget{}, false, noEnvError(fmt.Sprintf("nenhum projeto se chama %s; crie um no EnvGuard: Projetos → Novo projeto", ref))
 		}
 		slices.Sort(names)
 		return encTarget{}, false, noEnvError(fmt.Sprintf("nenhum projeto se chama %s; os seus projetos: %s", ref, strings.Join(names, ", ")))
 	case len(ids) > 1:
-		return fail("mais de um projeto se chama %s; troque o nome de um deles no EnvGuard: Segredos → Projetos → Abrir → Mais ações → Renomear o projeto", ref)
+		return fail("mais de um projeto se chama %s; troque o nome de um deles no EnvGuard: Projetos → Abrir → Mais ações → Renomear o projeto", ref)
 	}
 	id, p := ids[0], reg.Projects[ids[0]]
 	if !reg.ProjectOK(id) {
 		// The name decides which secrets go: one changed in the repository by
 		// someone else must not (R62).
-		return fail("o nome ou o ambiente padrão de %s pode ter sido mudado fora do EnvGuard; confira em Segredos → Projetos → Abrir", p.Name)
+		return fail("o nome ou o ambiente padrão de %s pode ter sido mudado fora do EnvGuard; confira em Projetos → Abrir", p.Name)
 	}
 	files := a.namedFiles(id, p)
 	if app != "" {
@@ -221,7 +221,7 @@ func (a *App) pickProject(ref, app, env, cmd string) (encTarget, bool, error) {
 		case len(tags) > 0:
 			return fail("o projeto %s não tem o ambiente %s; ele tem: %s", p.Name, env, strings.Join(tags, ", "))
 		}
-		return fail("nenhum arquivo do projeto %s tem um ambiente; dê um no EnvGuard: Segredos → Projetos → Abrir", p.Name)
+		return fail("nenhum arquivo do projeto %s tem um ambiente; dê um no EnvGuard: Projetos → Abrir", p.Name)
 	}
 	marked := p.Default
 	if marked == "" {
@@ -239,7 +239,7 @@ func (a *App) pickProject(ref, app, env, cmd string) (encTarget, bool, error) {
 	if len(tags) > 0 {
 		return fail("o projeto %s não tem ambiente padrão; diga qual: %s (ambientes: %s)", p.Name, usage(tags[0]), strings.Join(tags, ", "))
 	}
-	return fail("o projeto %s não tem ambiente padrão; marque um no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão", p.Name)
+	return fail("o projeto %s não tem ambiente padrão; marque um no EnvGuard: Projetos → Abrir → ⋯ → Usar como ambiente padrão", p.Name)
 }
 
 // namedFiles are the protected files of a project, by its folder here (which

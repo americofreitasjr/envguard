@@ -247,7 +247,7 @@ func TestT366ProjectPageAttaches(t *testing.T) {
 	page, _ := do(t, http.MethodGet, u+"/projetos?parte=chaves&projeto="+shopID, http.StatusOK)
 	keyShot("projeto", page)
 	csrf := csrfRe.FindStringSubmatch(page)[1]
-	if !strings.Contains(page, "Servidor da loja") || !strings.Contains(page, `name="chave" value="k2"`) || strings.Contains(page, `name="chave" value="k1"`) {
+	if !strings.Contains(page, "Servidor da loja") || !strings.Contains(page, `type="checkbox" name="chave" value="k2"`) || strings.Contains(page, `type="checkbox" name="chave" value="k1"`) {
 		t.Error("chaves anexadas e livres trocadas")
 	}
 	back := "?parte=chaves&projeto=" + shopID
@@ -257,7 +257,7 @@ func TestT366ProjectPageAttaches(t *testing.T) {
 	if code, page := postForm(t, u+"/projeto/chaves"+back, url.Values{"csrf": {csrf}, "projeto": {shopID}, "chave": {"k2"}}); code != http.StatusOK || !strings.Contains(page, `name="tirar" value="k2"`) {
 		t.Errorf("anexar chave = %d", code)
 	}
-	if ssh, _ := do(t, http.MethodGet, u+"/ssh", http.StatusOK); strings.Count(ssh, "Nos projetos: ") != 2 {
+	if ssh, _ := do(t, http.MethodGet, u+"/ssh", http.StatusOK); strings.Count(ssh, `<div class="est">Projeto: <a href=`) != 2 {
 		t.Error("Chaves SSH não diz em que projetos cada uma está")
 	}
 	if code, _ := postForm(t, u+"/projeto/chaves"+back, url.Values{"csrf": {csrf}, "projeto": {shopID}, "tirar": {"k1"}}); code != http.StatusOK || !slices.Equal(reg.Projects[0].Keys, []string{"k2"}) {
@@ -346,17 +346,22 @@ func TestT367FilesTab(t *testing.T) {
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos?aba=arquivos", http.StatusOK)
 	keyShot("arquivos", page)
-	n := strings.Count(page, `form="soltos" name="ligar"`)
-	if n != 3 || strings.Count(page, `<div class="li">`) <= 3 || !strings.Contains(page, `aria-current="page">Variáveis</a>`) {
+	n := strings.Count(page, " · sem projeto</div>")
+	if n != 3 || strings.Count(page, `<div class="amb">`) <= 3 || strings.Contains(page, `name="ligar"`) || !strings.Contains(page, `aria-current="page">Variáveis <span>`) {
 		t.Errorf("aba Variáveis com %d sem projeto", n)
 	}
-	page, _ = do(t, http.MethodGet, u+"/projetos?aba=arquivos&q=hml", http.StatusOK)
+	// Sem projeto shows only them, to mark several and attach together.
+	page, _ = do(t, http.MethodGet, u+"/projetos?aba=arquivos&filtro=soltos", http.StatusOK)
+	if strings.Count(page, `form="soltos" name="ligar"`) != 3 || strings.Count(page, `<div class="amb">`) != 3 || !strings.Contains(page, "Sem projeto · 3") {
+		t.Error("o filtro Sem projeto não mostra só os arquivos sem projeto")
+	}
+	page, _ = do(t, http.MethodGet, u+"/projetos?aba=arquivos&filtro=soltos&q=hml", http.StatusOK)
 	if strings.Count(page, `form="soltos" name="ligar"`) != 1 || !strings.Contains(page, `name="aba" value="arquivos"`) {
 		t.Error("a busca não vale na aba Variáveis")
 	}
 	// An action asked there comes back there.
 	csrf := csrfRe.FindStringSubmatch(page)[1]
-	if _, page := postForm(t, u+"/organizar/ligar?aba=arquivos", url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/dev.env.enc"}, "projeto": {shopID}, "tag": {"dev"}}); !strings.Contains(page, `aria-current="page">Variáveis</a>`) {
+	if _, page := postForm(t, u+"/organizar/ligar?aba=arquivos&filtro=soltos", url.Values{"csrf": {csrf}, "arquivo": {"a-organizar/dev.env.enc"}, "projeto": {shopID}, "tag": {"dev"}}); !strings.Contains(page, `aria-current="page">Variáveis <span>`) || !strings.Contains(page, `name="ligar"`) {
 		t.Error("anexar não volta para a aba Variáveis")
 	}
 }

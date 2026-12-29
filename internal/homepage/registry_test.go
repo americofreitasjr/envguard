@@ -47,7 +47,7 @@ func TestProjectsByRegistry(t *testing.T) {
 	defer stop()
 	page, _ := do(t, http.MethodGet, u+"/projetos", http.StatusOK)
 	proj := openProject(t, u, page, "Aplicativo")
-	for _, want := range []string{"DEV · Windows", cloneA, "Notebook", "/home/ana/src/app", "este computador", "Adicionar pasta", ">dev.env.enc<", "Ambiente padrão: vale"} {
+	for _, want := range []string{"DEV · Windows", cloneA, "Notebook", "/home/ana/src/app", "este computador", "Adicionar pasta", ">dev.env.enc<", ">padrão</span>"} {
 		if !strings.Contains(proj, want) {
 			t.Errorf("página do projeto sem %q", want)
 		}

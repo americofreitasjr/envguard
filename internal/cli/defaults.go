@@ -95,7 +95,7 @@ func (a *App) homeDefault(dir string) homepage.FolderDefault {
 
 // staleDefaultWarning is shown when the marked default was deleted or renamed.
 func staleDefaultWarning(name string) string {
-	return fmt.Sprintf("o ambiente padrão desta pasta (%s) não existe mais e foi ignorado; marque outro no EnvGuard: Segredos → Projetos → Abrir → ⋯ → Usar como ambiente padrão", name)
+	return fmt.Sprintf("o ambiente padrão desta pasta (%s) não existe mais e foi ignorado; marque outro no EnvGuard: Projetos → Abrir → ⋯ → Usar como ambiente padrão", name)
 }
 
 // markDefault fills the default details of a run or edit request: the badge

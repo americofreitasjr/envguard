@@ -3414,7 +3414,7 @@ Pedido do autor: "arquivo", nos botões da página do projeto, confundia, porque
 
 ## 66. Navegação: a mesma aba é a mesma tela (issue #59)
 
-**Proposta de 29/12/2026, a aprovar. Nada implementado.** Telas na página "#59" do Figma. Achado do autor: a página do projeto tem as abas de Segredos, mas não as ações delas, e a navegação foi resolvida ponto a ponto, sem olhar o conjunto.
+**Aprovado e implementado em 29/12/2026** (issue #59). Telas na página "#59" do Figma. Achado do autor: a página do projeto tem as abas de Segredos, mas não as ações delas, e a navegação foi resolvida ponto a ponto, sem olhar o conjunto.
 
 ### 66.1 O que está errado
 
@@ -3446,10 +3446,22 @@ Pedido do autor: "arquivo", nos botões da página do projeto, confundia, porque
 
 O cofre, os comandos, as aprovações e o que cada ação pede. Anexar continua só organizando: não dá acesso a ninguém.
 
-### 66.5 Decisões a aprovar
+### 66.5 Decisões
 
 - **175.** Projetos no menu; Segredos com três abas. Revê as quatro abas da decisão do §59.
 - **176.** A mesma aba com as mesmas ações em Segredos e no projeto.
 - **177.** O que nasce no projeto fica nele, e a ação termina onde começou.
 - **178.** Linha padrão, com o resto no **⋯**, também em Chaves SSH.
 - **179.** Excluir avisa dos outros projetos e oferece só tirar deste.
+
+### 66.6 Notas de implementação
+
+- `internal/homepage/secrets.go` guarda o que as abas têm em comum. Os modelos `variaveis`, `seguros` e `chaves` são os únicos que desenham uma aba, em Segredos e no projeto.
+- **O lugar está no endereço.** A aba do projeto é `/projetos?projeto=X&parte=chaves`, e as ações (`/ssh/...`, `/seguros/...`) levam o projeto e a aba na consulta. O projeto só vale se existir no registro; senão, a volta é para Segredos.
+- `Create` e `Bring` devolvem o id da chave, para anexá-la. Se anexar falhar, a chave fica no cofre e a tela diz que ela ficou sem projeto.
+- **Projetos desta chave** (`sshProjects`) é novo e grava `key_projects` na auditoria. Como nos arquivos seguros, não muda quem abre a chave.
+- **Usar no terminal** virou uma linha, com a explicação e o segundo comando em **Como usar**.
+- **A busca aparece sempre que a aba tem algo.** Revê o §65.2, que a mostrava só com mais de 6 arquivos; recolher as aplicações continua a partir daí.
+- O ambiente padrão virou o selo **padrão**, com a explicação na dica.
+- Em Segredos, a ação de uma variável se chama **Tirar do projeto**, porque ali não há "este".
+- Conferido na janela, com dados fictícios: criar uma chave no projeto, cancelar, marcar projetos, os menus, excluir algo usado em outros projetos e negar uma aprovação, que volta à aba do projeto.

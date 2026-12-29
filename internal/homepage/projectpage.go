@@ -38,12 +38,24 @@ func projectKey(q url.Values) string {
 	return k
 }
 
+// placeQuery is where in Projetos the request is: the page of a project, with
+// its tab, or Segredos → Variáveis; empty on the list of projects.
+func placeQuery(r *http.Request) url.Values {
+	q, v := r.URL.Query(), url.Values{}
+	if k := projectKey(q); k != "" {
+		v.Set("projeto", k)
+		readProjView(q).put(v)
+	} else if q.Get("aba") == "arquivos" {
+		v, _ = url.ParseQuery(listQuery(q.Get("q"), q.Get("filtro")))
+		v.Set("aba", "arquivos")
+	}
+	return v
+}
+
 // projectsPage is where an action of Projetos goes back to: the page of the
 // project it was asked on, or the list.
 func projectsPage(r *http.Request) string {
-	if k := projectKey(r.URL.Query()); k != "" {
-		v := url.Values{"projeto": {k}}
-		readProjView(r.URL.Query()).put(v)
+	if v := placeQuery(r); len(v) > 0 {
 		return "/projetos?" + v.Encode()
 	}
 	return "/projetos"
@@ -331,6 +343,9 @@ func (d *pageData) setPageURL() {
 	if d.Tab != "" {
 		v, _ := url.ParseQuery(list)
 		v.Set("aba", d.Tab)
+		if d.ShowMissing {
+			v.Set("ausentes", "1")
+		}
 		d.Qs = "?" + v.Encode()
 		d.PageURL = d.Base + "/projetos" + d.Qs
 	}
@@ -372,9 +387,8 @@ func searchNote(typed string, plain []plainFound, groups []group, dir string) st
 // filter of the list (doc 06 §31.3) and the project (§53).
 func editBack(r *http.Request) string {
 	v, _ := url.ParseQuery(listQuery(r.PostFormValue("q"), r.PostFormValue("filtro")))
-	if k := projectKey(r.URL.Query()); k != "" {
-		v.Set("projeto", k)
-		readProjView(r.URL.Query()).put(v)
+	for k, vs := range placeQuery(r) {
+		v[k] = vs
 	}
 	return v.Encode()
 }
@@ -382,9 +396,7 @@ func editBack(r *http.Request) string {
 // withProject adds the project of the request to an address of Projetos that
 // already has a query.
 func withProject(r *http.Request) string {
-	if k := projectKey(r.URL.Query()); k != "" {
-		v := url.Values{"projeto": {k}}
-		readProjView(r.URL.Query()).put(v)
+	if v := placeQuery(r); len(v) > 0 {
 		return "&" + v.Encode()
 	}
 	return ""

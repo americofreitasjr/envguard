@@ -106,7 +106,7 @@ func TestT400SafeTab(t *testing.T) {
 	keyShot("seguros", page)
 	tabs := page[strings.Index(page, `aria-label="Segredos"`):]
 	at := 0
-	for _, w := range []string{">Projetos<", ">Variáveis<", ">Arquivos seguros<", "Certificados, chaves de serviço", `title="Enviar arquivo seguro" aria-label="Enviar arquivo seguro">Enviar<`, "certificado-a1.pfx", "4,2 KB · enviado em 28/12", ">Loja<", ">Painel Web<", ">Baixar<", ">Renomear<", ">Anexar a projetos<", ">Substituir<", ">Excluir<"} {
+	for _, w := range []string{">Variáveis <", ">Arquivos seguros <", ">Chaves SSH <", `title="Enviar arquivo seguro" aria-label="Enviar arquivo seguro">Enviar<`, "certificado-a1.pfx", "4,2 KB · enviado em 28/12", ">Loja<", ">Painel Web<", ">Baixar<", ">Renomear<", ">Substituir<", ">Projetos deste arquivo<", ">Excluir do cofre<"} {
 		i := strings.Index(tabs[at:], w)
 		if i < 0 {
 			t.Fatalf("falta %s, nesta ordem", w)
@@ -115,7 +115,7 @@ func TestT400SafeTab(t *testing.T) {
 	}
 	page, _ = do(t, http.MethodGet, u+"/projetos?parte=seguros&projeto="+shopID, http.StatusOK)
 	keyShot("projeto-seguros", page)
-	for _, w := range []string{"Certificados e outros arquivos deste projeto.", "certificado-a1.pfx", `name="tirar" value="` + pfxID + `"`, `name="do-projeto" value="` + shopID + `"`} {
+	for _, w := range []string{"também em <a", "certificado-a1.pfx", `name="tirar" value="` + pfxID + `"`, `/seguros/baixar?parte=seguros&amp;projeto=` + shopID} {
 		if !strings.Contains(page, w) {
 			t.Errorf("a página do projeto não tem %s", w)
 		}
@@ -212,7 +212,7 @@ func TestT402SafeActions(t *testing.T) {
 		}
 		return v
 	}
-	_, page = postForm(t, u+"/seguros/baixar", form("do-projeto", shopID))
+	_, page = postForm(t, u+"/seguros/baixar", form())
 	keyShot("seguros-baixado", page)
 	if !strings.Contains(page, "certificado-a1.pfx baixado") || !strings.Contains(page, "Apague depois de usar.") || strings.Contains(page, "não deve aparecer") {
 		t.Error("não disse que baixou, com o aviso")

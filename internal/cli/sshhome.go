@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/registry"
@@ -26,16 +28,18 @@ func (a *App) sshActions() *homepage.SSHActions {
 	}
 	return &homepage.SSHActions{
 		View: a.sshView,
-		Create: func(name string) (string, error) {
+		Create: func(name string) (string, string, error) {
 			p, err := sshkeys.Generate()
 			if err != nil {
-				return "", errors.New("não foi possível criar a chave")
+				return "", "", errors.New("não foi possível criar a chave")
 			}
-			if _, err := a.sshAddKey(p, name, false); err != nil {
-				return "", err
+			id, err := a.sshAddKey(p, name, false)
+			if err != nil {
+				return "", "", err
 			}
-			return "Chave " + registry.CleanName(name) + " criada. Agora adicione o servidor onde ela vai entrar.", nil
+			return id, "Chave " + registry.CleanName(name) + " criada. Agora adicione o servidor onde ela vai entrar.", nil
 		},
+		SetProjects: a.sshProjects,
 		Bring:       a.sshBring,
 		CheckServer: a.sshCheckServer,
 		ReadHost: func(w *homepage.Window, f homepage.SSHForm) (c homepage.SSHCheck, msg string, err error) {
@@ -205,18 +209,65 @@ func sshLocal(name, passphrase string) (*sshkeys.Private, error) {
 	return nil, errors.New("escolha uma das chaves da lista")
 }
 
-func (a *App) sshBring(file, passphrase, name string) (string, error) {
+func (a *App) sshBring(file, passphrase, name string) (id, msg string, err error) {
 	p, err := sshLocal(file, passphrase)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if registry.CleanName(name) == "" {
 		name = file
 	}
-	if _, err := a.sshAddKey(p, name, true); err != nil {
+	if id, err = a.sshAddKey(p, name, true); err != nil {
+		return "", "", err
+	}
+	return id, "Chave " + registry.CleanName(name) + " guardada no cofre. O arquivo " + file + " continua na pasta .ssh: depois de testar uma conexão, você pode apagá-lo aqui.", nil
+}
+
+// sshProjects makes projects the ones of the key (doc 06 §66): it only
+// organizes, and gives access to nothing.
+func (a *App) sshProjects(id string, projects []string) (string, error) {
+	st, _, err := a.sshStore()
+	if err != nil {
 		return "", err
 	}
-	return "Chave " + registry.CleanName(name) + " guardada no cofre. O arquivo " + file + " continua na pasta .ssh: depois de testar uma conexão, você pode apagá-lo aqui.", nil
+	k := st.Keys[id]
+	if k == nil {
+		return "", errors.New("esta chave não está mais no cofre")
+	}
+	var names []string
+	err = a.regUpdate(nil, "projetos: chaves SSH", func(reg *registry.Registry, _ *registry.Machine) ([]string, error) {
+		for _, p := range projects {
+			if pr := reg.Projects[p]; pr == nil || pr.Into != "" {
+				return nil, errors.New("projeto fora da lista")
+			}
+		}
+		var changed []string
+		for pid, p := range reg.Projects {
+			had, want := slices.Contains(p.Keys, id), slices.Contains(projects, pid)
+			if want {
+				names = append(names, p.Name)
+			}
+			if had == want {
+				continue
+			}
+			if want {
+				p.Attach(id)
+			} else {
+				p.Detach(id)
+			}
+			changed = append(changed, pid)
+		}
+		return changed, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	slices.Sort(names)
+	_ = audit.Open(a.auditPath()).Append("projects", "", map[string]any{"action": "key_projects", "project_name": k.Name})
+	if len(names) == 0 {
+		return k.Name + " ficou sem projeto.", nil
+	}
+	return k.Name + " está em " + strings.Join(names, ", ") + ".", nil
 }
 
 // ---------------------------------------------------------------- servers

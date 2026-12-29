@@ -58,6 +58,7 @@ var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	// cmd is this installation's command (envguard or envguard-rc, §23).
 	"cmd":    instance.Command,
 	"sshRow": sshRow,
+	"varRow": varRow, "projLinks": projLinks,
 }).Parse(pageHTML + logpage.Fragments + sshHTML + safeHTML + rotateHTML + conferHTML))
 
 // Status is the device state shown on the page. It never carries secrets.
@@ -667,11 +668,19 @@ type pageData struct {
 	// Tab is "arquivos" on the Arquivos tab of Segredos (doc 06 §59); Lines,
 	// its files; NewProj, the Novo projeto modal; ProjKeys and FreeKeys, the
 	// SSH keys of the project shown and the ones that can be attached.
-	Tab                string
-	Lines              []fileLine
+	Tab   string
+	Lines []fileLine
+	// VarLines are the files with a project of Segredos → Variáveis; Keys, the
+	// SSH keys listed; Loose, how many have no project; Menu, Mais ações (doc
+	// 06 §66).
+	VarLines           []varLine
+	Keys               []SSHKey
+	Loose              int
+	Menu               []menuLink
 	NewProj            *newProjView
 	CanNewProj         bool
-	ProjKeys, FreeKeys []SSHKey
+	ProjKeys, ProjSafe int
+	FreeKeys           []SSHKey
 	CanKeys, CanDetach bool
 	// CanRotate, Rotation and RotateList are Trocar todas as chaves.
 	CanRotate  bool
@@ -684,19 +693,19 @@ type pageData struct {
 	// HasSafe and the others are Segredos → Arquivos seguros (doc 06 §62):
 	// ProjSafe and FreeSafe, the ones of the project shown and the others;
 	// SafeGot, the name of the file just downloaded.
-	HasSafe            bool
-	SafeFiles          []SafeFile
-	SafeOpen           *safeModal
-	SafeSent           *safeSent
-	SafeGot            string
-	ProjSafe, FreeSafe []SafeFile
-	Audit              any // logpage data for the Auditoria page
-	Page               string
-	Title              string
-	Base               string
-	Nav                []nav
-	Expires            string
-	InWindow           bool // the home closes with the application window
+	HasSafe   bool
+	SafeFiles []SafeFile
+	SafeOpen  *safeModal
+	SafeSent  *safeSent
+	SafeGot   string
+	FreeSafe  []SafeFile
+	Audit     any // logpage data for the Auditoria page
+	Page      string
+	Title     string
+	Base      string
+	Nav       []nav
+	Expires   string
+	InWindow  bool // the home closes with the application window
 	// NoTerminal: out of the window, the side bar has "Fechar o EnvGuard".
 	NoTerminal bool
 	// RecoveryActions: Abrir a pasta and Já guardei: apagar daqui (§30.9).
@@ -2085,7 +2094,7 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		d.Error = err.Error()
 		s.refill(&d, r)
 		s.sshRefill(&d, r)
-		d.safeRefill(r)
+		s.safeRefill(&d, r)
 		// A failed "Ligar" or "Trocar tag" reopens its modal with what was typed.
 		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
 			s.fillOrganize(&d, r, err)
@@ -2268,7 +2277,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		HasSafe:         s.Safe != nil && st.Configured,
 		Nav: []nav{
 			{"inicio", "Início", base},
-			{"projetos", "Segredos", base + "/projetos"},
+			{"projetos", "Projetos", base + "/projetos"},
+			{"segredos", "Segredos", base + "/projetos?aba=arquivos"},
 			{"cofre", "Cofre", base + "/cofre"},
 			{"auditoria", "Auditoria", base + "/auditoria"},
 			{"configuracao", "Configuração", base + "/configuracao"},
@@ -2410,11 +2420,15 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.Page, d.Title = "ssh", "Chaves SSH"
 		if s.SSH != nil && st.Configured {
 			v := s.SSH.View()
-			d.SSH = &v
+			d.SSH, d.Reg = &v, s.regView()
+			d.keyProjects(d.Reg.Projects)
+			d.fillTab(r)
 			if r != nil {
 				s.sshModal(&d, r)
 			}
-			d.keyProjects(s.regView().Projects)
+			d.showKeys()
+			files, missing := s.countFiles(st)
+			s.fillSecrets(&d, files, missing)
 		}
 	case "/projetos":
 		d.Page, d.Title = "projetos", "Projetos"
@@ -2506,6 +2520,9 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		s.fillOrganize(&d, r, nil)
 		s.fillAttach(&d, r)
 		d.fillParts()
+		if d.Tab != "" {
+			s.fillSecrets(&d, d.Total, d.Missing)
+		}
 		s.fillDelete(&d, r, nil)
 		s.fillExport(&d, r)
 		// "Não lembra onde está?" (doc 06 §53): the search answers inside
@@ -2830,7 +2847,7 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 	if d.Organizing > 0 {
 		add(checkItem{Title: plural(d.Organizing, "arquivo", "arquivos") + " sem projeto",
 			Text: "Já estão cifrados no cofre, mas o envguard run só usa um arquivo que tem projeto.",
-			Link: base + "/projetos?aba=arquivos", Label: "Anexar a um projeto"})
+			Link: base + "/projetos?aba=arquivos&filtro=" + loose, Label: "Anexar a um projeto"})
 	}
 	if d.VerifyOK {
 		add(checkItem{Done: true, Title: "Auditoria íntegra", Text: d.VerifyMsg + "."})
@@ -2929,8 +2946,8 @@ func listQuery(q, filter string) string {
 		}
 		v.Set("q", q)
 	}
-	if filter == "aviso" {
-		v.Set("filtro", "aviso")
+	if filter == "aviso" || filter == loose {
+		v.Set("filtro", filter)
 	}
 	return v.Encode()
 }

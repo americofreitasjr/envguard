@@ -64,7 +64,7 @@ funcionam, com aviso, e saem numa próxima versão: configure pela página.
   envguard init
 
 Abre "Proteger uma pasta" no EnvGuard, para a pasta atual: lá você confere o que
-vai mudar e confirma. O ambiente (dev, prd...) se dá depois, em Segredos → Projetos →
+vai mudar e confirma. O ambiente (dev, prd...) se dá depois, em Projetos →
 Abrir, ou ao enviar arquivos pelo EnvGuard. Os valores vão cifrados para o
 cofre local (um repositório git seu) e o .env em texto puro sai da pasta. Nada
 do EnvGuard vai para o repositório do projeto. Com o EnvGuard já aberto, ele
@@ -100,7 +100,7 @@ Git. Se você aprovar, decifra os valores só na memória e roda o comando com
 eles no ambiente. Cada execução pede aprovação de novo.
 
 O ambiente (dev, prd...) escolhe o arquivo do projeto que tem esse ambiente, seja
-qual for o nome dele. Sem ele, usa o ambiente padrão do projeto (EnvGuard: Segredos → Projetos →
+qual for o nome dele. Sem ele, usa o ambiente padrão do projeto (EnvGuard: Projetos →
 Abrir → ⋯ → Usar como ambiente padrão) ou, sem um marcado, o .env.enc. O ambiente
 e o -f sempre vencem o padrão. Numa subpasta do projeto, vale o mesmo que na
 pasta do projeto. O ambiente
