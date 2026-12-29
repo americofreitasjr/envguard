@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnvGuard · Baixar um arquivo seguro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14z' fill='%230F766E'/%3E%3Cpath d='M22 32l7 7 13-14' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><meta name="theme-color" content="#0F766E">
+<style>
+{{egStyle}}
+form.card { max-width:600px; margin:40px auto; overflow:hidden; box-shadow:var(--shadow-lg); }
+section { padding:20px 28px; border-bottom:1px solid var(--line); }
+.head { display:flex; gap:14px; align-items:center; }
+h1 { font-size:18px; overflow-wrap:anywhere; } .sub { font-size:13px; color:var(--muted); }
+.foot { display:flex; gap:12px; align-items:center; padding:16px 28px; background:#FCFCFD; flex-wrap:wrap; }
+.foot .grow { font-size:12px; color:var(--soft); }
+@media (max-width:640px) { form.card { margin:16px; } section, .foot { padding-left:16px; padding-right:16px; } }
+</style>
+</head>
+<body>
+<form class="card" method="post" action="{{.Base}}/baixar" autocomplete="off" data-eg="baixar" data-eg-arquivo data-eg-feito="{{if .Back}}Download iniciado. Voltando ao EnvGuard…{{else}}Baixado. O arquivo está em Downloads; pode fechar esta janela.{{end}}"{{if .Back}} data-volta="{{.Back}}"{{end}}>
+<input type="hidden" name="csrf" value="{{.Csrf}}">
+<section class="head">
+<div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div><h1>{{.FileName}}</h1><div class="sub">{{.FileSize}} · aprovado; baixe uma vez</div></div>
+</section>
+<section>
+<div class="warnbox"><b>Apague depois de usar.</b> O arquivo vai aberto para Downloads, e um programa ou agente de IA neste computador consegue ler o que está lá. O original cifrado continua no cofre.</div>
+</section>
+<div class="foot">
+<span class="grow" data-eg-aviso>Se não foi você que pediu, clique em Cancelar.</span>
+<button class="btn" type="submit" formaction="{{.Base}}/cancelar" formnovalidate data-eg-baixar-fim>Cancelar</button>
+<button class="btn primary" type="submit" data-eg-baixar-fim autofocus>Baixar</button>
+</div>
+</form>
+<script>{{egScript}}</script>
+</body>
+</html>

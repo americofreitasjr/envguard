@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/americofreitasjr/envguard/internal/safefiles"
 )
 
 // Apagar o original depois do envio (doc 06 §31.5, R27, decision 68). The
@@ -68,7 +70,7 @@ func (s *Server) downloadDirs() []string {
 // hash sum. The content is read only into memory and wiped.
 func sameContent(path string, size int64, sum [32]byte) bool {
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != size || size > maxExportAge {
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size || size > max(maxExportAge, safefiles.MaxSize) {
 		return false
 	}
 	f, err := os.Open(path)

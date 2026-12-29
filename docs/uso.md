@@ -25,18 +25,28 @@ A primeira página é uma lista do que falta, com o pendente primeiro: configura
 
 A lista tem uma linha por projeto, com o estado e, quando algo depende de você, o botão que resolve. **Abrir** leva à página do projeto, com o comando para copiar e os ambientes.
 
-- **Novo projeto:** dê um nome. A pasta é opcional: serve para usar `envguard run` dentro dela sem dizer o projeto. Na página do projeto, **Anexar arquivos** e **Anexar chaves** juntam o que ele usa.
-- **Criar arquivo** (página do projeto ou aba **Arquivos**): começa um arquivo de segredos do zero, sem escrever um `.env` antes. Diga o ambiente, escreva as variáveis no editor e clique em **Criar arquivo**. Se o projeto já tem outro ambiente, dá para começar com os mesmos nomes, sem os valores. Não pede aprovação.
-- **Enviar arquivos** (aba **Arquivos**): escolha (ou arraste) até 20 arquivos de até 256 KB. Cada um é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Confira o **ambiente** (sugerido pelo nome: `dev`, `hml`, `prd`…) e, no fim, coloque num projeto, crie um ou deixe para depois. Apague os originais.
-- **Anexar a um projeto:** na aba **Arquivos**, marque os que estão sem projeto. Nada é decifrado. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar.
-- **Proteger uma pasta** (aba **Arquivos**, em **Mais ações**, ou `envguard init` dentro dela): o EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ele oferece começar do `.env.example` ou do zero. Não lembra onde está? O mesmo modal procura.
-- **De qualquer pasta:** `envguard run loja -- npm start` usa o ambiente padrão do projeto Loja; `envguard run loja:prd -- npm start` diz o ambiente.
+- **Novo projeto:** dê um nome. Na página do projeto, crie ou anexe os arquivos de variáveis, os arquivos seguros e as chaves SSH que ele usa.
+- **Aplicação, ambiente e pasta** (⋯ de cada arquivo): num projeto com mais de um programa, diga qual usa o arquivo (`api`, `site`) e a pasta dele neste computador. Dentro dela, o comando não precisa do nome do projeto. Só o mesmo par de aplicação e ambiente não se repete.
+- **Criar arquivo** (página do projeto ou aba **Variáveis**): começa um arquivo de segredos do zero, sem escrever um `.env` antes. Diga o ambiente, escreva as variáveis no editor e clique em **Criar arquivo**. Se o projeto já tem outro ambiente, dá para começar com os mesmos nomes, sem os valores. Não pede aprovação.
+- **Enviar arquivos** (aba **Variáveis**): escolha (ou arraste) até 20 arquivos de até 256 KB. Cada um é cifrado na hora e guardado no cofre com o nome original (`dev.env` vira `dev.env.enc`). Confira o **ambiente** (sugerido pelo nome: `dev`, `hml`, `prd`…) e, no fim, coloque num projeto, crie um ou deixe para depois. Apague os originais.
+- **Anexar a um projeto:** na aba **Variáveis**, marque os que estão sem projeto. Nada é decifrado. Dá também para editar os valores sem escolher um projeto. Se o projeto já tiver um arquivo com o mesmo nome, você escolhe entre guardar com outro nome e juntar.
+- **Proteger uma pasta** (aba **Variáveis**, em **Mais ações**, ou `envguard init` dentro dela): o EnvGuard mostra o plano (variáveis que serão cifradas, `.env` que será apagado, `.gitignore`, hook de pre-commit) e você confirma. Sem `.env`, ele oferece começar do `.env.example` ou do zero. Não lembra onde está? O mesmo modal procura.
+- **De qualquer pasta:** `envguard run loja -- npm start` usa o ambiente padrão do projeto Loja; `envguard run loja:prd -- npm start` diz o ambiente, e `envguard run loja/api:prd -- npm start`, também a aplicação.
 - **Editar valores:** abre o editor visual depois da aprovação. Pelo terminal: `envguard edit`. O ícone de dado gera um valor forte.
 - **Herdar variáveis de…** (**Mais ações** do projeto): cada ambiente recebe também as variáveis do ambiente de mesmo nome de outro projeto, só para leitura. Bom para as comuns, que você passa a trocar num lugar só. Se os dois têm a mesma variável, vale a do próprio projeto.
 - **Trocar todas as chaves** (**Mais ações** da lista): um roteiro com todas as variáveis dos projetos, para depois de uma invasão. Em cada uma, você escolhe **Gerar**, **Colar** ou **Não trocar**, troca no serviço e marca a caixa; só então a nova vale. Dá para parar e continuar depois, no mesmo computador.
-- **⋯ de cada ambiente:** copiar o comando, usar como ambiente padrão, trocar o nome, renomear o arquivo, baixar uma cópia, excluir. Trocar o nome não pede aprovação e fica na auditoria.
+- **⋯ de cada ambiente:** copiar o comando, usar como ambiente padrão, mudar a aplicação, o ambiente e a pasta, renomear o arquivo, baixar uma cópia, excluir. Mudar a aplicação, o ambiente ou a pasta não pede aprovação e fica na auditoria.
 - **Baixar uma cópia:** de um ambiente, de um projeto ou de vários (**Mais ações**). Depois da aprovação, escolha o formato. **Cifrado com senha** (padrão) gera um `.age` que abre com `age -d arquivo.zip.age > arquivo.zip`. **Texto puro** exige marcar o alerta; apague o arquivo assim que terminar. A CLI monta o arquivo na memória e não grava nada.
 - **Excluir:** um ambiente, pelo ⋯; vários, em **Mais ações** da lista (nada vem marcado, e você digita "excluir N"). Pede autenticação completa. Do cofre, os arquivos saem com um commit e as versões anteriores ficam no histórico; da pasta do projeto, só voltam se estiverem no git.
+
+### Arquivos seguros
+
+A aba **Arquivos seguros** guarda certificados, chaves de serviço e qualquer outro arquivo de até 10 MB, cifrado no cofre.
+
+- **Enviar arquivo seguro** não pede aprovação. No fim, apague o original de Downloads.
+- **Baixar** pede a autenticação completa e entrega o arquivo aberto em Downloads. Apague depois de usar: um programa ou agente de IA consegue ler o que está lá.
+- **⋯:** renomear, anexar a projetos (só organiza), substituir e excluir. As versões anteriores ficam no histórico do cofre; trocar muitas vezes um arquivo grande faz o cofre crescer.
+- Eles não vão em **Baixar uma cópia** nem chegam a um comando.
 
 ### Arquivos por ambiente
 

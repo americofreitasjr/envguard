@@ -93,7 +93,7 @@ func denyText(e *DenyError, op string) string {
 // values (run, edit, export), and the operation's own words for the others.
 func NothingText(op string) string {
 	switch op {
-	case "delete", "ssh-delete":
+	case "delete", "ssh-delete", "safe-delete":
 		return "Nada foi excluído."
 	case "ssh", "ssh-test":
 		return "Nenhuma conexão foi aberta."
@@ -101,7 +101,7 @@ func NothingText(op string) string {
 		return "Nada mudou."
 	case "uninstall":
 		return "Nada foi removido; o EnvGuard continua instalado."
-	case "config", "projects", "recipients-add", "recipients-remove", "recovery-new", "recovery-close", "recipients-complete", "access-check",
+	case "safe-replace", "config", "projects", "recipients-add", "recipients-remove", "recovery-new", "recovery-close", "recipients-complete", "access-check",
 		"recipients-recover", "vault-remove", "passkey-add", "passkey-remove", "phone-add", "phone-remove", "phone-lost", "wsl":
 		return "Nada mudou."
 	}

@@ -17,6 +17,7 @@ internal/keystore   82
 internal/passkey    83
 internal/phone      75
 internal/registry   85
+internal/safefiles  85
 internal/release    82
 internal/request    91
 internal/sshkeys    78

@@ -14,6 +14,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/install"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/registry"
+	"github.com/americofreitasjr/envguard/internal/safefiles"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -276,6 +277,8 @@ func (a *App) regUpdate(dev *keystore.Device, msg string, change func(reg *regis
 	if err != nil {
 		return err
 	}
+	// A registry that lost the mark in a sync gets it back.
+	reg.Safe = reg.Safe || len(safefiles.List(a.vaultDir())) > 0
 	reg.Sign(s, changed...)
 	if err := reg.Save(a.vaultDir()); err != nil {
 		return fmt.Errorf("não foi possível gravar o registro de projetos: %v", err)

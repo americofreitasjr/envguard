@@ -25,7 +25,7 @@ type newProjView struct {
 // newProjErrors are the refusals of Novo projeto.
 type newProjErrors struct{ name, dir error }
 
-func (e *newProjErrors) Error() string { return "confira os campos marcados" }
+func (e *newProjErrors) Error() string { return "Confira os campos marcados." }
 
 // fileLine is one file of the Arquivos tab. Rel is set for the ones without a
 // project, which can be marked.
@@ -155,6 +155,15 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 		sort.SliceStable(in, func(i, j int) bool { return strings.ToLower(in[i].Project) < strings.ToLower(in[j].Project) })
 		d.Lines = append(d.Lines, in...)
 	}
+	if d.HasSafe && d.Proj != nil && d.Proj.Project != nil {
+		for _, f := range s.Safe.List() {
+			if containsString(d.Proj.Project.Safe, f.ID) {
+				d.ProjSafe = append(d.ProjSafe, f)
+			} else {
+				d.FreeSafe = append(d.FreeSafe, f)
+			}
+		}
+	}
 	if d.CanKeys && d.Proj != nil && d.Proj.Project != nil {
 		for _, k := range s.SSH.View().Keys {
 			if containsString(d.Proj.Project.Keys, k.ID) {
@@ -223,6 +232,9 @@ func (g group) Attached() string {
 	}
 	if files > 0 {
 		parts = append(parts, plural(files, "arquivo", "arquivos"))
+	}
+	if g.Project != nil && len(g.Project.Safe) > 0 {
+		parts = append(parts, plural(len(g.Project.Safe), "arquivo seguro", "arquivos seguros"))
 	}
 	if keys > 0 {
 		parts = append(parts, plural(keys, "chave SSH", "chaves SSH"))

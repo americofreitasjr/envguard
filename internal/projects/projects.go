@@ -17,6 +17,7 @@ import (
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/gitinfo"
+	"github.com/americofreitasjr/envguard/internal/safefiles"
 )
 
 // MaxFileSize caps how much of a .env.enc is read to list its names.
@@ -162,7 +163,7 @@ func Build(opt Options) ([]Project, []string) {
 		if !strings.HasSuffix(filepath.Base(p), ".enc") {
 			return
 		}
-		for _, dir := range []string{OrganizeDir, sshDir} {
+		for _, dir := range []string{OrganizeDir, sshDir, safefiles.Dir} {
 			if opt.VaultDir != "" && strings.HasPrefix(p, filepath.Join(opt.VaultDir, dir)+string(filepath.Separator)) {
 				return
 			}

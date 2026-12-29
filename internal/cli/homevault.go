@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
-	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/safefiles"
 	"github.com/americofreitasjr/envguard/internal/vault"
 )
 
@@ -158,20 +158,8 @@ func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 }
 
 func hasRecipient(file, recipient string) bool {
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return false
-	}
-	enc, err := envfile.ParseEnc(data)
-	if err != nil {
-		return false
-	}
-	for _, r := range enc.Recipients {
-		if r == recipient {
-			return true
-		}
-	}
-	return false
+	enc, err := encKeys(file)
+	return err == nil && slices.Contains(enc.Recipients, recipient)
 }
 
 // knownRoots finds project folders: from the audit and from the scanned
@@ -683,6 +671,12 @@ func (a *App) pathLabel(file string) string {
 	}
 	if _, k := a.sshKeyOfFile(file); k != nil {
 		return "chave SSH " + k.Name
+	}
+	if id := safefiles.IDOf(rel); id != "" {
+		if f, err := safefiles.Load(a.vaultDir(), id); err == nil {
+			return "arquivo seguro " + f.Name
+		}
+		return "arquivo seguro"
 	}
 	return a.vaultLabel(rel)
 }

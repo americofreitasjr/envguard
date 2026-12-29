@@ -296,8 +296,8 @@ func (a *App) rotateFiles(ctx context.Context, files []string) (string, error) {
 			if err != nil {
 				return "", nil, fmt.Errorf("abrir %s: %w", a.pathLabel(p), err)
 			}
-			if hasSSHKey(kvs) {
-				return "", nil, &release.DenyError{Reason: sshNotEnv}
+			if why := notEnv(kvs); why != "" {
+				return "", nil, &release.DenyError{Reason: why}
 			}
 			for _, kv := range kvs {
 				vars = append(vars, rotate.Var{File: p, Key: kv.Key, Value: kv.Value})

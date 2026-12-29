@@ -1,9 +1,11 @@
 package export
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -275,5 +277,54 @@ func TestSingleName(t *testing.T) {
 		if got := SingleName(in); got != want {
 			t.Errorf("SingleName(%q) = %q, esperado %q", in, got, want)
 		}
+	}
+}
+
+// T394 (export): a secure file has no format to choose; it goes as it is, once,
+// with a name of any language, and the bytes are wiped after.
+func TestT394FileDownload(t *testing.T) {
+	const canary = "ENVGUARD_CANARY_arquivo\x00\xfe"
+	for _, back := range []string{"http://127.0.0.1:47613/h/abc/volta", ""} {
+		mux := http.NewServeMux()
+		srv := httptest.NewServer(mux)
+		f := &File{Name: `ação "1".html`, Size: "25 bytes", Data: []byte(canary)}
+		format := ""
+		s := &Session{File: f, Back: back, Done: func(fm, _ string) error { format = fm; return nil }}
+		_, done, err := s.Continue(context.Background(), nil, func(p string, h http.HandlerFunc) { mux.HandleFunc("/e/x"+p, h) }, "/e/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		get := func() string {
+			resp, err := srv.Client().Get(srv.URL + "/e/x")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(resp.Body)
+			return string(b)
+		}
+		if page := get(); strings.Contains(page, "CANARY") || strings.Contains(page, `name="formato"`) || !strings.Contains(page, "Apague depois de usar.") || !strings.Contains(page, "data-eg-arquivo") || !strings.Contains(page, "ação &#34;1&#34;.html") {
+			t.Error("a página do arquivo")
+		}
+		resp, err := srv.Client().PostForm(srv.URL+"/e/x/baixar", url.Values{"csrf": {s.csrf}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		_, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+		if string(b) != canary || err != nil || params["filename"] != f.Name || resp.Header.Get("Content-Type") != "application/octet-stream" || format != FormatFile {
+			t.Errorf("%q, %v, %v, %q", b, params, err, format)
+		}
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		if !bytes.Equal(f.Data, make([]byte, len(canary))) {
+			t.Error("o conteúdo ficou na memória")
+		}
+		if page := get(); !strings.Contains(page, "Foi para a pasta Downloads, aberto") {
+			t.Error("a página depois de baixar")
+		}
+		srv.Close()
 	}
 }

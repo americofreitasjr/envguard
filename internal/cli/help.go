@@ -20,7 +20,7 @@ Uso:
   envguard app [--fechar]      o mesmo; --fechar fecha o EnvGuard aberto
   envguard run [ambiente] -- <cmd>
                               pede aprovação e roda o comando com os segredos
-  envguard run <projeto>[:ambiente] -- <cmd>
+  envguard run <projeto>[/aplicação][:ambiente] -- <cmd>
                               o mesmo, de qualquer pasta, pelo nome do projeto
   envguard init                abre "Proteger uma pasta" no EnvGuard, para a pasta atual
   envguard edit [ambiente]     abre o editor visual dos valores, após aprovação
@@ -91,7 +91,7 @@ Opções (antes do nome do arquivo):
 `,
 	"run": `Uso:
   envguard run [ambiente] -- <comando> [argumentos...]
-  envguard run <projeto>[:ambiente] -- <comando> [argumentos...]
+  envguard run <projeto>[/aplicação][:ambiente] -- <comando> [argumentos...]
   envguard run [-f <arquivo.enc>] -- <comando> [argumentos...]
 
 Abre a aprovação na janela do EnvGuard (ou no navegador, se você escolheu
@@ -111,6 +111,7 @@ O nome do projeto funciona em qualquer pasta, também sem pasta cadastrada:
 minúsculas, sem acento, com hífen no lugar do espaço ("Painel Web" é painel-web);
 a página do projeto mostra o comando pronto. Se a palavra também é um ambiente
 da pasta atual, vale o ambiente; para o projeto, escreva projeto:ambiente.
+Num projeto com aplicações, diga também qual: "loja/api:prd".
 
 Opções (antes do --):
   -f <arquivo>     arquivo cifrado pelo nome
@@ -123,7 +124,7 @@ Exemplos:
   envguard run -- npm start -- --port 3001    (o segundo -- passa argumentos ao script)
 `,
 	"edit": `Uso:
-  envguard edit [ambiente | projeto[:ambiente] | arquivo.enc]
+  envguard edit [ambiente | projeto[/aplicação][:ambiente] | arquivo.enc]
 
 Após aprovação, abre um editor visual local para ver e alterar os valores. Ao
 salvar, grava o .env.enc cifrado; nada fica em texto puro no disco. Sem ambiente nem

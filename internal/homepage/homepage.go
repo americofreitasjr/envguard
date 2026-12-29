@@ -46,6 +46,9 @@ var pageHTML string
 //go:embed ssh.html
 var sshHTML string
 
+//go:embed safe.html
+var safeHTML string
+
 var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	"halfText": halfText,
 	"listAnd":  ListAnd,
@@ -55,7 +58,7 @@ var pageTmpl = template.Must(template.New("home").Funcs(template.FuncMap{
 	// cmd is this installation's command (envguard or envguard-rc, §23).
 	"cmd":    instance.Command,
 	"sshRow": sshRow,
-}).Parse(pageHTML + logpage.Fragments + sshHTML + rotateHTML + conferHTML))
+}).Parse(pageHTML + logpage.Fragments + sshHTML + safeHTML + rotateHTML + conferHTML))
 
 // Status is the device state shown on the page. It never carries secrets.
 type Status struct {
@@ -307,7 +310,9 @@ type LinkCandidate struct{ Path, Note string }
 
 type Server struct {
 	// SSH are the SSH keys (doc 06 §41); nil hides the tab.
-	SSH       *SSHActions
+	SSH *SSHActions
+	// Safe is Segredos → Arquivos seguros (doc 06 §62).
+	Safe      *SafeActions
 	AuditPath string
 	// Git answers what the index asks git; the home passes the answers of
 	// its git queue, so that no page runs git (doc 06 §25.8, revisão de
@@ -591,6 +596,7 @@ type Server struct {
 	backURL string
 	handed  *handedAction
 	result  *actionResult
+	safeGot string // the secure file just downloaded, told once
 	endOnce sync.Once
 	// versionLater is the version of Agora não (doc 06 §51), in memory only.
 	versionLater string
@@ -606,7 +612,7 @@ type Server struct {
 }
 
 // homePages are the pages of the home (GET).
-var homePages = []string{"", "/projetos", rotatePage, "/ssh", "/cofre", conferPage, "/auditoria", "/configuracao", "/desinstalar"}
+var homePages = []string{"", "/projetos", rotatePage, "/ssh", safePage, "/cofre", conferPage, "/auditoria", "/configuracao", "/desinstalar"}
 
 // uninstallForm is what was typed in "Remover tudo", kept after an error.
 type uninstallForm struct {
@@ -671,16 +677,25 @@ type pageData struct {
 	Rotation   *RotationView
 	RotateList []rotateItem
 	// SSH is Segredos → Chaves SSH (doc 06 §41); SSHOpen, its open modal.
-	SSH      *SSHView
-	SSHOpen  *sshReopen
-	HasSSH   bool
-	Audit    any // logpage data for the Auditoria page
-	Page     string
-	Title    string
-	Base     string
-	Nav      []nav
-	Expires  string
-	InWindow bool // the home closes with the application window
+	SSH     *SSHView
+	SSHOpen *sshReopen
+	HasSSH  bool
+	// HasSafe and the others are Segredos → Arquivos seguros (doc 06 §62):
+	// ProjSafe and FreeSafe, the ones of the project shown and the others;
+	// SafeGot, the name of the file just downloaded.
+	HasSafe            bool
+	SafeFiles          []SafeFile
+	SafeOpen           *safeModal
+	SafeSent           *safeSent
+	SafeGot            string
+	ProjSafe, FreeSafe []SafeFile
+	Audit              any // logpage data for the Auditoria page
+	Page               string
+	Title              string
+	Base               string
+	Nav                []nav
+	Expires            string
+	InWindow           bool // the home closes with the application window
 	// NoTerminal: out of the window, the side bar has "Fechar o EnvGuard".
 	NoTerminal bool
 	// RecoveryActions: Abrir a pasta and Já guardei: apagar daqui (§30.9).
@@ -990,6 +1005,7 @@ func (s *Server) Run(ctx context.Context) error {
 		})
 	}
 	s.sshRoutes(mux, host, base)
+	s.safeRoutes(mux, host, base)
 	s.newVersionRoutes(mux, host, base)
 	mux.HandleFunc(base+"/projetos/ligar-todas", s.action(host, base, "/projetos", s.linkAll))
 
@@ -2060,6 +2076,7 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 		d.Error = err.Error()
 		s.refill(&d, r)
 		s.sshRefill(&d, r)
+		d.safeRefill(r)
 		// A failed "Ligar" or "Trocar tag" reopens its modal with what was typed.
 		if err != nil && strings.HasSuffix(r.URL.Path, "/organizar/ligar") {
 			s.fillOrganize(&d, r, err)
@@ -2239,6 +2256,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		CanEdit:         s.Edit != nil && st.Configured,
 		CanRotate:       s.Rotate != nil && s.Rotation != nil && st.Configured,
 		HasSSH:          s.SSH != nil && st.Configured,
+		HasSafe:         s.Safe != nil && st.Configured,
 		Nav: []nav{
 			{"inicio", "Início", base},
 			{"projetos", "Segredos", base + "/projetos"},
@@ -2268,6 +2286,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	}
 	s.mu.Lock()
 	d.Ended = s.ended
+	d.SafeGot, s.safeGot = s.safeGot, ""
 	taken := s.result
 	if res := s.result; res != nil {
 		s.result = nil
@@ -2376,6 +2395,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		}
 	case rotatePage:
 		s.fillRotate(&d, st)
+	case safePage:
+		s.fillSafe(&d, r)
 	case sshPage:
 		d.Page, d.Title = "ssh", "Chaves SSH"
 		if s.SSH != nil && st.Configured {
@@ -2608,6 +2629,13 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			vault = &v
 		}
 		d.Checklist = uninstallChecks(base, st, vault)
+		if s.Safe != nil && len(s.Safe.List()) > 0 {
+			for i := range d.Checklist {
+				if c := &d.Checklist[i]; c.Label == "Baixar uma cópia antes" && !c.Done {
+					c.Text += " Os arquivos seguros não vão na cópia: baixe um por um, na aba deles."
+				}
+			}
+		}
 	case "/configuracao":
 		d.Page, d.Title = "configuracao", "Configuração"
 		d.Windows = WindowChoices
@@ -2661,6 +2689,11 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	// the next page, until one that does not reload shows it (achado 3 das
 	// telas da v0.5.0-rc.11: "Seus segredos voltaram…" sumia com o envio
 	// que a recuperação começa).
+	if d.SafeGot != "" && reloads(&d) {
+		s.mu.Lock()
+		s.safeGot, d.SafeGot = d.SafeGot, ""
+		s.mu.Unlock()
+	}
 	if taken != nil && reloads(&d) {
 		s.mu.Lock()
 		if s.result == nil {

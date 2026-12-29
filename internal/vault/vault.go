@@ -43,6 +43,11 @@ const remoteRef = "refs/envguard/remote"
 // GitTimeout bounds every network operation (push, fetch, clone, ls-remote).
 var GitTimeout = 20 * time.Second
 
+// TransferTimeout bounds what carries the files (push, fetch, clone): a secure
+// file has up to 10 MB (doc 06 §62). A remote out of reach is found before, by
+// ls-remote, within GitTimeout.
+var TransferTimeout = 3 * time.Minute
+
 // ErrNoGit means the git executable is not installed.
 var ErrNoGit = errors.New("o cofre precisa do git instalado (https://git-scm.com); sem ele, use --no-cofre")
 
@@ -373,7 +378,7 @@ func (r *Repo) Push(ctx context.Context) error {
 	if !r.hasHead() {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, GitTimeout)
+	ctx, cancel := context.WithTimeout(ctx, TransferTimeout)
 	defer cancel()
 	if _, err := git(ctx, r.Dir, netEnv(), "push", "-q", "--", r.Remote, "HEAD:refs/heads/"+Branch); err != nil {
 		return fmt.Errorf("push do cofre: %w", err)
@@ -723,7 +728,7 @@ func Clone(ctx context.Context, remote, dir string) error {
 		// The remote's HEAD may point elsewhere (a bare repo defaults to master).
 		args = append(args, "--branch", Branch)
 	}
-	cctx, cancel := context.WithTimeout(ctx, 3*GitTimeout)
+	cctx, cancel := context.WithTimeout(ctx, TransferTimeout)
 	defer cancel()
 	if _, err := git(cctx, "", netEnv(), append(args, "--", remote, dir)...); err != nil {
 		return fmt.Errorf("clone do cofre: %w", err)
@@ -827,7 +832,7 @@ func (r *Repo) Fetch(ctx context.Context) (Fetched, error) {
 	if empty {
 		return Fetched{Empty: true}, nil
 	}
-	fctx, cancel := context.WithTimeout(ctx, GitTimeout)
+	fctx, cancel := context.WithTimeout(ctx, TransferTimeout)
 	defer cancel()
 	if _, err := git(fctx, r.Dir, netEnv(), "fetch", "-q", "--no-tags", "--", r.Remote, "+refs/heads/"+Branch+":"+remoteRef); err != nil {
 		return Fetched{}, fmt.Errorf("fetch do cofre: %w", err)

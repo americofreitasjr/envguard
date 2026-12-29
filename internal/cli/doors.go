@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -345,11 +344,7 @@ func (a *App) strangers(dev *keystore.Device) []stranger {
 	}
 	for _, rel := range repo.Files() {
 		p := filepath.Join(repo.Dir, filepath.FromSlash(rel))
-		data, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		enc, err := envfile.ParseEnc(data)
+		enc, err := encKeys(p)
 		if err != nil || !slices.Contains(enc.Recipients, dev.Recipient()) {
 			continue // this computer does not encrypt a file it does not open
 		}
@@ -377,7 +372,7 @@ func (a *App) strangersOf(dev *keystore.Device, files []string) []string {
 	a.learnDoors(dev)
 	var out []string
 	for _, p := range files {
-		enc, _, err := readEnc(p)
+		enc, err := encKeys(p)
 		if err != nil {
 			continue
 		}

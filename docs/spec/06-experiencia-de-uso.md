@@ -3165,7 +3165,7 @@ Testes T374 a T381 (doc 03).
 
 ## 61. Aplicações dentro do projeto (issue #55)
 
-**Proposta de 28/12/2026, à espera da aprovação do autor.** Um projeto costuma ter mais de um programa, como um site e uma API, cada um com `dev` e `prd`. Hoje o projeto aceita um arquivo só por ambiente, e a pasta é do projeto inteiro. Além disso, um arquivo sem projeto não pode ser editado.
+**Aprovado pelo autor em 28/12/2026 e implementado no mesmo dia.** Um projeto costuma ter mais de um programa, como um site e uma API, cada um com `dev` e `prd`. Antes, o projeto aceitava um arquivo só por ambiente, a pasta era do projeto inteiro, e um arquivo sem projeto não podia ser editado.
 
 | Projeto Loja: aplicação | Ambiente | Pasta neste computador |
 |---|---|---|
@@ -3205,7 +3205,7 @@ Testes T374 a T381 (doc 03).
 - O `projetos.json` passa à versão 4 quando algum arquivo tiver aplicação ou pasta própria. As versões anteriores do EnvGuard recusam o arquivo, em vez de escolher o arquivo errado: todos os computadores precisam atualizar antes.
 - **O que já existe continua funcionando.** Na primeira mudança feita num projeto, a pasta dele passa para cada arquivo, sem perguntar. Os comandos de hoje não mudam.
 
-### 61.5 Decisões a aprovar
+### 61.5 Decisões aprovadas
 
 - **156.** Projeto é a raiz; Aplicação é um campo opcional do arquivo.
 - **157.** A pasta é do arquivo, em cada computador, e não mais do projeto.
@@ -3213,9 +3213,21 @@ Testes T374 a T381 (doc 03).
 - **159.** Arquivo sem projeto pode ser editado.
 - **160.** O comando é `projeto/aplicação:ambiente`.
 
+### 61.6 Notas da implementação
+
+- `internal/registry/files.go` guarda, no projeto, a aplicação de cada arquivo com um id próprio e, na parte de cada computador, a pasta de cada id. Renomear o arquivo não muda a pasta. `internal/cli/apps.go` aplica as regras; `internal/homepage/place.go` tem o modal **Aplicação, ambiente e pasta**.
+- **Diferenças em relação à proposta:**
+  - A pasta que o projeto já tinha não é copiada para cada arquivo. Um arquivo sem pasta própria continua seguindo a do projeto, e dar uma a um deles não mexe nos outros. Os projetos de antes ficam como estavam, sem subir de versão.
+  - Por isso, enquanto um projeto tiver uma pasta dessas, o menu dele mostra **Pastas do projeto** (antes, Pastas e computadores).
+  - **Trocar o nome do ambiente** continua só nos arquivos que não ficam num projeto do cofre: os sem projeto e os antigos, guardados na pasta do projeto.
+  - **Novo projeto** mostra o campo da pasta só quando ela já vem preenchida, em **Proteger uma pasta** e **Começar do zero**.
+- Uma pasta de arquivo alterada fora do EnvGuard invalida a assinatura da parte daquele computador, e `run` e `edit` param, como já acontecia com a do projeto.
+
+Testes T382 a T391 (doc 03).
+
 ## 62. Arquivos seguros (issue #56)
 
-**Proposta de 28/12/2026, à espera da aprovação do autor.** Nem todo segredo é uma lista de variáveis: há certificados, JSON de conta de serviço e keystores.
+**Aprovado pelo autor em 28/12/2026 e implementado no mesmo dia.** Nem todo segredo é uma lista de variáveis: há certificados, JSON de conta de serviço e keystores.
 
 ### 62.1 Telas
 
@@ -3237,11 +3249,22 @@ Testes T374 a T381 (doc 03).
 
 **Fora:** entregar o arquivo direto a um comando, porque exigiria gravá-lo aberto no disco, onde um agente consegue ler.
 
-### 62.3 Decisões a aprovar
+### 62.3 Decisões aprovadas
 
 - **161.** Quatro abas; Arquivos passa a se chamar Variáveis.
 - **162.** Qualquer tipo de arquivo, com até 10 MB.
 - **163.** Enviar não pede aprovação; baixar, substituir e excluir pedem.
 - **164.** O uso direto num comando fica fora.
 
-Os testes e os riscos novos dos §61 e §62 entram nos docs 03 e 01 depois da aprovação.
+### 62.4 Notas da implementação
+
+- **Formato.** Cada arquivo é um `seguros/<id>.env.enc` no cofre, no mesmo formato dos outros, com uma variável só. O conteúdo cifrado começa com `envguard-arquivo:v1:<id>`. Por isso, um arquivo trocado por outro dentro do cofre não abre, e o conteúdo copiado para um arquivo de variáveis é recusado por `run`, `edit`, Baixar uma cópia, herança e Trocar todas as chaves (`internal/safefiles`).
+- **Quem abre.** Usa o caminho dos arquivos novos (§58.8): todas as chaves aprovadas e nenhuma outra. Dar e tirar acesso, Completar o acesso e as recuperações percorrem a pasta `seguros/` como as demais.
+- **O nome não é prova.** Nome, tamanho e data ficam numa linha legível, sem assinatura. Quem escreve no cofre pode trocá-los, mas não o conteúdo. O tamanho na página que baixa vem do conteúdo aberto.
+- **Baixar** passa por duas telas: a aprovação e a página que entrega o arquivo, uma vez só, sempre como download e sem cache. O conteúdo sai da memória depois.
+- **Substituir** cifra o novo antes de pedir a aprovação e confere, depois dela, se o arquivo e as chaves continuam os mesmos.
+- **Baixar uma cópia** de um projeto não inclui os arquivos seguros. A lista de Desinstalar avisa.
+- O envio e a sincronização com o repositório têm até 3 minutos, porque um arquivo de 10 MB pode não caber no limite de antes.
+- O registro passa à versão 4 no primeiro arquivo seguro e não volta. Se a marca se perder numa sincronização, a gravação seguinte a repõe.
+
+Riscos R63 e R64 (doc 01); testes T392 a T402 (doc 03).

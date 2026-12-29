@@ -31,6 +31,17 @@ const sshWhere = "EnvGuard → Segredos → Chaves SSH"
 // (§41.2): it only signs, through the agent.
 const sshNotEnv = "este arquivo guarda uma chave SSH, que nunca vai para um comando nem para o editor; use envguard ssh"
 
+// notEnv says why the values of a file are never variables; "" when they are.
+func notEnv(kvs []envfile.KV) string {
+	switch {
+	case hasSSHKey(kvs):
+		return sshNotEnv
+	case hasSafeFile(kvs):
+		return safeNotEnv
+	}
+	return ""
+}
+
 func hasSSHKey(kvs []envfile.KV) bool {
 	for _, kv := range kvs {
 		if sshkeys.IsSecret(kv.Value) {

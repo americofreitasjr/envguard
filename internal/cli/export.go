@@ -185,6 +185,9 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			if err != nil {
 				return "", nil, fmt.Errorf("decifrar %s: %w", p, err)
 			}
+			if hasSafeFile(kvs) {
+				return "", nil, &release.DenyError{Reason: safeNotEnv}
+			}
 			for i := range kvs {
 				kvs[i].Value = sshkeys.Unmark(kvs[i].Value) // the key itself (doc 06 §41.2)
 			}

@@ -26,7 +26,7 @@ func (e *PlaceErrors) Error() string {
 			return s
 		}
 	}
-	return "confira os campos marcados"
+	return "Confira os campos marcados."
 }
 
 // RegFile is a file of a project with an application or a folder of its own.

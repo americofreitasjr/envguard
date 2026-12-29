@@ -596,7 +596,7 @@ func (q *gitQueue) round() {
 	out := syncOutcome{}
 	synced := false
 	if repo.Exists() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*vault.GitTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), vault.GitTimeout+2*vault.TransferTimeout)
 		var f vault.Fetched
 		var ferr error
 		if wantSync && repo.Remote != "" {

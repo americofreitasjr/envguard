@@ -1,0 +1,71 @@
+{{define "seguros-pagina"}}
+<h1 style="margin-bottom:12px">Segredos</h1>{{template "segredos-abas" .}}
+<div class="pagehead" style="margin:0 0 16px;align-items:center"><div class="grow"><p class="sub" style="margin:0">Certificados, chaves de serviço e qualquer outro arquivo, cifrados no cofre.</p></div>{{if .SafeFiles}}<a class="btn primary" href="{{.Base}}/seguros?enviar#enviar-seguro">Enviar arquivo seguro</a>{{end}}</div>
+{{if .Notice}}<div class="ok-msg">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="err-msg">{{.Error}}</div>{{end}}
+{{if not .HasSafe}}<div class="card"><p>Configure este computador antes de guardar arquivos.</p></div>
+{{else if .SafeFiles}}<div class="lista">{{range .SafeFiles}}<div class="li" id="seguro-{{.ID}}"><div class="grow"><b style="overflow-wrap:anywhere">{{.Name}}</b><div class="est">{{.Line}}</div>{{if .NoAccess}}<div class="est av">! Este computador ainda não abre este arquivo. No computador que o guardou, use Cofre → Dar acesso a outro computador.</div>{{end}}</div>
+<span class="est">{{range $i, $p := .Projects}}{{if $i}}, {{end}}<a href="{{$.Base}}/projetos?projeto={{$p.ID}}">{{$p.Name}}</a>{{else}}sem projeto{{end}}</span>
+<span class="acts">{{if not .NoAccess}}<form method="post" action="{{$.Base}}/seguros/baixar" style="margin:0"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn" type="submit" aria-label="Baixar {{.Name}}">Baixar</button></form>{{end}}
+<details class="mais" data-eg="menu"><summary class="btn pt" aria-label="Mais ações do arquivo {{.Name}}" title="Mais ações">⋯</summary><div class="menu"><a href="{{$.Base}}/seguros?renomear={{.ID}}#renomear-seguro">Renomear</a>{{if $.Reg.Projects}}<a href="{{$.Base}}/seguros?projetos={{.ID}}#projetos-seguro">Anexar a projetos</a>{{end}}<a href="{{$.Base}}/seguros?substituir={{.ID}}#substituir-seguro">Substituir</a><a class="perigo" href="{{$.Base}}/seguros?excluir={{.ID}}#excluir-seguro">Excluir</a></div></details></span></div>{{end}}</div>
+{{else}}<div class="bloco"><h2>Nenhum arquivo ainda</h2><p style="margin:6px 0 16px">Guarde aqui o certificado, a chave de serviço ou qualquer outro arquivo que não pode ficar aberto numa pasta. Ele vai cifrado para o cofre.</p><a class="btn primary" href="{{.Base}}/seguros?enviar#enviar-seguro">Enviar arquivo seguro</a></div>{{end}}
+{{template "seguros-modais" .}}
+{{end}}
+
+{{define "seguros-projetos"}}{{$m := .SafeOpen}}{{range .Reg.Projects}}<label class="opt"><input type="checkbox" name="projeto" value="{{.ID}}"{{if $m.Marked .ID}} checked{{end}}> <span><b>{{.Name}}</b></span></label>{{end}}<span class="note">Só organiza. Não dá acesso a ninguém.</span>{{end}}
+
+{{define "seguros-modais"}}
+{{with .SafeSent}}<div class="modal open" id="enviado" role="dialog" aria-labelledby="enviado-t"><div class="box">
+<div class="top"><div><h2 id="enviado-t">{{.OK}} {{if eq .OK 1}}arquivo guardado{{else}}arquivos guardados{{end}}</h2><p>Cifrados no cofre.</p></div></div>
+<ul class="donelist">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+{{range .Originals}}<form method="post" action="{{$.Base}}/seguros/apagar?envio={{$.SafeSent.ID}}" class="warnbox" style="display:flex;gap:12px;align-items:center"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="i" value="{{.I}}"><span class="grow"><b>{{.Name}}</b> ainda está em {{.Dir}}, com o mesmo conteúdo.</span><button class="btn" type="submit">Apagar</button></form>{{end}}
+{{if lt (len .Originals) .Stored}}<div class="warnbox"><b>Apague os arquivos originais.</b> Eles continuam abertos onde estavam. O navegador não diz ao EnvGuard onde estão, por isso ele não pode apagá-los.</div>{{else if .Originals}}<p class="note" style="margin:0">Apagar tira o arquivo da pasta; não sobrescreve o disco.</p>{{end}}
+<div class="actions"><a class="btn primary" href="{{$.Base}}/seguros">Concluir</a></div></div></div>{{end}}
+{{with .SafeOpen}}
+{{if eq .Kind "enviar"}}<div class="modal open" id="enviar-seguro" role="dialog" aria-labelledby="enviar-seguro-t"><div class="box">
+<div class="top"><div><h2 id="enviar-seguro-t">Enviar arquivo seguro</h2><p>Qualquer tipo de arquivo, de até 10 MB. Ele é cifrado na hora e guardado no cofre.</p></div><a class="x" href="{{$.Base}}/seguros#" aria-label="Fechar">✕</a></div>
+{{with .Error}}<div class="err-msg" style="margin:0">{{.}}</div>{{end}}
+<form method="post" action="{{$.Base}}/seguros/enviar" enctype="multipart/form-data" data-eg="gravando" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{$.Csrf}}">
+<div class="drop"><b>Arraste os arquivos para cá</b><span class="note">ou clique para escolher. Um ou vários.</span><input type="file" name="arquivo" multiple required aria-label="Arquivos"></div>
+{{if $.Reg.Projects}}<div class="field">Projetos (opcional){{template "seguros-projetos" $}}</div>{{end}}
+<div class="memo">Não pede aprovação para enviar. Baixar, substituir e excluir pedem.</div>
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/seguros#">Cancelar</a><button class="btn primary" type="submit">Enviar</button></div></form></div></div>
+{{else if eq .Kind "substituir"}}<div class="modal open" id="substituir-seguro" role="dialog" aria-labelledby="substituir-t"><div class="box">
+<div class="top"><div><h2 id="substituir-t">Substituir {{.File.Name}}</h2><p>O nome e os projetos continuam. O conteúdo passa a ser o do arquivo escolhido. Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{$.Base}}/seguros#" aria-label="Fechar">✕</a></div>
+{{with .Error}}<div class="err-msg" style="margin:0">{{.}}</div>{{end}}
+<form method="post" action="{{$.Base}}/seguros/substituir" enctype="multipart/form-data" data-eg="gravando" style="display:flex;flex-direction:column;gap:16px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.File.ID}}">
+<div class="drop"><b>Arraste o arquivo novo para cá</b><span class="note">ou clique para escolher. De até 10 MB.</span><input type="file" name="arquivo" required aria-label="Arquivo novo"></div>
+<div class="memo">O anterior fica no histórico do cofre. Trocar muitas vezes um arquivo grande faz o cofre crescer.</div>
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/seguros#">Cancelar</a><button class="btn primary" type="submit">Substituir</button></div></form></div></div>
+{{else if eq .Kind "renomear"}}<div class="modal open" id="renomear-seguro" role="dialog" aria-labelledby="renomear-seguro-t"><div class="box">
+<div class="top"><div><h2 id="renomear-seguro-t">Renomear {{.File.Name}}</h2><p>É o nome com que ele é baixado.</p></div><a class="x" href="{{$.Base}}/seguros#" aria-label="Fechar">✕</a></div>
+<form method="post" action="{{$.Base}}/seguros/renomear" style="display:flex;flex-direction:column;gap:14px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.File.ID}}">
+<label class="field">Nome<input type="text" name="nome" value="{{.Name}}" maxlength="120" autofocus autocomplete="off">{{with .Error}}<span class="bad">{{.}}</span>{{end}}</label>
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/seguros#">Cancelar</a><button class="btn primary" type="submit">Renomear</button></div></form></div></div>
+{{else if eq .Kind "projetos"}}<div class="modal open" id="projetos-seguro" role="dialog" aria-labelledby="projetos-seguro-t"><div class="box">
+<div class="top"><div><h2 id="projetos-seguro-t">Projetos de {{.File.Name}}</h2><p>Marque um ou vários, ou nenhum.</p></div><a class="x" href="{{$.Base}}/seguros#" aria-label="Fechar">✕</a></div>
+{{with .Error}}<div class="err-msg" style="margin:0">{{.}}</div>{{end}}
+<form method="post" action="{{$.Base}}/seguros/projetos" style="display:flex;flex-direction:column;gap:14px"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.File.ID}}">
+<div class="field">{{template "seguros-projetos" $}}</div>
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/seguros#">Cancelar</a><button class="btn primary" type="submit">Guardar</button></div></form></div></div>
+{{else}}<div class="modal open" id="excluir-seguro" role="dialog" aria-labelledby="excluir-seguro-t"><div class="box">
+<div class="top"><div><h2 id="excluir-seguro-t">Excluir {{.File.Name}}</h2><p>Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{$.Base}}/seguros#" aria-label="Fechar">✕</a></div>
+{{if .File.Projects}}<div class="warnbox">Ele sai também de {{.File.ProjectNames}}.</div>{{end}}
+<p class="note" style="margin:0">As versões anteriores ficam no histórico do cofre.</p>
+<form method="post" action="{{$.Base}}/seguros/excluir" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.File.ID}}"><a class="btn ghost" href="{{$.Base}}/seguros#">Cancelar</a><button class="btn danger" type="submit">Excluir o arquivo</button></form></div></div>{{end}}
+{{end}}{{end}}
+
+{{define "seguro-baixado"}}{{with .SafeGot}}<div class="modal open" id="baixado" role="dialog" aria-labelledby="baixado-t"><div class="box">
+<div class="top"><div><h2 id="baixado-t">{{.}} baixado</h2><p>Foi para a pasta Downloads, aberto, como qualquer arquivo.</p></div></div>
+<div class="warnbox"><b>Apague depois de usar.</b> Um programa ou agente de IA neste computador consegue ler o que está em Downloads. O original cifrado continua no cofre.</div>
+<div class="actions"><a class="btn primary" href="{{$.Base}}{{if $.Proj}}/projetos?projeto={{$.ProjKey}}{{else}}/seguros{{end}}">Concluir</a></div></div></div>{{end}}{{end}}
+
+{{define "seguros-projeto"}}{{$g := .Proj}}<section class="bloco"><div class="cab" style="margin:0 0 12px"><div class="grow"><h2>Arquivos seguros</h2><p>Certificados e outros arquivos deste projeto.</p></div><a class="btn" href="#anexar-seguros">Anexar arquivos</a></div>
+{{range .ProjSafe}}<div class="amb"><div class="grow"><b style="overflow-wrap:anywhere">{{.Name}}</b><div class="est">{{.Line}}{{if .NoAccess}} · este computador ainda não abre{{end}}</div></div><span class="acts">{{if not .NoAccess}}<form method="post" action="{{$.Base}}/seguros/baixar" style="margin:0"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="do-projeto" value="{{$g.Project.ID}}"><button class="btn" type="submit" aria-label="Baixar {{.Name}}">Baixar</button></form>{{end}}<form method="post" action="{{$.Base}}/projeto/seguros{{$.Qs}}" style="margin:0"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{$g.Project.ID}}"><button class="btn" type="submit" name="tirar" value="{{.ID}}" aria-label="Tirar {{.Name}} deste projeto">Tirar</button></form></span></div>{{else}}<p style="padding:12px 0 0;border-top:1px solid var(--line)">Nenhum arquivo seguro neste projeto.</p>{{end}}</section>
+<div class="modal" id="anexar-seguros" role="dialog" aria-labelledby="anexar-seguros-t"><div class="box">
+<div class="top"><div><h2 id="anexar-seguros-t">Anexar arquivos seguros a {{$g.Project.Name}}</h2><p>Só organiza. Não dá acesso a ninguém: baixar continua pedindo a sua aprovação.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+{{if .FreeSafe}}<form method="post" action="{{.Base}}/projeto/seguros{{.Qs}}" style="display:flex;flex-direction:column;gap:14px"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="projeto" value="{{$g.Project.ID}}">
+<div class="lista">{{range .FreeSafe}}<label class="opt"><input type="checkbox" name="seguro" value="{{.ID}}"> <span><b>{{.Name}}</b><br><span class="path">{{.Line}}</span></span></label>{{end}}</div>
+<div class="actions"><a class="btn" href="{{.Base}}/seguros?enviar&amp;projeto={{$g.Project.ID}}#enviar-seguro">Enviar outro</a><button class="btn primary" type="submit">Anexar</button></div></form>
+{{else}}<p class="note" style="margin:0">{{if .ProjSafe}}Todos os arquivos seguros já estão neste projeto.{{else}}Nenhum arquivo seguro no cofre ainda.{{end}}</p><div class="actions"><a class="btn ghost" href="#">Fechar</a><a class="btn primary" href="{{.Base}}/seguros?enviar&amp;projeto={{$g.Project.ID}}#enviar-seguro">Enviar arquivo seguro</a></div>{{end}}
+</div></div>{{end}}

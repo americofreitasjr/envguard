@@ -69,7 +69,7 @@ type linkErrors struct {
 	Apps, Tags            map[string]string // by file
 }
 
-func (e *linkErrors) Error() string { return "confira os campos marcados" }
+func (e *linkErrors) Error() string { return "Confira os campos marcados." }
 
 // tagView feeds the "Trocar tag" modal.
 type tagView struct {

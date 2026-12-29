@@ -161,7 +161,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <aside>
 <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" stroke="#0F766E" stroke-width="2" stroke-linejoin="round"/></svg></div>EnvGuard</div>
 {{if .Install}}<div class="where" title="Esta instalação do EnvGuard">{{.Install}}</div>{{end}}
-{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (or (eq $.Page "ssh") (eq $.Page "trocar"))) (and (eq .Key "cofre") (eq $.Page "conferir"))}} class="on"{{end}}>{{.Label}}{{if eq .Key "configuracao"}}{{with $.NewVersion}}<span class="nova" title="Há uma versão nova do EnvGuard" data-eg="versao-nova" data-url="{{$.Base}}/atualizacao/aviso"{{if not .Latest}} hidden{{end}}>nova</span>{{end}}{{end}}</a>{{end}}
+{{range .Nav}}<a href="{{.URL}}"{{if or (eq .Key $.Page) (and (eq .Key "projetos") (or (eq $.Page "ssh") (eq $.Page "seguros") (eq $.Page "trocar"))) (and (eq .Key "cofre") (eq $.Page "conferir"))}} class="on"{{end}}>{{.Label}}{{if eq .Key "configuracao"}}{{with $.NewVersion}}<span class="nova" title="Há uma versão nova do EnvGuard" data-eg="versao-nova" data-url="{{$.Base}}/atualizacao/aviso"{{if not .Latest}} hidden{{end}}>nova</span>{{end}}{{end}}</a>{{end}}
 <div class="foot">{{if .InWindow}}Fechar esta janela fecha o EnvGuard{{else if .NoTerminal}}127.0.0.1 · encerra às {{.Expires}}{{else}}127.0.0.1 · encerra às {{.Expires}}<br>Fechar o terminal fecha o EnvGuard{{end}}{{if .Nav}}<form method="post" action="{{.Base}}/encerrar" style="margin-top:6px"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn ghost" type="submit">Fechar o EnvGuard</button></form>{{end}}</div>
 </aside>
 <main>
@@ -194,6 +194,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else if eq .Page "conferir"}}{{template "conferir-pagina" .}}
 {{else if eq .Page "trocar"}}{{template "trocar-pagina" .}}
 {{else if eq .Page "ssh"}}{{template "ssh-pagina" .}}
+{{else if eq .Page "seguros"}}{{template "seguros-pagina" .}}
 {{else if eq .Page "projetos"}}
 {{if .Proj}}<a class="volta" href="{{.ListURL}}">← Projetos</a>{{else}}<h1 style="margin-bottom:12px">Segredos</h1>{{template "segredos-abas" .}}{{end}}
 {{with .Proj}}<div class="cab"><div class="grow"><h1>{{.Name}}</h1>{{with .Sub}}<span class="{{if not $.Proj.HasApps}}mono {{end}}path">{{.}}</span>{{else}}{{if and (not .NoFolder) (not .ShowDirs)}}<span class="path">Sem pasta neste computador</span>{{end}}{{end}}</div>
@@ -766,7 +767,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{else}}<p class="sub">Pode fechar esta aba.</p>{{end}}
 <form method="post" action="{{.Base}}/encerrar"><input type="hidden" name="csrf" value="{{.Csrf}}"><button class="btn primary" type="submit">{{if .Left}}Fechar{{else}}Fechar agora{{end}}</button></form></div>
 {{end}}
-</main>
+{{template "seguro-baixado" .}}</main>
 </div>
 <div class="toast" style="animation-delay:{{.WarnIn}}s" role="status">O EnvGuard fecha em 2 minutos. Termine o que estiver fazendo; para continuar depois, rode {{cmd}}.</div>
 <div class="ended" style="animation-delay:{{.EndIn}}s"><div class="card"><h2>O EnvGuard foi fechado</h2><p>{{if .OpenFor}}Ele fica aberto por até {{.OpenFor}}{{else}}Ele fecha sozinho depois de um tempo{{end}}, para não deixar uma página local no ar.</p><pre>{{cmd}}</pre><p>Rode no terminal para abrir de novo.</p></div></div>
@@ -858,6 +859,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 {{if and $.CanDelete (not .Problem)}}<a class="perigo" href="{{$.Base}}/projetos?projeto={{$.ProjKey}}&amp;excluir={{.File}}#excluir-um">{{if .Tag}}Excluir este ambiente{{else}}Excluir este arquivo{{end}}</a>{{end}}
 {{if and $.CanRemoveVault .Entry (not $g.Project)}}<a class="perigo" href="{{$.Base}}/projetos?projeto={{$.ProjKey}}&amp;remover={{.Entry}}#remover-cofre">Excluir o projeto do cofre</a>{{end}}</div></details></span>{{end}}</div>{{else}}<p style="padding:12px 0 0;border-top:1px solid var(--line)">Nenhum arquivo neste projeto.</p>{{end}}</section></form>
 {{if .CanEdit}}{{range $ri, $r := $g.Rows}}{{if and .EditCmd .Vars}}<form id="ed-{{$ri}}" method="post" action="{{$.Base}}/editar{{$.Qs}}" hidden><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="q" value="{{$.Query}}"><input type="hidden" name="filtro" value="{{$.Filter}}"><input type="hidden" name="editar" value="{{.File}}"></form>{{end}}{{end}}{{end}}
+{{if and .HasSafe $g.Project}}{{template "seguros-projeto" .}}{{end}}
 {{if and .CanKeys $g.Project}}<section class="bloco"><div class="cab" style="margin:0 0 12px"><div class="grow"><h2>Chaves SSH</h2><p>As chaves dos servidores deste projeto.</p></div><a class="btn" href="#anexar-chaves">Anexar chaves</a></div>
 {{range .ProjKeys}}<div class="amb"><div class="grow"><b>{{.Name}}</b><div class="est">{{with len .Servers}}{{.}} {{if eq . 1}}servidor{{else}}servidores{{end}}{{else}}nenhum servidor{{end}}</div></div><form class="acts" method="post" action="{{$.Base}}/projeto/chaves{{$.Qs}}"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="projeto" value="{{$g.Project.ID}}"><a class="btn" href="{{$.Base}}/ssh">Ver a chave</a><button class="btn" type="submit" name="tirar" value="{{.ID}}" aria-label="Tirar {{.Name}} deste projeto">Tirar</button></form></div>{{else}}<p style="padding:12px 0 0;border-top:1px solid var(--line)">Nenhuma chave neste projeto.</p>{{end}}</section>{{end}}
 {{with $g.Project}}{{if .Shared}}<div class="modal" id="pastas-projeto" role="dialog" aria-labelledby="pastas-t"><div class="box">

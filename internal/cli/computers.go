@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
-	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/registry"
@@ -116,11 +115,7 @@ func computers(repo *vault.Repo, files []string, self string, recovery ...string
 	names := loadComputerNames(repo.Dir)
 	count := map[string]int{}
 	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
-		if err != nil {
-			continue
-		}
-		enc, err := envfile.ParseEnc(data)
+		enc, err := encKeys(filepath.Join(repo.Dir, filepath.FromSlash(f)))
 		if err != nil {
 			continue
 		}
@@ -354,11 +349,7 @@ func (a *App) adoptVaultRecovery(dev *keystore.Device) {
 	opens := map[string]bool{}
 	files := repo.Files()
 	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
-		if err != nil {
-			continue
-		}
-		if enc, err := envfile.ParseEnc(data); err == nil {
+		if enc, err := encKeys(filepath.Join(repo.Dir, filepath.FromSlash(f))); err == nil {
 			for _, r := range enc.Recipients {
 				opens[r] = true
 			}
@@ -400,11 +391,7 @@ func opensAll(repo *vault.Repo, key string) bool {
 		return false
 	}
 	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(f)))
-		if err != nil {
-			return false
-		}
-		enc, err := envfile.ParseEnc(data)
+		enc, err := encKeys(filepath.Join(repo.Dir, filepath.FromSlash(f)))
 		if err != nil {
 			return false
 		}

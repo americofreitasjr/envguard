@@ -213,6 +213,13 @@ func TestT344EveryEncryptionPassesTheDoors(t *testing.T) {
 			}
 			found[f]++
 		}
+		if strings.Contains(string(data), "safefiles.Seal(") {
+			// A secure file goes to the keys of newFileKeys, checked there.
+			if !strings.Contains(string(data), "a.newFileKeys(") {
+				t.Errorf("%s: safefiles.Seal sem newFileKeys", f)
+			}
+			continue
+		}
 		if n := strings.Count(string(data), ".Seal("); n > 0 && strings.Count(string(data), "checkDoors(") < 1 {
 			t.Errorf("%s: Seal sem checkDoors", f)
 		}

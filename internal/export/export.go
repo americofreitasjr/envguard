@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"mime"
 	"net/http"
 	"path"
 	"slices"
@@ -57,6 +58,9 @@ type Item struct {
 
 type Session struct {
 	Items []Item
+	// File, instead of Items, is a secure file (doc 06 §62): its page has no
+	// format to choose.
+	File *File
 	// InheritedFrom names the origins of the inherited variables ("comuns ·
 	// dev"); WithInherited says, when Done is called, that the person kept
 	// them in the copy. Notes are the origins left out, and why.
@@ -91,20 +95,35 @@ var pageTmpl = template.Must(template.New("export").Funcs(webui.Funcs()).Parse(p
 // (the "baixar" behavior, achado 59 da bateria de QA).
 var CSP = webui.CSP()
 
+//go:embed file.html
+var fileHTML string
+
+var fileTmpl = template.Must(template.New("file").Funcs(webui.Funcs()).Parse(fileHTML))
+
+// FormatFile is the download of a secure file, as it was sent.
+const FormatFile = "arquivo"
+
+// File is a secure file to download once, as it is (doc 06 §62).
+type File struct {
+	Name, Size string
+	Data       []byte
+}
+
 type fileRow struct {
 	ZipPath, Source string
 	Count           int
 }
 
 type pageData struct {
-	Back   string
-	Base   string
-	Csrf   string
-	Files  []fileRow
-	Single bool
-	Error  string
-	Plain  bool // plain text selected when the page is shown again after an error
-	Min    int
+	FileName, FileSize string
+	Back               string
+	Base               string
+	Csrf               string
+	Files              []fileRow
+	Single             bool
+	Error              string
+	Plain              bool // plain text selected when the page is shown again after an error
+	Min                int
 	// Inherited counts the inherited variables, From names their origins;
 	// NoInherited: the person had unchecked them before an error.
 	Inherited   int
@@ -149,7 +168,7 @@ func (s *Session) finish(err error) { s.once.Do(func() { s.done <- err }) }
 
 // Continue implements release.Continuation.
 func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.Mount, base string) (string, <-chan error, error) {
-	if len(s.Items) == 0 {
+	if len(s.Items) == 0 && s.File == nil {
 		return "", nil, errors.New("nada para baixar")
 	}
 	b := make([]byte, 32)
@@ -225,7 +244,12 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		var data []byte
 		var name string
 		var err error
+		if s.File != nil {
+			format = FormatFile
+		}
 		switch format {
+		case FormatFile:
+			data, name = s.File.Data, s.File.Name
 		case FormatEncrypted:
 			pw, pw2 := r.PostFormValue("senha"), r.PostFormValue("senha2")
 			switch {
@@ -260,9 +284,16 @@ func (s *Session) Continue(ctx context.Context, _ *release.Grant, mount release.
 		h := w.Header()
 		h.Set("Content-Type", contentType(name))
 		h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
+		if s.File != nil { // any type and any name: never opened in the window
+			h.Set("Content-Type", "application/octet-stream")
+			h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		}
 		h.Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
+		if s.File != nil {
+			clear(s.File.Data)
+		}
 		downloaded, at = name, time.Now().Format("15:04")
 		// The export ends with the download, also in the home's window
 		// (doc 06 §29.9): the home's operation ends now, and "Voltar à
@@ -303,7 +334,7 @@ var doneTmpl = template.Must(template.New("done").Funcs(webui.Funcs()).Parse(`<!
 h1 { font-size:18px; margin-bottom:6px; } p { color:var(--muted); margin:0 0 16px; }
 @media (max-width:560px) { .card { margin:16px; padding:24px 16px; } }
 </style></head><body><div class="card"><h1>{{.Name}} foi baixado às {{.At}}</h1>
-<p>Ele está em Downloads e não pode ser baixado de novo.{{if not .Back}} Pode fechar esta janela.{{end}}</p>
+<p>{{if .File}}Foi para a pasta Downloads, aberto, como qualquer arquivo. Apague depois de usar.{{else}}Ele está em Downloads e não pode ser baixado de novo.{{end}}{{if not .Back}} Pode fechar esta janela.{{end}}</p>
 {{if .Back}}<a class="btn primary" href="{{.Back}}">Voltar ao EnvGuard</a>{{end}}
 </div></body></html>`))
 
@@ -312,7 +343,10 @@ func (s *Session) renderDone(w http.ResponseWriter, base, name, at string, statu
 	w.Header().Set("Content-Security-Policy", CSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = doneTmpl.Execute(w, struct{ Name, At, Back, Base, Csrf string }{name, at, s.Back, base, s.csrf})
+	_ = doneTmpl.Execute(w, struct {
+		Name, At, Back, Base, Csrf string
+		File                       bool
+	}{name, at, s.Back, base, s.csrf, s.File != nil})
 }
 
 var endTmpl = template.Must(template.New("end").Funcs(webui.Funcs()).Parse(`<!doctype html>
@@ -358,6 +392,10 @@ func (s *Session) render(w http.ResponseWriter, base, errMsg string, plain bool,
 
 func (s *Session) renderWith(w http.ResponseWriter, base string, d pageData, status int) {
 	d.Back, d.Base, d.Csrf, d.Single, d.Min = s.Back, base, s.csrf, s.Single, MinPassphrase
+	tmpl := pageTmpl
+	if s.File != nil {
+		d.FileName, d.FileSize, tmpl = s.File.Name, s.File.Size, fileTmpl
+	}
 	for _, it := range s.Items {
 		d.Files = append(d.Files, fileRow{ZipPath: it.ZipPath, Source: it.Source, Count: len(it.Values)})
 		d.Inherited += len(it.Inherited)
@@ -367,7 +405,7 @@ func (s *Session) renderWith(w http.ResponseWriter, base string, d pageData, sta
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = pageTmpl.Execute(w, d)
+	_ = tmpl.Execute(w, d)
 }
 
 // values are the variables of it that go in the copy.

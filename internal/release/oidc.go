@@ -294,6 +294,14 @@ func projectName(req *request.Request) string {
 	return name
 }
 
+// safeName is the name of the secure file of the request (doc 06 §62).
+func safeName(req *request.Request) string {
+	if len(req.Files) == 1 {
+		return refLabel(req.Files[0])
+	}
+	return ""
+}
+
 // subject is the line under "Foi você que pediu isto?".
 func subject(req *request.Request) string {
 	if s := req.SSH; s != nil {
@@ -331,6 +339,12 @@ func subject(req *request.Request) string {
 			return "Excluir 1 arquivo"
 		}
 		return fmt.Sprintf("Excluir %d arquivos", len(req.Files))
+	case "safe-download":
+		return "Baixar o arquivo seguro " + safeName(req)
+	case "safe-replace":
+		return "Substituir o arquivo seguro " + safeName(req)
+	case "safe-delete":
+		return "Excluir o arquivo seguro " + safeName(req)
 	case "config":
 		switch configKind(req) {
 		case "remote":

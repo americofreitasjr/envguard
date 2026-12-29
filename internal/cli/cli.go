@@ -1124,9 +1124,9 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 
-	if hasSSHKey(kvs) {
-		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": sshNotEnv})
-		fmt.Fprintln(stderr, "erro: "+sshNotEnv)
+	if why := notEnv(kvs); why != "" {
+		_ = auditLog.Append("denied", req.ID, map[string]any{"reason": why})
+		fmt.Fprintln(stderr, "erro: "+why)
 		return 1
 	}
 
@@ -1838,12 +1838,18 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return fmt.Sprintf("chave SSH anexada a %v", ev.Fields["project_name"])
 		case "detach_key":
 			return fmt.Sprintf("chave SSH tirada de %v", ev.Fields["project_name"])
+		case "attach_safe":
+			return fmt.Sprintf("arquivo seguro anexado a %v", ev.Fields["project_name"])
+		case "detach_safe":
+			return fmt.Sprintf("arquivo seguro tirado de %v", ev.Fields["project_name"])
 		case "detach_file":
 			return fmt.Sprintf("arquivo tirado de %v: %v", ev.Fields["project_name"], ev.Fields["to"])
 		}
 		return ""
 	case "ssh":
 		return sshSummary(ev.Fields)
+	case "safe":
+		return safeSummary(ev.Fields)
 	case "recovery_created":
 		return "chave de recuperação nova"
 	case "exited":
@@ -1910,10 +1916,16 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL",
 		"ssh": "conectar por SSH", "ssh-test": "testar a conexão", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar a chave antiga",
 		"ssh-host": "aceitar a nova identificação", "ssh-delete": "excluir a chave SSH",
+		"safe-download": "baixar um arquivo seguro", "safe-replace": "substituir um arquivo seguro", "safe-delete": "excluir um arquivo seguro",
 	}
 	s := labels[op]
 	if s == "" {
 		s = op
+	}
+	if strings.HasPrefix(op, "safe-") {
+		if n, _ := f["safe_name"].(string); n != "" {
+			return s + " · " + n
+		}
 	}
 	if strings.HasPrefix(op, "ssh") {
 		if n, _ := f["server"].(string); n != "" {

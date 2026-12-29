@@ -309,8 +309,8 @@ func openInherited(envs []inheritedEnv, id age.Identity) ([]inheritedKV, error) 
 		if err != nil {
 			return nil, fmt.Errorf("abrir %s: %w", e.Label(), err)
 		}
-		if hasSSHKey(kvs) {
-			return nil, &release.DenyError{Reason: sshNotEnv}
+		if why := notEnv(kvs); why != "" {
+			return nil, &release.DenyError{Reason: why}
 		}
 		for _, kv := range kvs {
 			if k := envKey(kv.Key); !seen[k] {

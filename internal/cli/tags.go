@@ -15,6 +15,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/envfile"
 	"github.com/americofreitasjr/envguard/internal/projects"
+	"github.com/americofreitasjr/envguard/internal/safefiles"
 )
 
 // maxEncRead bounds what is read to find a file's tag.
@@ -35,11 +36,15 @@ func readEnc(path string) (*envfile.File, []byte, error) {
 		return nil, nil, err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxEncRead+1))
+	limit := maxEncRead
+	if safefiles.InDir(path) {
+		limit = safefiles.MaxEnc
+	}
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(data) > maxEncRead || !envfile.IsEnc(data) {
+	if len(data) > limit || !envfile.IsEnc(data) {
 		return nil, nil, fmt.Errorf("%s não é um arquivo protegido pelo EnvGuard", filepath.Base(path))
 	}
 	enc, err := envfile.ParseEnc(data)

@@ -467,6 +467,27 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T379 | Começar com os nomes de outro ambiente não traz valor | implementado (28/12/2026) |
 | T380 | O arquivo novo abre em todas as chaves aprovadas e em nenhuma outra; espera a conferência; acesso tirado no meio não recebe nada (R60) | implementado (28/12/2026) |
 | T381 | Pasta sem nada a proteger oferece começar do zero | implementado (28/12/2026) |
+| T382 | Aplicação e pasta do arquivo (doc 06 §61): assinadas, versão 4 só enquanto existem, mudança por fora percebida, auditoria sem aprovação (R62) | implementado (28/12/2026) |
+| T383 | Só o par aplicação e ambiente é recusado; cada recusa embaixo do seu campo | implementado (28/12/2026) |
+| T384 | `run` na pasta do arquivo: um só dispensa o ambiente; com mais, o ambiente ou o padrão; sem escolha, lista e não pede nada | implementado (28/12/2026) |
+| T385 | `loja/api:dev` de qualquer pasta; `loja:dev` só enquanto um arquivo é dev | implementado (28/12/2026) |
+| T386 | O que já existia segue a pasta do projeto; dar uma a um arquivo não mexe nos outros | implementado (28/12/2026) |
+| T387 | Criar arquivo com aplicação e pasta; o par repetido recusado ao abrir e ao gravar | implementado (28/12/2026) |
+| T388 | Herdar por ambiente chega a cada aplicação; com aplicações na origem, a pessoa escolhe qual | implementado (28/12/2026) |
+| T389 | A página agrupa por aplicação, com as pastas e os comandos certos | implementado (28/12/2026) |
+| T390 | Modal Aplicação, ambiente e pasta: recusa no campo, ida e volta do seletor | implementado (28/12/2026) |
+| T391 | Anexar e enviar com aplicação | implementado (28/12/2026) |
+| T392 | Arquivo seguro (doc 06 §62): qualquer conteúdo volta igual; um não passa por outro, nem uma variável por arquivo (R64) | implementado (28/12/2026) |
+| T393 | Cabeçalho lido sem o conteúdo; nomes e caminhos escritos por fora são limpos ou recusados | implementado (28/12/2026) |
+| T394 | Enviar não pede aprovação, nada fica aberto no disco nem na auditoria, abre em todas as chaves aprovadas; baixar entrega os mesmos bytes, uma vez; registro na versão 4 (R63) | implementado (28/12/2026) |
+| T395 | Baixar, substituir e excluir recusam só o clique, a negação e o arquivo trocado depois da aprovação (R63, R64) | implementado (28/12/2026) |
+| T396 | Substituir mantém nome e projetos e usa as chaves de agora; renomear; excluir tira dos projetos | implementado (28/12/2026) |
+| T397 | Não aparece como projeto nem variável; copiado para um arquivo de variáveis, `run`, `edit` e a cópia recusam (R64) | implementado (28/12/2026) |
+| T398 | Dar e tirar acesso valem para eles; chave de fora é vista (R60) | implementado (28/12/2026) |
+| T399 | 10 MB entram e voltam iguais; acima, recusado com o limite em palavras | implementado (28/12/2026) |
+| T400 | A aba, com e sem arquivos, e a seção do projeto | implementado (28/12/2026) |
+| T401 | Envio de vários: cada recusa com o motivo, projetos marcados, apagar o original; sem token, nenhum arquivo é lido | implementado (28/12/2026) |
+| T402 | Aviso de baixado uma vez só; as outras ações mostram o resultado e a recusa reabre o formulário | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

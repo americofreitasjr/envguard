@@ -27,6 +27,12 @@ func phoneQuestion(req *request.Request) (op, project string) {
 		return "Abrir o roteiro para trocar as chaves?", ""
 	case "export", "export_all":
 		return "Baixar uma cópia dos segredos?", projectName(req)
+	case "safe-download":
+		return "Baixar o arquivo seguro?", safeName(req)
+	case "safe-replace":
+		return "Substituir o arquivo seguro?", safeName(req)
+	case "safe-delete":
+		return "Excluir o arquivo seguro?", safeName(req)
 	}
 	if s := req.SSH; s != nil && s.Server != "" {
 		switch req.Op {

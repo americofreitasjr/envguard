@@ -107,6 +107,7 @@ var typeLabels = map[string]string{
 	"original_removed": "original apagado",
 	"reverted":         "desfeito",
 	"ssh":              "chave SSH",
+	"safe":             "arquivo seguro",
 	"rotated":          "chave trocada",
 	"rotation":         "troca das chaves",
 }
@@ -145,6 +146,8 @@ var fieldLabels = map[string]string{
 	// chaves SSH (doc 06 §41)
 	"server": "servidor", "server_id": "servidor (identificador)", "ssh_user": "usuário no servidor", "address": "endereço", "ssh_key": "chave SSH", "key_id": "chave (identificador)", "public": "chave pública",
 	"host_key": "identificação do servidor", "new_host_key": "identificação nova", "old_key": "chave antiga", "old_public": "chave pública antiga", "ok": "deu certo", "servers": "servidores", "login": "login",
+	// arquivos seguros (doc 06 §62)
+	"safe_name": "arquivo seguro", "safe_id": "arquivo seguro (identificador)", "size": "tamanho (bytes)",
 }
 
 // projectOnlyFields are the fields of a request that describe the command
@@ -167,6 +170,7 @@ var opLabels = map[string]string{
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
 	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",
+	"safe-download": "baixar um arquivo seguro", "safe-replace": "substituir um arquivo seguro", "safe-delete": "excluir um arquivo seguro",
 }
 
 // keyValueLabels names, by field, values written in English (achado novo 35).
@@ -185,6 +189,7 @@ var actionLabels = map[string]string{
 	"remove_folder": "pasta removida", "resign": "gravar de novo",
 	"ssh_created": "chave criada", "ssh_brought": "chave trazida", "ssh_deleted": "chave excluída", "ssh_file_deleted": "arquivo da chave apagado", "ssh_server": "servidor cadastrado", "ssh_server_removed": "servidor removido",
 	"ssh_tested": "conexão testada", "ssh_installed": "chave instalada no servidor", "ssh_old_removed": "chave antiga tirada do servidor", "ssh_host": "nova identificação aceita",
+	"safe_sent": "enviado", "safe_downloaded": "baixado", "safe_replaced": "substituído", "safe_deleted": "excluído", "safe_renamed": "renomeado", "safe_projects": "projetos do arquivo", "attach_safe": "arquivo seguro anexado", "detach_safe": "arquivo seguro tirado",
 }
 
 // valueLabels names other values written in English.

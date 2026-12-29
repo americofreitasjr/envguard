@@ -91,6 +91,9 @@ var opNames = map[string]string{
 	"ssh-remove-old":      "retirada de chave SSH do servidor",
 	"ssh-host":            "nova identificação de servidor",
 	"ssh-delete":          "exclusão de chave SSH",
+	"safe-download":       "cópia de um arquivo seguro",
+	"safe-replace":        "troca de um arquivo seguro",
+	"safe-delete":         "exclusão de um arquivo seguro",
 }
 
 // opName is the operation's name for the title ("Aprovar edição") and the
@@ -326,7 +329,7 @@ func secondsLeft(deadline time.Time) int {
 }
 
 // homeVerbs start the "PEDIDO" line of a request that came from the home.
-var homeVerbs = map[string]string{"edit": "Editar", "export": "Baixar uma cópia de", "export_all": "Baixar uma cópia de", "rotate": "Trocar as chaves de", "delete": "Excluir", "vault-remove": "Excluir do cofre"}
+var homeVerbs = map[string]string{"edit": "Editar", "export": "Baixar uma cópia de", "export_all": "Baixar uma cópia de", "rotate": "Trocar as chaves de", "delete": "Excluir", "vault-remove": "Excluir do cofre", "safe-download": "Baixar", "safe-replace": "Substituir", "safe-delete": "Excluir"}
 
 // requestLine is the "PEDIDO" line of a request from the home's window (doc
 // 06 §27.3): what is done, to which file, of which project ("Editar

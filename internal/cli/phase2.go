@@ -319,8 +319,8 @@ func (a *App) editLocked(path, origin string, byDefault bool, key string) int {
 		if err != nil {
 			return "", nil, err
 		}
-		if hasSSHKey(kvs) {
-			return "", nil, &release.DenyError{Reason: sshNotEnv}
+		if why := notEnv(kvs); why != "" {
+			return "", nil, &release.DenyError{Reason: why}
 		}
 		values := make(map[string]string, len(kvs))
 		for _, kv := range kvs {

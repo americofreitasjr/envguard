@@ -11,6 +11,7 @@ EG.comportamento("baixar", function (form) {
   "use strict";
   // O mesmo que o servidor confere, para não avisar o download antes de um erro.
   function pronto() {
+    if (form.hasAttribute("data-eg-arquivo")) { return true; } // sem formato a escolher
     var fmt = form.querySelector("input[name=formato]:checked");
     if (!fmt) { return false; }
     if (fmt.value === "texto_puro") {
