@@ -38,6 +38,21 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.4 — 29/12/2026
+
+### O que mudou
+
+#### Novidades
+* **SSH por outro servidor e com túneis.** Em **Mais opções** do servidor, escolha por qual outro ele passa (`ProxyJump`), quais portas trazer (`LocalForward`), um proxy (`DynamicForward`) e o intervalo para manter a conexão ativa (`ServerAliveInterval`). As sugestões do seu `~/.ssh/config` já vêm preenchidas (doc 06 §63).
+* **Uma aprovação para o caminho inteiro**, que mostra cada servidor, cada chave e cada porta.
+* **`envguard ssh --tunel banco`** abre só as portas, até Ctrl+C. Elas funcionam só neste computador.
+
+#### Atenção ao atualizar
+* Depois que você usar **Mais opções** num servidor, os computadores com versão anterior não abrem mais as chaves SSH do cofre até atualizar. Atualize todos antes.
+* Enquanto um túnel estiver aberto, qualquer programa do computador pode usar aquela porta.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.4
+
 ## v0.7.0-rc.3 — 28/12/2026
 
 ### O que mudou
