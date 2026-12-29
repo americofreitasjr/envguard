@@ -381,6 +381,10 @@ func (a *App) inheritedNames(file string) (vars []homepage.InheritedVar, problem
 // heirs names the environments that inherit from file, for the warning before
 // it is deleted.
 func (a *App) heirs(file string) []string {
+	// Asked for every file of a page, and most vaults have no inheritance.
+	if r, err := a.readRegistry(); err != nil || !inherits(r) {
+		return nil
+	}
 	rel, ok := (&vault.Repo{Dir: a.vaultDir()}).Contains(file)
 	if !ok {
 		return nil
@@ -674,4 +678,14 @@ func joinInherit(reg *registry.Registry, into, from string, intoEnvs, fromEnvs [
 		out = append(out, h)
 	}
 	return out
+}
+
+// inherits reports whether any project inherits from another.
+func inherits(r *registry.Registry) bool {
+	for _, p := range r.Projects {
+		if len(p.Inherit) > 0 {
+			return true
+		}
+	}
+	return false
 }

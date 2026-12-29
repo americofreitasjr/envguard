@@ -518,6 +518,14 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T430 | Buscar e Sem projeto valem nas abas, por nomes, sem perder o lugar | implementado (29/12/2026) |
 | T431 | Projetos desta chave marca os da chave e grava a escolha | implementado (29/12/2026) |
 | T432 | Organizar uma chave recusa projeto fora da lista e não muda a chave | implementado (29/12/2026) |
+| T433 | Projeto sem arquivos sai da lista sem aprovação, e o cofre não muda | implementado (29/12/2026) |
+| T434 | Projeto com arquivos nunca sai sem aprovação, mesmo pelo caminho do vazio | implementado (29/12/2026) |
+| T435 | A janela de excluir um projeto vazio não fala em aprovação nem em cópia | implementado (29/12/2026) |
+| T436 | Todas as ações de um projeto funcionam com ele vazio | implementado (29/12/2026) |
+| T437 | Arquivo que sumiu antes do primeiro commit não impede o commit dos outros | implementado (29/12/2026) |
+| T438 | Uma tela lê os projetos uma vez, e a tela depois de uma ação mostra o que mudou | implementado (29/12/2026) |
+| T439 | A atualização em segundo plano não segura a tela e confere cada pasta uma vez | implementado (29/12/2026) |
+| T440 | Cada pasta é resolvida uma vez por tela, e a seguinte confere de novo | implementado (29/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

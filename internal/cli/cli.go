@@ -1832,6 +1832,8 @@ func summaryOf(ev audit.Event, label func(rel, name string) string) string {
 			return "pasta retirada: " + folder
 		case "create":
 			return fmt.Sprintf("projeto criado: %v", ev.Fields["project_name"])
+		case "delete":
+			return fmt.Sprintf("projeto vazio excluído: %v", ev.Fields["project_name"])
 		case "confirm":
 			return fmt.Sprintf("nome conferido: %v", ev.Fields["project_name"])
 		case "attach_key":

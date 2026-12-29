@@ -219,19 +219,19 @@ func (s *Server) fillSecrets(d *pageData, files, missing int) {
 		d.Tabs = append(d.Tabs, partTab{Name: name, URL: u, Count: n, On: on})
 	}
 	if s.canOrganize(st) {
-		n := len(s.Organize())
+		n := len(s.organized())
 		if files += n; d.Tab != "" {
 			d.Loose = n // all of them, whatever the search
 		}
 	}
 	tab("Variáveis", all, files, d.Page == "projetos")
 	if d.HasSafe {
-		tab("Arquivos seguros", d.Base+safePage, len(s.Safe.List()), d.Page == "seguros")
+		tab("Arquivos seguros", d.Base+safePage, len(s.safeList()), d.Page == "seguros")
 	}
 	if d.HasSSH {
 		v := d.SSH
 		if v == nil {
-			x := s.SSH.View()
+			x := s.sshKeys()
 			v = &x
 		}
 		tab("Chaves SSH", d.Base+sshPage, len(v.Keys), d.Page == "ssh")

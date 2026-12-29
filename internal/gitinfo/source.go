@@ -1,8 +1,10 @@
 package gitinfo
 
 import (
+	"maps"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -193,8 +195,22 @@ func (b *Book) RefreshWhere(keep func(dir string) bool) {
 	b.refresh(keep)
 }
 
+// onceEach is keep asked once for each folder; nil keeps all.
+func onceEach(keep func(dir string) bool) func(string) bool {
+	seen := map[string]bool{}
+	return func(d string) bool {
+		v, ok := seen[d]
+		if !ok {
+			v = keep == nil || keep(d)
+			seen[d] = v
+		}
+		return v
+	}
+}
+
+func no(ok func(string) bool) func(string) bool { return func(d string) bool { return !ok(d) } }
+
 func (b *Book) refresh(keep func(dir string) bool) {
-	ok := func(d string) bool { return keep == nil || keep(d) }
 	b.mu.Lock()
 	b.init()
 	live := b.live
@@ -208,27 +224,21 @@ func (b *Book) refresh(keep func(dir string) bool) {
 			delete(b.wantTop, d)
 			continue
 		}
-		if ok(d) {
-			tops = append(tops, d)
-		}
+		tops = append(tops, d)
 	}
 	for d, t := range b.wantOrig {
 		if t.Before(cut) {
 			delete(b.wantOrig, d)
 			continue
 		}
-		if ok(d) {
-			origs = append(origs, d)
-		}
+		origs = append(origs, d)
 	}
 	for d, t := range b.wantHooks {
 		if t.Before(cut) {
 			delete(b.wantHooks, d)
 			continue
 		}
-		if ok(d) {
-			hooks = append(hooks, d)
-		}
+		hooks = append(hooks, d)
 	}
 	files := map[string][]string{}
 	for root, w := range b.wantFiles {
@@ -237,15 +247,18 @@ func (b *Book) refresh(keep func(dir string) bool) {
 				delete(w, r)
 				continue
 			}
-			if ok(root) {
-				files[root] = append(files[root], r)
-			}
+			files[root] = append(files[root], r)
 		}
 		if len(w) == 0 {
 			delete(b.wantFiles, root)
 		}
 	}
 	b.mu.Unlock()
+	// Asked only now: keep opens folders, and every page waits for this lock
+	// (doc 06 §67).
+	ok := onceEach(keep)
+	tops, origs, hooks = slices.DeleteFunc(tops, no(ok)), slices.DeleteFunc(origs, no(ok)), slices.DeleteFunc(hooks, no(ok))
+	maps.DeleteFunc(files, func(root string, _ []string) bool { return !ok(root) })
 
 	top, orig, hk, fs := map[string]string{}, map[string]string{}, map[string]string{}, map[string]State{}
 	for _, d := range tops {

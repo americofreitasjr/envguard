@@ -274,7 +274,7 @@ func (s *Server) fillOrganize(d *pageData, r *http.Request, err error) {
 	if !s.canOrganize(st) {
 		return
 	}
-	all := s.Organize()
+	all := s.organized()
 	// The search of the page also applies here (doc 06 §16.1). The page of a
 	// project has only its files (§53).
 	d.Organize = nil

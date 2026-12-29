@@ -76,7 +76,7 @@ func (s *Server) fillRotate(d *pageData, st Status) {
 	}
 	if s.canOrganize(st) {
 		var it rotateItem
-		for _, o := range s.Organize() {
+		for _, o := range s.organized() {
 			if !listed[o.File] {
 				it.Files = strings.TrimPrefix(it.Files+"\n"+o.File, "\n")
 				it.Envs = append(it.Envs, strings.TrimSuffix(o.Name, ".enc"))

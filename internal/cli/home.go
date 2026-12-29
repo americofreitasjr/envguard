@@ -315,6 +315,8 @@ func (a *App) serveHome(scan stringList, startPath string, detached bool) int {
 		VaultRevoke:      hv.revoke,
 		VaultConfer:      a.confer,
 		VaultRemove:      hv.removeEntry,
+		VaultEmpty:       hv.empty,
+		RemoveEmpty:      sure.homeVault().removeEmpty,
 		SSH:              a.sshActions(),
 		Safe:             a.safeActions(),
 		VaultLink:        sure.homeVault().link,

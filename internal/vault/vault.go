@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -356,6 +357,18 @@ func (r *Repo) Commit(msg string, files []string) error {
 		rels = append(rels, filepath.FromSlash(f))
 	}
 	ctx := context.Background()
+	// A file made and gone before its first commit has nothing to commit, and
+	// git would refuse the others with it (doc 06 §67).
+	rels = slices.DeleteFunc(rels, func(rel string) bool {
+		if _, err := os.Lstat(filepath.Join(r.Dir, rel)); !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+		out, err := git(ctx, r.Dir, nil, "ls-files", "--", rel)
+		return err == nil && out == ""
+	})
+	if len(rels) == 0 {
+		return nil
+	}
 	if _, err := git(ctx, r.Dir, nil, append([]string{"add", "-A", "--"}, rels...)...); err != nil {
 		return fmt.Errorf("git add no cofre: %w", err)
 	}

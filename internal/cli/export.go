@@ -324,9 +324,14 @@ func (a *App) vaultFileOf(file string) (vaultFile, bool) {
 	if !ok {
 		return vaultFile{}, false
 	}
+	return a.vaultFileAt(rel)
+}
+
+// vaultFileAt is vaultFileOf for a place already known to be in the vault.
+func (a *App) vaultFileAt(rel string) (vaultFile, bool) {
 	var vf vaultFile
 	var reg *registry.Registry
-	if r, _, err := a.loadRegistry(); err == nil {
+	if r, err := a.readRegistry(); err == nil {
 		reg = r
 		for _, p := range reg.Projects {
 			if p.Into == "" && vault.ValidEntry(p.Entry) && strings.HasPrefix(rel, p.Entry+"/") && len(p.Entry) > len(vf.Entry) {

@@ -46,7 +46,7 @@ func (s *Server) deletable(st Status) map[string]bool {
 		}
 	}
 	if s.Organize != nil {
-		for _, f := range s.Organize() {
+		for _, f := range s.organized() {
 			ok[filepath.Clean(f.File)] = true
 		}
 	}

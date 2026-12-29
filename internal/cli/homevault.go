@@ -657,7 +657,7 @@ func (a *App) vaultLabel(rel string) string {
 	if name, ok := strings.CutPrefix(rel, projects.OrganizeDir+"/"); ok && name != "" {
 		return "Arquivos sem projeto · " + name
 	}
-	if vf, ok := a.vaultFileOf(filepath.Join(a.vaultDir(), filepath.FromSlash(rel))); ok && vf.Name != "" {
+	if vf, ok := a.vaultFileAt(rel); ok && filepath.IsLocal(filepath.FromSlash(rel)) && vf.Name != "" {
 		return vf.Name + " · " + vf.Rel
 	}
 	return rel

@@ -526,16 +526,21 @@ type Server struct {
 	// window like Edit), link a folder and move a project file into the vault.
 	// index is the index of the page when it was already built for scan, so
 	// it is not built twice; nil: Vault builds it.
-	Vault          func(scan []string, index []projects.Project) VaultView
-	VaultSync      func(prefer string) (string, []VaultConflict, error)
-	VaultTest      func(url string) error
-	VaultConnect   func(w *Window, url string) (string, error)
-	VaultCreate    func() (string, error)                            // empty vault, no remote
-	VaultCheckKey  func(pub string) error                            // validates a public key before VaultGrant
-	VaultGrant     func(w *Window, pub, name string) (string, error) // recipients add --cofre, with approval
-	VaultRevoke    func(w *Window, pub string) (string, error)       // recipients remove --cofre, with approval
-	VaultConfer    func(w *Window, keys []string) (string, error)    // keys the person recognizes, with approval
-	VaultRemove    func(w *Window, entry string) (string, error)     // a project out of the vault, with approval
+	Vault         func(scan []string, index []projects.Project) VaultView
+	VaultSync     func(prefer string) (string, []VaultConflict, error)
+	VaultTest     func(url string) error
+	VaultConnect  func(w *Window, url string) (string, error)
+	VaultCreate   func() (string, error)                            // empty vault, no remote
+	VaultCheckKey func(pub string) error                            // validates a public key before VaultGrant
+	VaultGrant    func(w *Window, pub, name string) (string, error) // recipients add --cofre, with approval
+	VaultRevoke   func(w *Window, pub string) (string, error)       // recipients remove --cofre, with approval
+	VaultConfer   func(w *Window, keys []string) (string, error)    // keys the person recognizes, with approval
+	VaultRemove   func(w *Window, entry string) (string, error)     // a project out of the vault, with approval
+	// VaultEmpty reports whether entry has no file in the vault; RemoveEmpty
+	// takes such a project out of the list, without approval: no secret goes
+	// away (doc 06 §67).
+	VaultEmpty     func(entry string) bool
+	RemoveEmpty    func(entry string) (string, error)
 	VaultLink      func(entry, folder string) error
 	VaultMove      func(file string) (string, error)
 	LinkCandidates func(entry string, scan []string) []LinkCandidate
@@ -580,6 +585,7 @@ type Server struct {
 	window   bool          // shown in the application window it follows
 	quit     chan struct{} // closed by "Fechar o EnvGuard"
 	quitOnce sync.Once
+	snap     pageReads // what the page being drawn already read
 	mu       sync.Mutex
 	busy     bool
 	actions  sync.WaitGroup // the action started by start, while it runs
@@ -1135,6 +1141,9 @@ func (s *Server) Run(ctx context.Context) error {
 		entry := strings.TrimSpace(r.PostFormValue("entrada"))
 		if !validEntry(entry) {
 			return "", fmt.Errorf("entrada inválida")
+		}
+		if s.entryEmpty(entry) {
+			return s.RemoveEmpty(entry)
 		}
 		name := s.entryName(entry)
 		return s.lend(r.Context(), w, base, projectsPage(r), "A aprovação abriu numa nova janela. Depois de aprovar, os arquivos de "+name+" saem do cofre (o histórico do repositório continua com as versões cifradas).", opKind{what: "remover " + name + " do cofre"}, func(win *Window) (string, error) {
@@ -2074,7 +2083,9 @@ func (s *Server) actionW(host, base, page string, fn func(w http.ResponseWriter,
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		s.snap.forget()
 		msg, err := fn(w, r)
+		s.snap.forget()
 		if err == errAnswered {
 			return
 		}
@@ -2178,7 +2189,7 @@ func (s *Server) status() Status {
 	return s.Status()
 }
 
-func (s *Server) index(st Status, extra string) ([]projects.Project, []string, []string) {
+func (s *Server) buildIndex(st Status, extra string) ([]projects.Project, []string, []string) {
 	scan := append([]string(nil), s.Scan...)
 	s.mu.Lock()
 	for _, d := range s.searched {
@@ -2255,6 +2266,7 @@ func uninstallChecks(base string, st Status, v *VaultView) []checkItem {
 }
 
 func (s *Server) build(r *http.Request, base, page string, expires time.Time) pageData {
+	defer s.snap.begin()()
 	st := s.status()
 	d := pageData{
 		Base:            base,
@@ -2389,7 +2401,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			vault = &v
 		}
 		if s.canOrganize(st) {
-			d.Organizing = len(s.Organize())
+			d.Organizing = len(s.organized())
 		}
 		s.mu.Lock()
 		d.SyncFail = s.syncFail
@@ -2419,7 +2431,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 	case sshPage:
 		d.Page, d.Title = "ssh", "Chaves SSH"
 		if s.SSH != nil && st.Configured {
-			v := s.SSH.View()
+			v := s.sshKeys()
 			d.SSH, d.Reg = &v, s.regView()
 			d.keyProjects(d.Reg.Projects)
 			d.fillTab(r)
@@ -2551,7 +2563,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		d.CanMove = s.VaultMove != nil && st.Configured && st.VaultExists
 		d.CanRemoveVault = s.VaultRemove != nil && st.Configured && st.VaultExists
 		if e := strings.TrimSpace(q.Get("remover")); e != "" && d.CanRemoveVault && validEntry(e) {
-			d.RemoveVault = &removeView{Entry: e, Name: s.entryName(e)}
+			d.RemoveVault = &removeView{Entry: e, Name: s.entryName(e), Empty: s.entryEmpty(e)}
 			if s.EntryHeirs != nil {
 				d.RemoveVault.Heirs = s.EntryHeirs(e)
 			}
@@ -2657,7 +2669,7 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			vault = &v
 		}
 		d.Checklist = uninstallChecks(base, st, vault)
-		if s.Safe != nil && len(s.Safe.List()) > 0 {
+		if s.Safe != nil && len(s.safeList()) > 0 {
 			for i := range d.Checklist {
 				if c := &d.Checklist[i]; c.Label == "Baixar uma cópia antes" && !c.Done {
 					c.Text += " Os arquivos seguros não vão na cópia: baixe um por um, na aba deles."
@@ -3238,6 +3250,11 @@ func (s *Server) forget(dir string) bool {
 type removeView struct {
 	Entry, Name string
 	Heirs       []string // projects that inherit from this one
+	Empty       bool     // no file in the vault: only leaves the list
+}
+
+func (s *Server) entryEmpty(entry string) bool {
+	return s.RemoveEmpty != nil && s.VaultEmpty != nil && s.VaultEmpty(entry)
 }
 
 // validEntry accepts a place in the vault as the forms send it back.

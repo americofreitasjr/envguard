@@ -32,7 +32,8 @@ type regCache struct {
 	mod     time.Time
 	size    int64
 	loaded  bool
-	reg     *registry.Registry
+	reg     *registry.Registry // never changed after it is read
+	data    []byte             // reg, for the copies
 	exists  bool
 	loadErr error
 }
@@ -114,6 +115,23 @@ func (a *App) forgetSigner() {
 // loadRegistry reads projetos.json from the vault (cached by modification
 // time). exists is false when the vault has no registry yet.
 func (a *App) loadRegistry() (reg *registry.Registry, exists bool, err error) {
+	_, data, exists, err := a.sharedRegistry()
+	if err != nil {
+		return registry.New(), false, err
+	}
+	// Each caller gets its own copy: writers change it.
+	cp, _ := registry.Parse(data)
+	return cp, exists, nil
+}
+
+// readRegistry is the registry for those who only look at it, without a copy:
+// a page names hundreds of files. Whoever changes it uses loadRegistry.
+func (a *App) readRegistry() (*registry.Registry, error) {
+	r, _, _, err := a.sharedRegistry()
+	return r, err
+}
+
+func (a *App) sharedRegistry() (reg *registry.Registry, data []byte, exists bool, err error) {
 	c := a.regc()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -122,20 +140,22 @@ func (a *App) loadRegistry() (reg *registry.Registry, exists bool, err error) {
 	if statErr != nil {
 		c.loaded, c.reg, c.exists, c.loadErr = true, registry.New(), false, nil
 		c.mod, c.size = time.Time{}, 0
-		return c.reg, false, nil
+		c.data, _ = c.reg.Marshal()
+		return c.reg, c.data, false, nil
 	}
 	if !c.loaded || !info.ModTime().Equal(c.mod) || info.Size() != c.size {
 		r, ex, e := registry.Load(a.vaultDir())
 		c.loaded, c.reg, c.exists, c.loadErr = true, r, ex, e
 		c.mod, c.size = info.ModTime(), info.Size()
+		c.data = nil
+		if r != nil {
+			c.data, _ = r.Marshal() // here, as it writes the version in r
+		}
 	}
 	if c.loadErr != nil {
-		return registry.New(), false, c.loadErr
+		return nil, nil, false, c.loadErr
 	}
-	// Each caller gets its own copy: writers change it.
-	data, _ := c.reg.Marshal()
-	cp, _ := registry.Parse(data)
-	return cp, c.exists, nil
+	return c.reg, c.data, c.exists, nil
 }
 
 // regLookup is what the registry says about dir on this machine.

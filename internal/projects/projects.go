@@ -102,6 +102,8 @@ type Options struct {
 	// The home passes the answers its git worker keeps, so that building
 	// the index runs no git (doc 06 §25.8, revisão de 20/12/2026).
 	Git gitinfo.Source
+
+	real func(string) string // set by Build
 }
 
 func (o Options) git() gitinfo.Source {
@@ -118,16 +120,38 @@ const OrganizeDir = "a-organizar"
 // RelPath is file relative to root, resolving links on both sides first: git
 // returns the real path (/private/var on macOS, long names on Windows), which may
 // differ from the path recorded. Falls back to the base name.
-func RelPath(root, file string) string {
+func RelPath(root, file string) string { return relPath(realDir, root, file) }
+
+// realDir is dir with its links resolved, or dir itself when it does not
+// resolve.
+func realDir(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
+	}
+	return dir
+}
+
+// realDirs is realDir asking the system once for each folder: Windows opens
+// every folder of the path on each question, and the index asked four times
+// for each file (doc 06 §67). It lives for one Build.
+func realDirs() func(string) string {
+	seen := map[string]string{}
+	return func(dir string) string {
+		r, ok := seen[dir]
+		if !ok {
+			r = realDir(dir)
+			seen[dir] = r
+		}
+		return r
+	}
+}
+
+func relPath(real func(string) string, root, file string) string {
 	if root == "" {
 		return filepath.Base(file)
 	}
-	if r, err := filepath.EvalSymlinks(root); err == nil {
-		root = r
-	}
-	if d, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
-		file = filepath.Join(d, filepath.Base(file))
-	}
+	root = real(root)
+	file = filepath.Join(real(filepath.Dir(file)), filepath.Base(file))
 	rel, err := filepath.Rel(root, file)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return filepath.Base(file)
@@ -151,6 +175,7 @@ type seen struct {
 // Build returns the index, sorted by project and file. Problems reading the audit
 // or a scan folder become notes; the index still lists what it could.
 func Build(opt Options) ([]Project, []string) {
+	opt.real = realDirs()
 	var notes []string
 	paths := map[string]*seen{}
 	add := func(p, op string, t time.Time, scan bool) {
@@ -308,7 +333,7 @@ func Build(opt Options) ([]Project, []string) {
 
 func containsPath(list []string, p string) bool {
 	for _, d := range list {
-		if samePath(d, p) {
+		if samePath(realDir, d, p) {
 			return true
 		}
 	}
@@ -414,7 +439,7 @@ func inspectFile(path string, opt Options) Project {
 		p.NotGit = true
 	}
 	p.Name = filepath.Base(p.Root)
-	p.Rel = RelPath(p.Root, path)
+	p.Rel = relPath(opt.real, p.Root, path)
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		p.Problem = "link simbólico ignorado"
@@ -507,7 +532,7 @@ func gitState(list []Project, src gitinfo.Source) {
 // A project with two folders here (two clones) shows the file under each one;
 // one with none keeps the vault folder as Root and an empty Dir.
 func inVault(p Project, opt Options) []Project {
-	if opt.VaultDir == "" || !samePath(p.Root, opt.VaultDir) {
+	if opt.VaultDir == "" || !samePath(opt.real, p.Root, opt.VaultDir) {
 		return []Project{p}
 	}
 	rel := filepath.ToSlash(p.Rel)
@@ -570,13 +595,8 @@ func plainFile(p string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func samePath(a, b string) bool {
-	if ra, err := filepath.EvalSymlinks(a); err == nil {
-		a = ra
-	}
-	if rb, err := filepath.EvalSymlinks(b); err == nil {
-		b = rb
-	}
+func samePath(real func(string) string, a, b string) bool {
+	a, b = real(a), real(b)
 	return filepath.Clean(a) == filepath.Clean(b) || strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) && filepath.Separator == '\\'
 }
 

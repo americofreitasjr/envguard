@@ -31,6 +31,9 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * Um projeto novo não abria nos seus outros computadores, mesmo com acesso ao cofre.
 * **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
 * Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.
+* Os cliques estavam lentos no Windows. As telas abrem até dez vezes mais rápido num cofre com muitos projetos (doc 06 §67).
+* Um projeto sem arquivos não podia ser excluído. Agora ele sai da lista, sem pedir aprovação (doc 06 §67).
+* Um arquivo criado e logo depois movido ou excluído podia impedir o cofre de registrar as outras mudanças do mesmo momento.
 * No envio de arquivos, "Projeto" pedia uma pasta e o erro aparecia embaixo de Ambiente. Agora cada erro fica no seu campo.
 * Fechar o EnvGuard espera também a consulta às pastas dos projetos que estiver em andamento.
 

@@ -3465,3 +3465,34 @@ O cofre, os comandos, as aprovações e o que cada ação pede. Anexar continua 
 - O ambiente padrão virou o selo **padrão**, com a explicação na dica.
 - Em Segredos, a ação de uma variável se chama **Tirar do projeto**, porque ali não há "este".
 - Conferido na janela, com dados fictícios: criar uma chave no projeto, cancelar, marcar projetos, os menus, excluir algo usado em outros projetos e negar uma aprovação, que volta à aba do projeto.
+
+## 67. Projeto vazio e cliques lentos (v0.7.0-rc.7)
+
+**Corrigido em 29/12/2026.** Dois achados do autor.
+
+### 67.1 Excluir um projeto sem arquivos
+
+Um projeto é um cadastro com nome (§59) e pode não ter arquivo nenhum, mas **Excluir** ainda procurava os arquivos dele no cofre e parava com "não está no cofre".
+
+- Sem arquivos de variáveis, o projeto só sai da lista, em todos os computadores. **Não pede aprovação**, como criar e renomear: nenhum segredo sai do cofre. As chaves SSH e os arquivos seguros anexados continuam no cofre, e a janela diz isso.
+- O código confere de novo, na hora de gravar, que não há arquivo ali. Com algum, recusa, e o caminho é o de sempre, com aprovação.
+- As outras ações do projeto foram testadas com ele vazio (T436).
+- Um arquivo criado e movido ou excluído antes do primeiro commit fazia o git recusar o commit inteiro, com os outros arquivos. Agora ele é deixado de fora.
+
+### 67.2 Cliques lentos no Windows
+
+Medido com um cofre fictício de 27 projetos e 79 arquivos, no Windows:
+
+| Tela | Antes | Depois |
+|---|---|---|
+| Projetos | 1,18 s | 0,11 s |
+| Variáveis | 1,26 s | 0,15 s |
+| Página de um projeto | 0,43 s | 0,19 s |
+| Chaves SSH | 0,39 s | 0,11 s |
+| Auditoria | 0,57 s | 0,06 s |
+| Segundo clique depois de abrir | 1,74 s | 0,28 s |
+
+- **Uma leitura por tela.** A tela lia a lista de projetos e o cofre a cada vez que precisava de um nome. Agora lê uma vez, em `internal/homepage/pagereads.go`. A leitura não passa para a tela seguinte, e toda ação a descarta. Só vale para o que é mostrado: o que uma ação faz e o que a aprovação lista são lidos pelo próprio código deles.
+- **Uma conferência por pasta.** Resolver os links de uma pasta custa caro no Windows e era feito quatro vezes por arquivo.
+- **Nada de disco com a tela esperando.** A atualização em segundo plano conferia as pastas segurando o cadeado das respostas do git.
+- Fica aberto: a primeira tela, logo ao abrir, ainda leva cerca de 1,5 s.

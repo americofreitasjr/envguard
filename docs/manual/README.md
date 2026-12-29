@@ -849,7 +849,7 @@ A chave nova fica em Downloads, com o nome do computador, a data e a hora: leve 
 
 ![Acesso tirado](img/127-tirar-acesso-feito.png)
 
-**UC-24 · Excluir um projeto do cofre** (projeto encerrado). Na página do projeto, **Mais ações → Excluir o projeto do cofre**. A confirmação diz o que sai, o que fica e lembra de baixar uma cópia antes. A aprovação abre na própria janela do EnvGuard, lista os arquivos que saem e volta a Projetos com o resultado. Os arquivos saem do cofre em todos os computadores; o histórico do repositório continua com as versões cifradas. O projeto também sai da lista de Projetos e do registro (com as pastas deste computador). Se ainda precisar dos valores, exporte antes.
+**UC-24 · Excluir um projeto do cofre** (projeto encerrado). Na página do projeto, **Mais ações → Excluir o projeto do cofre**. A confirmação diz o que sai, o que fica e lembra de baixar uma cópia antes. A aprovação abre na própria janela do EnvGuard, lista os arquivos que saem e volta a Projetos com o resultado. Os arquivos saem do cofre em todos os computadores; o histórico do repositório continua com as versões cifradas. O projeto também sai da lista de Projetos e do registro (com as pastas deste computador). Se ainda precisar dos valores, exporte antes. Um projeto **sem arquivos de variáveis** só sai da lista, sem aprovação: as chaves SSH e os arquivos seguros anexados continuam no cofre.
 
 ![Excluir o projeto do cofre](img/128-remover-modal.png)
 

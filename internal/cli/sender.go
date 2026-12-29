@@ -208,17 +208,22 @@ func (a *App) localAsk(dir string, ask func()) {
 
 // withinDir reports whether dir is root or a folder inside it.
 func withinDir(dir, root string) bool {
-	if root == "" {
-		return false
-	}
+	return root != "" && inside(root)(dir)
+}
+
+// inside is withinDir for many folders: root is resolved once.
+func inside(root string) func(dir string) bool {
 	clean := func(p string) string {
 		if r, err := filepath.EvalSymlinks(p); err == nil {
 			p = r
 		}
 		return filepath.Clean(p)
 	}
-	rel, err := filepath.Rel(clean(root), clean(dir))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	root = clean(root)
+	return func(dir string) bool {
+		rel, err := filepath.Rel(root, clean(dir))
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	}
 }
 
 // lockVault holds the vault's shared files while a page writes them, so the
@@ -318,7 +323,11 @@ func (q *gitQueue) refreshLocal() {
 	vaultDir := q.a.vaultDir()
 	fn := func() {
 		defer q.localBusy.Store(false)
-		q.book.RefreshWhere(func(dir string) bool { return !withinDir(dir, vaultDir) })
+		inVault := func(string) bool { return false }
+		if vaultDir != "" {
+			inVault = inside(vaultDir)
+		}
+		q.book.RefreshWhere(func(dir string) bool { return !inVault(dir) })
 	}
 	go func() {
 		select {

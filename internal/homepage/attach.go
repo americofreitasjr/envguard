@@ -141,7 +141,7 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 		if d.View.Part == partSafe {
 			s.showSafe(d, r)
 		}
-		for _, f := range s.Safe.List() {
+		for _, f := range s.safeList() {
 			if containsString(d.Proj.Project.Safe, f.ID) {
 				d.ProjSafe++
 			} else {
@@ -150,7 +150,7 @@ func (s *Server) fillAttach(d *pageData, r *http.Request) {
 		}
 	}
 	if d.CanKeys && d.Proj != nil && d.Proj.Project != nil {
-		v := s.SSH.View()
+		v := s.sshKeys()
 		if d.View.Part == partKeys {
 			d.SSH = &v
 			d.keyProjects(d.Reg.Projects)
@@ -193,7 +193,7 @@ func (d *pageData) keyProjects(ps []RegProject) {
 
 // renameLoose renames a file without a project; it gives its new place.
 func (s *Server) renameLoose(rel, name string) (string, error) {
-	for _, f := range s.Organize() {
+	for _, f := range s.organized() {
 		if f.Rel != rel {
 			continue
 		}

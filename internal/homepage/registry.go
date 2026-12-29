@@ -69,13 +69,6 @@ type RegView struct {
 }
 
 // regView reads the registry callback, or nothing.
-func (s *Server) regView() RegView {
-	if s.Registry == nil {
-		return RegView{}
-	}
-	return s.Registry()
-}
-
 func (s *Server) regProject(id string) *RegProject {
 	v := s.regView()
 	for i := range v.Projects {

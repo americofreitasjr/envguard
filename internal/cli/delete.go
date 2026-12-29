@@ -24,8 +24,7 @@ import (
 // deleteInfo says where file is and, for a file in a project folder that git
 // does not track, that it will not come back.
 func (a *App) deleteInfo(file string) (where, warn string) {
-	repo := &vault.Repo{Dir: a.vaultDir()}
-	if rel, ok := repo.Contains(file); ok {
+	if rel, ok := a.shownInVault(file); ok {
 		if strings.HasPrefix(rel, projects.OrganizeDir+"/") {
 			return "no cofre, sem projeto", ""
 		}
@@ -36,6 +35,18 @@ func (a *App) deleteInfo(file string) (where, warn string) {
 		return "na pasta do projeto", "não está no git do projeto: não volta depois de excluído"
 	}
 	return "na pasta do projeto", ""
+}
+
+// shownInVault is where file is in the vault, for the words of a page: the
+// path as it is written answers without opening the folders, which Windows
+// takes long to do for each file (doc 06 §67). What is done to a file is
+// always checked by Contains.
+func (a *App) shownInVault(file string) (string, bool) {
+	dir := a.vaultDir()
+	if rel, err := filepath.Rel(dir, file); dir != "" && err == nil && rel != "." && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel), true
+	}
+	return (&vault.Repo{Dir: dir}).Contains(file)
 }
 
 // inProjectGit reports whether git tracks name in dir. In the home, by the

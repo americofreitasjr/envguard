@@ -312,7 +312,7 @@ func (s *Server) safeReplace(host, base string) http.HandlerFunc {
 			}
 		}
 		m := &safeModal{Kind: "substituir", Error: sentenceOf(err.Error())}
-		for _, f := range s.Safe.List() {
+		for _, f := range s.safeList() {
 			if f.ID == id {
 				m.File = f
 			}
@@ -331,7 +331,7 @@ func (s *Server) safeReplace(host, base string) http.HandlerFunc {
 
 // safeFiles are the files, each with its projects.
 func (s *Server) safeFiles() []SafeFile {
-	list := s.Safe.List()
+	list := s.safeList()
 	ps := s.regView().Projects
 	for i := range list {
 		for _, p := range ps {

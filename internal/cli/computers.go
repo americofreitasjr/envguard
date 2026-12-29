@@ -235,6 +235,47 @@ func (a *App) entryName(entry string) string {
 	return path.Base(entry)
 }
 
+// entryFiles are the files of a project in the vault.
+func entryFiles(repo *vault.Repo, entry string) []string {
+	var files []string
+	for _, f := range repo.Files() {
+		if path.Dir(f) == entry || strings.HasPrefix(f, entry+"/") {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// empty reports whether the project kept in entry has no file in the vault.
+func (h *homeVault) empty(entry string) bool {
+	return len(entryFiles(&vault.Repo{Dir: h.a.vaultDir()}, entry)) == 0
+}
+
+// removeEmpty takes a project without files out of the list (doc 06 §67). No
+// secret goes away, so it asks no approval, like creating or renaming one;
+// with any file there, it refuses. The keys and secure files attached stay in
+// the vault.
+func (h *homeVault) removeEmpty(entry string) (string, error) {
+	name := h.a.entryName(entry)
+	var removed []string
+	err := h.a.regUpdate(nil, "projetos: excluir", func(reg *registry.Registry, mine *registry.Machine) ([]string, error) {
+		id := reg.ByEntry(entry)
+		if id == "" {
+			return nil, fmt.Errorf("%s já não está na lista de projetos", name)
+		}
+		if !h.empty(entry) {
+			return nil, fmt.Errorf("%s tem arquivos no cofre; abra Excluir o projeto de novo", name)
+		}
+		removed = reg.Remove(id, mine)
+		return nil, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	_ = audit.Open(h.a.auditPath()).Append("projects", "", map[string]any{"action": "delete", "project_ids": removed, "project_name": name})
+	return name + " saiu da lista de projetos.", nil
+}
+
 func (h *homeVault) removeFrom(a *App, entry string) int {
 	stderr := a.stderr()
 	dev := h.device()
@@ -243,14 +284,9 @@ func (h *homeVault) removeFrom(a *App, entry string) int {
 		return 1
 	}
 	repo := a.vaultRepo(dev)
-	var files []string
-	for _, f := range repo.Files() {
-		if path.Dir(f) == entry || strings.HasPrefix(f, entry+"/") {
-			files = append(files, f)
-		}
-	}
+	files := entryFiles(repo, entry)
 	if len(files) == 0 {
-		fmt.Fprintf(stderr, "erro: %s não está no cofre\n", entry)
+		fmt.Fprintf(stderr, "erro: %s não tem mais arquivos no cofre\n", a.entryName(entry))
 		return 1
 	}
 	var full []string

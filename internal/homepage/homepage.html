@@ -278,8 +278,8 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 </div></div>{{end}}
 {{template "seletor" .}}
 {{with .RemoveVault}}<div class="modal open" id="remover-cofre" role="dialog" aria-labelledby="remover-cofre-t"><div class="box">
-<div class="top"><div><h2 id="remover-cofre-t">Excluir {{if .Name}}o projeto {{.Name}}{{else}}este projeto{{end}} do cofre?</h2><p>Todos os ambientes dele saem do cofre, em todos os seus computadores. A pasta do projeto não é apagada, e as versões antigas, cifradas, continuam no histórico do cofre. Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{$.PageURL}}#" aria-label="Fechar">✕</a></div>
-<p class="note" style="margin:0">Vai precisar dos valores? Antes, use Baixar uma cópia dos segredos.</p>
+<div class="top"><div><h2 id="remover-cofre-t">Excluir {{if .Name}}o projeto {{.Name}}{{else}}este projeto{{end}}{{if not .Empty}} do cofre{{end}}?</h2><p>{{if .Empty}}Ele não tem arquivos de variáveis e só sai da lista, em todos os seus computadores. As chaves SSH e os arquivos seguros anexados continuam no cofre, e a pasta do projeto não é apagada.{{else}}Todos os ambientes dele saem do cofre, em todos os seus computadores. A pasta do projeto não é apagada, e as versões antigas, cifradas, continuam no histórico do cofre. Pede {{$.AuthAsk}}.{{end}}</p></div><a class="x" href="{{$.PageURL}}#" aria-label="Fechar">✕</a></div>
+{{if not .Empty}}<p class="note" style="margin:0">Vai precisar dos valores? Antes, use Baixar uma cópia dos segredos.</p>{{end}}
 {{if .Heirs}}<div class="warnbox"><b>{{listAnd .Heirs}}</b> {{if eq (len .Heirs) 1}}herda daqui. Sem este projeto, os comandos dele param{{else}}herdam daqui. Sem este projeto, os comandos deles param{{end}} até você tirar a herança.</div>{{end}}
 <form method="post" action="{{$.Base}}/cofre/remover{{$.Qs}}" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="entrada" value="{{.Entry}}"><a class="btn ghost" href="{{$.PageURL}}#">Cancelar</a><button class="btn danger" type="submit">Excluir o projeto</button></form>
 </div></div>{{end}}
