@@ -36,6 +36,26 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.3 — 28/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Site e API no mesmo projeto.** Cada arquivo de variáveis pode dizer a **aplicação** e ter a sua **pasta**. O projeto Loja pode ter `api · dev` e `site · dev`, e o comando é `envguard run dev -- npm start` na pasta de cada um, ou `envguard run loja/api:dev -- npm start` de qualquer lugar (doc 06 §61).
+* **Arquivos seguros.** Guarde certificados, chaves de serviço e qualquer outro arquivo de até 10 MB, cifrado no cofre. Enviar não pede aprovação; baixar, substituir e excluir pedem (doc 06 §62).
+* **Editar um arquivo sem projeto**, direto na aba **Variáveis**.
+* **Criar um arquivo de segredos do zero.** **Criar arquivo**, na página do projeto ou na aba **Variáveis**, abre o editor sem precisar de um `.env` antes. Dá para começar em branco ou com os nomes de outro ambiente do projeto, sem os valores. O arquivo já nasce cifrado (doc 06 §60).
+* **A aba Arquivos agora se chama Variáveis**, ao lado de Projetos, Arquivos seguros e Chaves SSH.
+
+#### Correções
+* Na volta do seletor de pastas, **Proteger uma pasta** abria por cima de **Novo projeto**.
+
+#### Atenção ao atualizar
+* **Atualize todos os seus computadores antes de usar.** Depois da primeira aplicação, pasta de arquivo ou arquivo seguro, as versões anteriores não leem mais os projetos do cofre.
+* Os arquivos seguros não vão em **Baixar uma cópia**: baixe um por um.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.3
+
 ## v0.7.0-rc.2 — 28/12/2026
 
 ### O que mudou
