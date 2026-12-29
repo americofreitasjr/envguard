@@ -2292,7 +2292,7 @@ Aprovado pelo autor e implementado em 22/12/2026.
 
 ### 41.7 Fora da primeira etapa
 
-`git`, `scp`, `sftp`, `rsync` e VS Code; servidor intermediário (`ProxyJump`); túneis; certificados SSH; outros arquivos (`.pem`, kubeconfig). O `git`, o `scp` e o VS Code são a segunda etapa provável: precisam de um agente que atenda pedidos de programas que o EnvGuard não iniciou.
+`git`, `scp`, `sftp`, `rsync` e VS Code; certificados SSH; servidor intermediário e túneis (vieram depois, no §63); outros arquivos (`.pem`, kubeconfig). O `git`, o `scp` e o VS Code são a segunda etapa provável: precisam de um agente que atenda pedidos de programas que o EnvGuard não iniciou.
 
 **A chave do repositório do cofre:** o git do cofre usa as credenciais do próprio git (doc 05 §5). Por isso **Apagar o arquivo** é recusado para uma chave que o git usa para acessar o cofre: sem ela, o cofre não sincroniza e um segundo computador não consegue baixá-lo.
 
@@ -3271,7 +3271,7 @@ Riscos R63 e R64 (doc 01); testes T392 a T402 (doc 03).
 
 ## 63. Chaves SSH: servidor intermediário e túneis (issue #57)
 
-> Status: **proposta de 28/12/2026, a aprovar pelo autor.** Revê o §41.7, que deixava `ProxyJump` e túneis para depois.
+> Status: **aprovado e implementado em 28/12/2026** (decisões 165 a 170). Figma: página "#57 · Chaves SSH: servidor intermediário e túneis". Revê o §41.7, que deixava `ProxyJump` e túneis para depois.
 
 **Pedido do autor.** "Ao adicionar servidor SSH tenha mais parâmetros, ex.: LocalForward, ProxyJump."
 
@@ -3310,7 +3310,7 @@ As portas abrem só em `127.0.0.1`: outros computadores da rede não as alcança
 - **Testar**, **Instalar no servidor** e **Tirar a chave antiga** usam o mesmo caminho.
 - **Com um comando** (`envguard ssh banco -- uptime`), os túneis não abrem.
 - **Porta ocupada:** com o terminal, abre sem aquele túnel e avisa. Com `--tunel`, para antes de pedir a aprovação.
-- **Teste de viabilidade no Linux (28/12/2026):** com dois servidores fictícios e o `ssh` do sistema, o caminho e o túnel funcionaram e a chave do destino assinou uma vez. Falta repetir no Windows e no macOS.
+- **Teste de viabilidade no Linux (28/12/2026):** com dois servidores fictícios e o `ssh` do sistema, o caminho e o túnel funcionaram e a chave do destino assinou uma vez. Com o código pronto, os testes do caminho e do túnel passaram também no Windows e no macOS, com o `ssh` de cada um. Falta conferir com servidores reais.
 
 ### 63.4 Aprovação e gravação
 
@@ -3334,11 +3334,23 @@ As portas abrem só em `127.0.0.1`: outros computadores da rede não as alcança
 - R44 e R45 passam a valer para cada servidor do caminho.
 - Testes: caminho com 1 e 3 servidores; caminho circular; identificação trocada no meio e no fim; cada chave usada uma vez; opção adulterada; porta ocupada; túnel só em `127.0.0.1`; comando sem túnel; leitura do `~/.ssh/config`; versão 2; aprovação e celular mostrando tudo.
 
-### 63.7 Decisões a aprovar
+### 63.7 Decisões aprovadas
 
-- **165.** Quatro opções: `ProxyJump`, `LocalForward`, `DynamicForward` e `ServerAliveInterval`. Recomendado: **sim**.
-- **166.** O intermediário é um servidor já cadastrado, com a chave no cofre. Recomendado: **sim**.
-- **167.** Uma aprovação para o caminho inteiro. Recomendado: **sim**.
-- **168.** `envguard ssh --tunel <servidor>` abre só os túneis. Recomendado: **sim**.
-- **169.** `RemoteForward` fica fora por enquanto. Recomendado: **sim**.
-- **170.** `ProxyCommand`, `LocalCommand` e `ForwardAgent` ficam fora de vez. Recomendado: **sim**.
+- **165.** Quatro opções: `ProxyJump`, `LocalForward`, `DynamicForward` e `ServerAliveInterval`.
+- **166.** O intermediário é um servidor já cadastrado, com a chave no cofre.
+- **167.** Uma aprovação para o caminho inteiro.
+- **168.** `envguard ssh --tunel <servidor>` abre só os túneis.
+- **169.** `RemoteForward` fica fora por enquanto.
+- **170.** `ProxyCommand`, `LocalCommand` e `ForwardAgent` ficam fora de vez.
+
+### 63.8 Notas da implementação
+
+- **Uma porta de uma conexão só.** O EnvGuard entra em cada servidor do caminho (`internal/sshkeys/path.go`), abre a conexão até o destino e a entrega ao `ssh` numa porta local que aceita uma conexão e se fecha. O `ssh` liga em `127.0.0.1`, mas confere a identificação salva do destino.
+- **Nome novo na auditoria.** Ler a identificação atrás de outro servidor é um pedido próprio, `ssh-read`: entra no caminho, não faz login no destino e não roda nada.
+- **Sem nova leitura quando não precisa.** Se o `known_hosts` já conhece o destino, a aprovação é dispensada. Editar só o nome, o usuário ou as portas salva direto.
+- **Sugestões.** Do `~/.ssh/config` vêm `ProxyJump`, `LocalForward`, `DynamicForward` e `ServerAliveInterval`. De um `ProxyJump` com vários servidores, só o último preenche o campo; cadastre os anteriores nele. Uma porta aberta para outros computadores (`0.0.0.0`) não é sugerida.
+- **Excluir uma chave** também é recusado quando um servidor dela é caminho para um servidor de outra chave.
+- **Ctrl+C com `--tunel`** fecha as portas mesmo que o sinal chegue só ao EnvGuard, e sai com 0.
+- **Ainda não funciona com** `git`, `scp` e VS Code, como no §41.7.
+
+Riscos R65 e R66 (doc 01); testes T403 a T416 (doc 03).

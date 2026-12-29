@@ -595,6 +595,7 @@ type Server struct {
 	// that held the home's window, and result its result, shown once.
 	backURL string
 	handed  *handedAction
+	sshNext *sshReopen // the modal the next page of Chaves SSH opens
 	result  *actionResult
 	safeGot string // the secure file just downloaded, told once
 	endOnce sync.Once

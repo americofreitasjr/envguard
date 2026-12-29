@@ -3,6 +3,8 @@ package sshkeys
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -32,9 +34,15 @@ var allHostAlgorithms = []string{
 }
 
 // Unreachable is a server that did not answer; its text is for people.
-type Unreachable struct{ Addr string }
+type Unreachable struct {
+	Addr string
+	From string // the server that tried, when it was not this computer
+}
 
 func (e *Unreachable) Error() string {
+	if e.From != "" {
+		return fmt.Sprintf("%s não conseguiu chegar a %s; confira o endereço e a porta, vistos de %s", e.From, e.Addr, e.From)
+	}
 	return fmt.Sprintf("o servidor não respondeu em %s; confira o endereço, a porta e a rede (VPN)", e.Addr)
 }
 
@@ -42,21 +50,27 @@ var errProbed = errors.New("identificação lida")
 
 // Probe reads the server's own key without logging in.
 func Probe(ctx context.Context, addr string, port int) (ssh.PublicKey, error) {
-	return probe(ctx, addr, port, allHostAlgorithms)
+	return probe(ctx, nil, addr, port, allHostAlgorithms)
 }
 
 // ProbeType is Probe asking for a key of the same type as saved, for the
 // comparison with it: a server has one key of each type.
 func ProbeType(ctx context.Context, addr string, port int, saved ssh.PublicKey) (ssh.PublicKey, error) {
-	k, err := probe(ctx, addr, port, hostAlgorithms(saved.Type()))
-	if err == nil {
-		return k, nil
-	}
-	// The server no longer has that type: read what it has now.
-	return Probe(ctx, addr, port)
+	return ProbeThrough(ctx, nil, addr, port, saved)
 }
 
-func probe(ctx context.Context, addr string, port int, algorithms []string) (ssh.PublicKey, error) {
+// ProbeThrough is ProbeType, or Probe with a nil saved, from the end of path.
+func ProbeThrough(ctx context.Context, path *Path, addr string, port int, saved ssh.PublicKey) (ssh.PublicKey, error) {
+	if saved != nil {
+		if k, err := probe(ctx, path, addr, port, hostAlgorithms(saved.Type())); err == nil {
+			return k, nil
+		}
+		// The server no longer has that type: read what it has now.
+	}
+	return probe(ctx, path, addr, port, allHostAlgorithms)
+}
+
+func probe(ctx context.Context, path *Path, addr string, port int, algorithms []string) (ssh.PublicKey, error) {
 	var got ssh.PublicKey
 	cfg := &ssh.ClientConfig{
 		User:              "envguard",
@@ -66,7 +80,7 @@ func probe(ctx context.Context, addr string, port int, algorithms []string) (ssh
 			return errProbed
 		},
 	}
-	c, err := dial(ctx, addr, port, cfg)
+	c, err := dial(ctx, path, addr, port, cfg)
 	if c != nil {
 		_ = c.Close()
 	}
@@ -80,14 +94,15 @@ func probe(ctx context.Context, addr string, port int, algorithms []string) (ssh
 	return nil, errors.New("quem respondeu nesse endereço não é um servidor SSH que o EnvGuard conheça")
 }
 
-// dial opens an SSH connection, bounded by dialLimit and ctx.
-func dial(ctx context.Context, addr string, port int, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+// dial opens an SSH connection, from this computer or from the end of path,
+// bounded by dialLimit and ctx.
+func dial(ctx context.Context, path *Path, addr string, port int, cfg *ssh.ClientConfig) (*ssh.Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, dialLimit)
 	defer cancel()
 	target := net.JoinHostPort(addr, strconv.Itoa(port))
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", target)
+	conn, err := path.dial(ctx, target)
 	if err != nil {
-		return nil, &Unreachable{Addr: target}
+		return nil, err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	cc, chans, reqs, err := ssh.NewClientConn(conn, target, cfg)
@@ -141,12 +156,41 @@ func CheckKnown(ctx context.Context, dir, addr string, port int, key ssh.PublicK
 		}
 	}
 	for _, w := range want {
-		k, err := probe(ctx, addr, port, hostAlgorithms(w.Key.Type()))
+		k, err := probe(ctx, nil, addr, port, hostAlgorithms(w.Key.Type()))
 		if err == nil && bytes.Equal(k.Marshal(), w.Key.Marshal()) {
 			return k, KnownSame
 		}
 	}
 	return key, KnownOther
+}
+
+// KnownKey is the identity the known_hosts of dir has for a server, or nil:
+// for one that this computer only reaches through another (§63.1).
+func KnownKey(dir, addr string, port int) ssh.PublicKey {
+	check, err := knownhosts.New(filepath.Join(dir, "known_hosts"))
+	if err != nil {
+		return nil
+	}
+	_, ask, err := ed25519.GenerateKey(rand.Reader) // no server has this one
+	if err != nil {
+		return nil
+	}
+	s, err := ssh.NewSignerFromKey(ask)
+	if err != nil {
+		return nil
+	}
+	var ke *knownhosts.KeyError
+	if !errors.As(check(net.JoinHostPort(addr, strconv.Itoa(port)), &net.TCPAddr{}, s.PublicKey()), &ke) {
+		return nil
+	}
+	for _, alg := range []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA} {
+		for _, w := range ke.Want {
+			if w.Key.Type() == alg {
+				return w.Key
+			}
+		}
+	}
+	return nil
 }
 
 // Target is where to connect, already checked and approved.
@@ -160,9 +204,10 @@ type Target struct {
 // ErrLogin is a server that did not accept the key.
 var ErrLogin = errors.New("o servidor não aceitou esta chave para este usuário")
 
-// Login connects with the key, accepting only the saved server.
-func Login(ctx context.Context, t Target, key *Private) (*ssh.Client, error) {
-	c, err := dial(ctx, t.Addr, t.Port, &ssh.ClientConfig{
+// Login connects with the key, from the end of path (nil: from this
+// computer), accepting only the saved server.
+func Login(ctx context.Context, path *Path, t Target, key *Private) (*ssh.Client, error) {
+	c, err := dial(ctx, path, t.Addr, t.Port, &ssh.ClientConfig{
 		User:              t.User,
 		Auth:              []ssh.AuthMethod{ssh.PublicKeys(key.Signer)},
 		HostKeyAlgorithms: hostAlgorithms(t.Host.Type()),

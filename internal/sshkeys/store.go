@@ -5,15 +5,18 @@
 package sshkeys
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/americofreitasjr/envguard/internal/registry"
@@ -27,8 +30,9 @@ const (
 	Dir  = "ssh"
 )
 
-// Version of the file format.
-const Version = 1
+// Version is the newest format this program reads: 2 has servers with
+// options (doc 06 §63), which the versions before would ignore.
+const Version = 2
 
 // Store is ssh.json: names and public data only.
 type Store struct {
@@ -54,18 +58,134 @@ type Key struct {
 
 // Server is one server a key connects to.
 type Server struct {
-	Name    string               `json:"nome"`
-	Addr    string               `json:"endereco"`
-	Port    int                  `json:"porta"`
-	User    string               `json:"usuario"`
-	Key     string               `json:"chave"`         // key id
-	HostKey string               `json:"identificacao"` // the server's own public key
-	Sigs    map[string]Signature `json:"assinaturas"`
+	Name    string `json:"nome"`
+	Addr    string `json:"endereco"`
+	Port    int    `json:"porta"`
+	User    string `json:"usuario"`
+	Key     string `json:"chave"`         // key id
+	HostKey string `json:"identificacao"` // the server's own public key
+	Options
+	Sigs map[string]Signature `json:"assinaturas"`
+}
+
+// Options are how to reach a server and what opens with it (doc 06 §63).
+// They are inside the signature of the server.
+type Options struct {
+	Via      string    `json:"por,omitempty"`    // server id: ProxyJump
+	Forwards []Forward `json:"portas,omitempty"` // LocalForward
+	Socks    int       `json:"proxy,omitempty"`  // DynamicForward: a local port
+	Alive    int       `json:"ativa,omitempty"`  // ServerAliveInterval, in seconds
+}
+
+// None reports whether nothing was chosen.
+func (o Options) None() bool {
+	return o.Via == "" && len(o.Forwards) == 0 && o.Socks == 0 && o.Alive == 0
+}
+
+// Tunnels reports whether a port opens on this computer.
+func (o Options) Tunnels() bool { return len(o.Forwards) > 0 || o.Socks != 0 }
+
+// Forward brings a port seen by the server to 127.0.0.1:Local.
+type Forward struct {
+	Local int    `json:"local"`
+	Host  string `json:"endereco"`
+	Port  int    `json:"porta"`
+}
+
+// Dest is "10.0.0.8:5432".
+func (f Forward) Dest() string { return net.JoinHostPort(f.Host, strconv.Itoa(f.Port)) }
+
+// ParseForward reads the two fields of the form: the local port and
+// "address:port".
+func ParseForward(local, dest string) (Forward, error) {
+	var f Forward
+	n, err := strconv.Atoi(local)
+	if err != nil || n < 1 || n > 65535 {
+		return f, errors.New("a porta neste computador vai de 1 a 65535")
+	}
+	host, port, err := net.SplitHostPort(dest)
+	p, perr := strconv.Atoi(port)
+	if err != nil || perr != nil || !addrRE.MatchString(host) || p < 1 || p > 65535 {
+		return f, errors.New("informe o endereço e a porta vistos do servidor, como 10.0.0.8:5432")
+	}
+	return Forward{Local: n, Host: host, Port: p}, nil
+}
+
+const (
+	maxForwards = 10
+	// MaxVia is how many servers a connection may go through.
+	MaxVia = 3
+)
+
+func checkOptions(o Options) error {
+	if o.Via != "" && !ValidID(o.Via) {
+		return errors.New("escolha na lista o servidor por onde passar")
+	}
+	if len(o.Forwards) > maxForwards {
+		return fmt.Errorf("um servidor traz até %d portas", maxForwards)
+	}
+	used := map[int]bool{}
+	for _, f := range o.Forwards {
+		if _, err := ParseForward(strconv.Itoa(f.Local), f.Dest()); err != nil {
+			return err
+		}
+		if used[f.Local] {
+			return fmt.Errorf("a porta %d deste computador aparece duas vezes", f.Local)
+		}
+		used[f.Local] = true
+	}
+	switch {
+	case o.Socks < 0 || o.Socks > 65535:
+		return errors.New("a porta do proxy vai de 1 a 65535")
+	case o.Socks != 0 && used[o.Socks]:
+		return fmt.Errorf("a porta %d deste computador aparece duas vezes", o.Socks)
+	case o.Alive < 0 || o.Alive > 3600:
+		return errors.New("o intervalo para manter a conexão ativa vai de 1 a 3600 segundos")
+	}
+	return nil
+}
+
+// Same reports whether two servers are the same record, whoever signed it.
+func (v *Server) Same(o *Server) bool {
+	return bytes.Equal(serverMessage("", v), serverMessage("", o))
+}
+
+// Route lists the servers to go through to reach id, the first one first and
+// without id. A circle, a missing server and a long path are errors.
+func (s *Store) Route(id string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{id: true}
+	for v := s.Servers[id]; v != nil && v.Via != ""; {
+		next := s.Servers[v.Via]
+		switch {
+		case next == nil:
+			return nil, fmt.Errorf("o servidor por onde %s passa não está mais na lista; edite %s e escolha outro", v.Name, v.Name)
+		case seen[v.Via]:
+			return nil, fmt.Errorf("o caminho de %s passa duas vezes por %s; escolha outro servidor", s.Servers[id].Name, next.Name)
+		case len(out) == MaxVia:
+			return nil, fmt.Errorf("o caminho de %s passa por mais de %d servidores", s.Servers[id].Name, MaxVia)
+		}
+		seen[v.Via] = true
+		out = append([]string{v.Via}, out...)
+		v = next
+	}
+	return out, nil
+}
+
+// Through are the servers whose path goes directly through id.
+func (s *Store) Through(id string) []string {
+	var out []string
+	for _, x := range s.ServerIDs("") {
+		if s.Servers[x].Via == id {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // NewStore is an empty store.
 func NewStore() *Store {
-	return &Store{Version: Version, Keys: map[string]*Key{}, Servers: map[string]*Server{}}
+	return &Store{Version: 1, Keys: map[string]*Key{}, Servers: map[string]*Server{}}
 }
 
 // Load reads ssh.json of the vault; a vault without it has an empty store.
@@ -110,6 +230,11 @@ func Parse(data []byte) (*Store, error) {
 
 // Marshal is the content of ssh.json.
 func (s *Store) Marshal() ([]byte, error) {
+	for _, v := range s.Servers {
+		if !v.Options.None() {
+			s.Version = Version
+		}
+	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return nil, err
@@ -348,5 +473,5 @@ func CheckServer(v *Server) error {
 	case !userRE.MatchString(v.User):
 		return errors.New("usuário inválido: informe o nome da conta no servidor")
 	}
-	return nil
+	return checkOptions(v.Options)
 }

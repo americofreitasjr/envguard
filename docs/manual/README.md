@@ -115,6 +115,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-42 | Adicionar um servidor | Segredos → Chaves SSH | não |
 | UC-43 | Instalar a chave no servidor e tirar a antiga | Segredos → Chaves SSH | sim, completa |
 | UC-44 | Conectar num servidor | `envguard ssh` | sim, completa |
+| UC-57 | Passar por outro servidor e abrir túneis | Segredos → Chaves SSH → servidor → Mais opções; `envguard ssh --tunel` | para ler a identificação e para conectar |
 | UC-46 | Herdar variáveis de outro projeto | Projeto → Mais ações → Herdar variáveis de… | não; o primeiro uso depois da mudança, sim, completa |
 | UC-47 | Gerar um valor forte | editor, ícone de dado | a da edição |
 | UC-48 | Trocar todas as chaves | Segredos → Mais ações → Trocar todas as chaves | sim, completa, também para continuar |
@@ -1174,11 +1175,44 @@ A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é 
 
 ![Aprovar uma conexão](img/184-ssh-aprovar.png)
 
-**Se a identificação do servidor mudar**, a conexão para antes da aprovação. Use **Conferir a identificação** e aceite só se você sabe por que mudou, por exemplo, porque o servidor foi reinstalado.
+**UC-57 · Passar por outro servidor e abrir túneis.** Em **Adicionar servidor** ou **Editar**, abra **Mais opções**:
+
+| Na tela | No `ssh` | Para quê |
+|---|---|---|
+| **Passar por outro servidor** | `ProxyJump` | O servidor só é alcançado por outro, já cadastrado aqui. Até 3 no caminho |
+| **Trazer uma porta do servidor** | `LocalForward` | Usar neste computador algo que só o servidor vê, como um banco. Até 10 |
+| **Proxy pelo servidor** | `DynamicForward` | Navegar pela rede do servidor |
+| **Manter a conexão ativa** | `ServerAliveInterval` | Conexões que caem quando ficam paradas |
+
+![Mais opções do servidor](img/301-ssh-opcoes.png)
+
+Se a sugestão do seu `~/.ssh/config` passa por um servidor que ainda não está aqui, o EnvGuard pede para cadastrá-lo primeiro e depois volta.
+
+![Cadastrar primeiro o servidor do caminho](img/302-ssh-caminho.png)
+
+Atrás de outro servidor, **Continuar** pede a sua aprovação: o EnvGuard entra no do caminho para ler a identificação. Não pede se este computador já conhece o destino.
+
+![Lista com o caminho e as portas](img/303-ssh-lista-caminho.png)
+
+```bash
+envguard ssh banco
+envguard ssh --tunel banco
+```
+
+O primeiro abre o terminal e as portas. O segundo abre só as portas, até Ctrl+C. Com um comando (`envguard ssh banco uptime`), as portas não abrem. Uma aprovação vale para o caminho inteiro e mostra cada servidor, cada chave e cada porta.
+
+![Aprovar um túnel](img/304-ssh-aprovar-tunel.png)
+
+- As portas só funcionam neste computador, mas qualquer programa dele pode usá-las enquanto a conexão estiver aberta.
+- Porta já em uso: a sessão abre sem ela e avisa; com `--tunel`, o comando para antes da aprovação.
+- Um servidor usado como caminho não pode ser removido. A mensagem diz quem depende dele.
+- Depois de usar **Mais opções**, atualize o EnvGuard nos seus outros computadores: a versão anterior deixa de abrir as chaves SSH.
+
+**Se a identificação do servidor mudar**, a conexão para antes da aprovação. Atrás de outro servidor, para ao conectar, sem entrar nele. Use **Conferir a identificação** e aceite só se você sabe por que mudou, por exemplo, porque o servidor foi reinstalado.
 
 **Em outro computador**, as chaves e os servidores vêm com o cofre. A primeira aprovação avisa que o servidor foi cadastrado em outro computador.
 
-**Ainda não funciona com** git, scp, rsync, VS Code e servidor intermediário.
+**Ainda não funciona com** git, scp, rsync e VS Code.
 
 ## 21. Atalho eg
 

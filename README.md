@@ -104,6 +104,7 @@ O EnvGuard garante que **nenhum processo recebe os segredos pelo EnvGuard sem qu
 | `envguard run <projeto>[:ambiente] -- <cmd>` | O mesmo, de qualquer pasta, pelo nome do projeto (`loja`, `loja:prd`) |
 | `envguard edit [ambiente]` | Editor visual dos valores, após aprovação |
 | `envguard ssh [servidor] [-- <cmd>]` | Conecta num servidor com uma chave SSH do cofre, depois da sua aprovação; sem servidor, lista os cadastrados |
+| `envguard ssh --tunel <servidor>` | Abre só as portas configuradas em **Mais opções** do servidor, até Ctrl+C |
 
 `eg` é um atalho de `envguard`, criado pelo instalador quando o nome está livre.
 | `envguard check` / `hook` | Usados pelo git (pre-commit) e pela CI |

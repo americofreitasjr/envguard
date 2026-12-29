@@ -74,15 +74,21 @@ dt { color:var(--muted); font-size:12px; } dd { margin:0; font:12px var(--mono);
 {{else if .NewPhone}}
 {{else if .Back}}<div class="dark"><div class="k">PEDIDO</div><div class="v">{{.RequestLine}}</div><div class="o">pedido pelo EnvGuard, nesta janela</div></div>
 {{else if .Origin}}<div class="dark"><div class="k">PEDIDO POR</div><div class="v">{{range $i, $o := .Origin}}{{if $i}} {{end}}<span>{{visible $o}}</span>{{end}}</div></div>{{end}}
-{{with .SSH}}{{if eq $.Op "ssh"}}<div class="dark"><div class="k">{{if .Command}}COMANDO NO SERVIDOR{{else}}SESSÃO ABERTA{{end}}</div><div class="v">{{if .Command}}{{visible .Command}}{{else}}{{visible .User}}@{{visible .Server}}{{end}}</div>{{if $.Origin}}<div class="o">pedido por {{range $.Origin}}{{visible .}} {{end}}</div>{{end}}</div>
-{{if not .Command}}<div class="warnbox">Quem pediu poderá rodar qualquer comando neste servidor até a conexão fechar.</div>{{end}}{{end}}
+{{with .SSH}}{{if eq $.Op "ssh"}}<div class="dark"><div class="k">{{if .Command}}COMANDO NO SERVIDOR{{else if .Tunnel}}SÓ OS TÚNEIS{{else}}SESSÃO ABERTA{{end}}</div><div class="v">{{if .Command}}{{visible .Command}}{{else}}{{visible .User}}@{{visible .Server}}{{end}}</div>{{if $.Origin}}<div class="o">pedido por {{range $.Origin}}{{visible .}} {{end}}</div>{{end}}</div>
+{{if .Opens}}<div class="warnbox">Enquanto a conexão estiver aberta, qualquer programa deste computador pode usar {{if .Many}}as portas {{.Locals}}{{else}}a porta {{.Locals}}{{end}}.</div>{{end}}
+{{if not (or .Command .Tunnel)}}<div class="warnbox">Quem pediu poderá rodar qualquer comando neste servidor até a conexão fechar.</div>{{end}}{{end}}
+{{if eq $.Op "ssh-read"}}<div class="warnbox">O EnvGuard entra em {{range $i, $h := .Via}}{{if $i}} e {{end}}<b>{{visible $h.Server}}</b>{{end}} só para ler a identificação de {{visible .Server}}. Nenhum comando roda.</div>{{end}}
 {{if .From}}<div class="warnbox"><b>Este servidor foi cadastrado em outro computador ({{visible .From}}) e ainda não foi usado neste.</b> Confira o endereço e a identificação.</div>{{end}}
 {{if .NewHostKey}}<div class="danger">Aceite só se você sabe por que mudou (por exemplo, o servidor foi reinstalado). Se não sabe, pode ser outro computador se passando por ele.</div>{{end}}
-<div class="facts">{{if .Addr}}<div><div class="k">Servidor</div><div class="v m">{{visible .User}}@{{visible .Addr}}, porta {{.Port}}</div></div>{{end}}
+<div class="facts">{{if .Via}}<div><div class="k">Caminho</div><div class="v">este computador → {{visible .Way}}</div></div>{{end}}
+{{if .Opens}}<div><div class="k">Portas neste computador</div><div class="v m">{{range .Ports}}<div>{{.Local}} → {{visible .Dest}}</div>{{end}}{{if .Socks}}<div>{{.Socks}} → proxy: qualquer endereço visto do servidor</div>{{end}}</div></div>{{end}}
+{{if .Addr}}<div><div class="k">Servidor</div><div class="v m">{{visible .User}}@{{visible .Addr}}, porta {{.Port}}</div></div>{{end}}
 {{if .Key}}<div><div class="k">{{if eq $.Op "ssh-install"}}Chave a instalar{{else}}Chave{{end}}</div><div class="v">{{visible .Key}} <span class="m">{{.KeyFP}}</span></div></div>{{end}}
 {{if .OldKey}}<div><div class="k">{{if eq $.Op "ssh-install"}}Entra com{{else}}Chave a tirar{{end}}</div><div class="v">{{visible .OldKey}} <span class="m">{{.OldKeyFP}}</span></div></div>{{end}}
 {{if .HostKey}}<div><div class="k">{{if .NewHostKey}}Identificação salva{{else}}Identificação do servidor{{end}}</div><div class="v m">{{.HostKey}}</div></div>{{end}}
-{{if .NewHostKey}}<div><div class="k">Identificação nova</div><div class="v m">{{.NewHostKey}}</div></div>{{end}}</div>
+{{if .NewHostKey}}<div><div class="k">Identificação nova</div><div class="v m">{{.NewHostKey}}</div></div>{{end}}
+{{range .Via}}<div><div class="k">No caminho: {{visible .Server}}</div><div class="v m"><div>{{visible .User}}@{{visible .Addr}}, porta {{.Port}}</div><div>chave {{visible .Key}} {{.KeyFP}}</div><div>identificação {{.HostKey}}</div></div></div>{{end}}</div>
+{{if and .Via .HostKey (ne $.Op "ssh-host")}}<div class="note">{{visible (index .Via 0).Server}} já teve a identificação conferida. Os outros são conferidos ao conectar; se algum mudou, a conexão para.</div>{{end}}
 {{if eq $.Op "ssh-delete"}}<div class="warnbox">{{if .Servers}}<b>Deixam de conectar pelo EnvGuard:</b> {{range $i, $n := .Servers}}{{if $i}}, {{end}}{{visible $n}}{{end}}.{{else}}Nenhum servidor cadastrado usa esta chave.{{end}} A chave continua valendo nos servidores até você tirá-la de lá.</div>{{end}}
 {{end}}
 {{if or .KeysIn .KeysOut .KeysStay}}<div class="facts">{{with .KeysIn}}<div><div class="k">Ganha acesso</div><div class="v">{{template "chaves" .}}</div></div>{{end}}{{with .KeysOut}}<div><div class="k">Perde o acesso</div><div class="v">{{template "chaves" .}}</div></div>{{end}}{{with .KeysStay}}<div><div class="k">{{if eq $.Op "access-check"}}Você reconhece{{else}}Continua com acesso{{end}}</div><div class="v">{{template "chaves" .}}</div></div>{{end}}</div>{{end}}

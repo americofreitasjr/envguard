@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"github.com/americofreitasjr/envguard/internal/winmode"
 	"io"
 	"net"
@@ -135,6 +136,75 @@ type SSH struct {
 	From string `json:"from,omitempty"`
 	// Servers stop connecting when the key is deleted.
 	Servers []string `json:"servers,omitempty"`
+	// Via are the servers the connection goes through, in order (doc 06
+	// §63); each one is entered with its own key.
+	Via []SSHHop `json:"via,omitempty"`
+	// Ports open on 127.0.0.1 while the connection lasts; Socks is the one
+	// that takes any address the server sees. Tunnel: only they open.
+	Ports  []SSHPort `json:"ports,omitempty"`
+	Socks  int       `json:"socks,omitempty"`
+	Tunnel bool      `json:"tunnel,omitempty"`
+}
+
+// SSHHop is a server in the way to another.
+type SSHHop struct {
+	Server  string `json:"server"`
+	User    string `json:"user"`
+	Addr    string `json:"addr"`
+	Port    int    `json:"port"`
+	HostKey string `json:"host_key"`
+	Key     string `json:"key"`
+	KeyFP   string `json:"key_fp"`
+}
+
+// SSHPort is a port of this computer and where it leads, from the server.
+type SSHPort struct {
+	Local int    `json:"local"`
+	Dest  string `json:"dest"`
+}
+
+// Way is "bastion → banco"; "" when the server is reached directly.
+func (s *SSH) Way() string {
+	if len(s.Via) == 0 {
+		return ""
+	}
+	return strings.Join(s.ViaNames(), " → ") + " → " + s.Server
+}
+
+// ViaNames are the servers in the way.
+func (s *SSH) ViaNames() []string {
+	var out []string
+	for _, h := range s.Via {
+		out = append(out, h.Server)
+	}
+	return out
+}
+
+// Opens reports whether a port of this computer opens.
+func (s *SSH) Opens() bool { return len(s.Ports) > 0 || s.Socks != 0 }
+
+// Locals are the ports that open here: "5433 e 6380".
+func (s *SSH) Locals() string {
+	var out []string
+	for _, p := range s.Ports {
+		out = append(out, strconv.Itoa(p.Local))
+	}
+	if s.Socks != 0 {
+		out = append(out, strconv.Itoa(s.Socks))
+	}
+	if n := len(out); n > 1 {
+		return strings.Join(out[:n-1], ", ") + " e " + out[n-1]
+	}
+	return strings.Join(out, "")
+}
+
+// Many reports whether more than one port opens.
+func (s *SSH) Many() bool {
+	n := len(s.Ports)
+	if s.Socks != 0 {
+		n++
+	}
+	return n > 1
 }
 
 // systemVars change how programs are found or loaded: a file that sets them
@@ -604,6 +674,22 @@ func (r *Request) AuditFields() map[string]any {
 		}
 		if s.Addr != "" {
 			f["address"] = net.JoinHostPort(s.Addr, strconv.Itoa(s.Port))
+		}
+		if len(s.Via) > 0 {
+			f["via"] = s.ViaNames()
+		}
+		if s.Opens() {
+			var ports []string
+			for _, p := range s.Ports {
+				ports = append(ports, fmt.Sprintf("%d → %s", p.Local, p.Dest))
+			}
+			if s.Socks != 0 {
+				ports = append(ports, fmt.Sprintf("%d → proxy", s.Socks))
+			}
+			f["ports"] = ports
+		}
+		if s.Tunnel {
+			f["tunnel_only"] = true
 		}
 	}
 	return f

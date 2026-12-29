@@ -520,7 +520,7 @@ func TestT247OtherProcess(t *testing.T) {
 	s, _ := session(t, srv, srv.Key, "echo", "x")
 	known := filepath.Join(t.TempDir(), "known")
 	_ = os.WriteFile(known, []byte("envguard-"+s.ID+" "+PublicLine(srv.Key)+"\n"), 0o600)
-	if out, err := exec.Command(s.SSH, s.sshArgs(a.Path(), known)...).CombinedOutput(); err == nil {
+	if out, err := exec.Command(s.SSH, s.sshArgs(a.Path(), known, s.Target.Addr, s.Target.Port)...).CombinedOutput(); err == nil {
 		t.Fatalf("outro processo entrou: %s", out)
 	}
 	if a.Signed() {
@@ -586,7 +586,7 @@ func TestT249Probe(t *testing.T) {
 	if now, err := ProbeType(ctx, "127.0.0.1", srv.Port, old); err != nil || bytes.Equal(now.Marshal(), old.Marshal()) {
 		t.Error("a mudança não apareceu", err)
 	}
-	if _, err := Login(ctx, Target{Addr: "127.0.0.1", Port: srv.Port, User: srv.User, Host: old}, gen(t)); err == nil {
+	if _, err := Login(ctx, nil, Target{Addr: "127.0.0.1", Port: srv.Port, User: srv.User, Host: old}, gen(t)); err == nil {
 		t.Error("entrou com a identificação antiga")
 	}
 	if _, err := Probe(ctx, "127.0.0.1", 1); err == nil || !strings.Contains(err.Error(), "não respondeu") {
@@ -606,12 +606,12 @@ func TestT254InstallAndRemove(t *testing.T) {
 	base := "# trabalho " + blob(old.Signer.PublicKey()) + "\n\nfrom=\"10.0.0.0/8\" " + third.Public() + " rui\n" + old.Public() + " ana@note" // no newline at the end
 	srv.Authorize(t, base)
 	target := Target{Addr: "127.0.0.1", Port: srv.Port, User: srv.User, Host: srv.Key}
-	c, err := Login(ctx, target, old)
+	c, err := Login(ctx, nil, target, old)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if _, err := Login(ctx, target, neu); err != ErrLogin {
+	if _, err := Login(ctx, nil, target, neu); err != ErrLogin {
 		t.Errorf("a nova antes de instalar: %v", err)
 	}
 	// Without the new key on the server, the old one does not leave.
@@ -631,7 +631,7 @@ func TestT254InstallAndRemove(t *testing.T) {
 	if already, err := InstallKey(ctx, c, neu.Signer.PublicKey()); err != nil || !already {
 		t.Fatal("repetiu a chave", err)
 	}
-	c2, err := Login(ctx, target, neu)
+	c2, err := Login(ctx, nil, target, neu)
 	if err != nil {
 		t.Fatal(err)
 	}

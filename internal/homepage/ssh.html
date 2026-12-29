@@ -12,6 +12,12 @@
 .srv .mais { flex:1 1 100%; display:flex; gap:8px 16px; flex-wrap:wrap; font-size:12px; } .srv .mais a, .srv .mais .linkbtn { color:var(--muted); }
 .sshform { display:flex; flex-direction:column; gap:12px; } .sshform .duas { display:grid; grid-template-columns:1fr 110px; gap:12px; }
 .sshform label.field input, .sshform label.field select { width:100%; margin-top:0; height:40px; }
+.sshform label.field .note { margin:0; font-weight:400; }
+.opcoes { border:1px solid var(--line); border-radius:10px; padding:12px 14px; } .opcoes > summary { margin:0; font-size:14px; }
+.opcoes > * + * { margin:14px 0 0; }
+.portas { border:0; padding:0; min-width:0; display:flex; flex-direction:column; gap:8px; align-items:flex-start; } .portas legend { font-size:13px; font-weight:600; padding:0; margin-bottom:6px; } .portas .note { margin:0; }
+.porta { display:flex; gap:8px; align-items:center; width:100%; } .porta input { height:40px; min-width:0; margin:0; flex:1 1 auto; } .porta input:first-child { flex:0 1 130px; } .porta [hidden], .portas > [hidden] { display:none; }
+.metades { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .sshk .warnbox a { color:inherit; font-weight:600; }
 .fp { font:13px var(--mono); overflow-wrap:anywhere; }
 .sugs { display:flex; gap:8px; flex-wrap:wrap; } .sugs a { text-decoration:none; }
@@ -67,8 +73,9 @@
 {{template "ssh-modais" .}}
 {{end}}
 
-{{define "ssh-servidor"}}{{with .Srv}}<div class="srv"><div class="quem"><div class="name">{{.Name}}{{if .Tested}} <span class="tag ok">Conectou</span>{{end}}</div><div class="path">{{.Where}}</div></div>
-{{if .Bad}}<span class="tag bad">Alterado fora do EnvGuard: não conecta</span>{{else}}<pre>{{cmd}} ssh {{.Name}}</pre>
+{{define "ssh-servidor"}}{{with .Srv}}<div class="srv"><div class="quem"><div class="name">{{.Name}}{{if .Tested}} <span class="tag ok">Conectou</span>{{end}}</div><div class="path">{{.Where}}</div>
+{{if and (not .Bad) (or .ViaName .Options.Tunnels)}}<div class="sugs" style="margin-top:6px">{{with .ViaName}}<span class="tag neutral">por {{.}}</span>{{end}}{{range .Options.Ports}}<span class="tag neutral" title="{{.Dest}}">porta {{.Local}}</span>{{end}}{{with .Options.Socks}}<span class="tag neutral">proxy {{.}}</span>{{end}}</div>{{end}}</div>
+{{if .Bad}}<span class="tag bad">Alterado fora do EnvGuard: não conecta</span>{{else if .Broken}}<span class="tag bad">{{.Broken}}</span>{{else}}<pre>{{cmd}} ssh {{.Name}}</pre>{{if .Options.Tunnels}}<pre title="Abre só as portas, sem terminal">{{cmd}} ssh --tunel {{.Name}}</pre>{{end}}
 {{if .NewID}}<form method="post" action="{{$.D.Base}}/ssh/testar"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn primary" type="submit">Testar a chave {{.NewName}}</button></form>
 {{else}}<form method="post" action="{{$.D.Base}}/ssh/testar"><input type="hidden" name="csrf" value="{{$.D.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn{{if not .Tested}} primary{{end}}" type="submit">Testar a conexão</button></form>{{end}}<a class="btn" href="{{$.D.Base}}/ssh?instalar={{.ID}}">Instalar no servidor…</a>{{end}}
 <div class="mais">{{if .From}}<span class="tag warn">Cadastrado em {{.From}}: confira na primeira aprovação</span>{{end}}
@@ -106,15 +113,28 @@
 {{else}}<p style="margin:0">Não há chaves na pasta <code>.ssh</code> deste computador. Copie o arquivo da chave para lá ou crie uma nova.</p><div class="actions"><a class="btn ghost" href="{{$.Base}}/ssh">Fechar</a><a class="btn primary" href="{{$.Base}}/ssh?nova">Criar uma chave</a></div>{{end}}</div></div>
 
 {{else if eq .Modal "servidor"}}<div class="modal open" id="ssh-servidor" role="dialog" aria-labelledby="ssh-servidor-t"><div class="box">
-<div class="top"><div><h2 id="ssh-servidor-t">{{if .Form.ID}}Editar o servidor{{else}}Adicionar servidor{{end}}</h2><p>Entra com a chave <b>{{.KeyIn.Name}}</b>. Na próxima tela, você confere a identificação dele.</p></div><a class="x" href="{{$.Base}}/ssh" aria-label="Fechar">✕</a></div>
+<div class="top"><div><h2 id="ssh-servidor-t">{{if .Form.ID}}Editar o servidor{{else}}Adicionar servidor{{end}}</h2><p>Entra com a chave <b>{{.KeyIn.Name}}</b>. {{if .Form.ID}}Se o endereço ou o caminho mudar, você confere a identificação na próxima tela.{{else}}Na próxima tela, você confere a identificação dele.{{end}}</p></div><a class="x" href="{{$.Base}}/ssh" aria-label="Fechar">✕</a></div>
 {{if .Error}}<div class="err-msg" style="margin:0">{{.Error}}</div>{{end}}
 {{if not .Form.ID}}{{with .SuggestFor $.SSH}}<div><p class="note" style="margin:0 0 6px">Do seu ~/.ssh/config:</p><div class="sugs">{{range .}}<a class="tag env" href="{{$.Base}}/ssh?servidor={{$o.KeyIn.ID}}&amp;sugestao={{.Name}}">{{.Name}}</a>{{end}}</div></div>{{end}}{{end}}
-<form method="post" action="{{$.Base}}/ssh/servidor/conferir" class="sshform"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.Form.ID}}"><input type="hidden" name="chave" value="{{.KeyIn.ID}}">
+<form method="post" action="{{$.Base}}/ssh/servidor/conferir" class="sshform"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.Form.ID}}"><input type="hidden" name="chave" value="{{.KeyIn.ID}}"><input type="hidden" name="depois" value="{{.Form.Then}}"><input type="hidden" name="chave_depois" value="{{.Form.ThenKey}}">
 <label class="field">Nome, para usar no terminal<input type="text" name="nome" value="{{.Form.Name}}" placeholder="servidor-prod" maxlength="63" required{{if not .Form.Name}} autofocus{{end}}></label>
 <div class="duas"><label class="field">Endereço<input type="text" name="endereco" value="{{.Form.Addr}}" placeholder="10.0.0.5 ou servidor.exemplo.com" required></label>
 <label class="field">Porta<input type="text" inputmode="numeric" name="porta" value="{{.Form.Port}}"></label></div>
 <label class="field">Usuário no servidor<input type="text" name="usuario" value="{{.Form.User}}" placeholder="deploy" required{{if .Form.Name}} autofocus{{end}}></label>
+<details class="opcoes"{{if .Form.Options.Any}} open{{end}}><summary>Mais opções</summary>
+{{with .Vias $.SSH}}<label class="field">Passar por outro servidor<select name="por"><option value="">Não, conectar direto</option>{{range .}}<option value="{{.ID}}"{{if eq .ID $o.Form.Options.Via}} selected{{end}}>{{.Name}}</option>{{end}}</select><span class="note">Para um servidor que só é alcançado por outro. Para ler a identificação dele, o EnvGuard entra no outro e pode pedir {{$.AuthAsk}}. No ssh: ProxyJump</span></label>
+{{else}}<div class="note" style="margin:0"><b>Passar por outro servidor:</b> cadastre antes o servidor do caminho. No ssh: ProxyJump</div>{{end}}
+<fieldset class="portas" data-eg="mais-porta"><legend>Trazer uma porta do servidor</legend>
+{{range .Form.Options.Lines}}<div class="porta"><input type="text" inputmode="numeric" name="porta_local" value="{{.Local}}" placeholder="5433" aria-label="Porta neste computador"><span aria-hidden="true">→</span><input type="text" name="porta_destino" value="{{.Dest}}" placeholder="10.0.0.8:5432" aria-label="Endereço e porta vistos do servidor"><button class="linkbtn" type="button" data-tirar aria-label="Tirar esta porta" hidden>✕</button></div>
+{{end}}<button class="linkbtn" type="button" data-mais hidden>+ Outra porta</button>
+<span class="note">Porta neste computador → endereço visto do servidor. Deixe a linha em branco para tirar. No ssh: LocalForward</span></fieldset>
+<div class="metades"><label class="field">Proxy pelo servidor<input type="text" inputmode="numeric" name="proxy" value="{{with .Form.Options.Socks}}{{.}}{{end}}" placeholder="Porta, ex.: 1080"><span class="note">No ssh: DynamicForward</span></label>
+<label class="field">Manter a conexão ativa<input type="text" inputmode="numeric" name="ativa" value="{{with .Form.Options.Alive}}{{.}}{{end}}" placeholder="Segundos, ex.: 30"><span class="note">No ssh: ServerAliveInterval</span></label></div></details>
 <div class="actions"><a class="btn ghost" href="{{$.Base}}/ssh">Cancelar</a><button class="btn primary" type="submit">Continuar</button></div></form></div></div>
+
+{{else if eq .Modal "caminho"}}<div class="modal open" id="ssh-caminho" role="dialog" aria-labelledby="ssh-caminho-t"><div class="box">
+<div class="top"><div><h2 id="ssh-caminho-t">Cadastre {{.Jump}} primeiro</h2><p>No seu ~/.ssh/config, <b>{{.Form.Name}}</b> passa por <b>{{.Jump}}</b>, que ainda não está no EnvGuard. Depois de cadastrar, você volta para {{.Form.Name}} com tudo preenchido.</p></div><a class="x" href="{{$.Base}}/ssh" aria-label="Fechar">✕</a></div>
+<div class="actions"><a class="btn ghost" href="{{$.Base}}/ssh">Cancelar</a><a class="btn primary" href="{{$.Base}}/ssh?servidor={{.JumpKey}}&amp;sugestao={{.Jump}}&amp;depois={{.Form.Name}}&amp;chave_depois={{.KeyIn.ID}}">Cadastrar {{.Jump}}</a></div></div></div>
 
 {{else if eq .Modal "conferir"}}{{with .Check}}<div class="modal open" id="ssh-conferir" role="dialog" aria-labelledby="ssh-conferir-t"><div class="box">
 <div class="top"><div><h2 id="ssh-conferir-t">{{if .Old}}A identificação de {{.Name}} mudou{{else}}Conferir {{.Name}}{{end}}</h2><p>{{.User}}@{{.Addr}}, porta {{.Port}}</p></div><a class="x" href="{{$.Base}}/ssh" aria-label="Fechar">✕</a></div>
@@ -124,7 +144,7 @@
 <form method="post" action="{{$.Base}}/ssh/servidor/aceitar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="identificacao" value="{{.HostKey}}"><a class="btn ghost" href="{{$.Base}}/ssh">Não aceitar</a><button class="btn danger" type="submit">Aceitar a nova identificação</button></form>
 {{else}}{{if .Known}}<div class="ok-msg" style="margin:0">Este computador já conhece este servidor.</div>{{else}}<div class="warnbox"><b>Este computador ainda não conhece este servidor.</b> Compare com a identificação que o provedor ou quem cuida dele informa.</div>{{end}}
 <div><div class="note" style="margin:0 0 4px">Identificação do servidor</div><div class="fp">{{.Fingerprint}}</div></div>
-<form method="post" action="{{$.Base}}/ssh/servidor/salvar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="chave" value="{{.Key}}"><input type="hidden" name="nome" value="{{.Name}}"><input type="hidden" name="endereco" value="{{.Addr}}"><input type="hidden" name="porta" value="{{.Port}}"><input type="hidden" name="usuario" value="{{.User}}"><input type="hidden" name="identificacao" value="{{.HostKey}}"><a class="btn ghost" href="{{$.Base}}/ssh">Cancelar</a><button class="btn primary" type="submit">Salvar o servidor</button></form>{{end}}</div></div>{{end}}
+<form method="post" action="{{$.Base}}/ssh/servidor/salvar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="chave" value="{{.Key}}"><input type="hidden" name="nome" value="{{.Name}}"><input type="hidden" name="endereco" value="{{.Addr}}"><input type="hidden" name="porta" value="{{.Port}}"><input type="hidden" name="usuario" value="{{.User}}"><input type="hidden" name="identificacao" value="{{.HostKey}}"><input type="hidden" name="depois" value="{{.Then}}"><input type="hidden" name="chave_depois" value="{{.ThenKey}}"><input type="hidden" name="por" value="{{.Options.Via}}">{{range .Options.Ports}}<input type="hidden" name="porta_local" value="{{.Local}}"><input type="hidden" name="porta_destino" value="{{.Dest}}">{{end}}<input type="hidden" name="proxy" value="{{with .Options.Socks}}{{.}}{{end}}"><input type="hidden" name="ativa" value="{{with .Options.Alive}}{{.}}{{end}}"><a class="btn ghost" href="{{$.Base}}/ssh">Cancelar</a><button class="btn primary" type="submit">Salvar o servidor</button></form>{{end}}</div></div>{{end}}
 
 {{else if eq .Modal "instalar"}}<div class="modal open" id="ssh-instalar" role="dialog" aria-labelledby="ssh-instalar-t"><div class="box">
 <div class="top"><div><h2 id="ssh-instalar-t">Instalar no servidor {{.Srv.Name}}</h2><p>O EnvGuard entra com a chave que você usa hoje e inclui a nova. Nada é removido. Pede {{$.AuthAsk}}.</p></div><a class="x" href="{{$.Base}}/ssh" aria-label="Fechar">✕</a></div>

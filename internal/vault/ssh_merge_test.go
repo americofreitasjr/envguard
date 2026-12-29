@@ -36,3 +36,18 @@ func TestT253MergeSSH(t *testing.T) {
 		t.Fatal("um cofre com chaves SSH deixou de ser reconhecido")
 	}
 }
+
+// T403 (doc 06 §63.4): the union keeps the newer format, whichever side has
+// it, so that an older program does not connect ignoring the path.
+func TestT403MergeSSHVersion(t *testing.T) {
+	v1, v2 := `{"versao":1,"chaves":{},"servidores":{}}`, `{"versao":2,"chaves":{},"servidores":{"a":{"por":"b"}}}`
+	for _, c := range [][3]string{{v1, v1, v2}, {v1, v2, v1}} {
+		var got struct {
+			Version int                        `json:"versao"`
+			Servers map[string]json.RawMessage `json:"servidores"`
+		}
+		if err := json.Unmarshal(mergeSSH([]byte(c[0]), []byte(c[1]), []byte(c[2])), &got); err != nil || got.Version != 2 || len(got.Servers) != 1 {
+			t.Errorf("%v: %+v", err, got)
+		}
+	}
+}

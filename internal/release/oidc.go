@@ -878,7 +878,12 @@ func UninstallRevokeKey(req *request.Request) string {
 func sshSubject(op string, s *request.SSH) string {
 	switch op {
 	case "ssh":
+		if s.Tunnel {
+			return "Abrir túnel por " + s.Server + " como " + s.User
+		}
 		return "Conectar em " + s.Server + " como " + s.User
+	case "ssh-read":
+		return "Ler a identificação de " + s.Server + ", passando por " + strings.Join(s.ViaNames(), " e ")
 	case "ssh-test":
 		return "Testar a conexão com " + s.Server + " como " + s.User
 	case "ssh-install":

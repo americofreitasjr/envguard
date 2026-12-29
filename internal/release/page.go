@@ -87,6 +87,7 @@ var opNames = map[string]string{
 	"uninstall":           "desinstalação",
 	"ssh":                 "conexão SSH",
 	"ssh-test":            "teste de conexão SSH",
+	"ssh-read":            "leitura da identificação de um servidor",
 	"ssh-install":         "instalação de chave SSH",
 	"ssh-remove-old":      "retirada de chave SSH do servidor",
 	"ssh-host":            "nova identificação de servidor",

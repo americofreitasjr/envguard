@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -13,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -70,15 +72,32 @@ type Session struct {
 	Stdout  io.Writer
 	Stderr  io.Writer
 	Env     []string
+	// Path, when not nil, is how the server is reached; the caller closes it.
+	Path *Path
+	// Options are the ports to open, already free, and the interval (§63).
+	// Via is not read: it is Path.
+	Options Options
+	// TunnelOnly opens the ports and no session, until Ctrl+C.
+	TunnelOnly bool
+	// Opened runs once the ports are open, with TunnelOnly.
+	Opened func()
 	// Started runs once the ssh is up; an error stops it (the audit).
 	Started func(pid int) error
 }
 
 // sshArgs isolates the ssh (§41.4): no config file, only this agent, only the
-// saved server, nothing forwarded and no connection reused.
-func (s *Session) sshArgs(agentPath, known string) []string {
+// saved server, only the approved ports, on 127.0.0.1, and no connection
+// reused.
+func (s *Session) sshArgs(agentPath, known, addr string, port int) []string {
 	alias := "envguard-" + s.ID
 	args := []string{"-F", "none"}
+	forwards, fail := "ClearAllForwardings=yes", "ExitOnForwardFailure=no"
+	if s.Options.Tunnels() {
+		forwards = "ClearAllForwardings=no"
+	}
+	if s.TunnelOnly {
+		fail = "ExitOnForwardFailure=yes"
+	}
 	for _, o := range []string{
 		"IdentityAgent=" + quoteOpt(agentPath),
 		"IdentityFile=none",
@@ -94,7 +113,10 @@ func (s *Session) sshArgs(agentPath, known string) []string {
 		"ConnectTimeout=20",
 		"ForwardAgent=no",
 		"ForwardX11=no",
-		"ClearAllForwardings=yes",
+		forwards,
+		fail,
+		"GatewayPorts=no",
+		fmt.Sprintf("ServerAliveInterval=%d", s.Options.Alive),
 		"PermitLocalCommand=no",
 		"ControlMaster=no",
 		"ControlPath=none",
@@ -102,7 +124,16 @@ func (s *Session) sshArgs(agentPath, known string) []string {
 	} {
 		args = append(args, "-o", o)
 	}
-	args = append(args, "-l", s.Target.User, "-p", strconv.Itoa(s.Target.Port), "--", s.Target.Addr)
+	for _, f := range s.Options.Forwards {
+		args = append(args, "-L", fmt.Sprintf("127.0.0.1:%d:%s", f.Local, f.Dest()))
+	}
+	if s.Options.Socks != 0 {
+		args = append(args, "-D", fmt.Sprintf("127.0.0.1:%d", s.Options.Socks))
+	}
+	if s.TunnelOnly {
+		args = append(args, "-N")
+	}
+	args = append(args, "-l", s.Target.User, "-p", strconv.Itoa(port), "--", addr)
 	if len(s.Command) > 0 {
 		args = append(args, CommandLine(s.Command))
 	}
@@ -132,13 +163,23 @@ func (s *Session) Run(ctx context.Context, key *Private) (code int, err error) {
 		key.Wipe()
 		return 1, errors.New("não foi possível preparar a conexão")
 	}
+	addr, port := s.Target.Addr, s.Target.Port
+	if s.Path != nil {
+		p, closeDoor, err := s.Path.door(ctx, net.JoinHostPort(addr, strconv.Itoa(port)))
+		if err != nil {
+			key.Wipe()
+			return 1, err
+		}
+		defer closeDoor()
+		addr, port = "127.0.0.1", p
+	}
 	a, err := StartAgent(key, s.Target.Host, s.Target.User)
 	if err != nil {
 		return 1, err
 	}
 	defer a.Close()
 
-	cmd := exec.Command(s.SSH, s.sshArgs(a.Path(), known)...)
+	cmd := exec.Command(s.SSH, s.sshArgs(a.Path(), known, addr, port)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.Stdin, s.Stdout, s.Stderr
 	cmd.Env = cleanEnv(s.Env)
 	// Ctrl+C is the ssh's: this process only waits (Notify, not Ignore, which
@@ -159,11 +200,16 @@ func (s *Session) Run(ctx context.Context, key *Private) (code int, err error) {
 	a.Allow(cmd.Process.Pid)
 	ended := make(chan struct{})
 	defer close(ended)
+	var opened, stopped atomic.Bool
+	if s.TunnelOnly {
+		go s.waitPorts(ended, &opened)
+	}
 	go func() {
 		for {
 			select {
 			case sig := <-sigs:
-				if sig != os.Interrupt {
+				stopped.Store(true)
+				if sig != os.Interrupt || s.TunnelOnly { // no session to keep
 					_ = cmd.Process.Kill()
 				}
 			case <-ctx.Done():
@@ -188,7 +234,33 @@ func (s *Session) Run(ctx context.Context, key *Private) (code int, err error) {
 	if !a.Signed() {
 		return max(code, 1), ErrNotSigned
 	}
+	if opened.Load() && stopped.Load() {
+		return 0, nil // Ctrl+C is how the tunnels end
+	}
 	return code, nil
+}
+
+// waitPorts calls Opened when the ssh has the ports. It asks by trying to
+// open them: a connection would reach what is on the other side.
+func (s *Session) waitPorts(ended <-chan struct{}, opened *atomic.Bool) {
+	for {
+		select {
+		case <-ended:
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		ready := s.Options.Socks == 0 || !PortFree(s.Options.Socks)
+		for _, f := range s.Options.Forwards {
+			ready = ready && !PortFree(f.Local)
+		}
+		if ready {
+			opened.Store(true)
+			if s.Opened != nil {
+				s.Opened()
+			}
+			return
+		}
+	}
 }
 
 // cleanEnv takes out what would make the ssh use another agent or ask for a

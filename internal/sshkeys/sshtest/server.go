@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,11 +26,12 @@ type Server struct {
 	Home string // the account's folder
 	Key  ssh.PublicKey
 
-	mu     sync.Mutex
-	Execs  []string // commands received
-	Logins int
-	signer ssh.Signer
-	ln     net.Listener
+	mu       sync.Mutex
+	Execs    []string // commands received
+	Logins   int
+	forwards []string
+	signer   ssh.Signer
+	ln       net.Listener
 }
 
 func newHostKey(t testing.TB) ssh.Signer {
@@ -119,6 +121,10 @@ func (s *Server) serve(c net.Conn) {
 	s.mu.Unlock()
 	go ssh.DiscardRequests(reqs)
 	for nc := range chans {
+		if nc.ChannelType() == "direct-tcpip" {
+			go s.forward(nc)
+			continue
+		}
 		if nc.ChannelType() != "session" {
 			_ = nc.Reject(ssh.UnknownChannelType, "")
 			continue
@@ -129,6 +135,44 @@ func (s *Server) serve(c net.Conn) {
 		}
 		go s.session(ch, rs)
 	}
+}
+
+// Forwarded are the addresses the clients asked to reach through the server.
+func (s *Server) Forwarded() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.forwards...)
+}
+
+func (s *Server) forward(nc ssh.NewChannel) {
+	var m struct {
+		Host     string
+		Port     uint32
+		From     string
+		FromPort uint32
+	}
+	if err := ssh.Unmarshal(nc.ExtraData(), &m); err != nil {
+		_ = nc.Reject(ssh.ConnectionFailed, "")
+		return
+	}
+	addr := net.JoinHostPort(m.Host, strconv.Itoa(int(m.Port)))
+	s.mu.Lock()
+	s.forwards = append(s.forwards, addr)
+	s.mu.Unlock()
+	to, err := net.Dial("tcp", addr)
+	if err != nil {
+		_ = nc.Reject(ssh.ConnectionFailed, "")
+		return
+	}
+	defer to.Close()
+	ch, reqs, err := nc.Accept()
+	if err != nil {
+		return
+	}
+	defer ch.Close()
+	go ssh.DiscardRequests(reqs)
+	go func() { _, _ = io.Copy(to, ch); _ = to.Close() }()
+	_, _ = io.Copy(ch, to)
 }
 
 func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {

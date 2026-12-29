@@ -488,6 +488,20 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T400 | A aba, com e sem arquivos, e a seção do projeto | implementado (28/12/2026) |
 | T401 | Envio de vários: cada recusa com o motivo, projetos marcados, apagar o original; sem token, nenhum arquivo é lido | implementado (28/12/2026) |
 | T402 | Aviso de baixado uma vez só; as outras ações mostram o resultado e a recusa reabre o formulário | implementado (28/12/2026) |
+| T403 | Caminho e portas dentro da assinatura; sem opções, a assinatura não muda; com elas, o `ssh.json` vira versão 2, também ao juntar duas cópias | implementado (28/12/2026) |
+| T404 | Até 3 servidores no caminho, sem volta e sem servidor removido; campos inválidos recusados | implementado (28/12/2026) |
+| T405 | O `ssh` do sistema chega por 1 e por 3 servidores; cada um recebe um login, nenhum comando, e as chaves são apagadas | implementado (28/12/2026) |
+| T406 | Intermediário ou destino com outra identificação não recebe login; o erro diz qual servidor falhou (R66) | implementado (28/12/2026) |
+| T407 | Portas só em `127.0.0.1` e proteções do `ssh` mantidas (R65) | implementado (28/12/2026) |
+| T408 | Túnel de verdade atrás de outro servidor; Ctrl+C fecha a porta; nada roda no servidor | implementado (28/12/2026) |
+| T409 | Opções do `~/.ssh/config`; `ProxyCommand` e portas abertas para fora nunca são lidas | implementado (28/12/2026) |
+| T410 | Identificação do `known_hosts`, também com nome embaralhado e outra porta | implementado (28/12/2026) |
+| T411 | Celular, aprovação e auditoria mostram o caminho e todas as portas | implementado (28/12/2026) |
+| T412 | Formulário, conferência depois da aprovação, volta ao servidor que precisa do caminho, erro sem perder o que foi digitado | implementado (28/12/2026) |
+| T413 | Uma aprovação para o caminho inteiro; testar e conferir por ele; intermediário e chave dele não saem da lista | implementado (28/12/2026) |
+| T414 | Caminho, porta ou intermediário adulterado para antes da aprovação; identificação trocada não recebe login | implementado (28/12/2026) |
+| T415 | Porta ocupada: fica de fora na sessão e para antes da aprovação com `--tunel`; comando não abre portas | implementado (28/12/2026) |
+| T416 | Sugestão diz qual servidor cadastrar antes e depois vem com o caminho escolhido | implementado (28/12/2026) |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

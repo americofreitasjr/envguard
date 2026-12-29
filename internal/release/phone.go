@@ -35,18 +35,27 @@ func phoneQuestion(req *request.Request) (op, project string) {
 		return "Excluir o arquivo seguro?", safeName(req)
 	}
 	if s := req.SSH; s != nil && s.Server != "" {
+		by := ""
+		if len(s.Via) > 0 {
+			by = ", por " + strings.Join(s.ViaNames(), " e ")
+		}
 		switch req.Op {
 		case "ssh":
-			if s.Command == "" {
-				return "Conectar por SSH, sessão aberta?", s.Server + " como " + s.User
+			switch {
+			case s.Tunnel:
+				return "Abrir túnel por SSH?", s.Server + " como " + s.User + by
+			case s.Command == "":
+				return "Conectar por SSH, sessão aberta?", s.Server + " como " + s.User + by
 			}
-			return "Rodar um comando por SSH?", s.Server + " como " + s.User
+			return "Rodar um comando por SSH?", s.Server + " como " + s.User + by
+		case "ssh-read":
+			return "Ler a identificação do servidor?", s.Server + by
 		case "ssh-test":
-			return "Testar a conexão SSH?", s.Server
+			return "Testar a conexão SSH?", s.Server + by
 		case "ssh-install":
-			return "Instalar a chave SSH " + s.Key + "?", s.Server
+			return "Instalar a chave SSH " + s.Key + "?", s.Server + by
 		case "ssh-remove-old":
-			return "Tirar a chave SSH " + s.OldKey + "?", s.Server
+			return "Tirar a chave SSH " + s.OldKey + "?", s.Server + by
 		case "ssh-host":
 			return "Aceitar a nova identificação?", s.Server
 		}
@@ -117,9 +126,25 @@ func phoneCommand(req *request.Request) (command string, partial bool) {
 		command = strings.Join(req.Argv, " ")
 	case req.Op == "ssh" && req.SSH != nil:
 		command = req.SSH.Command
+		if req.SSH.Opens() {
+			command = phonePorts(req.SSH)
+		}
 	}
 	command, cut := shortCommand(command)
 	return command, cut || needsPage(req)
+}
+
+// phonePorts says which ports open, in the place of the command: a
+// connection that opens ports runs none (doc 06 §63.4).
+func phonePorts(s *request.SSH) string {
+	var out []string
+	for _, p := range s.Ports {
+		out = append(out, fmt.Sprintf("porta %d → %s", p.Local, p.Dest))
+	}
+	if s.Socks != 0 {
+		out = append(out, fmt.Sprintf("porta %d → proxy pelo servidor", s.Socks))
+	}
+	return "Abre neste computador: " + strings.Join(out, "; ")
 }
 
 // phoneInherits says, next to the project, which others are opened too (doc

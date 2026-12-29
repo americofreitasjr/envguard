@@ -7,8 +7,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/americofreitasjr/envguard/internal/audit"
@@ -111,7 +114,8 @@ type sshServer struct {
 	Server sshkeys.Server
 	Key    sshkeys.Key
 	Host   ssh.PublicKey
-	From   string // recorded by another computer, not yet approved here
+	From   string       // recorded by another computer, not yet approved here
+	Via    []*sshServer // the servers in the way, the first one first (§63)
 }
 
 func (v *sshServer) target() sshkeys.Target {
@@ -120,11 +124,43 @@ func (v *sshServer) target() sshkeys.Target {
 
 func (v *sshServer) info() *request.SSH {
 	return &request.SSH{Server: v.Server.Name, User: v.Server.User, Addr: v.Server.Addr, Port: v.Server.Port,
-		HostKey: ssh.FingerprintSHA256(v.Host), Key: v.Key.Name, KeyFP: sshkeys.Fingerprint(v.Key.Public), From: v.From}
+		HostKey: ssh.FingerprintSHA256(v.Host), Key: v.Key.Name, KeyFP: sshkeys.Fingerprint(v.Key.Public), From: v.From, Via: sshHops(v.Via)}
 }
 
-// sshResolve reads a server by id and refuses one nobody signed (R45).
+func sshHops(via []*sshServer) []request.SSHHop {
+	var out []request.SSHHop
+	for _, h := range via {
+		out = append(out, request.SSHHop{Server: h.Server.Name, User: h.Server.User, Addr: h.Server.Addr, Port: h.Server.Port,
+			HostKey: ssh.FingerprintSHA256(h.Host), Key: h.Key.Name, KeyFP: sshkeys.Fingerprint(h.Key.Public)})
+	}
+	return out
+}
+
+// sshResolve reads a server by id, with the ones in its way, and refuses one
+// nobody signed (R45).
 func (a *App) sshResolve(st *sshkeys.Store, me registry.Signer, id string) (*sshServer, error) {
+	v, err := a.sshResolveOne(st, me, id)
+	if err != nil {
+		return nil, err
+	}
+	route, err := st.Route(id)
+	if err != nil {
+		return nil, err
+	}
+	for _, hid := range route {
+		h, err := a.sshResolveOne(st, me, hid)
+		if err != nil {
+			return nil, fmt.Errorf("no caminho de %s: %w", v.Server.Name, err)
+		}
+		if v.From == "" {
+			v.From = h.From
+		}
+		v.Via = append(v.Via, h)
+	}
+	return v, nil
+}
+
+func (a *App) sshResolveOne(st *sshkeys.Store, me registry.Signer, id string) (*sshServer, error) {
 	v := st.Servers[id]
 	if v == nil {
 		return nil, errors.New("este servidor não está mais na lista")
@@ -173,8 +209,13 @@ func errHostChanged(name string) error {
 	return fmt.Errorf("a identificação de %s mudou desde que ele foi cadastrado; nada foi pedido nem enviado. Se o servidor foi reinstalado, confira em %s → Conferir a identificação", name, sshWhere)
 }
 
-// sshCheckHost compares the server's identity now with the saved one.
+// sshCheckHost compares the server's identity now with the saved one. Behind
+// others, only the first can be asked before the approval: sshReach checks
+// the rest.
 func (a *App) sshCheckHost(ctx context.Context, v *sshServer) error {
+	if len(v.Via) > 0 {
+		v = v.Via[0]
+	}
 	now, err := sshkeys.ProbeType(ctx, v.Server.Addr, v.Server.Port, v.Host)
 	if err != nil {
 		return err
@@ -195,6 +236,99 @@ func (a *App) sshEnc(dev *keystore.Device, id, name string) (string, error) {
 		return "", fmt.Errorf("este computador ainda não abre a chave %s; no computador que a guardou, use EnvGuard → Cofre → Dar acesso a outro computador", name)
 	}
 	return file, nil
+}
+
+// sshFiles are the encrypted files a connection needs: file, of the key that
+// enters v, and the ones of the servers in the way.
+func (a *App) sshFiles(dev *keystore.Device, v *sshServer, file string) ([]string, error) {
+	var files []string
+	if file != "" {
+		files = append(files, file)
+	}
+	for _, h := range v.Via {
+		f, err := a.sshEnc(dev, h.Server.Key, h.Key.Name)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(files, f) {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}
+
+// sshOpenOf is sshOpenKey with the hash the request has for file.
+func (a *App) sshOpenOf(dev *keystore.Device, req *request.Request, file, public string) (*sshkeys.Private, error) {
+	for _, f := range req.Files {
+		if f.Path == file {
+			return a.sshOpenKey(dev, file, f.SHA256, public)
+		}
+	}
+	return nil, errors.New("a chave não está no pedido aprovado; nada foi usado")
+}
+
+// sshPath enters the servers in the way of v, after the approval; nil when
+// there are none. The caller closes it.
+func (a *App) sshPath(ctx context.Context, dev *keystore.Device, req *request.Request, via []*sshServer) (*sshkeys.Path, error) {
+	var hops []sshkeys.Hop
+	for _, h := range via {
+		file, err := a.sshEnc(dev, h.Server.Key, h.Key.Name)
+		var key *sshkeys.Private
+		if err == nil {
+			key, err = a.sshOpenOf(dev, req, file, h.Key.Public)
+		}
+		if err != nil {
+			for _, x := range hops {
+				x.Key.Wipe()
+			}
+			return nil, err
+		}
+		hops = append(hops, sshkeys.Hop{Name: h.Server.Name, Target: h.target(), Key: key})
+	}
+	return sshkeys.OpenPath(ctx, hops)
+}
+
+// sshReach is sshPath, and the identity of v seen from the end of it.
+func (a *App) sshReach(ctx context.Context, dev *keystore.Device, req *request.Request, v *sshServer) (*sshkeys.Path, error) {
+	path, err := a.sshPath(ctx, dev, req, v.Via)
+	if err != nil || path == nil {
+		return path, err
+	}
+	now, err := sshkeys.ProbeThrough(ctx, path, v.Server.Addr, v.Server.Port, v.Host)
+	if err == nil && sshkeys.PublicLine(now) != sshkeys.PublicLine(v.Host) {
+		err = errHostChanged(v.Server.Name)
+	}
+	if err != nil {
+		path.Close()
+		return nil, err
+	}
+	return path, nil
+}
+
+// sshOptions are the options of v a connection uses now, and the ports left
+// out because something on this computer already has them (§63.3).
+func sshOptions(v *sshServer) (o sshkeys.Options, busy []string) {
+	o = v.Server.Options
+	o.Forwards = nil
+	for _, f := range v.Server.Forwards {
+		if sshkeys.PortFree(f.Local) {
+			o.Forwards = append(o.Forwards, f)
+		} else {
+			busy = append(busy, strconv.Itoa(f.Local))
+		}
+	}
+	if o.Socks != 0 && !sshkeys.PortFree(o.Socks) {
+		busy, o.Socks = append(busy, strconv.Itoa(o.Socks)), 0
+	}
+	return o, busy
+}
+
+// portsBusy says that ports are taken: "a porta 5433 já está em uso…".
+func portsBusy(ports []string) string {
+	if len(ports) == 1 {
+		return "a porta " + ports[0] + " já está em uso neste computador"
+	}
+	return "as portas " + strings.Join(ports[:len(ports)-1], ", ") + " e " + ports[len(ports)-1] + " já estão em uso neste computador"
 }
 
 // sshOpenKey decrypts a key after the approval: the file is the one of the
@@ -284,17 +418,23 @@ func sshSummary(f map[string]any) string {
 
 // sshAdopt records this computer's signature after an approval here (T250).
 func (a *App) sshAdopt(dev *keystore.Device, v *sshServer) {
+	for _, h := range v.Via {
+		a.sshAdoptOne(dev, h)
+	}
+	a.sshAdoptOne(dev, v)
+}
+
+func (a *App) sshAdoptOne(dev *keystore.Device, v *sshServer) {
 	if v.From == "" {
 		return
 	}
 	err := a.sshUpdate(dev, "ssh: servidor conferido", nil, func(st *sshkeys.Store, me registry.Signer) error {
 		// Only what was approved: the item must still be the same.
-		cur, err := a.sshResolve(st, me, v.ID)
+		cur, err := a.sshResolveOne(st, me, v.ID)
 		if err != nil {
 			return err
 		}
-		if cur.Server.Addr != v.Server.Addr || cur.Server.Port != v.Server.Port || cur.Server.User != v.Server.User ||
-			cur.Server.HostKey != v.Server.HostKey || cur.Key.Public != v.Key.Public || cur.Server.Name != v.Server.Name {
+		if !cur.Server.Same(&v.Server) || cur.Key.Public != v.Key.Public {
 			return errors.New("os dados mudaram")
 		}
 		st.AdoptServer(v.ID, me)
@@ -309,7 +449,12 @@ func (a *App) sshAdopt(dev *keystore.Device, v *sshServer) {
 
 func (a *App) cmdSSH(args []string) int {
 	stderr := a.stderr()
-	name, command, open := "", []string(nil), true
+	name, command, open, tunnel := "", []string(nil), true, false
+	if len(args) > 0 && isTunnelFlag(args[0]) {
+		tunnel, args = true, args[1:]
+	} else if len(args) == 2 && isTunnelFlag(args[1]) {
+		tunnel, args = true, args[:1]
+	}
 	for i, arg := range args {
 		if arg == "--" {
 			command, args, open = args[i+1:], args[:i], false
@@ -318,6 +463,9 @@ func (a *App) cmdSSH(args []string) int {
 	}
 	cmd := instance.Command()
 	switch {
+	case tunnel && (len(args) != 1 || !open || strings.HasPrefix(args[0], "-")):
+		fmt.Fprintf(stderr, "erro: uso: %s ssh --tunel <servidor>, sem comando\n", cmd)
+		return 2
 	case len(args) > 0 && strings.HasPrefix(args[0], "-"):
 		fmt.Fprintf(stderr, "erro: opção desconhecida; uso: %s ssh <servidor> [comando]\n", cmd)
 		return 2
@@ -362,6 +510,26 @@ func (a *App) cmdSSH(args []string) int {
 	if err == nil {
 		file, err = a.sshEnc(dev, v.Server.Key, v.Key.Name)
 	}
+	var files []string
+	if err == nil {
+		files, err = a.sshFiles(dev, v, file)
+	}
+	// The ports open with a session or alone, never with a command.
+	var opts sshkeys.Options
+	if err == nil {
+		var busy []string
+		opts, busy = sshOptions(v)
+		switch {
+		case !open:
+			opts.Forwards, opts.Socks = nil, 0
+		case tunnel && !v.Server.Tunnels():
+			err = fmt.Errorf("%s não tem portas para trazer; escolha em %s → Editar → Mais opções", v.Server.Name, sshWhere)
+		case tunnel && len(busy) > 0:
+			err = fmt.Errorf("%s, talvez por outra conexão aberta; nada foi pedido", portsBusy(busy))
+		case len(busy) > 0:
+			fmt.Fprintf(stderr, "EnvGuard: %s; a conexão abre sem %s.\n", portsBusy(busy), map[bool]string{true: "esse túnel", false: "esses túneis"}[len(busy) == 1])
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	// Everything that can fail without the key fails before the approval.
@@ -378,12 +546,19 @@ func (a *App) cmdSSH(args []string) int {
 	}
 
 	info := v.info()
+	info.Tunnel, info.Socks = tunnel, opts.Socks
+	for _, f := range opts.Forwards {
+		info.Ports = append(info.Ports, request.SSHPort{Local: f.Local, Dest: f.Dest()})
+	}
 	argv := []string{"ssh", v.Server.Name}
+	if tunnel {
+		argv = []string{"ssh", "--tunel", v.Server.Name}
+	}
 	if !open {
 		info.Command = sshkeys.CommandLine(command)
 		argv = append(append(argv, "--"), command...)
 	}
-	req, err := a.sshRequest("ssh", []string{file}, argv, info)
+	req, err := a.sshRequest("ssh", files, argv, info)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -406,15 +581,30 @@ func (a *App) cmdSSH(args []string) int {
 		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return code
 	}
-	key, err := a.sshOpenKey(dev, file, req.Files[0].SHA256, v.Key.Public)
+	by := ""
+	if len(info.Via) > 0 {
+		by = ", por " + strings.Join(info.ViaNames(), " e ")
+	}
+	fmt.Fprintf(stderr, "EnvGuard: aprovado; conectando em %s%s…\n", v.Server.Name, by)
+	path, err := a.sshReach(ctx, dev, req, v)
+	if err != nil {
+		return fail(err, 1)
+	}
+	defer path.Close()
+	key, err := a.sshOpenOf(dev, req, file, v.Key.Public)
 	if err != nil {
 		return fail(err, 1)
 	}
 	stop() // from here Ctrl+C belongs to the ssh
-	fmt.Fprintf(stderr, "EnvGuard: aprovado; conectando em %s…\n", v.Server.Name)
+	var tunnelsUp atomic.Bool
 	s := &sshkeys.Session{
 		SSH: program, ID: v.ID, Target: v.target(), Command: command,
 		Stdin: a.stdin(), Stdout: a.stdout(), Stderr: stderr, Env: os.Environ(),
+		Path: path, Options: opts, TunnelOnly: tunnel,
+		Opened: func() {
+			tunnelsUp.Store(true)
+			fmt.Fprintf(stderr, "EnvGuard: %s em 127.0.0.1: %s. Ctrl+C fecha.\n", map[bool]string{true: "portas abertas", false: "porta aberta"}[info.Many()], info.Locals())
+		},
 		Started: func(int) error {
 			if err := log.Append("executed", req.ID, map[string]any{"argv": argv, "server": v.Server.Name, "ssh_key": v.Key.Name}); err != nil {
 				return fmt.Errorf("não foi possível gravar a auditoria (%v); operação cancelada", err)
@@ -432,17 +622,21 @@ func (a *App) cmdSSH(args []string) int {
 		return fail(err, max(code, 1))
 	}
 	fields := map[string]any{"code": code, "server": v.Server.Name}
-	if code == 255 {
+	reached := code != 255 || tunnelsUp.Load()
+	if !reached {
 		fmt.Fprintf(stderr, "EnvGuard: se o servidor recusou a chave, instale-a em %s → Instalar no servidor.\n", sshWhere)
 	}
 	_ = log.Append("exited", req.ID, fields)
-	if code != 255 {
+	if reached {
 		// The connection worked: it counts as Testar a conexão.
 		_ = a.sshAudit(req.ID, "ssh_tested", map[string]any{"server": v.Server.Name, "server_id": v.ID, "ssh_key": v.Key.Name, "key_id": v.Server.Key, "public": v.Key.Public, "ok": true})
 		a.sshAdopt(dev, v)
 	}
 	return code
 }
+
+// isTunnelFlag accepts the word with and without the accent.
+func isTunnelFlag(s string) bool { return s == "--tunel" || s == "--túnel" }
 
 // sshList prints the servers, for envguard ssh without a name.
 func (a *App) sshList(st *sshkeys.Store, me registry.Signer) int {
@@ -471,6 +665,9 @@ func (a *App) sshList(st *sshkeys.Store, me registry.Signer) int {
 			port = fmt.Sprintf(":%d", v.Port)
 		}
 		// The file comes from the repository: no control characters here.
+		if via := st.Servers[v.Via]; via != nil {
+			note = "  (por " + registry.CleanName(via.Name) + ")" + note
+		}
 		fmt.Fprintf(out, "  %-*s  %s\n", width, registry.CleanName(v.Name), registry.CleanName(v.User+"@"+v.Addr+port)+note)
 	}
 	return 0

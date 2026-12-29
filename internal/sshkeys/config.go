@@ -1,6 +1,7 @@
 package sshkeys
 
 import (
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,10 +16,15 @@ type Suggestion struct {
 	Port         int
 	User         string
 	IdentityFile string // absolute; "" when the file does not name one
+	// Jump is the ProxyJump, by the name in the file; Options, without Via,
+	// the ports and the interval that EnvGuard accepts (doc 06 §63).
+	Jump    string
+	Options Options
 }
 
-// Config is what is read of ~/.ssh/config: only Host, HostName, Port, User
-// and IdentityFile. Nothing is run and no other file is opened.
+// Config is what is read of ~/.ssh/config: only Host, HostName, Port, User,
+// IdentityFile, ProxyJump, LocalForward, DynamicForward and
+// ServerAliveInterval. Nothing is run and no other file is opened.
 type Config struct {
 	blocks []block
 	home   string
@@ -30,6 +36,7 @@ type Config struct {
 type block struct {
 	patterns []string // nil: the lines before the first Host
 	opts     map[string]string
+	forwards []Forward
 }
 
 // ReadConfig reads the config of dir (~/.ssh); a missing file is empty.
@@ -56,7 +63,17 @@ func parseConfig(text, home string) *Config {
 			skip, c.Opaque = true, true
 		case "include":
 			c.Opaque = true
-		case "hostname", "port", "user", "identityfile":
+		case "localforward":
+			// The options of all the blocks add up, as in ssh. A socket or
+			// another address than this computer's is left out.
+			if !skip && len(args) == 2 {
+				local := strings.TrimPrefix(strings.TrimPrefix(args[0], "localhost:"), "127.0.0.1:")
+				if f, err := ParseForward(local, args[1]); err == nil {
+					b := &c.blocks[len(c.blocks)-1]
+					b.forwards = append(b.forwards, f)
+				}
+			}
+		case "hostname", "port", "user", "identityfile", "proxyjump", "dynamicforward", "serveraliveinterval":
 			if b := c.blocks[len(c.blocks)-1]; !skip && len(args) > 0 {
 				if _, dup := b.opts[key]; !dup {
 					b.opts[key] = args[0]
@@ -121,10 +138,12 @@ func (b block) matches(name string) bool {
 // Lookup is what the config says of one name: the first value wins, as in ssh.
 func (c *Config) Lookup(name string) Suggestion {
 	got := map[string]string{}
+	var o Options
 	for _, b := range c.blocks {
 		if !b.matches(name) {
 			continue
 		}
+		o.Forwards = append(o.Forwards, b.forwards...)
 		for k, v := range b.opts {
 			if _, ok := got[k]; !ok {
 				got[k] = v
@@ -148,6 +167,14 @@ func (c *Config) Lookup(name string) Suggestion {
 			f = filepath.Join(c.home, ".ssh", f)
 		}
 		s.IdentityFile = filepath.Clean(f)
+	}
+	o.Socks, _ = strconv.Atoi(strings.TrimPrefix(strings.TrimPrefix(got["dynamicforward"], "localhost:"), "127.0.0.1:"))
+	o.Alive, _ = strconv.Atoi(got["serveraliveinterval"])
+	if checkOptions(o) == nil {
+		s.Options = o
+	}
+	if j := got["proxyjump"]; !strings.EqualFold(j, "none") {
+		s.Jump = j[strings.LastIndex(j, ",")+1:] // the last one reaches the server
 	}
 	return s
 }
@@ -173,6 +200,28 @@ func (c *Config) Suggestions() []Suggestion {
 		}
 	}
 	return out
+}
+
+// JumpServer is the server of a ProxyJump: a name of the file or
+// user@address:port.
+func (c *Config) JumpServer(jump string) Suggestion {
+	user, host := "", strings.TrimPrefix(jump, "ssh://")
+	if u, h, ok := strings.Cut(host, "@"); ok {
+		user, host = u, h
+	}
+	port := 0
+	if h, p, err := net.SplitHostPort(host); err == nil {
+		host = h
+		port, _ = strconv.Atoi(p)
+	}
+	s := c.Lookup(host)
+	if user != "" {
+		s.User = user
+	}
+	if port > 0 {
+		s.Port = port
+	}
+	return s
 }
 
 // defaultNames are the files ssh tries when the config names none.

@@ -23,6 +23,17 @@ func TestT251SSHApprovalPages(t *testing.T) {
 	}{
 		{"aprovar-comando", "ssh", func(s *request.SSH) { s.Command = "docker ps <x>" }, []string{"Conectar em servidor-prod como deploy", "COMANDO NO SERVIDOR", "docker ps &lt;x&gt;", "deploy@10.0.0.5, porta 2222", "SHA256:Servidor", "SHA256:Chave"}, "Rodar um comando por SSH?"},
 		{"aprovar-aberta", "ssh", func(s *request.SSH) { s.From = "NOTE-ANA" }, []string{"SESSÃO ABERTA", "qualquer comando neste servidor", "cadastrado em outro computador (NOTE-ANA)"}, "Conectar por SSH, sessão aberta?"},
+		{"aprovar-caminho", "ssh", func(s *request.SSH) {
+			s.Via = []request.SSHHop{{Server: "bastion", User: "ana", Addr: "bastion.exemplo.com", Port: 22, HostKey: "SHA256:IdentBastion", Key: "Trabalho", KeyFP: "SHA256:ChaveBastion"}}
+			s.Ports, s.Socks = []request.SSHPort{{Local: 5433, Dest: "10.0.0.8:5432"}}, 1080
+		}, []string{"SESSÃO ABERTA", "este computador → bastion → servidor-prod", "5433 → 10.0.0.8:5432", "1080 → proxy", "as portas 5433 e 1080", "qualquer programa deste computador", "ana@bastion.exemplo.com", "SHA256:IdentBastion", "SHA256:ChaveBastion", "qualquer comando neste servidor"}, "Conectar por SSH, sessão aberta?"},
+		{"aprovar-tunel", "ssh", func(s *request.SSH) {
+			s.Tunnel, s.Ports = true, []request.SSHPort{{Local: 5433, Dest: "10.0.0.8:5432"}}
+		}, []string{"Abrir túnel por servidor-prod", "SÓ OS TÚNEIS", "pode usar a porta 5433"}, "Abrir túnel por SSH?"},
+		{"aprovar-ler", "ssh-read", func(s *request.SSH) {
+			s.HostKey, s.Key, s.KeyFP = "", "", ""
+			s.Via = []request.SSHHop{{Server: "bastion", User: "ana", Addr: "b", Port: 22, HostKey: "SHA256:IdentBastion", Key: "Trabalho", KeyFP: "SHA256:ChaveBastion"}}
+		}, []string{"Ler a identificação de servidor-prod, passando por bastion", "só para ler a identificação", "SHA256:IdentBastion"}, "Ler a identificação do servidor?"},
 		{"aprovar-teste", "ssh-test", nil, []string{"Testar a conexão com servidor-prod"}, "Testar a conexão SSH?"},
 		{"aprovar-instalar", "ssh-install", func(s *request.SSH) { s.OldKey, s.OldKeyFP = "id_rsa", "SHA256:Velha" }, []string{"Instalar a chave Trabalho em servidor-prod", "Chave a instalar", "Entra com", "id_rsa"}, "Instalar a chave SSH Trabalho?"},
 		{"aprovar-tirar", "ssh-remove-old", func(s *request.SSH) { s.OldKey, s.OldKeyFP = "id_rsa", "SHA256:Velha" }, []string{"Tirar a chave antiga (id_rsa)", "Chave a tirar"}, "Tirar a chave SSH id_rsa?"},
@@ -63,5 +74,28 @@ func TestT251SSHApprovalPages(t *testing.T) {
 	}
 	if got, cut := shortCommand("true; " + strings.Repeat("x", 2000) + "; rm -rf /"); !cut || !strings.Contains(got, "corte: veja inteiro no computador") {
 		t.Errorf("comando comprido cortado sem aviso: %q", got)
+	}
+}
+
+// T411 (doc 06 §63.4): approving only on the phone shows the way and every
+// port; the command, when there is one, stays exact.
+func TestT411PhoneShowsTunnels(t *testing.T) {
+	req := &request.Request{Op: "ssh", SSH: &request.SSH{Server: "banco", User: "ana", Via: []request.SSHHop{{Server: "bastion"}},
+		Ports: []request.SSHPort{{Local: 5433, Dest: "10.0.0.8:5432"}, {Local: 6380, Dest: "cache:6379"}}, Socks: 1080}}
+	if _, who := phoneQuestion(req); who != "banco como ana, por bastion" {
+		t.Errorf("quem: %q", who)
+	}
+	got, partial := phoneCommand(req)
+	for _, w := range []string{"porta 5433 → 10.0.0.8:5432", "porta 6380 → cache:6379", "porta 1080 → proxy"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("o celular não mostra %q: %q", w, got)
+		}
+	}
+	if partial || !quiet(req) {
+		t.Error("tudo está no celular: não precisa da página")
+	}
+	req.SSH.Ports, req.SSH.Socks, req.SSH.Command = nil, 0, "docker ps"
+	if got, _ := phoneCommand(req); got != "docker ps" {
+		t.Errorf("comando: %q", got)
 	}
 }

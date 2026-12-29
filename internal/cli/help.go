@@ -138,17 +138,23 @@ Opções:
   envguard ssh
   envguard ssh <servidor>
   envguard ssh <servidor> [--] <comando> [argumentos...]
+  envguard ssh --tunel <servidor>
 
 Conecta num servidor cadastrado em EnvGuard → Segredos → Chaves SSH. Cada
 conexão pede a sua aprovação, que mostra o servidor, a chave e o comando. A
 chave fica no cofre: não vira arquivo nem passa pelo programa que pediu. Sem
 servidor, mostra os nomes cadastrados. A saída é a do ssh, com o mesmo código.
 
+O servidor pode ter um caminho (passar por outro servidor) e portas para trazer
+a este computador: escolha em Mais opções, no cadastro dele. A conexão sem
+comando abre também as portas; com --tunel, abre só as portas, até Ctrl+C.
+
 Precisa do OpenSSH 8.9 ou mais novo. Ainda não serve para git, scp e rsync.
 
 Exemplos:
   envguard ssh servidor-prod
   envguard ssh servidor-prod docker ps
+  envguard ssh --tunel banco
 `,
 	"recipients": `Uso:
   envguard recipients list [-f <arquivo.env.enc>]

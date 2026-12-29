@@ -1000,6 +1000,12 @@ func mergeSSH(base, ours, theirs []byte) []byte {
 		}
 		o[part], _ = json.Marshal(oi)
 	}
+	// The newer format of the two: its items may be here now.
+	var ov, tv int
+	_, _ = json.Unmarshal(o["versao"], &ov), json.Unmarshal(t["versao"], &tv)
+	if tv > ov {
+		o["versao"] = t["versao"]
+	}
 	data, err := json.MarshalIndent(o, "", "  ")
 	if err != nil {
 		return ours
