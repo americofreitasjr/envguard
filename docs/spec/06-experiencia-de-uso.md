@@ -3411,3 +3411,45 @@ Pedido do autor: "arquivo", nos botões da página do projeto, confundia, porque
 - **Criar arquivo** (§60) passa a ser **Novo ambiente** no título da janela e do editor, e o botão que grava é **Criar**.
 - A linha da aplicação não conta mais os arquivos, porque já mostra os ambientes; sem ambiente, diz quantos são. O topo do projeto mostra só as aplicações, e a aba, a quantidade.
 - "Arquivo" fica onde há um de verdade: enviar, renomear e baixar.
+
+## 66. Navegação: a mesma aba é a mesma tela (issue #59)
+
+**Proposta de 29/12/2026, a aprovar. Nada implementado.** Telas na página "#59" do Figma. Achado do autor: a página do projeto tem as abas de Segredos, mas não as ações delas, e a navegação foi resolvida ponto a ponto, sem olhar o conjunto.
+
+### 66.1 O que está errado
+
+1. **O mesmo nome, telas diferentes.** No projeto, Chaves SSH só tem Anexar, Ver a chave e Tirar; Arquivos seguros não tem Renomear, Substituir nem Excluir. Em Segredos, Variáveis não deixa editar um arquivo que já tem projeto.
+2. **A pessoa sai do projeto sem querer.** Para criar uma chave para um projeto, ela sai dele, cria, volta e anexa. **Ver a chave** e o fim do envio de um arquivo seguro levam à lista geral.
+3. **Projetos está no nível errado.** É uma aba ao lado do que ele contém, e por isso há abas iguais dentro de abas.
+4. **Cada lista tem um desenho:** o lugar dos botões, onde ficam as outras ações e se há busca.
+
+### 66.2 Regras
+
+1. **Projetos** é um item do menu, acima de **Segredos**. Segredos fica com três abas: **Variáveis**, **Arquivos seguros** e **Chaves SSH**, com a quantidade e o mesmo desenho das do projeto. Endereços antigos continuam abrindo a tela certa.
+2. **A mesma aba é a mesma tela nos dois lugares.** Em Segredos, mostra tudo e diz o projeto na linha; no projeto, só o que é dele. O código tem uma tela por aba, e um teste falha se as ações ficarem diferentes.
+3. **Botões do topo, na mesma ordem.** Variáveis: **Enviar** e **Novo**. Arquivos seguros: **Enviar**. Chaves SSH: **Nova** e **Trazer**. No projeto, há mais um: **Anexar**.
+4. **Linha padrão:** nome, estado, um botão principal e o resto no **⋯**. O principal é **Editar valores**, **Baixar** e **Adicionar servidor**. Em cada servidor, é **Copiar**, com o comando ao lado; enquanto não foi testado, é **Testar**.
+5. **O que é criado, trazido ou enviado no projeto já fica nele.** O modal diz em qual projeto. Cancelar, concluir e voltar de uma aprovação levam ao lugar onde a ação começou.
+6. **Tirar deste projeto** e **Excluir do cofre** ficam separados no **⋯**. Excluir algo usado em outros projetos diz quais e oferece só tirar deste.
+7. **Anexar** é igual nas três abas e tem a saída para criar ou enviar.
+8. **Busca nas três abas**, por nomes. Em Segredos, o filtro **Sem projeto** mostra o que falta organizar; nele, em Variáveis, dá para marcar vários e anexar juntos.
+
+### 66.3 Mais ações
+
+| Onde | Ações |
+|---|---|
+| Projetos | Escolher as pastas de vários projetos |
+| Segredos | Proteger uma pasta, Baixar uma cópia de vários projetos, Trocar todas as chaves, Mostrar arquivos que não existem mais, Excluir vários arquivos |
+| Página do projeto | As de hoje |
+
+### 66.4 O que não muda
+
+O cofre, os comandos, as aprovações e o que cada ação pede. Anexar continua só organizando: não dá acesso a ninguém.
+
+### 66.5 Decisões a aprovar
+
+- **175.** Projetos no menu; Segredos com três abas. Revê as quatro abas da decisão do §59.
+- **176.** A mesma aba com as mesmas ações em Segredos e no projeto.
+- **177.** O que nasce no projeto fica nele, e a ação termina onde começou.
+- **178.** Linha padrão, com o resto no **⋯**, também em Chaves SSH.
+- **179.** Excluir avisa dos outros projetos e oferece só tirar deste.
