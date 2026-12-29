@@ -3268,3 +3268,77 @@ Testes T382 a T391 (doc 03).
 - O registro passa à versão 4 no primeiro arquivo seguro e não volta. Se a marca se perder numa sincronização, a gravação seguinte a repõe.
 
 Riscos R63 e R64 (doc 01); testes T392 a T402 (doc 03).
+
+## 63. Chaves SSH: servidor intermediário e túneis (issue #57)
+
+> Status: **proposta de 28/12/2026, a aprovar pelo autor.** Revê o §41.7, que deixava `ProxyJump` e túneis para depois.
+
+**Pedido do autor.** "Ao adicionar servidor SSH tenha mais parâmetros, ex.: LocalForward, ProxyJump."
+
+**Hoje.** O cadastro tem nome, endereço, porta e usuário. O `ssh` roda sem o `~/.ssh/config` e com os túneis desligados (§41.4).
+
+### 63.1 Jornada simulada
+
+O banco da Ana só é alcançado pelo servidor `bastion`, e ela o abre no computador pela porta 5433.
+
+1. Em **Adicionar servidor**, ela escolhe a sugestão `banco` do `~/.ssh/config`. *Atrito evitado:* o intermediário e as portas já vêm preenchidos.
+2. Se o `bastion` ainda não está no EnvGuard, a tela diz isso e oferece cadastrá-lo primeiro, sem perder o que foi preenchido.
+3. **Continuar** pede uma aprovação. *Atrito:* sem intermediário, ler a identificação não pede nada. Aqui é preciso entrar no `bastion` para chegar ao `banco`, e a tela explica.
+4. `envguard ssh banco` abre o terminal e os túneis, com uma aprovação só.
+5. Se ela quer só o banco, usa `envguard ssh --tunel banco`: os túneis ficam abertos até Ctrl+C.
+6. Num segundo terminal, a porta 5433 já está em uso. *Atrito evitado:* o terminal abre, com um aviso de que aquele túnel não foi aberto de novo.
+
+### 63.2 As opções
+
+Ficam em **Mais opções**, fechado para quem não precisa. Cada campo mostra embaixo o nome do parâmetro do `ssh`.
+
+| Na tela | Parâmetro | Como funciona |
+|---|---|---|
+| **Passar por outro servidor** | `ProxyJump` | Lista dos servidores já cadastrados. O intermediário pode ter o seu próprio, até 3 no caminho. Um caminho que volta ao início é recusado |
+| **Trazer uma porta do servidor** | `LocalForward` | Porta neste computador, endereço e porta vistos do servidor. Até 10 |
+| **Proxy pelo servidor** | `DynamicForward` | Uma porta SOCKS neste computador |
+| **Manter a conexão ativa** | `ServerAliveInterval` | A cada quantos segundos. Vazio: desligado, como no `ssh` |
+
+As portas abrem só em `127.0.0.1`: outros computadores da rede não as alcançam.
+
+### 63.3 Como conecta
+
+- **Intermediário:** o próprio EnvGuard entra nele, com a chave dele e a identificação salva, e entrega o caminho ao `ssh` por uma porta local que aceita uma única conexão. Não usa o `ProxyJump` do `ssh`, que abre outro `ssh` sem as proteções do §41.4, nem o `ProxyCommand`, que passa por um interpretador de comandos.
+- **O destino continua conferido de ponta a ponta:** o `ssh` e o agente comparam a identificação do destino. Um intermediário trocado não consegue se passar por ele.
+- **Uma aprovação** libera uma conexão, com a chave de cada servidor do caminho. Cada chave é usada uma vez e apagada.
+- **Antes da aprovação** só dá para conferir a identificação do primeiro servidor. As outras são conferidas ao conectar e, se mudaram, a conexão para.
+- **Testar**, **Instalar no servidor** e **Tirar a chave antiga** usam o mesmo caminho.
+- **Com um comando** (`envguard ssh banco -- uptime`), os túneis não abrem.
+- **Porta ocupada:** com o terminal, abre sem aquele túnel e avisa. Com `--tunel`, para antes de pedir a aprovação.
+- **Teste de viabilidade no Linux (28/12/2026):** com dois servidores fictícios e o `ssh` do sistema, o caminho e o túnel funcionaram e a chave do destino assinou uma vez. Falta repetir no Windows e no macOS.
+
+### 63.4 Aprovação e gravação
+
+- A aprovação mostra **Caminho** ("bastion → banco"), cada porta ("porta 5433 deste computador → 10.0.0.8:5432") e as chaves usadas. O celular mostra o mesmo no texto do pedido; a página dele não muda.
+- Com um túnel, a tela diz: "Enquanto a conexão estiver aberta, qualquer programa deste computador pode usar essa porta."
+- As opções ficam no `ssh.json`, dentro da assinatura do servidor. Alterar o caminho ou uma porta fora do EnvGuard impede a conexão.
+- **Versões anteriores:** a primeira opção gravada passa o `ssh.json` à versão 2, e os computadores não atualizados deixam de abrir as chaves SSH até atualizar. Sem isso, conectariam ignorando o caminho.
+- Remover um servidor usado como intermediário é recusado, com a lista de quem depende dele.
+
+### 63.5 Fora
+
+- `ProxyCommand` e `LocalCommand`: executam um comando qualquer neste computador.
+- `ForwardAgent`: entrega o uso da chave ao servidor. O **Passar por outro servidor** resolve o mesmo caso.
+- `RemoteForward`: abre uma porta deste computador para o servidor. Entra depois, se fizer falta.
+- Um campo livre para qualquer parâmetro: deixaria passar os itens acima.
+
+### 63.6 Riscos e testes previstos
+
+- **R65 (novo).** Túnel aberto: qualquer programa ou agente deste computador usa a porta enquanto a conexão durar. Tratamento: só `127.0.0.1`, aviso na aprovação, túneis só em sessão ou `--tunel`. O residual fica.
+- **R66 (novo).** Intermediário comprometido: vê para onde a conexão vai e pode derrubá-la, mas não lê nem altera o conteúdo, porque a identificação do destino é conferida.
+- R44 e R45 passam a valer para cada servidor do caminho.
+- Testes: caminho com 1 e 3 servidores; caminho circular; identificação trocada no meio e no fim; cada chave usada uma vez; opção adulterada; porta ocupada; túnel só em `127.0.0.1`; comando sem túnel; leitura do `~/.ssh/config`; versão 2; aprovação e celular mostrando tudo.
+
+### 63.7 Decisões a aprovar
+
+- **165.** Quatro opções: `ProxyJump`, `LocalForward`, `DynamicForward` e `ServerAliveInterval`. Recomendado: **sim**.
+- **166.** O intermediário é um servidor já cadastrado, com a chave no cofre. Recomendado: **sim**.
+- **167.** Uma aprovação para o caminho inteiro. Recomendado: **sim**.
+- **168.** `envguard ssh --tunel <servidor>` abre só os túneis. Recomendado: **sim**.
+- **169.** `RemoteForward` fica fora por enquanto. Recomendado: **sim**.
+- **170.** `ProxyCommand`, `LocalCommand` e `ForwardAgent` ficam fora de vez. Recomendado: **sim**.
