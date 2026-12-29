@@ -3366,3 +3366,30 @@ Depois de atualizar para a v0.7.0-rc.4, a janela do Windows não mostrava os pro
 - **O que não muda.** O `run` que acha o arquivo continua sem consultar o repositório (doc 05, C9): um valor editado em outro computador chega ao abrir o EnvGuard, em **Sincronizar** ou no `edit` do terminal.
 
 Testes T417 a T419 (doc 03).
+
+## 65. Página do projeto em abas (issue #58)
+
+**Proposta de 29/12/2026, a aprovar.** Num projeto com muitos arquivos de variáveis, é preciso rolar a página inteira para chegar a Arquivos seguros e Chaves SSH. Achado do autor.
+
+### 65.1 Telas
+
+1. **Abas na página do projeto**, na mesma ordem das de Segredos e com a quantidade: **Variáveis**, **Arquivos seguros** e **Chaves SSH**. **Usar no terminal** fica em Variáveis. O nome, **Mais ações** e os avisos do projeto ficam acima das abas.
+2. **Aplicações que abrem e fecham**, em Variáveis. A linha recolhida mostra a aplicação, os ambientes, a quantidade de arquivos e os avisos. **Abrir todas** e **Recolher todas** ficam ao lado da busca.
+3. **Buscar no projeto**, por aplicação, ambiente, nome do arquivo ou nome da variável. Abre só as aplicações com resultado.
+
+### 65.2 Regras
+
+1. Até 6 arquivos, tudo aberto e sem busca, como hoje. Com mais de 6, aparece a busca e, se houver mais de uma aplicação, elas começam recolhidas.
+2. Arquivos sem aplicação, num projeto que tem aplicações, ficam no grupo **Sem aplicação**. Num projeto sem aplicações não há grupos: a lista fica como hoje, com a busca.
+3. Depois de uma ação, a pessoa volta para a mesma aba, com a aplicação do arquivo aberta.
+4. Um aviso de um arquivo nunca fica escondido: aparece na linha recolhida.
+5. O que está aberto não é gravado. A aba fica no endereço da página, e um endereço sem aba abre Variáveis.
+6. Abre e fecha pelo teclado e funciona sem script.
+
+Nada muda no cofre, nos comandos nem na segurança: a busca usa só nomes, que já aparecem na tela.
+
+### 65.3 Decisões a aprovar
+
+- **171.** Três abas na página do projeto, com a quantidade.
+- **172.** Aplicações recolhidas em projetos com mais de 6 arquivos.
+- **173.** Busca dentro do projeto, só por nomes.
