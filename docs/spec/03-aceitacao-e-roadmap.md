@@ -337,10 +337,10 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T249 | Identificação diferente da salva para antes da aprovação; aceitar a nova pede aprovação (doc 06 §41.3, R45) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
 | T250 | `ssh.json` alterado ou sem assinatura não conecta; servidor gravado por outro computador é destacado na primeira aprovação (doc 06 §41.3, R45) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
 | T251 | A aprovação e o celular mostram servidor, usuário e comando exato ou sessão aberta; a janela sem reautenticação não vale (doc 06 §41.5, R46) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
-| T252 | O arquivo original só é apagado a pedido e depois de um teste que deu certo; é recusado se o git do cofre usa a chave (doc 06 §41.2, §41.7, R47) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
+| T252 | O arquivo original só é apagado a pedido, com aprovação; é recusado se o git do cofre usa a chave (doc 06 §41.2, §41.7, R47). Desde o §69, a condição é a cópia do cofre abrir e ser igual, e não um teste de conexão: ver T451 | implementado (22/12/2026), revisto em 30/12/2026 |
 | T253 | As chaves SSH acompanham dar e tirar acesso, recuperação, exportação e sincronização (doc 06 §41.2) | implementado (22/12/2026), passa no Linux, no Windows e no macOS |
 | T254 | **Instalar no servidor** acrescenta só a chave nova, sem repetir nem mudar outras linhas; nome de chave hostil não altera o comando remoto (doc 06 §41.2.1, R48) | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
-| T255 | Se o teste da chave nova falha, a antiga não é removida; tirar a antiga pede outra aprovação, entra com a nova e apaga só aquela linha (doc 06 §41.2.1, R48) | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
+| T255 | Se o teste da chave nova falha, a antiga não é removida; tirar a antiga pede outra aprovação, entra com a nova e apaga só aquela linha (doc 06 §41.2.1, R48). Desde o §69, coberto por T442, T446 e T450 | implementado (22/12/2026), passa no Linux e no macOS; o servidor de teste não roda no Windows |
 | T256 | O atalho `eg` só é criado com o nome livre; o `eg` de outro programa não é trocado nem apagado; atualizar e desinstalar seguem só o do EnvGuard (doc 06 §42) | implementado (22/12/2026), passa no Linux e no Windows |
 | T257 | Com o celular como método, o caminho feliz não abre janela; sem envio ou sem resposta, abre uma vez (doc 06 §43, R49) | implementado (24/12/2026) |
 | T258 | O aviso cifrado leva o comando e a pasta; a cópia no retransmissor não leva (doc 06 §43, R49) | implementado (24/12/2026) |
@@ -527,6 +527,20 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T439 | A atualização em segundo plano não segura a tela e confere cada pasta uma vez | implementado (29/12/2026) |
 | T440 | Cada pasta é resolvida uma vez por tela, e a seguinte confere de novo | implementado (29/12/2026) |
 | T441 | A lista de projetos não mostra "Protegido"; mostra o último uso e os avisos (`TestT311*`, revistos) | implementado (29/12/2026) |
+| T442 | O caso do autor: chave nova levada, num pedido só, a um servidor do EnvGuard e a um do `~/.ssh/config`, sem redigitar endereço nem escolher a chave de hoje (doc 06 §69; `TestT442CarryKey`) | implementado (30/12/2026), passa no Linux |
+| T443 | O mesmo caminho em Segredos e no projeto, com a volta para o lugar de origem; o servidor trocado continua no projeto (doc 06 §69; `TestT443CarryPages`) | implementado (30/12/2026), passa no Linux |
+| T444 | Um servidor falha e os outros terminam; tentar de novo só mexe no que falhou (doc 06 §69; `TestT442CarryKey`) | implementado (30/12/2026), passa no Linux |
+| T445 | Dados, caminho, identificação ou arquivo de chave mudam depois da aprovação: aquele servidor não é tocado (doc 06 §69; `TestT445CarryChanged`) | implementado (30/12/2026), passa no Linux |
+| T446 | A chave do servidor só muda com o teste certo; troca parada avisa no terminal; cancelar volta à de hoje (doc 06 §69; `TestT446StoppedChange`) | implementado (30/12/2026), passa no Linux |
+| T447 | Duas trocas seguidas: as duas antigas continuam na lista até serem tiradas (doc 06 §69; `TestT447TwoChanges`) | implementado (30/12/2026), passa no Linux |
+| T448 | Excluir uma chave não apaga servidor; servidor sem chave aceita outra (doc 06 §69; `TestT448DeleteKeepsServers`) | implementado (30/12/2026), passa no Linux |
+| T449 | Chave incluída à mão: **Já incluí: testar** conclui a troca (doc 06 §69; `TestT446StoppedChange`) | implementado (30/12/2026), passa no Linux |
+| T450 | Tirar uma chave é recusado sem outra já testada naquele servidor (doc 06 §69; `TestT447TwoChanges`) | implementado (30/12/2026), passa no Linux |
+| T451 | O arquivo só é apagado se a cópia do cofre abre e é igual; a chave do git do cofre é recusada (doc 06 §69; `TestT451SSHDeleteFile`) | implementado (30/12/2026), passa no Linux |
+| T452 | `Include` fora de `~/.ssh`, em círculo ou em excesso não é seguido; `ProxyCommand` e `Match exec` nunca executam; a tela avisa o que não leu (doc 06 §69; `TestT452Include`) | implementado (30/12/2026), passa no Linux |
+| T453 | Servidor atrás de intermediário: conhecido não pede a leitura; desconhecido pede uma para todos (doc 06 §69; `TestT453CarryVia`, `TestT453CarryRead`) | implementado (30/12/2026), passa no Linux |
+| T454 | Versões 1 e 2 lidas e convertidas, com a troca em andamento e as antigas da auditoria; a versão anterior recusa a 3 sem estragar o arquivo (doc 06 §69; `TestT454MigrateFromAudit`, `TestT454Version3`) | implementado (30/12/2026), passa no Linux |
+| T455 | Servidor repetido leva ao que já existe (doc 06 §69; `TestT455CarrySame`, `TestT455DupServer`) | implementado (30/12/2026), passa no Linux |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

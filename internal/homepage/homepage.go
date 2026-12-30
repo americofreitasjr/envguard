@@ -603,9 +603,11 @@ type Server struct {
 	backURL string
 	handed  *handedAction
 	sshNext *sshReopen // the modal the next page of Chaves SSH opens
-	result  *actionResult
-	safeGot string // the secure file just downloaded, told once
-	endOnce sync.Once
+	// sshDraft is what was chosen in Levar aos servidores, without passwords.
+	sshDraft *SSHCarry
+	result   *actionResult
+	safeGot  string // the secure file just downloaded, told once
+	endOnce  sync.Once
 	// versionLater is the version of Agora não (doc 06 §51), in memory only.
 	versionLater string
 	ended        *endedView // how the last operation with steps ended (doc 06 §47)

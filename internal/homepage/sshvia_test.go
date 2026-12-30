@@ -69,7 +69,7 @@ func TestT412SSHOptionsPages(t *testing.T) {
 	if b := get("?servidor=k1", `<details class="opcoes"><summary>Mais opções`, "ProxyJump", "LocalForward", "DynamicForward", "ServerAliveInterval", `<option value="s3">vps`); strings.Contains(b, `opcoes" open`) {
 		t.Error("Mais opções deveria começar fechado")
 	}
-	if b := get("?editar=s1", `class="opcoes" open`, `<option value="s3" selected>vps`, `name="porta_local" value="5433"`, `value="1080"`); strings.Contains(b, `<option value="s1"`) {
+	if b := get("?editar=s1", `class="opcoes" open`, `<option value="s3" selected>vps`, `name="porta_local" value="5433"`, `value="1080"`); strings.Contains(strings.SplitN(strings.SplitN(b, `<select name="por">`, 2)[1], "</select>", 2)[0], `value="s1"`) {
 		t.Error("um servidor não passa por ele mesmo")
 	}
 	// The one in the way first, with the key whose file it uses.

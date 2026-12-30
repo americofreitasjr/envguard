@@ -876,6 +876,13 @@ func UninstallRevokeKey(req *request.Request) string {
 
 // sshSubject says what an SSH request does (doc 06 §41.5).
 func sshSubject(op string, s *request.SSH) string {
+	many := ""
+	switch n := len(s.Targets); {
+	case n == 1:
+		many = s.Targets[0].Server
+	case n > 1:
+		many = fmt.Sprintf("%d servidores", n)
+	}
 	switch op {
 	case "ssh":
 		if s.Tunnel {
@@ -883,19 +890,45 @@ func sshSubject(op string, s *request.SSH) string {
 		}
 		return "Conectar em " + s.Server + " como " + s.User
 	case "ssh-read":
+		if many != "" {
+			return "Ler a identificação de " + many
+		}
 		return "Ler a identificação de " + s.Server + ", passando por " + strings.Join(s.ViaNames(), " e ")
 	case "ssh-test":
 		return "Testar a conexão com " + s.Server + " como " + s.User
 	case "ssh-install":
-		return "Instalar a chave " + s.Key + " em " + s.Server
+		return "Instalar e testar a chave " + s.Key + " em " + many
 	case "ssh-remove-old":
-		return "Tirar a chave antiga (" + s.OldKey + ") de " + s.Server
+		if drops := sshDrops(s); len(drops) == 1 {
+			return "Tirar a chave " + drops[0] + " de " + many
+		}
+		return "Tirar chaves de " + many
+	case "ssh-file-delete":
+		if s.Keep {
+			return "Guardar a chave " + s.Key + " no cofre e apagar o arquivo " + s.KeyFile
+		}
+		return "Apagar o arquivo " + s.KeyFile + " da chave " + s.Key
 	case "ssh-host":
 		return "Aceitar a nova identificação de " + s.Server
 	case "ssh-delete":
 		return "Excluir a chave SSH " + s.Key
 	}
 	return ""
+}
+
+// sshDrops are the names of the keys that leave some server.
+func sshDrops(s *request.SSH) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range s.Targets {
+		for _, d := range t.Drops {
+			if !seen[d.FP] {
+				seen[d.FP] = true
+				out = append(out, d.Name)
+			}
+		}
+	}
+	return out
 }
 
 // keyRow is a key on the page: the name, and the key in three parts, so the

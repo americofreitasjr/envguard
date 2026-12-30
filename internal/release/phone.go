@@ -52,13 +52,13 @@ func phoneQuestion(req *request.Request) (op, project string) {
 			return "Ler a identificação do servidor?", s.Server + by
 		case "ssh-test":
 			return "Testar a conexão SSH?", s.Server + by
-		case "ssh-install":
-			return "Instalar a chave SSH " + s.Key + "?", s.Server + by
-		case "ssh-remove-old":
-			return "Tirar a chave SSH " + s.OldKey + "?", s.Server + by
 		case "ssh-host":
 			return "Aceitar a nova identificação?", s.Server
 		}
+	}
+	if s := req.SSH; s != nil && len(s.Targets) > 0 {
+		names, _ := phoneTargets(s)
+		return strings.TrimSuffix(sshSubject(req.Op, s), ".") + "?", names
 	}
 	if x := req.Access; x != nil && len(x.Add)+len(x.Leave) > 0 {
 		who := x.Add
@@ -147,6 +147,35 @@ func phonePorts(s *request.SSH) string {
 	return "Abre neste computador: " + strings.Join(out, "; ")
 }
 
+// phoneTargets are the servers of a request for several, as they fit on the
+// phone; cut says that some did not (doc 06 §69.2).
+func phoneTargets(s *request.SSH) (names string, cut bool) {
+	const most, long = 6, 160
+	list := s.TargetNames()
+	n := min(len(list), most)
+	for n > 1 && len(strings.Join(list[:n], ", ")) > long {
+		n--
+	}
+	if n == len(list) {
+		return listText(list), false
+	}
+	return listText(append(list[:n:n], fmt.Sprintf("mais %d", len(list)-n))), true
+}
+
+// sshNeedsPage: something of the servers is only on the page.
+func sshNeedsPage(s *request.SSH) bool {
+	if s.From != "" || s.NewHostKey != "" {
+		return true
+	}
+	for _, t := range s.Targets {
+		if t.From != "" {
+			return true
+		}
+	}
+	_, cut := phoneTargets(s)
+	return cut
+}
+
 // phoneInherits says, next to the project, which others are opened too (doc
 // 06 §54): the person may approve without the page of the computer.
 func phoneInherits(req *request.Request) string {
@@ -169,7 +198,7 @@ func phoneInherits(req *request.Request) string {
 func needsPage(req *request.Request) bool {
 	return req.Access != nil || len(req.SystemVars) > 0 || len(req.ChangedVars) > 0 || req.DefaultWas != "" || req.EncUncommitted || req.Twin != "" ||
 		len(req.InheritNew) > 0 || len(req.InheritLost) > 0 || len(changedInherits(req)) > 0 ||
-		req.SSH != nil && (req.SSH.From != "" || req.SSH.NewHostKey != "")
+		req.SSH != nil && sshNeedsPage(req.SSH)
 }
 
 // quiet tells whether req may be asked only on the phone: a command of the

@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -103,6 +104,30 @@ func (p *Private) Wipe() {
 		zero(k.Precomputed.Qinv)
 	}
 	p.raw, p.Signer = nil, nil
+}
+
+// Clone is another copy in memory, for what wipes the key it gets.
+func (p *Private) Clone() (*Private, error) {
+	if k, ok := p.raw.(ed25519.PrivateKey); ok {
+		return newPrivate(append(ed25519.PrivateKey(nil), k...))
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(p.raw)
+	if err != nil {
+		return nil, errors.New("não foi possível usar esta chave")
+	}
+	defer clear(der)
+	raw, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		return nil, errors.New("não foi possível usar esta chave")
+	}
+	return newPrivate(raw)
+}
+
+// Same reports whether both are the same private key, not only a pair with
+// the same public part.
+func (p *Private) Same(o *Private) bool {
+	k, ok := p.raw.(interface{ Equal(crypto.PrivateKey) bool })
+	return ok && o != nil && k.Equal(o.raw)
 }
 
 // Generate makes a new Ed25519 key.
@@ -267,6 +292,39 @@ func LocalKeys(dir string) []LocalKey {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// NamedKeys are the private keys named by IdentityFile outside dir (§69.7),
+// with the path in the place of the name; "~" is the home folder.
+func (c *Config) NamedKeys(dir string) []LocalKey {
+	var out []LocalKey
+	seen := map[string]bool{}
+	for _, s := range c.Suggestions() {
+		f := s.IdentityFile
+		if f == "" || seen[f] || filepath.Dir(f) == filepath.Clean(dir) {
+			continue
+		}
+		seen[f] = true
+		data, err := ReadKeyFile(f)
+		if err != nil {
+			continue
+		}
+		k, ok := inspect(f, data)
+		clear(data)
+		if ok {
+			k.Name = ShortPath(c.home, f)
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// ShortPath is the path as people write it: "~/chaves/cliente".
+func ShortPath(home, path string) string {
+	if rel, err := filepath.Rel(home, path); err == nil && !strings.HasPrefix(rel, "..") {
+		return "~/" + filepath.ToSlash(rel)
+	}
+	return path
 }
 
 // inspect reads the public part of a private key, without its password.

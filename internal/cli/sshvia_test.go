@@ -76,7 +76,7 @@ func TestT413SSHVia(t *testing.T) {
 		t.Fatalf("pedido: %+v", s)
 	}
 	r.out.Reset()
-	if code := r.app.sshTest(bancoID); code != 0 || !strings.Contains(r.out.String(), "Conectou em banco") {
+	if code := r.app.sshTest(bancoID, ""); code != 0 || !strings.Contains(r.out.String(), "Conectou em banco") {
 		t.Fatalf("testar: %d %s", code, r.out)
 	}
 	// The saved identity, asked again through the other server.
@@ -147,7 +147,15 @@ func TestT415SSHPorts(t *testing.T) {
 	r := newSSHRig(t)
 	key := r.create("Trabalho")
 	r.srv.Authorize(t, r.store().Keys[key].Public+"\n")
-	r.server("sem", key)
+	other := sshtest.New(t)
+	other.Authorize(t, r.store().Keys[key].Public+"\n")
+	c, err := r.app.sshCheckServer(homepage.SSHForm{Key: key, Name: "sem", Addr: "127.0.0.1", User: other.User, Port: other.Port})
+	if err == nil {
+		_, err = r.app.sshSaveServer(c.SSHForm)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	free, busy := unusedPort(t), 0
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -155,7 +163,7 @@ func TestT415SSHPorts(t *testing.T) {
 	}
 	defer ln.Close()
 	busy = ln.Addr().(*net.TCPAddr).Port
-	c, err := r.app.sshCheckServer(homepage.SSHForm{Key: key, Name: "banco", Addr: "127.0.0.1", User: r.srv.User, Port: r.srv.Port,
+	c, err = r.app.sshCheckServer(homepage.SSHForm{Key: key, Name: "banco", Addr: "127.0.0.1", User: r.srv.User, Port: r.srv.Port,
 		Options: homepage.SSHOptions{Ports: []homepage.SSHPort{{Local: fmt.Sprint(free), Dest: "10.0.0.8:5432"}, {Local: fmt.Sprint(busy), Dest: "10.0.0.8:1"}}}})
 	if err != nil {
 		t.Fatal(err)

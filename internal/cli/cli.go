@@ -1919,7 +1919,7 @@ func opSummary(op string, f map[string]any, label func(rel, name string) string)
 		"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey",
 		"phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL",
 		"ssh": "conectar por SSH", "ssh-test": "testar a conexão", "ssh-read": "ler a identificação do servidor", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar a chave antiga",
-		"ssh-host": "aceitar a nova identificação", "ssh-delete": "excluir a chave SSH",
+		"ssh-host": "aceitar a nova identificação", "ssh-delete": "excluir a chave SSH", "ssh-file-delete": "apagar o arquivo de uma chave SSH",
 		"safe-download": "baixar um arquivo seguro", "safe-replace": "substituir um arquivo seguro", "safe-delete": "excluir um arquivo seguro",
 	}
 	s := labels[op]

@@ -24,17 +24,28 @@ type Suggestion struct {
 
 // Config is what is read of ~/.ssh/config: only Host, HostName, Port, User,
 // IdentityFile, ProxyJump, LocalForward, DynamicForward and
-// ServerAliveInterval. Nothing is run and no other file is opened.
+// ServerAliveInterval. Nothing is run; Include is followed only inside
+// ~/.ssh (doc 06 §69.7).
 type Config struct {
 	blocks []block
 	home   string
-	// Opaque: the file has Match or Include, which this reader skips; it
-	// cannot tell which key a server uses for sure.
+	files  int // read by Include
+	// Opaque: something was left out (Match, or an Include outside ~/.ssh or
+	// past the limits); it cannot tell which key a server uses for sure.
 	Opaque bool
 }
 
+const (
+	maxIncludeDepth = 5
+	maxIncludeFiles = 50
+	maxConfigFile   = 1 << 20
+)
+
 type block struct {
 	patterns []string // nil: the lines before the first Host
+	// within are the Host lines around the Include that brought this block:
+	// it counts only for the names that match them all.
+	within   [][]string
 	opts     map[string]string
 	forwards []Forward
 }
@@ -49,20 +60,49 @@ func ReadConfig(dir string) *Config {
 }
 
 func parseConfig(text, home string) *Config {
-	c := &Config{home: home, blocks: []block{{opts: map[string]string{}}}}
-	skip := false
+	c := &Config{home: home}
+	c.parse(text, nil, nil, 0)
+	return c
+}
+
+// parse reads the text of a file into blocks. patterns is the Host around the
+// Include that brought it, and within, the ones around that.
+func (c *Config) parse(text string, patterns []string, within [][]string, depth int) {
+	open := func(p []string) {
+		c.blocks = append(c.blocks, block{patterns: p, within: within, opts: map[string]string{}})
+	}
+	open(patterns)
+	inner := within
+	if patterns != nil {
+		inner = append(within[:len(within):len(within)], patterns)
+	}
+	// Host lines of an included file count inside the Host that includes it.
+	if depth > 0 {
+		within = inner
+	}
+	skip, now := false, patterns
 	for _, line := range strings.Split(text, "\n") {
 		key, args := configLine(line)
 		switch key {
 		case "":
 			continue
 		case "host":
-			skip = false
-			c.blocks = append(c.blocks, block{patterns: args, opts: map[string]string{}})
+			skip, now = false, args
+			if now == nil {
+				now = []string{} // matches nothing
+			}
+			open(now)
 		case "match":
 			skip, c.Opaque = true, true
 		case "include":
-			c.Opaque = true
+			if skip {
+				continue
+			}
+			around := within
+			for _, a := range args {
+				c.include(a, now, around, depth+1)
+			}
+			open(now) // what comes next is of the same Host
 		case "localforward":
 			// The options of all the blocks add up, as in ssh. A socket or
 			// another address than this computer's is left out.
@@ -81,7 +121,57 @@ func parseConfig(text, home string) *Config {
 			}
 		}
 	}
-	return c
+}
+
+// include reads the files of one Include, only inside ~/.ssh. What is not
+// read makes the config opaque; a name without files is nothing, as in ssh.
+func (c *Config) include(name string, patterns []string, within [][]string, depth int) {
+	dir := filepath.Join(c.home, ".ssh")
+	if strings.HasPrefix(name, "~/") || strings.HasPrefix(name, `~\`) {
+		name = c.home + name[1:]
+	}
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(dir, name)
+	}
+	name = filepath.Clean(name)
+	if depth > maxIncludeDepth || !inside(dir, name) || strings.Contains(name, "${") || strings.Contains(name, "%") {
+		c.Opaque = true
+		return
+	}
+	found, err := filepath.Glob(name)
+	if err != nil {
+		c.Opaque = true
+		return
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return
+	}
+	for _, f := range found {
+		real, err := filepath.EvalSymlinks(f)
+		if err != nil || !inside(root, real) || c.files >= maxIncludeFiles {
+			c.Opaque = true
+			continue
+		}
+		info, err := os.Stat(real)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxConfigFile {
+			c.Opaque = true
+			continue
+		}
+		data, err := os.ReadFile(real)
+		if err != nil {
+			c.Opaque = true
+			continue
+		}
+		c.files++
+		c.parse(string(data), patterns, within, depth)
+	}
+}
+
+// inside reports whether path is below dir; both clean.
+func inside(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // configLine splits "Key value value", "Key=value" and quoted values.
@@ -119,11 +209,21 @@ func configLine(line string) (string, []string) {
 }
 
 func (b block) matches(name string) bool {
-	if b.patterns == nil {
-		return true
+	return b.around(name) && (b.patterns == nil || matchHost(b.patterns, name))
+}
+
+func (b block) around(name string) bool {
+	for _, p := range b.within {
+		if !matchHost(p, name) {
+			return false
+		}
 	}
+	return true
+}
+
+func matchHost(patterns []string, name string) bool {
 	ok := false
-	for _, p := range b.patterns {
+	for _, p := range patterns {
 		neg := strings.HasPrefix(p, "!")
 		if m, _ := path.Match(strings.ToLower(strings.TrimPrefix(p, "!")), strings.ToLower(name)); m {
 			if neg {
@@ -185,7 +285,7 @@ func (c *Config) Suggestions() []Suggestion {
 	seen := map[string]bool{}
 	for _, b := range c.blocks {
 		for _, p := range b.patterns {
-			if strings.ContainsAny(p, "*?!") || seen[p] {
+			if strings.ContainsAny(p, "*?!") || seen[p] || !b.around(p) {
 				continue
 			}
 			seen[p] = true

@@ -169,7 +169,7 @@ var opLabels = map[string]string{
 	"recovery-new": "criar outra chave de recuperação", "recovery-close": "fechar a chave de recuperação anterior", "recipients-complete": "completar o acesso", "access-check": "conferir quem tem acesso", "vault-remove": "excluir um projeto do cofre",
 	"update": "atualizar o EnvGuard", "uninstall": "desinstalar o EnvGuard",
 	"passkey-add": "cadastrar uma passkey", "passkey-remove": "remover uma passkey", "phone-add": "parear um celular", "phone-remove": "remover um celular", "phone-lost": "trocar o celular perdido", "wsl": "usar também no WSL", "projects": "gravar as pastas de novo",
-	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-read": "ler a identificação de um servidor", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH",
+	"ssh": "conectar por SSH", "ssh-test": "testar uma conexão SSH", "ssh-read": "ler a identificação de um servidor", "ssh-install": "instalar uma chave SSH", "ssh-remove-old": "tirar uma chave SSH do servidor", "ssh-host": "aceitar a nova identificação de um servidor", "ssh-delete": "excluir uma chave SSH", "ssh-file-delete": "apagar o arquivo de uma chave SSH",
 	"safe-download": "baixar um arquivo seguro", "safe-replace": "substituir um arquivo seguro", "safe-delete": "excluir um arquivo seguro",
 }
 
@@ -189,6 +189,7 @@ var actionLabels = map[string]string{
 	"remove_folder": "pasta removida", "resign": "gravar de novo",
 	"ssh_created": "chave criada", "ssh_brought": "chave trazida", "ssh_deleted": "chave excluída", "ssh_file_deleted": "arquivo da chave apagado", "ssh_server": "servidor cadastrado", "ssh_server_removed": "servidor removido",
 	"ssh_tested": "conexão testada", "ssh_installed": "chave instalada no servidor", "ssh_old_removed": "chave antiga tirada do servidor", "ssh_host": "nova identificação aceita",
+	"ssh_not_installed": "chave não instalada no servidor", "ssh_change": "troca de chave começada", "ssh_change_cancelled": "troca de chave cancelada", "ssh_renamed": "chave renomeada", "ssh_key_chosen": "chave do servidor escolhida",
 	"safe_sent": "enviado", "safe_downloaded": "baixado", "safe_replaced": "substituído", "safe_deleted": "excluído", "safe_renamed": "renomeado", "safe_projects": "projetos do arquivo", "attach_safe": "arquivo seguro anexado", "detach_safe": "arquivo seguro tirado",
 }
 

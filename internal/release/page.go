@@ -92,6 +92,7 @@ var opNames = map[string]string{
 	"ssh-remove-old":      "retirada de chave SSH do servidor",
 	"ssh-host":            "nova identificação de servidor",
 	"ssh-delete":          "exclusão de chave SSH",
+	"ssh-file-delete":     "exclusão do arquivo de uma chave SSH",
 	"safe-download":       "cópia de um arquivo seguro",
 	"safe-replace":        "troca de um arquivo seguro",
 	"safe-delete":         "exclusão de um arquivo seguro",

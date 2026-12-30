@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,33 +22,42 @@ type SSHView struct {
 	Local []SSHLocal  // private keys in ~/.ssh
 	// Suggest are the servers of ~/.ssh/config.
 	Suggest []SSHSuggestion
+	// Partial: something of ~/.ssh/config was not read (doc 06 §69.7).
+	Partial bool
 }
 
-// Servers counts the servers of the list.
-func (v SSHView) Servers() int {
-	n := len(v.Lost)
-	for _, k := range v.Keys {
-		n += len(k.Servers)
-	}
-	return n
-}
-
-// ServersWithout are the usable servers of the other keys: where the key id
-// can be installed.
-func (v SSHView) ServersWithout(id string) []SSHServer {
+// All are the servers, once each: one changing keys is under both.
+func (v SSHView) All() []SSHServer {
 	var out []SSHServer
-	for _, k := range v.Keys {
-		if k.ID == id || k.Bad || k.NoAccess {
-			continue
-		}
-		for _, s := range k.Servers {
-			if !s.Bad {
-				out = append(out, s)
+	seen := map[string]bool{}
+	add := func(list []SSHServer) {
+		for _, x := range list {
+			if !seen[x.ID] {
+				seen[x.ID] = true
+				out = append(out, x)
 			}
 		}
 	}
+	for _, k := range v.Keys {
+		add(k.Servers)
+	}
+	add(v.Lost)
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out
 }
+
+// Server is a server of the list, or nil.
+func (v SSHView) Server(id string) *SSHServer {
+	for _, x := range v.All() {
+		if x.ID == id && id != "" {
+			return &x
+		}
+	}
+	return nil
+}
+
+// Servers counts the servers of the list.
+func (v SSHView) Servers() int { return len(v.All()) }
 
 // KeyProject is a project a key is attached to.
 type KeyProject struct{ ID, Name string }
@@ -56,18 +66,39 @@ type KeyProject struct{ ID, Name string }
 type SSHKey struct {
 	Projects                            []KeyProject // where the key is attached (doc 06 §59)
 	ID, Name, Type, Public, Fingerprint string
-	// File is the copy still in ~/.ssh ("" when there is none); CanDelete
-	// says a connection already worked, WhyNot why the file cannot go.
-	File      string
-	CanDelete bool
-	WhyNot    string
-	Brought   bool
+	// File is the copy still in ~/.ssh ("" when there is none); FileLocked,
+	// that it has a password. Mark is how its line ends in the servers.
+	File       string
+	FileLocked bool
+	Mark       string
+	Brought    bool
 	// Bad: changed outside EnvGuard. NoAccess: this computer does not open
 	// it. From names the computer that made it, when it was another one.
 	Bad, NoAccess bool
 	From          string
 	EncPath       string
-	Servers       []SSHServer
+	Servers       []SSHServer // also the ones changing to it
+	EntersIn      []SSHRef    // where it is known to enter
+}
+
+// SSHRef is a server by its name.
+type SSHRef struct{ ID, Name string }
+
+// The states of a server (doc 06 §69.3), the first that counts.
+const (
+	SSHBad      = "fora"     // changed outside EnvGuard
+	SSHNoKey    = "sem"      // no key
+	SSHInstall  = "instalar" // the key is not there yet
+	SSHStopped  = "parada"   // a change that did not end
+	SSHUntested = "testar"   // no connection with this key yet
+	SSHReady    = "pronto"
+)
+
+// SSHEnter is a key known to enter a server.
+type SSHEnter struct {
+	Name, Public, Fingerprint, Mark string
+	Own                             bool // the one the server uses
+	Can                             bool // another key of the vault already entered
 }
 
 // SSHServer is one server.
@@ -76,10 +107,13 @@ type SSHServer struct {
 	Port                                   int
 	Bad                                    bool
 	From                                   string // recorded by another computer, not yet used here
-	Tested                                 bool
-	// New is the key installed and not yet tested; Old, the one that can
-	// leave the server after the test (§41.2.1).
-	NewID, NewName, OldName string
+	State, KeyName                         string
+	// New is the key of a change in progress, still to enter; Installed, that
+	// it is already there. Entry is the key that enters today, when known.
+	NewID, NewName string
+	Installed      bool
+	Entry          string
+	Enter          []SSHEnter
 	// Options are the path and the ports (doc 06 §63); ViaName names the
 	// server in the way. Broken says why the path does not work.
 	Options         SSHOptions
@@ -124,6 +158,7 @@ type SSHLocal struct {
 	Name      string
 	Encrypted bool
 	InVault   string // the name of the same key in the vault
+	Outside   bool   // not in ~/.ssh: Name is the path
 }
 
 // SSHSuggestion is a server of ~/.ssh/config.
@@ -134,6 +169,11 @@ type SSHSuggestion struct {
 	Options          SSHOptions
 	// NeedsJump is the suggestion to record first: its path goes through it.
 	NeedsJump string
+	// Entry is Key as the path to the servers names it. Git: a git service,
+	// where nothing is installed. InVault is the same server in the list.
+	Entry                string
+	Git                  bool
+	InVault, InVaultName string
 }
 
 // SSHForm is what the server form sends.
@@ -144,6 +184,8 @@ type SSHForm struct {
 	// Then is the suggestion to come back to after saving this one, with the
 	// key ThenKey.
 	Then, ThenKey string
+	// Carry: it came from Levar aos servidores, and goes back there.
+	Carry bool
 }
 
 // SSHCheck is the conference of a server's identity.
@@ -158,6 +200,8 @@ type SSHCheck struct {
 	// Ask: the identity is only seen from another server, which takes an
 	// approval (ReadHost).
 	Same, Ask bool
+	// Dup is the server already recorded with the same address and user.
+	DupID, DupName string
 }
 
 // SSHActions are what the page asks of the program. Those with a Window ask
@@ -178,49 +222,61 @@ type SSHActions struct {
 	DropServer func(id string) (string, error)
 	CheckHost  func(id string) (SSHCheck, error)
 	AcceptHost func(w *Window, id, hostKey string) (string, error)
-	Test       func(w *Window, id string) (string, error)
-	// Install enters the server with the old key ("cofre:<id>" or
-	// "arquivo:<nome>") and adds the key newKey.
-	Install   func(w *Window, id, newKey, oldKey, passphrase string) (string, error)
-	RemoveOld func(w *Window, id string) (string, error)
+	// Test enters with the key given or, with "", with the one of the server;
+	// the key that enters becomes the server's.
+	Test func(w *Window, id, key string) (string, error)
+	// PlanCarry fills the servers marked and reads their identities. With an
+	// error, c may still say more than before.
+	PlanCarry func(c SSHCarry) (SSHCarry, error)
+	// ReadHosts reads, with one approval, the identities behind others; Carry
+	// installs and tests the key; RemoveKeys takes keys off. Without results,
+	// msg says why (denied). pass has the passwords by SSHCarryItem.Entry.
+	ReadHosts    func(w *Window, c SSHCarry, pass map[string]string) (SSHCarry, string, error)
+	Carry        func(w *Window, c SSHCarry, pass map[string]string) (SSHOutcome, string, error)
+	RemoveKeys   func(w *Window, drops []SSHDrop) (SSHOutcome, string, error)
+	CancelChange func(id string) (string, error)
+	Rename       func(key, name string) (string, error)
+	// BringData is Bring of a file chosen in the browser.
+	BringData func(file string, data []byte, passphrase, name string) (id, msg string, err error)
 	Delete    func(w *Window, key string) (string, error)
-	// DeleteFile deletes the copy of the key in ~/.ssh.
-	DeleteFile func(key string) (string, error)
+	// DeleteFile deletes a key file of ~/.ssh, after keeping it in the vault
+	// when it is not there (then with name).
+	DeleteFile func(w *Window, file, passphrase, name string) (string, error)
 }
 
 const sshPage = "/ssh"
 
 // sshReopen is the modal that shows again with what was typed.
 type sshReopen struct {
-	Modal string // "nova", "trazer", "servidor", "conferir", "instalar", "caminho", "projetos"
+	Modal string
 	Form  SSHForm
 	Name  string // new key
 	File  string
-	Old   string
+	Marks []string // the servers to mark in Levar aos servidores
 	Check *SSHCheck
 	Error string
-	KeyIn *SSHKey
+	KeyIn *SSHKey // nil: a server without a key
 	Srv   *SSHServer
-	// NewKey is the key to install (the one of ?chave=, or typed before).
-	NewKey string
 	// Jump is the suggestion to record before Form (modal "caminho"), with
 	// the key JumpKey.
 	Jump    string
 	JumpKey string
+	// Levar aos servidores (sshcarry.go).
+	Carry   *SSHCarry
+	Picks   []sshPicks
+	Outcome *sshOutcomeView
+	// Srvs are the servers of Tirar; Old marks what is not in use.
+	Srvs []SSHServer
+	Old  bool
+	// Local is the file of Apagar o arquivo.
+	Local *SSHLocal
 }
 
 // Vias are the servers a server may go through: the usable ones, but itself.
 func (re *sshReopen) Vias(v SSHView) []SSHServer {
-	var out []SSHServer
-	for _, k := range v.Keys {
-		for _, x := range k.Servers {
-			if !k.Bad && !x.Bad && x.ID != re.Form.ID {
-				out = append(out, x)
-			}
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
-	return out
+	return slices.DeleteFunc(v.All(), func(x SSHServer) bool {
+		return x.Bad || x.Key == "" || x.ID == re.Form.ID
+	})
 }
 
 // sshAsk asks the approval that reads an identity through other servers. The
@@ -271,14 +327,23 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 		}
 		return msg + " Ela já está no projeto " + p.Name + ".", nil
 	}
-	post("/nova", func(_ http.ResponseWriter, r *http.Request) (string, error) {
+	// A new key goes on to the servers (doc 06 §69.2).
+	carry := func(w http.ResponseWriter, r *http.Request, id, msg string, err error) (string, error) {
+		if msg, err = keep(r, id, msg, err); err != nil || id == "" {
+			return msg, err
+		}
+		s.redirectTo(w, r, s.carryURL(r, base, id, r.PostForm["marcar"]), msg)
+		return "", errAnswered
+	}
+	post("/nova", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		id, msg, err := x.Create(val(r, "nome"))
-		return keep(r, id, msg, err)
+		return carry(w, r, id, msg, err)
 	})
-	post("/trazer", func(_ http.ResponseWriter, r *http.Request) (string, error) {
+	post("/trazer", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		id, msg, err := x.Bring(val(r, "arquivo"), r.PostFormValue("senha"), val(r, "nome"))
-		return keep(r, id, msg, err)
+		return carry(w, r, id, msg, err)
 	})
+	s.carryRoutes(host, base, mux, post, keep)
 	post("/projetos", func(_ http.ResponseWriter, r *http.Request) (string, error) {
 		if x.SetProjects == nil {
 			return "", errNotFound
@@ -297,6 +362,11 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 		if c.Same {
 			return x.SaveServer(c.SSHForm)
 		}
+		if c.DupID != "" {
+			// The same server again: the key goes to the one that is there.
+			s.redirectTo(w, r, s.carryURL(r, base, f.Key, []string{"id:" + c.DupID}), "Já está no cofre como "+c.DupName+".")
+			return "", errAnswered
+		}
 		if c.Ask {
 			return s.sshAsk(w, r, base, f)
 		}
@@ -313,6 +383,23 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 			// The server in the way is there: back to the one that needs it.
 			http.Redirect(w, r, withQuery(withQuery(base+s.tabBack(r, sshPage), "servidor", f.ThenKey), "sugestao", f.Then), http.StatusSeeOther)
 			return "", errAnswered
+		}
+		if err == nil && f.Carry {
+			// Back to the servers marked before, with this one.
+			s.snap.forget()
+			for _, v := range x.View().All() {
+				if v.Name != f.Name {
+					continue
+				}
+				c := s.draft(f.Key)
+				if c == nil {
+					c = &SSHCarry{Key: f.Key}
+				}
+				c.Items = append(c.Items, SSHCarryItem{Pick: "id:" + v.ID, Entry: v.Entry})
+				s.setDraft(c)
+				s.redirectTo(w, r, withQuery(s.carryURL(r, base, f.Key, nil), "continuar", "1"), "Servidor "+f.Name+" salvo.")
+				return "", errAnswered
+			}
 		}
 		return msg, err
 	})
@@ -333,19 +420,11 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 		return lend(w, r, "aceitar a nova identificação", func(win *Window) (string, error) { return x.AcceptHost(win, id, hk) })
 	})
 	post("/testar", func(w http.ResponseWriter, r *http.Request) (string, error) {
-		id := val(r, "id")
-		return lend(w, r, "testar a conexão", func(win *Window) (string, error) { return x.Test(win, id) })
-	})
-	post("/instalar", func(w http.ResponseWriter, r *http.Request) (string, error) {
-		id, neu, old, pass := val(r, "id"), val(r, "nova"), val(r, "antiga"), r.PostFormValue("senha")
-		if old == "" {
-			return "", errors.New("escolha a chave com que você entra hoje neste servidor")
+		id, key := val(r, "id"), val(r, "chave")
+		if id == "" {
+			return "", errors.New("escolha o servidor")
 		}
-		return lend(w, r, "instalar a chave no servidor", func(win *Window) (string, error) { return x.Install(win, id, neu, old, pass) })
-	})
-	post("/tirar-antiga", func(w http.ResponseWriter, r *http.Request) (string, error) {
-		id := val(r, "id")
-		return lend(w, r, "tirar a chave antiga do servidor", func(win *Window) (string, error) { return x.RemoveOld(win, id) })
+		return lend(w, r, "testar a conexão", func(win *Window) (string, error) { return x.Test(win, id, key) })
 	})
 	post("/excluir", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		id := val(r, "chave")
@@ -367,7 +446,6 @@ func (s *Server) sshRoutes(mux *http.ServeMux, host, base string) {
 		}
 		return "", errors.New("esta chave não está mais no cofre")
 	})
-	post("/apagar-arquivo", func(_ http.ResponseWriter, r *http.Request) (string, error) { return x.DeleteFile(val(r, "chave")) })
 }
 
 // sshForm reads the server form; the port is optional.
@@ -381,7 +459,7 @@ func sshForm(r *http.Request) (SSHForm, error) {
 		}
 		f.Port = n
 	}
-	f.Then, f.ThenKey = v("depois"), v("chave_depois")
+	f.Then, f.ThenKey, f.Carry = v("depois"), v("chave_depois"), v("volta") != ""
 	f.Options.Via = v("por")
 	local, dest := r.PostForm["porta_local"], r.PostForm["porta_destino"]
 	for i := range local {
@@ -413,37 +491,61 @@ func (s *Server) sshShow(w http.ResponseWriter, r *http.Request, base string, re
 	d := s.build(r, base, s.tabPage(r, sshPage), time.Time{})
 	s.sshOpen(&d, re)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if re.Error != "" {
+		w.WriteHeader(http.StatusBadRequest)
+	}
 	_ = pageTmpl.Execute(w, d)
 }
 
-// sshOpen puts the modal in the page, with its key and server.
+// sshOpen puts the modal in the page, with its key and server; one whose key
+// or server is not there stays closed.
 func (s *Server) sshOpen(d *pageData, re *sshReopen) {
-	key := re.Form.Key
-	if re.Check != nil {
-		key = re.Check.Key
+	key, id := re.Form.Key, re.Form.ID
+	switch {
+	case re.Check != nil:
+		key, id = re.Check.Key, re.Check.ID
+	case re.Carry != nil:
+		key = re.Carry.Key
+	}
+	re.Srv = d.SSH.Server(id)
+	if key == "" && re.Srv != nil {
+		key = re.Srv.Key
 	}
 	for i := range d.SSH.Keys {
-		k := &d.SSH.Keys[i]
-		if k.ID == key {
-			re.KeyIn = k
-		}
-		for j := range k.Servers {
-			if k.Servers[j].ID == re.Form.ID && re.Form.ID != "" {
-				re.Srv = &k.Servers[j]
-				if re.KeyIn == nil {
-					re.KeyIn = k
-				}
-			}
+		if d.SSH.Keys[i].ID == key && key != "" {
+			re.KeyIn = &d.SSH.Keys[i]
 		}
 	}
-	if re.Modal == "projetos" && re.KeyIn == nil {
-		return
-	}
-	if (re.Modal == "servidor" || re.Modal == "conferir" || re.Modal == "caminho") && re.KeyIn == nil || re.Modal == "instalar" && re.Srv == nil {
-		return
-	}
-	if re.Modal == "instalar" && re.NewKey == "" {
-		re.NewKey = re.Srv.Key
+	switch re.Modal {
+	case "servidor", "conferir":
+		if re.KeyIn == nil && re.Srv == nil { // a server may be without a key
+			return
+		}
+	case "caminho", "projetos", "renomear":
+		if re.KeyIn == nil {
+			return
+		}
+	case "levar":
+		if re.KeyIn == nil || re.KeyIn.Bad {
+			return
+		}
+		d.fillPicks(re)
+	case "levar-conferir":
+		if re.KeyIn == nil {
+			return
+		}
+	case "trocar":
+		if re.Srv == nil {
+			return
+		}
+	case "tirar":
+		if len(re.Srvs) == 0 {
+			return
+		}
+	case "arquivo":
+		if re.Local == nil {
+			return
+		}
 	}
 	d.SSHOpen = re
 }
@@ -456,7 +558,7 @@ func (s *Server) sshRefill(d *pageData, r *http.Request) {
 		return
 	}
 	f, _ := sshForm(r)
-	re := &sshReopen{Form: f, Name: f.Name, File: strings.TrimSpace(r.PostFormValue("arquivo")), Old: strings.TrimSpace(r.PostFormValue("antiga")), Error: d.Error}
+	re := &sshReopen{Form: f, Name: f.Name, File: strings.TrimSpace(r.PostFormValue("arquivo")), Marks: r.PostForm["marcar"], Error: d.Error}
 	switch path {
 	case "/nova":
 		re.Modal = "nova"
@@ -464,9 +566,20 @@ func (s *Server) sshRefill(d *pageData, r *http.Request) {
 		re.Modal = "trazer"
 	case "/servidor/conferir", "/servidor/salvar":
 		re.Modal = "servidor"
-	case "/instalar":
-		re.Modal, re.NewKey = "instalar", strings.TrimSpace(r.PostFormValue("nova"))
+	case "/levar/conferir":
+		re.Modal, re.Carry = "levar", s.draft(f.Key)
+	case "/levar/ler", "/levar/instalar":
+		if re.Modal, re.Carry = "levar-conferir", s.draft(""); re.Carry == nil || re.Carry.ID != r.PostFormValue("plano") {
+			return
+		}
+	case "/renomear":
+		re.Modal = "renomear"
+	case "/apagar-arquivo":
+		re.Modal, re.Local = "arquivo", d.SSH.local(re.File)
 	default:
+		return
+	}
+	if re.Modal == "levar" && re.Carry == nil {
 		return
 	}
 	s.sshOpen(d, re)
@@ -475,8 +588,19 @@ func (s *Server) sshRefill(d *pageData, r *http.Request) {
 	}
 }
 
+// local is a key file of the list, or nil.
+func (v SSHView) local(name string) *SSHLocal {
+	for _, l := range v.Local {
+		if l.Name == name && !l.Outside {
+			return &l
+		}
+	}
+	return nil
+}
+
 // sshModal opens a modal by the address: ?nova, ?trazer, ?servidor=<chave>,
-// ?editar=<servidor>, ?instalar=<servidor>, ?projetos=<chave>.
+// ?editar=<servidor>, ?projetos=<chave>, ?levar=<chave>, ?trocar=<servidor>,
+// ?tirar=<servidor>, ?apagar=<arquivo> and ?nome-chave=<chave>.
 func (s *Server) sshModal(d *pageData, r *http.Request) {
 	q := r.URL.Query()
 	s.mu.Lock()
@@ -489,11 +613,36 @@ func (s *Server) sshModal(d *pageData, r *http.Request) {
 	case next != nil && r.Method == http.MethodGet:
 		s.sshOpen(d, next)
 	case q.Has("nova"):
-		s.sshOpen(d, &sshReopen{Modal: "nova"})
+		s.sshOpen(d, &sshReopen{Modal: "nova", Marks: q["marcar"]})
 	case q.Has("trazer"):
-		s.sshOpen(d, &sshReopen{Modal: "trazer"})
+		s.sshOpen(d, &sshReopen{Modal: "trazer", Marks: q["marcar"], File: q.Get("trazer")})
+	case q.Get("levar") != "":
+		c := &SSHCarry{Key: q.Get("levar")}
+		if q.Has("continuar") {
+			if old := s.draft(c.Key); old != nil {
+				c = old
+			}
+		}
+		for _, p := range q["marcar"] {
+			c.Items = append(c.Items, SSHCarryItem{Pick: p})
+		}
+		s.sshOpen(d, &sshReopen{Modal: "levar", Carry: c})
+	case q.Get("trocar") != "":
+		s.sshOpen(d, &sshReopen{Modal: "trocar", Form: SSHForm{ID: q.Get("trocar")}})
+	case q.Get("tirar") != "":
+		re := &sshReopen{Modal: "tirar", Old: q.Has("antigas")}
+		for _, id := range q["tirar"] {
+			if v := d.SSH.Server(id); v != nil && len(v.Enter) > 0 {
+				re.Srvs = append(re.Srvs, *v)
+			}
+		}
+		s.sshOpen(d, re)
+	case q.Get("apagar") != "":
+		s.sshOpen(d, &sshReopen{Modal: "arquivo", Local: d.SSH.local(q.Get("apagar"))})
+	case q.Get("nome-chave") != "":
+		s.sshOpen(d, &sshReopen{Modal: "renomear", Form: SSHForm{Key: q.Get("nome-chave")}})
 	case q.Get("servidor") != "":
-		re := &sshReopen{Modal: "servidor", Form: SSHForm{Key: q.Get("servidor"), Port: 22}}
+		re := &sshReopen{Modal: "servidor", Form: SSHForm{Key: q.Get("servidor"), Port: 22, Carry: q.Has("volta")}}
 		for _, g := range d.SSH.Suggest {
 			if g.Name == q.Get("sugestao") {
 				re.Form.Name, re.Form.Addr, re.Form.User, re.Form.Port, re.Form.Options = g.Name, g.Addr, g.User, g.Port, g.Options
@@ -507,17 +656,11 @@ func (s *Server) sshModal(d *pageData, r *http.Request) {
 		}
 		s.sshOpen(d, re)
 	case q.Get("editar") != "":
-		for _, k := range d.SSH.Keys {
-			for _, v := range k.Servers {
-				if v.ID == q.Get("editar") {
-					s.sshOpen(d, &sshReopen{Modal: "servidor", Form: SSHForm{ID: v.ID, Key: k.ID, Name: v.Name, Addr: v.Addr, User: v.User, Port: v.Port, Options: v.Options}})
-				}
-			}
+		if v := d.SSH.Server(q.Get("editar")); v != nil && !v.Bad {
+			s.sshOpen(d, &sshReopen{Modal: "servidor", Form: SSHForm{ID: v.ID, Key: v.Key, Name: v.Name, Addr: v.Addr, User: v.User, Port: v.Port, Options: v.Options}})
 		}
 	case q.Get("projetos") != "":
 		s.sshOpen(d, &sshReopen{Modal: "projetos", Form: SSHForm{Key: q.Get("projetos")}})
-	case q.Get("instalar") != "":
-		s.sshOpen(d, &sshReopen{Modal: "instalar", Form: SSHForm{ID: q.Get("instalar")}, NewKey: q.Get("chave")})
 	}
 }
 
@@ -537,15 +680,13 @@ func (v SSHView) keyFor(name, other string) string {
 // file first.
 func (re *sshReopen) SuggestFor(v SSHView) []SSHSuggestion {
 	have := map[string]bool{}
-	for _, k := range v.Keys {
-		for _, x := range k.Servers {
-			have[fmt.Sprintf("%s@%s:%d", x.User, x.Addr, x.Port)] = true
-		}
+	for _, x := range v.All() {
+		have[fmt.Sprintf("%s@%s:%d", x.User, x.Addr, x.Port)] = true
 	}
 	var first, rest []SSHSuggestion
 	for _, g := range v.Suggest {
 		switch {
-		case have[fmt.Sprintf("%s@%s:%d", g.User, g.Addr, g.Port)]:
+		case g.Git || g.InVault != "" || have[fmt.Sprintf("%s@%s:%d", g.User, g.Addr, g.Port)]:
 		case re.KeyIn != nil && re.KeyIn.File != "" && g.Key == re.KeyIn.File:
 			first = append(first, g)
 		default:
@@ -555,10 +696,64 @@ func (re *sshReopen) SuggestFor(v SSHView) []SSHSuggestion {
 	return append(first, rest...)
 }
 
-// sshRowView is a server inside the page, for its templates.
+// sshRowView is a server inside the page, for its templates. One changing
+// keys has a line under each: Uid tells their forms apart.
 type sshRowView struct {
 	D   pageData
 	Srv SSHServer
+	Uid string
 }
 
-func sshRow(d pageData, v SSHServer) sshRowView { return sshRowView{D: d, Srv: v} }
+func sshRow(d pageData, v SSHServer, key string) sshRowView {
+	return sshRowView{D: d, Srv: v, Uid: v.ID + "-" + key}
+}
+
+// Next is the key that is not there yet, or not tested.
+func (v SSHServer) Next() string {
+	if v.NewID != "" {
+		return v.NewID
+	}
+	return v.Key
+}
+
+// Others are the known keys that enter besides the server's.
+func (v SSHServer) Others() []SSHEnter {
+	return slices.DeleteFunc(slices.Clone(v.Enter), func(e SSHEnter) bool { return e.Own })
+}
+
+// ListedServers are the servers of the keys of the list, once each.
+func (d pageData) ListedServers() []SSHServer { return SSHView{Keys: d.Keys}.All() }
+
+// Usable are the keys that can go to a server, but the one it uses.
+func (v SSHView) Usable(but string) []SSHKey {
+	return slices.DeleteFunc(slices.Clone(v.Keys), func(k SSHKey) bool { return k.Bad || k.NoAccess || k.ID == but })
+}
+
+// Pending are the servers that do not use the key yet: where the person may
+// have put it by hand.
+func (v SSHView) Pending(key string) []SSHServer {
+	return slices.DeleteFunc(v.All(), func(x SSHServer) bool {
+		return x.Bad || x.Broken != "" || x.Key == key && x.State == SSHReady
+	})
+}
+
+// TakeOff is Tirar for several servers.
+func (d pageData) TakeOff(ids []string, old bool) string {
+	u := d.Base + d.path() + d.Qs
+	for _, id := range ids {
+		u = withQuery(u, "tirar", id)
+	}
+	if old {
+		u = withQuery(u, "antigas", "1")
+	}
+	return u
+}
+
+// RefIDs are the ids of refs, for TakeOff.
+func (k SSHKey) RefIDs() []string {
+	var out []string
+	for _, x := range k.EntersIn {
+		out = append(out, x.ID)
+	}
+	return out
+}

@@ -95,6 +95,8 @@ func NothingText(op string) string {
 	switch op {
 	case "delete", "ssh-delete", "safe-delete":
 		return "Nada foi excluído."
+	case "ssh-file-delete":
+		return "Nada foi apagado."
 	case "ssh", "ssh-test", "ssh-read":
 		return "Nenhuma conexão foi aberta."
 	case "ssh-install", "ssh-remove-old", "ssh-host":

@@ -75,6 +75,12 @@ func noticeOf(req *request.Request) notify.Notice {
 	}
 	if s := req.SSH; s != nil {
 		n.Project, n.File, n.Op = s.Server, "", "ssh · "+s.User
+		if s.Server == "" {
+			n.Project, n.Op = s.Key, "ssh"
+			if len(s.Targets) > 0 {
+				n.Project = strings.Join(s.TargetNames(), ", ")
+			}
+		}
 	}
 	return n
 }
