@@ -113,7 +113,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-40 | Criar uma chave SSH | Segredos → Chaves SSH, ou a página do projeto | não |
 | UC-41 | Trazer uma chave SSH que já uso | Segredos → Chaves SSH, ou a página do projeto | não |
 | UC-42 | Adicionar um servidor | Segredos → Chaves SSH, ou a página do projeto | não |
-| UC-43 | Instalar a chave no servidor e tirar a antiga | Segredos → Chaves SSH | sim, completa |
+| UC-43 | Levar uma chave a vários servidores e tirar as antigas | Segredos → Chaves SSH, ou a página do projeto | sim, completa: uma para instalar e testar, outra para tirar |
 | UC-44 | Conectar num servidor | `envguard ssh` | sim, completa |
 | UC-57 | Passar por outro servidor e abrir túneis | Segredos → Chaves SSH → servidor → Mais opções; `envguard ssh --tunel` | para ler a identificação e para conectar |
 | UC-46 | Herdar variáveis de outro projeto | Projeto → Mais ações → Herdar variáveis de… | não; o primeiro uso depois da mudança, sim, completa |
@@ -291,7 +291,7 @@ No menu, **Projetos** é a lista dos seus projetos, e **Segredos** é tudo o que
 |---|---|---|---|
 | **Variáveis** | os arquivos `.env` cifrados | **Novo**, **Enviar** | **Editar valores** |
 | **Arquivos seguros** ([seção 23](#23-arquivos-seguros)) | certificados e outros arquivos | **Enviar** | **Baixar** |
-| **Chaves SSH** ([seção 20](#20-chaves-ssh)) | as chaves e os servidores | **Trazer**, **Nova** | **Adicionar servidor** |
+| **Chaves SSH** ([seção 20](#20-chaves-ssh)) | as chaves e os servidores | **Trazer**, **Nova** | **Levar aos servidores** |
 
 O resto fica no **⋯** de cada linha. Pare o mouse em cima de um botão para ver o nome inteiro, como "Novo ambiente".
 
@@ -1183,23 +1183,57 @@ Pontos vistos ao refazer as telas. Nenhum expõe valores. B1 a B8 foram corrigid
 
 **Segredos → Chaves SSH** guarda no cofre as chaves que você usa para entrar em outros computadores. A chave privada nunca aparece na tela, e cada conexão pede a sua aprovação. Precisa do OpenSSH 8.9 ou mais novo.
 
-Cada chave diz em quais projetos ela está (UC-53). Em cada servidor, o comando fica ao lado, com **Copiar**; enquanto a conexão não foi testada, o botão é **Testar**. O resto fica no **⋯** da chave e no de cada servidor.
+Cada chave diz em quais projetos ela está (UC-53). Em cada servidor, o comando fica ao lado, com um botão, que é sempre o próximo passo:
+
+| Botão | Quando aparece |
+|---|---|
+| **Copiar** | A conexão já funcionou |
+| **Testar** | O servidor ainda não conectou com esta chave |
+| **Instalar** | A chave ainda não está no servidor |
+| **Continuar** | Uma troca de chave parou no meio. Até terminar, ele entra com a de antes |
+| **Escolher** | O servidor está sem chave |
+
+O resto fica no **⋯** da chave e no de cada servidor. **Renomear** a chave muda só o nome no EnvGuard.
 
 ![Chaves SSH](img/247-ssh.png)
 
-**UC-40 · Criar uma chave.** **Nova** (ou **Criar uma chave**, quando ainda não há nenhuma), dê um nome e confirme. Ela nasce cifrada no cofre e não vira arquivo.
+**UC-40 · Criar uma chave.** **Nova** (ou **Criar uma chave**, quando ainda não há nenhuma), dê um nome e confirme. Ela nasce cifrada no cofre e não vira arquivo. Em seguida, abre **Levar aos servidores** (UC-43); **Agora não** deixa para depois.
 
 ![Criar uma chave](img/181-ssh-criar.png)
 
-**UC-41 · Trazer uma chave que já uso.** Em **Trazer**, escolha uma da pasta `.ssh` e informe a senha dela, se tiver. O arquivo continua lá, com o selo **Ainda em arquivo**. Depois de um teste que conectou, aparece **Apagar o arquivo…**. Sem o arquivo, o git, o scp e o VS Code deixam de achar a chave. O EnvGuard recusa apagar a chave que o repositório do cofre usa.
+**UC-41 · Trazer uma chave que já uso.** Em **Trazer**, escolha uma da pasta `.ssh`, ou use **Outro arquivo…**, e informe a senha dela, se tiver. O arquivo continua lá, com o selo **Ainda em arquivo**. **Apagar o arquivo…** pede a sua aprovação e só apaga depois de conferir que a cópia do cofre abre e é igual. Sem o arquivo, o git, o scp e o VS Code deixam de achar a chave, também no GitHub. O EnvGuard recusa apagar a chave que o repositório do cofre usa.
 
-**UC-42 · Adicionar um servidor.** Em **Adicionar servidor**, preencha nome, endereço, porta e usuário, ou clique numa sugestão do seu `~/.ssh/config`. A tela seguinte mostra a identificação do servidor: se este computador ainda não o conhece, compare com a que o provedor informa.
+**UC-42 · Adicionar um servidor.** Em **Adicionar servidor**, no **⋯** da chave, preencha nome, endereço, porta e usuário, ou clique numa sugestão do seu `~/.ssh/config`. A tela seguinte mostra a identificação do servidor: se este computador ainda não o conhece, compare com a que o provedor informa. Se o servidor já está no cofre, o EnvGuard diz com que nome e segue com ele.
 
 ![Conferir o servidor](img/182-ssh-conferir.png)
 
-**UC-43 · Levar a chave nova ao servidor.** **Instalar no servidor**, no ⋯ do servidor, entra com a chave que você usa hoje e inclui a nova. Depois, **Testar a chave**. Com o teste certo, o ⋯ ganha **Tirar a chave antiga deste servidor**. Cada passo pede uma aprovação. Se você entra com senha, ou se o servidor é Windows, copie a chave pública e inclua lá à mão.
+**UC-43 · Levar a chave aos servidores.** **Levar aos servidores** é o botão principal da chave e abre sozinho depois de criar ou trazer uma. É igual em **Segredos** e na página do projeto, onde os servidores do projeto vêm primeiro.
 
-![Instalar no servidor](img/183-ssh-instalar.png)
+1. **Escolher.** Marque os servidores, até 20: os do EnvGuard e os do seu `~/.ssh/config`. A chave com que você entra hoje já vem escolhida; troque se não for ela.
+
+   ![Escolher os servidores](img/183-ssh-instalar.png)
+
+2. **Conferir.** Compare a identificação dos servidores que este computador ainda não conhece e marque **Conferi** em cada um. Se a chave de hoje é um arquivo com senha, informe-a aqui, uma vez. Se ela está em algum projeto e a nova não, a tela oferece anexar a nova também.
+
+   ![Conferir os servidores](img/305-ssh-levar-conferir.png)
+
+   Uma aprovação vale para todos e mostra cada servidor, com o endereço, a identificação e a chave de entrada.
+
+   ![Aprovar a instalação](img/308-ssh-aprovar-instalar.png)
+
+3. **Resultado.** O EnvGuard entra com a chave de hoje, inclui a nova e testa. O servidor só passa a usar a nova se o teste der certo. Se um falhar, os outros seguem, e **Tentar de novo** vale só para ele.
+
+   ![Resultado](img/306-ssh-levar-resultado.png)
+
+**Se você entra com senha, ou se o servidor é Windows,** use **Entro com senha, ou é Windows…**: a tela mostra a chave pública e onde colar. Depois, **Já incluí: testar**.
+
+**Trocar a chave de um servidor** fica no **⋯** dele e segue os mesmos passos. Se a troca parar no meio, o **⋯** tem **Já incluí a chave no servidor** e **Cancelar a troca**.
+
+**Tirar chaves.** Instalar não remove nenhuma chave. **Tirar as antigas…**, no resultado, ou **Tirar uma chave deste servidor**, no **⋯** dele, pede outra aprovação e apaga só a linha da chave marcada. O `scp`, o `git`, o VS Code e os outros computadores que usam essa chave deixam de entrar. O EnvGuard recusa tirar uma chave se nenhuma outra do cofre já entrou naquele servidor.
+
+![Tirar chaves dos servidores](img/307-ssh-tirar.png)
+
+**Excluir a chave** não apaga os servidores: eles ficam em **Servidores sem chave**, até você escolher outra.
 
 **UC-44 · Conectar.** No terminal:
 
@@ -1208,11 +1242,11 @@ envguard ssh servidor-prod
 envguard ssh servidor-prod docker ps
 ```
 
-A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é aberta, e quem pediu pode rodar qualquer coisa até ela fechar. `envguard ssh` sozinho busca as novidades do cofre e lista os servidores, também os cadastrados em outro computador ou no Windows.
+A aprovação mostra o servidor, a chave e o comando. Sem comando, a sessão é aberta, e quem pediu pode rodar qualquer coisa até ela fechar. `envguard ssh` sozinho busca as novidades do cofre e lista os servidores, também os cadastrados em outro computador ou no Windows. Na pasta de um projeto, os dele vêm primeiro.
 
 ![Aprovar uma conexão](img/184-ssh-aprovar.png)
 
-**UC-57 · Passar por outro servidor e abrir túneis.** Em **Adicionar servidor**, ou em **Editar**, no ⋯ do servidor, abra **Mais opções**:
+**UC-57 · Passar por outro servidor e abrir túneis.** Em **Adicionar servidor**, no ⋯ da chave, ou em **Editar**, no ⋯ do servidor, abra **Mais opções**:
 
 | Na tela | No `ssh` | Para quê |
 |---|---|---|
@@ -1243,7 +1277,8 @@ O primeiro abre o terminal e as portas. O segundo abre só as portas, até Ctrl+
 - As portas só funcionam neste computador, mas qualquer programa dele pode usá-las enquanto a conexão estiver aberta.
 - Porta já em uso: a sessão abre sem ela e avisa; com `--tunel`, o comando para antes da aprovação.
 - Um servidor usado como caminho não pode ser removido. A mensagem diz quem depende dele.
-- Depois de usar **Mais opções**, atualize o EnvGuard nos seus outros computadores: a versão anterior deixa de abrir as chaves SSH.
+- Depois de usar **Mais opções** ou **Levar aos servidores**, atualize o EnvGuard nos seus outros computadores: a versão anterior deixa de abrir as chaves SSH.
+- As telas desta parte (UC-57) ainda mostram os botões da versão anterior.
 
 **Se a identificação do servidor mudar**, a conexão para antes da aprovação. Atrás de outro servidor, para ao conectar, sem entrar nele. Use **Conferir a identificação**, no ⋯ do servidor, e aceite só se você sabe por que mudou, por exemplo, porque o servidor foi reinstalado.
 
