@@ -49,6 +49,28 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
+## v0.7.0-rc.9 — 30/12/2026
+
+### O que mudou
+
+#### Novidades
+* **Levar uma chave SSH a vários servidores.** Crie a chave, marque os servidores que você já usa, no EnvGuard ou no seu `~/.ssh/config`, e aprove uma vez: o EnvGuard instala e testa em cada um. É igual em **Segredos** e na página do projeto (doc 06 §69).
+* **Cada servidor mostra o próximo passo:** Instalar, Continuar, Testar, Copiar ou Escolher. Uma troca de chave que parou no meio pode ser continuada ou cancelada.
+* **Tirar chaves dos servidores**, de vários de uma vez, com outra aprovação. O EnvGuard recusa se nenhuma outra chave do cofre já entrou ali, para você não ficar de fora.
+* **Renomear uma chave** e trazer uma de **Outro arquivo…**, fora da pasta `.ssh`.
+* `envguard ssh`, na pasta de um projeto, lista primeiro os servidores dele.
+
+#### Correções
+* Excluir uma chave no meio de uma troca apagava o servidor. Agora os servidores continuam na lista, até você escolher outra chave.
+* Com a chave nova instalada e ainda não testada, `envguard ssh` entrava com a antiga sem dizer. Agora ele avisa.
+* Depois de duas trocas seguidas, o EnvGuard esquecia a primeira chave, que continuava entrando no servidor.
+* Servidores que estão em arquivos incluídos (`Include`) no `~/.ssh/config` não apareciam.
+
+#### Atenção ao atualizar
+* Depois que você usar **Levar aos servidores**, os computadores com versão anterior não abrem mais as chaves SSH do cofre até atualizar. Atualize todos antes.
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.9
+
 ## v0.7.0-rc.8 — 29/12/2026
 
 ### O que mudou
