@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -230,7 +229,7 @@ func TestT245SSHConnects(t *testing.T) {
 		t.Fatalf("pedido: %+v", s)
 	}
 	// A connection that worked counts as the test.
-	if v := r.app.sshView(); len(v.Keys) != 1 || len(v.Keys[0].Servers) != 1 || !v.Keys[0].Servers[0].Tested {
+	if v := r.app.sshView(); len(v.Keys) != 1 || len(v.Keys[0].Servers) != 1 || v.Keys[0].Servers[0].State != homepage.SSHReady {
 		t.Fatalf("depois de conectar, o servidor ainda aparece sem teste: %+v", v.Keys)
 	}
 	mustRun(t, r.app, 7, "ssh", "prod") // open session; the server ends with 7
@@ -360,114 +359,86 @@ func TestT245SSHChangedDuringApproval(t *testing.T) {
 	}
 }
 
-// T252: the file of a key goes only after a connection that worked, and never
-// when the vault's git may need it.
-func TestT252SSHDeleteFile(t *testing.T) {
+// T252, T451 (doc 06 §69.5): the file of a key goes only with an approval and
+// after the copy of the vault opens and is the same, and never when the
+// vault's git may need it. A key that is not in the vault is kept first.
+func TestT451SSHDeleteFile(t *testing.T) {
 	r := newSSHRig(t)
-	pub := r.fileKey("id_antiga")
-	r.srv.Authorize(t, pub+"\n")
+	r.fileKey("id_antiga")
 	if _, _, err := r.app.sshBring("id_antiga", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	key := r.store().KeyIDs()[0]
-	id := r.server("prod", key)
 	path := filepath.Join(r.home, ".ssh", "id_antiga")
-	if _, err := r.app.sshDeleteFile(key); err == nil || !fileExists(path) {
-		t.Fatal("apagou antes do teste da conexão")
-	}
-	if r.app.sshTest(id) != 0 {
-		t.Fatal(r.out.String())
-	}
 	dev := mustDevice(t, r.app)
 	dev.Config.VaultRemote = "git@git.example.com:ana/cofre.git"
 	if err := keystore.Update(r.app.DevicePath, dev); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(r.home, ".ssh", "config"), []byte("Host git.example.com\n  IdentityFile ~/.ssh/id_antiga\n"), 0o600); err != nil {
+	config := filepath.Join(r.home, ".ssh", "config")
+	if err := os.WriteFile(config, []byte("Host git.example.com\n  IdentityFile ~/.ssh/id_antiga\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.app.sshDeleteFile(key); err == nil || !fileExists(path) {
-		t.Fatalf("apagou a chave que o cofre usa: %v", err)
+	if r.app.sshDeleteFile("id_antiga", "", "") == 0 || !fileExists(path) || len(r.reqs) != 0 {
+		t.Fatal("apagou a chave que o cofre usa, ou pediu aprovação para isso")
 	}
 	dev.Config.VaultRemote = ""
 	if err := keystore.Update(r.app.DevicePath, dev); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.app.sshDeleteFile(key); err != nil || fileExists(path) {
-		t.Fatalf("não apagou: %v", err)
+	r.deny = true
+	if r.app.sshDeleteFile("id_antiga", "", "") == 0 || !fileExists(path) {
+		t.Fatal("apagou sem aprovação")
+	}
+	r.deny = false
+	// The copy of the vault is another key, or the file changed meanwhile.
+	enc := filepath.Join(r.app.vaultDir(), filepath.FromSlash(sshkeys.EncFile(key)))
+	good, _ := os.ReadFile(enc)
+	raw, _ := os.ReadFile(path)
+	r.during = func() {
+		p, _ := sshkeys.Generate()
+		data, err := p.Seal([]string{mustDevice(t, r.app).Recipient()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(enc, data, 0o644)
+	}
+	if r.app.sshDeleteFile("id_antiga", "", "") == 0 || !fileExists(path) {
+		t.Fatal("apagou com a cópia do cofre trocada")
+	}
+	_ = os.WriteFile(enc, good, 0o644)
+	r.during = func() { _ = os.WriteFile(path, append(raw, '\n'), 0o600) }
+	if r.app.sshDeleteFile("id_antiga", "", "") == 0 || !fileExists(path) {
+		t.Fatal("apagou um arquivo que mudou depois da aprovação")
+	}
+	_ = os.WriteFile(path, raw, 0o600)
+	r.during = nil
+	if r.app.sshDeleteFile("../id_antiga", "", "") == 0 || r.app.sshDeleteFile("config", "", "") == 0 || !fileExists(config) {
+		t.Fatal("apagou o que não é uma chave da lista")
+	}
+	if r.app.sshDeleteFile("id_antiga", "", "") != 0 || fileExists(path) {
+		t.Fatalf("não apagou: %s", r.out)
 	}
 	if !fileExists(path + ".pub") {
 		t.Fatal("apagou também a chave pública")
 	}
-}
-
-// T254, T255: install the new key entering with the old one, test it, then
-// take the old one off; each step with its approval, and never before.
-func TestT255SSHInstallAndSwap(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("o servidor de teste usa sh")
+	if q := r.reqs[len(r.reqs)-1]; q.Op != "ssh-file-delete" || q.SSH.KeyFile != "id_antiga" || q.SSH.Keep {
+		t.Fatalf("pedido: %+v", q.SSH)
 	}
-	r := newSSHRig(t)
-	old := r.fileKey("id_antiga")
-	const keep = "# linha de outra pessoa\n"
-	r.srv.Authorize(t, keep+old+"\n")
-	key := r.create("Nova")
-	id := r.server("prod", key)
-	if r.app.sshTest(id) == 0 {
-		t.Fatal("conectou sem a chave instalada")
+	pub := r.fileKey("id_outra")
+	if r.app.sshDeleteFile("id_outra", "", "Outra") != 0 || fileExists(filepath.Join(r.home, ".ssh", "id_outra")) {
+		t.Fatalf("guardar e apagar: %s", r.out)
 	}
-	if r.app.sshRemoveOld(id) == 0 {
-		t.Fatal("tirou a antiga antes do teste")
-	}
-	if r.app.sshInstall(id, key, "arquivo:id_antiga", "") != 0 {
-		t.Fatal(r.out.String())
-	}
-	if s := r.reqs[len(r.reqs)-1].SSH; s.Key != "Nova" || s.OldKey != "id_antiga" || s.OldKeyFP != sshkeys.Fingerprint(old) {
-		t.Fatalf("pedido da instalação: %+v", s)
-	}
-	pub := r.store().Keys[key].Public
-	b, _ := os.ReadFile(r.srv.KeysFile())
-	if !strings.Contains(string(b), pub) || !strings.Contains(string(b), old) || !strings.HasPrefix(string(b), keep) {
-		t.Fatalf("authorized_keys: %s", b)
-	}
-	if r.app.sshRemoveOld(id) == 0 {
-		t.Fatal("tirou a antiga antes de testar a nova")
-	}
-	if r.app.sshTest(id) != 0 || r.app.sshRemoveOld(id) != 0 {
-		t.Fatal(r.out.String())
-	}
-	b, _ = os.ReadFile(r.srv.KeysFile())
-	if !strings.Contains(string(b), pub) || strings.Contains(string(b), old) || !strings.HasPrefix(string(b), keep) {
-		t.Fatalf("depois de tirar a antiga: %s", b)
-	}
-
-	// Another key on the same server: it becomes the server's only after its
-	// test.
-	third := r.create("Terceira")
-	if r.app.sshInstall(id, third, "cofre:"+key, "") != 0 {
-		t.Fatal(r.out.String())
-	}
-	if r.store().Servers[id].Key != key {
-		t.Fatal("trocou a chave antes do teste")
-	}
-	if v := r.app.sshView(); findServer(v, id).NewID != third {
-		t.Fatal("a página não oferece testar a chave nova")
-	}
-	if r.app.sshTest(id) != 0 || r.store().Servers[id].Key != third {
-		t.Fatalf("o teste não trocou a chave: %s", r.out.String())
-	}
-	if v := r.app.sshView(); findServer(v, id).OldName != "Nova" {
-		t.Fatal("a página não oferece tirar a antiga")
+	st := r.store()
+	id := st.KeyOf(pub)
+	if id == "" || st.Keys[id].Name != "Outra" || !r.reqs[len(r.reqs)-1].SSH.Keep {
+		t.Fatal("a chave não foi para o cofre antes")
 	}
 }
 
 func findServer(v homepage.SSHView, id string) homepage.SSHServer {
-	for _, k := range v.Keys {
-		for _, s := range k.Servers {
-			if s.ID == id {
-				return s
-			}
-		}
+	if s := v.Server(id); s != nil {
+		return *s
 	}
 	return homepage.SSHServer{}
 }
@@ -493,8 +464,30 @@ func TestT253SSHDeleteAndLists(t *testing.T) {
 	if s := r.reqs[len(r.reqs)-1].SSH; strings.Join(s.Servers, ",") != "prod" {
 		t.Fatalf("pedido sem os servidores: %+v", s)
 	}
-	if st := r.store(); len(st.Keys) != 0 || len(st.Servers) != 0 || fileExists(enc) {
+	if st := r.store(); len(st.Keys) != 0 || fileExists(enc) {
 		t.Fatal("sobrou algo da chave")
+	}
+	// The server stays, without a key, and takes another (T448).
+	id, _ := r.store().FindServer("prod")
+	if v := findServer(r.app.sshView(), id); v.State != homepage.SSHNoKey || len(r.app.sshView().Lost) != 1 {
+		t.Fatalf("o servidor sem a chave: %+v", v)
+	}
+	r.out.Reset()
+	n := len(r.reqs)
+	mustRun(t, r.app, 1, "ssh", "prod", "--", "echo", "oi")
+	if len(r.reqs) != n || !strings.Contains(r.out.String(), "está sem chave") {
+		t.Fatalf("sem chave: %s", r.out)
+	}
+	other := r.create("Outra")
+	c, err := r.app.sshCheckServer(homepage.SSHForm{ID: id, Key: other, Name: "prod", Addr: "127.0.0.1", User: r.srv.User, Port: r.srv.Port})
+	if err != nil || !c.Same {
+		t.Fatalf("escolher a chave: %+v %v", c, err)
+	}
+	if _, err := r.app.sshSaveServer(c.SSHForm); err != nil {
+		t.Fatal(err)
+	}
+	if v := findServer(r.app.sshView(), id); v.State != homepage.SSHUntested || v.Key != other {
+		t.Fatalf("depois de escolher: %+v", v)
 	}
 	b, _ := os.ReadFile(filepath.Join(r.app.vaultDir(), sshkeys.File))
 	if !json.Valid(b) {

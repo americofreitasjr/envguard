@@ -54,6 +54,14 @@ func (l *homeLend) step(n int) {
 	l.win.Step(n)
 }
 
+// mark tells the home how a step ended, when others follow it. Nil-safe.
+func (l *homeLend) mark(n int, state, text string) {
+	if l == nil {
+		return
+	}
+	l.win.Mark(n, state, text)
+}
+
 // noteDenied records a denied approval, for the home's result. Nil-safe.
 func (l *homeLend) noteDenied(reason string) {
 	if l == nil {

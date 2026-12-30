@@ -16,6 +16,7 @@ import (
 
 	"github.com/americofreitasjr/envguard/internal/audit"
 	"github.com/americofreitasjr/envguard/internal/envfile"
+	"github.com/americofreitasjr/envguard/internal/homepage"
 	"github.com/americofreitasjr/envguard/internal/instance"
 	"github.com/americofreitasjr/envguard/internal/keystore"
 	"github.com/americofreitasjr/envguard/internal/registry"
@@ -75,7 +76,43 @@ func (a *App) sshStore() (*sshkeys.Store, registry.Signer, error) {
 		return nil, me, a.signerError()
 	}
 	st, err := sshkeys.Load(a.vaultDir())
+	if err == nil {
+		a.sshMigrate(st, me)
+	}
 	return st, me, err
+}
+
+// sshMigrate brings to the servers what only the audit of this computer knew
+// before version 3 of ssh.json: the change in progress and the old keys that
+// still enter (doc 06 §69.8). It is written with the next change. A server
+// this computer did not sign stays as it is.
+func (a *App) sshMigrate(st *sshkeys.Store, me registry.Signer) {
+	if st.Version >= 3 || len(st.Servers) == 0 {
+		return
+	}
+	old := a.sshHistory().old
+	for id, o := range old {
+		v := st.Servers[id]
+		if v == nil {
+			continue
+		}
+		if t, _ := st.ServerTrust(id, me); t != sshkeys.Own {
+			continue
+		}
+		before := *v
+		for _, e := range o.still {
+			v.AddStill(e.Name, e.Public)
+		}
+		if o.next != v.Key && st.Keys[o.next] != nil {
+			v.Next = o.next
+		}
+		if k := st.Keys[v.Key]; k != nil {
+			v.DropStill(k.Public)
+		}
+		if !v.Same(&before) {
+			st.SignServer(id, me)
+		}
+	}
 }
 
 // sshUpdate changes ssh.json and commits it with files (relative to the
@@ -116,6 +153,9 @@ type sshServer struct {
 	Host   ssh.PublicKey
 	From   string       // recorded by another computer, not yet approved here
 	Via    []*sshServer // the servers in the way, the first one first (§63)
+	// Entry is the key that enters it now, when it is not Key of the vault
+	// (doc 06 §69.2).
+	Entry *sshEntry
 }
 
 func (v *sshServer) target() sshkeys.Target {
@@ -139,7 +179,30 @@ func sshHops(via []*sshServer) []request.SSHHop {
 // sshResolve reads a server by id, with the ones in its way, and refuses one
 // nobody signed (R45).
 func (a *App) sshResolve(st *sshkeys.Store, me registry.Signer, id string) (*sshServer, error) {
-	v, err := a.sshResolveOne(st, me, id)
+	v := st.Servers[id]
+	if v == nil {
+		return nil, errServerGone
+	}
+	if st.Keys[v.Key] == nil {
+		return nil, noKeyErr(st, v)
+	}
+	return a.sshResolveAs(st, me, id, v.Key)
+}
+
+var errServerGone = errors.New("este servidor não está mais na lista")
+
+// noKeyErr is a server that has no key yet, or whose key left the vault.
+func noKeyErr(st *sshkeys.Store, v *sshkeys.Server) error {
+	if k := st.Keys[v.Next]; k != nil {
+		return fmt.Errorf("a chave %s ainda não entra em %s; use Instalar em %s", k.Name, v.Name, sshWhere)
+	}
+	return fmt.Errorf("%s está sem chave; escolha uma em %s", v.Name, sshWhere)
+}
+
+// sshResolveAs is sshResolve entering with the key keyID; "" for what does
+// not enter the server.
+func (a *App) sshResolveAs(st *sshkeys.Store, me registry.Signer, id, keyID string) (*sshServer, error) {
+	v, err := a.sshResolveKey(st, me, id, keyID)
 	if err != nil {
 		return nil, err
 	}
@@ -163,14 +226,28 @@ func (a *App) sshResolve(st *sshkeys.Store, me registry.Signer, id string) (*ssh
 func (a *App) sshResolveOne(st *sshkeys.Store, me registry.Signer, id string) (*sshServer, error) {
 	v := st.Servers[id]
 	if v == nil {
-		return nil, errors.New("este servidor não está mais na lista")
+		return nil, errServerGone
 	}
-	k := st.Keys[v.Key]
-	if k == nil {
-		return nil, fmt.Errorf("a chave de %s não está no cofre; escolha outra em %s", v.Name, sshWhere)
+	if st.Keys[v.Key] == nil {
+		return nil, noKeyErr(st, v)
+	}
+	return a.sshResolveKey(st, me, id, v.Key)
+}
+
+func (a *App) sshResolveKey(st *sshkeys.Store, me registry.Signer, id, keyID string) (*sshServer, error) {
+	v := st.Servers[id]
+	if v == nil {
+		return nil, errServerGone
 	}
 	vt, by := st.ServerTrust(id, me)
-	kt, kby := st.KeyTrust(v.Key, me)
+	kt, kby := sshkeys.Own, ""
+	k := &sshkeys.Key{}
+	if keyID != "" {
+		if k = st.Keys[keyID]; k == nil {
+			return nil, errors.New("esta chave não está mais no cofre")
+		}
+		kt, kby = st.KeyTrust(keyID, me)
+	}
 	if vt == sshkeys.Untrusted || kt == sshkeys.Untrusted {
 		return nil, fmt.Errorf("os dados de %s foram alterados fora do EnvGuard; nada foi conectado. Exclua e cadastre de novo em %s", v.Name, sshWhere)
 	}
@@ -181,7 +258,7 @@ func (a *App) sshResolveOne(st *sshkeys.Store, me registry.Signer, id string) (*
 	if err != nil {
 		return nil, fmt.Errorf("a identificação salva de %s é inválida; confira em %s", v.Name, sshWhere)
 	}
-	if _, err := sshkeys.ParsePublic(k.Public); err != nil {
+	if _, err := sshkeys.ParsePublic(k.Public); err != nil && keyID != "" {
 		return nil, fmt.Errorf("a chave %s é inválida", k.Name)
 	}
 	out := &sshServer{ID: id, Server: *v, Key: *k, Host: host}
@@ -246,11 +323,16 @@ func (a *App) sshFiles(dev *keystore.Device, v *sshServer, file string) ([]strin
 		files = append(files, file)
 	}
 	for _, h := range v.Via {
-		f, err := a.sshEnc(dev, h.Server.Key, h.Key.Name)
-		if err != nil {
-			return nil, err
+		f := ""
+		if h.Entry != nil {
+			f = h.Entry.file
+		} else {
+			var err error
+			if f, err = a.sshEnc(dev, h.Server.Key, h.Key.Name); err != nil {
+				return nil, err
+			}
 		}
-		if !slices.Contains(files, f) {
+		if f != "" && !slices.Contains(files, f) {
 			files = append(files, f)
 		}
 	}
@@ -272,10 +354,15 @@ func (a *App) sshOpenOf(dev *keystore.Device, req *request.Request, file, public
 func (a *App) sshPath(ctx context.Context, dev *keystore.Device, req *request.Request, via []*sshServer) (*sshkeys.Path, error) {
 	var hops []sshkeys.Hop
 	for _, h := range via {
-		file, err := a.sshEnc(dev, h.Server.Key, h.Key.Name)
 		var key *sshkeys.Private
-		if err == nil {
-			key, err = a.sshOpenOf(dev, req, file, h.Key.Public)
+		var err error
+		if h.Entry != nil {
+			key, err = a.sshOpenEntry(dev, req, h.Entry)
+		} else {
+			var file string
+			if file, err = a.sshEnc(dev, h.Server.Key, h.Key.Name); err == nil {
+				key, err = a.sshOpenOf(dev, req, file, h.Key.Public)
+			}
 		}
 		if err != nil {
 			for _, x := range hops {
@@ -412,6 +499,16 @@ func sshSummary(f map[string]any) string {
 		return "chave " + name("old_key") + " tirada de " + srv
 	case "ssh_host":
 		return "nova identificação aceita: " + srv
+	case "ssh_not_installed":
+		return "chave " + key + " não instalada em " + srv
+	case "ssh_change":
+		return "troca começada em " + srv + ": " + key
+	case "ssh_change_cancelled":
+		return "troca cancelada em " + srv + ": " + key
+	case "ssh_key_chosen":
+		return "chave de " + srv + ": " + key
+	case "ssh_renamed":
+		return "chave renomeada: " + key
 	}
 	return ""
 }
@@ -513,6 +610,15 @@ func (a *App) cmdSSH(args []string) int {
 	var v *sshServer
 	if err == nil {
 		v, err = a.sshResolve(st, me, id)
+	}
+	if err == nil {
+		// Before the approval: what is missing, and which key goes when a
+		// change stopped in the middle (doc 06 §69.6).
+		if a.sshState(st, me, a.sshHistory(), id) == homepage.SSHInstall {
+			err = fmt.Errorf("%s não aceitou a chave %s no último teste; em %s, use Instalar ou, se já a incluiu à mão, Já incluí a chave no servidor", v.Server.Name, v.Key.Name, sshWhere)
+		} else if k := st.Keys[v.Server.Next]; k != nil {
+			fmt.Fprintf(stderr, "EnvGuard: entrando com %s; a troca para %s não terminou.\n", registry.CleanName(v.Key.Name), registry.CleanName(k.Name))
+		}
 	}
 	file := ""
 	if err == nil {
@@ -632,7 +738,7 @@ func (a *App) cmdSSH(args []string) int {
 	fields := map[string]any{"code": code, "server": v.Server.Name}
 	reached := code != 255 || tunnelsUp.Load()
 	if !reached {
-		fmt.Fprintf(stderr, "EnvGuard: se o servidor recusou a chave, instale-a em %s → Instalar no servidor.\n", sshWhere)
+		fmt.Fprintf(stderr, "EnvGuard: se o servidor recusou a chave, instale-a em %s → Levar aos servidores.\n", sshWhere)
 	}
 	_ = log.Append("exited", req.ID, fields)
 	if reached {
@@ -658,8 +764,36 @@ func (a *App) sshList(st *sshkeys.Store, me registry.Signer) int {
 	for _, id := range ids {
 		width = max(width, len(st.Servers[id].Name))
 	}
-	fmt.Fprintf(out, "Servidores (%s ssh <servidor>):\n", instance.Command())
-	for _, id := range ids {
+	// The ones of the project of this folder first (doc 06 §69.6).
+	lk := a.regFind(a.cwd())
+	mine := 0
+	if lk.Project != nil {
+		in := func(id string) bool {
+			return st.Servers[id].Key != "" && slices.Contains(lk.Project.Keys, st.Servers[id].Key)
+		}
+		slices.SortStableFunc(ids, func(x, y string) int {
+			switch {
+			case in(x) == in(y):
+				return 0
+			case in(x):
+				return -1
+			}
+			return 1
+		})
+		for mine < len(ids) && in(ids[mine]) {
+			mine++
+		}
+	}
+	hist := a.sshHistory()
+	if mine > 0 {
+		fmt.Fprintf(out, "Servidores de %s (%s ssh <servidor>):\n", registry.CleanName(lk.Project.Name), instance.Command())
+	} else {
+		fmt.Fprintf(out, "Servidores (%s ssh <servidor>):\n", instance.Command())
+	}
+	for i, id := range ids {
+		if i == mine && mine > 0 {
+			fmt.Fprintln(out, "Outros:")
+		}
 		v := st.Servers[id]
 		note := ""
 		switch t, _ := st.ServerTrust(id, me); t {
@@ -667,6 +801,14 @@ func (a *App) sshList(st *sshkeys.Store, me registry.Signer) int {
 			note = "  (alterado fora do EnvGuard: não conecta)"
 		case sshkeys.Foreign:
 			note = "  (cadastrado em outro computador)"
+		}
+		switch a.sshState(st, me, hist, id) {
+		case homepage.SSHNoKey:
+			note += "  (sem chave)"
+		case homepage.SSHInstall:
+			note += "  (falta instalar a chave)"
+		case homepage.SSHStopped:
+			note += "  (troca de chave não terminada)"
 		}
 		port := ""
 		if v.Port != 22 {
@@ -745,25 +887,41 @@ func (a *App) sshAddKey(p *sshkeys.Private, name string, brought bool) (string, 
 // sshHistory is what the audit of this computer says of the servers: no new
 // state is kept for it.
 type sshHistory struct {
-	tested  map[string]bool        // public keys that already entered some server
-	pending map[string]*sshPending // by server id
-	okAt    map[string]string      // server id → public key of the last good test
+	// last is how the last test of a key (its public line) ended, by server.
+	last map[string]map[string]sshTried
+	// old is the change in progress and the keys left behind, as the audit
+	// told before version 3 of ssh.json.
+	old map[string]*sshOld
 }
 
-// sshPending is a key change in progress on a server (§41.2.1).
-type sshPending struct {
-	NewID     string
-	OldName   string
-	OldPublic string
-	Tested    bool // the new key already entered
+type sshTried int
+
+const (
+	sshNever   sshTried = iota
+	sshOK               // it entered
+	sshRefused          // the server did not accept the key
+)
+
+type sshOld struct {
+	next  string // key id
+	still []sshkeys.Enter
 }
+
+func (o *sshOld) add(name, public string) {
+	v := sshkeys.Server{Still: o.still}
+	v.AddStill(name, public)
+	o.still = v.Still
+}
+
+func (h sshHistory) tried(server, public string) sshTried { return h.last[server][public] }
 
 func (a *App) sshHistory() sshHistory {
-	h := sshHistory{tested: map[string]bool{}, pending: map[string]*sshPending{}, okAt: map[string]string{}}
+	h := sshHistory{last: map[string]map[string]sshTried{}, old: map[string]*sshOld{}}
 	events, err := audit.ReadAll(a.auditPath())
 	if err != nil {
 		return h
 	}
+	keys := map[string]sshkeys.Enter{} // also the ones already deleted
 	for _, ev := range events {
 		if ev.Type != "ssh" {
 			continue
@@ -771,76 +929,78 @@ func (a *App) sshHistory() sshHistory {
 		str := func(k string) string { s, _ := ev.Fields[k].(string); return s }
 		id := str("server_id")
 		switch str("action") {
+		case "ssh_created", "ssh_brought":
+			keys[str("key_id")] = sshkeys.Enter{Name: str("ssh_key"), Public: str("public")}
 		case "ssh_tested":
-			if ev.Fields["ok"] == true {
-				h.tested[str("public")] = true
-				h.okAt[id] = str("public")
-				if p := h.pending[id]; p != nil && p.NewID == str("key_id") {
-					p.Tested = true
+			if h.last[id] == nil {
+				h.last[id] = map[string]sshTried{}
+			}
+			switch {
+			case ev.Fields["ok"] == true:
+				h.last[id][str("public")] = sshOK
+				if o := h.old[id]; o != nil && o.next == str("key_id") {
+					o.next = ""
 				}
+			case ev.Fields["refused"] == true:
+				h.last[id][str("public")] = sshRefused
 			}
 		case "ssh_installed":
-			h.pending[id] = &sshPending{NewID: str("key_id"), OldName: str("old_key"), OldPublic: str("old_public")}
-		case "ssh_old_removed", "ssh_server_removed":
-			delete(h.pending, id)
+			o := h.old[id]
+			if o == nil {
+				o = &sshOld{}
+				h.old[id] = o
+			}
+			o.next = str("key_id")
+			o.add(str("old_key"), str("old_public"))
+			if k, ok := keys[o.next]; ok {
+				o.add(k.Name, k.Public)
+				// It is there now, whatever a test before said.
+				if h.last[id][k.Public] == sshRefused {
+					delete(h.last[id], k.Public)
+				}
+			}
+		case "ssh_old_removed":
+			if o := h.old[id]; o != nil {
+				for i := len(o.still) - 1; i >= 0; i-- {
+					if e := o.still[i]; e.Public == str("old_public") || str("old_public") == "" && e.Name == str("old_key") {
+						o.still = slices.Delete(slices.Clone(o.still), i, i+1)
+						break
+					}
+				}
+			}
+			delete(h.last[id], str("old_public"))
+		case "ssh_server_removed":
+			delete(h.old, id)
+			delete(h.last, id)
 		}
 	}
 	return h
 }
 
-// localCopies maps a public key to the private key file in ~/.ssh.
-func localCopies() (map[string]sshkeys.LocalKey, []sshkeys.LocalKey) {
-	list := sshkeys.LocalKeys(sshkeys.UserDir())
-	m := map[string]sshkeys.LocalKey{}
-	for _, k := range list {
-		if k.Public != "" {
-			if _, dup := m[k.Public]; !dup {
-				m[k.Public] = k
-			}
-		}
+// sshState is the state of a server (doc 06 §69.3): the first that counts.
+func (a *App) sshState(st *sshkeys.Store, me registry.Signer, h sshHistory, id string) string {
+	v := st.Servers[id]
+	if t, _ := st.ServerTrust(id, me); v == nil || t == sshkeys.Untrusted {
+		return homepage.SSHBad
 	}
-	return m, list
-}
-
-// sshDeleteFile deletes the key's file in ~/.ssh, when the person asks: only
-// after a connection that worked, and never the key the vault's git uses
-// (T252).
-func (a *App) sshDeleteFile(keyID string) (string, error) {
-	dev, err := a.homeDevice()
-	if err != nil {
-		return "", err
+	k, next := st.Keys[v.Key], st.Keys[v.Next]
+	switch {
+	case k == nil && next == nil:
+		return homepage.SSHNoKey
+	case k == nil && v.Enters(next.Public):
+		return homepage.SSHUntested // installed, its test is missing
+	case k == nil:
+		return homepage.SSHInstall
+	case next != nil:
+		return homepage.SSHStopped
 	}
-	st, me, err := a.sshStore()
-	if err != nil {
-		return "", err
+	switch h.tried(id, k.Public) {
+	case sshOK:
+		return homepage.SSHReady
+	case sshRefused:
+		return homepage.SSHInstall
 	}
-	k := st.Keys[keyID]
-	if t, _ := st.KeyTrust(keyID, me); k == nil || t == sshkeys.Untrusted {
-		return "", errors.New("esta chave não está mais no cofre")
-	}
-	if _, err := a.sshEnc(dev, keyID, k.Name); err != nil {
-		return "", err
-	}
-	copies, _ := localCopies()
-	local, ok := copies[k.Public]
-	if !ok {
-		return "", errors.New("não há um arquivo desta chave na pasta .ssh")
-	}
-	if !a.sshHistory().tested[k.Public] {
-		return "", errors.New("teste a conexão com um servidor antes de apagar o arquivo")
-	}
-	if why, err := a.sshGitUses(dev, local.Path); err != nil {
-		return "", errors.New("não deu para confirmar se o cofre usa este arquivo; tente de novo em instantes")
-	} else if why != "" {
-		return "", errors.New(why)
-	}
-	if err := a.sshAudit("", "ssh_file_deleted", map[string]any{"ssh_key": k.Name, "key_id": keyID, "filename": local.Name}); err != nil {
-		return "", fmt.Errorf("%v; nada foi apagado", err)
-	}
-	if err := os.Remove(local.Path); err != nil {
-		return "", fmt.Errorf("não foi possível apagar %s: %v", local.Name, err)
-	}
-	return "Arquivo " + local.Name + " apagado. A chave " + k.Name + " continua no cofre. Cópias e backups antigos do arquivo não foram alterados.", nil
+	return homepage.SSHUntested
 }
 
 // sshGitUses says why a key file cannot go: the vault's git may need it

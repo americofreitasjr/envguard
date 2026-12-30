@@ -134,8 +134,17 @@ type SSH struct {
 	// From is the computer that recorded the server, when it was another one
 	// and this is its first use here (R45).
 	From string `json:"from,omitempty"`
-	// Servers stop connecting when the key is deleted.
+	// Servers stay without a key when this one is deleted; Back go back to
+	// another key they already have (doc 06 §69.5).
 	Servers []string `json:"servers,omitempty"`
+	Back    []string `json:"back,omitempty"`
+	// Targets are the servers of one approval for several (doc 06 §69.2):
+	// everything that will be done to each is here.
+	Targets []SSHTarget `json:"targets,omitempty"`
+	// KeyFile is the file of ~/.ssh to delete; Keep: the key goes to the
+	// vault before.
+	KeyFile string `json:"key_file,omitempty"`
+	Keep    bool   `json:"keep,omitempty"`
 	// Via are the servers the connection goes through, in order (doc 06
 	// §63); each one is entered with its own key.
 	Via []SSHHop `json:"via,omitempty"`
@@ -144,6 +153,33 @@ type SSH struct {
 	Ports  []SSHPort `json:"ports,omitempty"`
 	Socks  int       `json:"socks,omitempty"`
 	Tunnel bool      `json:"tunnel,omitempty"`
+}
+
+// SSHTarget is a server of a request for several: Key is the one that enters
+// it now, and Drops, the ones that leave it.
+type SSHTarget struct {
+	SSHHop
+	From  string       `json:"from,omitempty"`
+	Via   []SSHHop     `json:"via,omitempty"`
+	Drops []SSHKeyName `json:"drops,omitempty"`
+}
+
+// Way is SSH.Way for the target.
+func (t SSHTarget) Way() string { return (&SSH{Server: t.Server, Via: t.Via}).Way() }
+
+// SSHKeyName is a key by its name and SHA256:….
+type SSHKeyName struct {
+	Name string `json:"name"`
+	FP   string `json:"fp"`
+}
+
+// TargetNames are the servers of a request for several.
+func (s *SSH) TargetNames() []string {
+	var out []string
+	for _, t := range s.Targets {
+		out = append(out, t.Server)
+	}
+	return out
 }
 
 // SSHHop is a server in the way to another.
@@ -677,6 +713,12 @@ func (r *Request) AuditFields() map[string]any {
 		}
 		if len(s.Via) > 0 {
 			f["via"] = s.ViaNames()
+		}
+		if len(s.Targets) > 0 {
+			f["servers"] = s.TargetNames()
+		}
+		if s.KeyFile != "" {
+			f["filename"] = s.KeyFile
 		}
 		if s.Opens() {
 			var ports []string

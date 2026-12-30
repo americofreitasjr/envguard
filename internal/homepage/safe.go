@@ -138,6 +138,16 @@ func (s *Server) safeRoutes(mux *http.ServeMux, host, base string) {
 // part, only into memory, and nothing before the anti-CSRF field. It answers
 // by itself when it gives nil.
 func (s *Server) safeForm(host string, files int, w http.ResponseWriter, r *http.Request) *multipart.Reader {
+	if !s.safeOn() {
+		setHeaders(w)
+		w.WriteHeader(http.StatusNotFound)
+		return nil
+	}
+	return s.fileForm(host, int64(files)*(safefiles.MaxSize+1<<10)+128<<10, w, r)
+}
+
+// fileForm is safeForm for any page: at most size bytes in all.
+func (s *Server) fileForm(host string, size int64, w http.ResponseWriter, r *http.Request) *multipart.Reader {
 	setHeaders(w)
 	bad := func(code int) *multipart.Reader { w.WriteHeader(code); return nil }
 	switch {
@@ -145,10 +155,8 @@ func (s *Server) safeForm(host string, files int, w http.ResponseWriter, r *http
 		return bad(http.StatusMethodNotAllowed)
 	case r.Host != host:
 		return bad(http.StatusForbidden)
-	case !s.safeOn():
-		return bad(http.StatusNotFound)
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, int64(files)*(safefiles.MaxSize+1<<10)+128<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, size)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return bad(http.StatusBadRequest)

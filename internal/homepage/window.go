@@ -61,6 +61,7 @@ type Window struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	step   int // the step of opKind.flow being done; 0: not approved yet
+	marks  map[int]stepView
 }
 
 func newWindow(back string) *Window {
@@ -108,6 +109,35 @@ func (w *Window) Step(n int) {
 	w.mu.Lock()
 	w.step = n
 	w.mu.Unlock()
+}
+
+// Mark says how the step n ended, or is going, when it is not the only one:
+// text is added to its line (doc 06 §69.2). Nil-safe.
+func (w *Window) Mark(n int, state, text string) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	if w.marks == nil {
+		w.marks = map[int]stepView{}
+	}
+	w.marks[n] = stepView{Text: text, State: state}
+	w.mu.Unlock()
+}
+
+// marked puts what Mark told in the steps.
+func (w *Window) marked(steps []stepView) []stepView {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for n, m := range w.marks {
+		if n >= 0 && n < len(steps) {
+			steps[n].State = m.State
+			if m.Text != "" {
+				steps[n].Text += ": " + m.Text
+			}
+		}
+	}
+	return steps
 }
 
 // StepNow is the step told last; 0: not approved yet.
@@ -260,7 +290,9 @@ func (s *Server) lend(ctx context.Context, w http.ResponseWriter, base, page, la
 		h.win.stop()
 		s.mu.Lock()
 		h.msg, h.err = msg, err
-		if step := h.win.StepNow(); h.flow != nil && step > 0 {
+		if step := h.win.StepNow(); h.flow != nil && h.flow.Quiet && step > 0 && err == nil {
+			// The action shows its own result.
+		} else if h.flow != nil && !h.flow.Quiet && step > 0 {
 			// Approved and tried: the card says how it ended (doc 06 §47).
 			s.ended = h.flow.end(step, err)
 			h.msg, h.err = "", nil
@@ -437,6 +469,8 @@ type opKind struct {
 // opFlow is an operation that takes a while after the approval (doc 06 §47):
 // the home shows its steps and, at the end, a card that stays until closed.
 type opFlow struct {
+	// Quiet: no card at the end, for an action that shows its result itself.
+	Quiet       bool
 	Title, Hint string
 	Steps       []string // Steps[0] is the approval; Window.Step tells the current
 	Done        endedView
@@ -610,7 +644,7 @@ func (s *Server) openView(ctx context.Context) *opView {
 			until = time.Time{} // ending: nothing to go back to
 			v.Working, v.CanCancel = true, time.Since(approvedAt) > stuckAfter
 			if f := h.flow; f != nil {
-				v.Title, v.Hint, v.Steps = f.Title, f.Hint, f.at(max(h.win.StepNow(), 1), "now")
+				v.Title, v.Hint, v.Steps = f.Title, f.Hint, h.win.marked(f.at(max(h.win.StepNow(), 1), "now"))
 			}
 		}
 	} else if page != "" {

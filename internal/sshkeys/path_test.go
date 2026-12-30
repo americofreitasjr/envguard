@@ -62,7 +62,7 @@ func TestT403OptionsSigned(t *testing.T) {
 	if err != nil || !back.Servers[id].Same(s.Servers[id]) {
 		t.Errorf("leitura: %v", err)
 	}
-	if _, err := Parse([]byte(`{"versao":3}`)); err == nil {
+	if _, err := Parse([]byte(`{"versao":4}`)); err == nil {
 		t.Error("aceitou uma versão mais nova")
 	}
 }

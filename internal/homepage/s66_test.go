@@ -31,7 +31,7 @@ func navServer(t *testing.T) (*Server, *RegView, *fakeSafe) {
 		}
 		return "k8", "Chave trazida.", nil
 	}
-	s.SSH.Test = func(*Window, string) (string, error) { return "Conectou.", nil }
+	s.SSH.Test = func(*Window, string, string) (string, error) { return "Conectou.", nil }
 	return s, reg, f
 }
 
@@ -97,7 +97,7 @@ func TestT426SameActions(t *testing.T) {
 	u, stop := serve(t, s)
 	defer stop()
 	for _, tab := range []struct{ all, part, bar, row, end, first string }{
-		{"/ssh", "chaves", `id="chaves">`, `id="chave-k1">`, "</section>", "Adicionar servidor"},
+		{"/ssh", "chaves", `id="chaves">`, `id="chave-k1">`, "</section>", "Levar aos servidores"},
 		{"/seguros", "seguros", `id="seguros">`, `id="seguro-` + pfxID + `">`, "</details>", "Baixar"},
 	} {
 		all, _ := do(t, http.MethodGet, u+tab.all, http.StatusOK)

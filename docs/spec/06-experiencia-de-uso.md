@@ -3505,7 +3505,7 @@ O selo dizia que as variáveis estavam no cofre e que não sobrou `.env` na past
 
 ## 69. Levar a chave SSH aos servidores (issue #60)
 
-> Status: **aprovado pelo autor em 30/12/2026** (decisões 181–190 no §69.11). Ainda não implementado. A primeira versão foi escrita sobre o `main` (v0.6.1); esta foi refeita sobre a **v0.7.0-rc.8** e o commit seguinte (90bfc6b), que já trazem os §57 a §68. Revisa os §41.2, §41.2.1 e §41.3 e as decisões 95, 96, 100 e 178. O agente de uso único, os servidores intermediários e a aprovação por conexão (§41.4, §63) não mudam.
+> Status: **aprovado pelo autor em 30/12/2026** (decisões 181–190 no §69.11) e implementado no mesmo dia; o que saiu diferente está no §69.12. Falta testar com servidores reais, no Windows e no iPhone. A primeira versão foi escrita sobre o `main` (v0.6.1); esta foi refeita sobre a **v0.7.0-rc.8** e o commit seguinte (90bfc6b), que já trazem os §57 a §68. Revisa os §41.2, §41.2.1 e §41.3 e as decisões 95, 96, 100 e 178. O agente de uso único, os servidores intermediários e a aprovação por conexão (§41.4, §63) não mudam.
 
 **O problema.** O autor quis criar uma chave e instalá-la em servidores que já usa, uns no `~/.ssh/config` e outros no EnvGuard, e se perdeu. Criar, cadastrar, instalar, testar e tirar a antiga são passos soltos, um servidor por vez. Na v0.7.0, **Instalar no servidor** ficou dentro do **⋯**.
 
@@ -3692,3 +3692,20 @@ O servidor ganha dois campos no `ssh.json`, dentro da assinatura: `nova` (chave 
 - **188.** A aba Chaves SSH continua organizada por chave (§66), sem uma vista de servidores.
 - **189.** **Levar aos servidores** é o botão principal da chave; Adicionar servidor vai para o **⋯** (revisa a 178).
 - **190.** Excluir a chave e remover o servidor continuam também no projeto, com o aviso do §66.
+
+### 69.12 Notas de implementação (30/12/2026)
+
+Código em `internal/cli/sshcarry.go` e `internal/homepage/sshcarry.go`; dados em `internal/sshkeys/store.go`.
+
+O que ficou diferente do texto aprovado:
+
+- **A senha da chave de arquivo e "Anexar também a"** ficam no passo 2, e não no 1. Só depois da escolha se sabe quais arquivos têm senha e quais projetos faltam.
+- **A chave de hoje** é um seletor sempre visível em cada linha, em vez de um nome que se clica.
+- **Serviços de git** (`github.com` e parecidos) aparecem desabilitados, com a explicação ao lado.
+- **Trocar a chave**, no **⋯** do servidor, pergunta antes qual chave vai para lá: uma do cofre ou uma nova. Depois, o caminho é o mesmo, com aquele servidor marcado.
+- **+ Outro servidor…** abre o cadastro e volta com as marcações. Elas ficam só na memória do EnvGuard aberto; a senha nunca é guardada nem volta para a página.
+- **Outro arquivo…** envia a chave pelo formulário, sem gravar arquivo temporário.
+- **Um servidor cujo resultado é incerto** (a conexão caiu depois de instalar) fica como troca parada, com **Continuar**.
+- Na chave criada dentro de um projeto, "Anexar também a" não repete esse projeto: ela já nasce nele.
+
+Limites que continuam: as chaves esquecidas antes da versão 3 só voltam se estiverem na auditoria deste computador, e a lista de chaves que ainda entram traz apenas as que o EnvGuard conhece.

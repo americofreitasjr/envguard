@@ -621,14 +621,14 @@ func TestT254InstallAndRemove(t *testing.T) {
 	if b, _ := os.ReadFile(srv.KeysFile()); string(b) != base {
 		t.Fatalf("mudou: %s", b)
 	}
-	if already, err := InstallKey(ctx, c, neu.Signer.PublicKey()); err != nil || already {
+	if already, err := InstallKey(ctx, c, "0123456789abcdef", neu.Signer.PublicKey()); err != nil || already {
 		t.Fatal(already, err)
 	}
-	want := base + "\n" + neu.Public() + " envguard\n"
+	want := base + "\n" + neu.Public() + " envguard-01234567\n"
 	if b, _ := os.ReadFile(srv.KeysFile()); string(b) != want {
 		t.Fatalf("depois de instalar:\n%s", b)
 	}
-	if already, err := InstallKey(ctx, c, neu.Signer.PublicKey()); err != nil || !already {
+	if already, err := InstallKey(ctx, c, "0123456789abcdef", neu.Signer.PublicKey()); err != nil || !already {
 		t.Fatal("repetiu a chave", err)
 	}
 	c2, err := Login(ctx, nil, target, neu)
@@ -660,7 +660,7 @@ func TestT254InstallAndRemove(t *testing.T) {
 	}
 	// An account without the file gets one.
 	_ = os.RemoveAll(filepath.Dir(srv.KeysFile()))
-	if already, err := InstallKey(ctx, c2, neu.Signer.PublicKey()); err != nil || already {
+	if already, err := InstallKey(ctx, c2, "0123456789abcdef", neu.Signer.PublicKey()); err != nil || already {
 		t.Error("conta sem o arquivo", err)
 	}
 }

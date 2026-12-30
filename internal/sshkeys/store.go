@@ -31,8 +31,10 @@ const (
 )
 
 // Version is the newest format this program reads: 2 has servers with
-// options (doc 06 §63), which the versions before would ignore.
-const Version = 2
+// options (doc 06 §63) and 3, a key change in progress, the keys that still
+// enter and servers without a key (§69.8). The versions before would ignore
+// them, so each number is written only when something needs it.
+const Version = 3
 
 // Store is ssh.json: names and public data only.
 type Store struct {
@@ -62,10 +64,48 @@ type Server struct {
 	Addr    string `json:"endereco"`
 	Port    int    `json:"porta"`
 	User    string `json:"usuario"`
-	Key     string `json:"chave"`         // key id
+	Key     string `json:"chave"`         // key id; "" without a key (§69.3)
 	HostKey string `json:"identificacao"` // the server's own public key
 	Options
-	Sigs map[string]Signature `json:"assinaturas"`
+	// Next is the key of a change in progress: it becomes Key only after it
+	// enters (§69.3). Still are the other keys known to enter the server.
+	Next  string               `json:"nova,omitempty"`
+	Still []Enter              `json:"ainda_entram,omitempty"`
+	Sigs  map[string]Signature `json:"assinaturas"`
+}
+
+// Enter is a key that enters a server: from the vault, from a file or already
+// gone, so it goes by its public part.
+type Enter struct {
+	Name   string `json:"nome"`
+	Public string `json:"publica"`
+}
+
+// Enters reports whether the key is known to enter besides the server's own.
+func (v *Server) Enters(public string) bool {
+	for _, e := range v.Still {
+		if e.Public == public {
+			return true
+		}
+	}
+	return false
+}
+
+// AddStill remembers a key that enters; DropStill forgets one.
+func (v *Server) AddStill(name, public string) {
+	if public != "" && !v.Enters(public) {
+		v.Still = append(v.Still[:len(v.Still):len(v.Still)], Enter{Name: name, Public: public})
+	}
+}
+
+func (v *Server) DropStill(public string) {
+	var out []Enter
+	for _, e := range v.Still {
+		if e.Public != public {
+			out = append(out, e)
+		}
+	}
+	v.Still = out
 }
 
 // Options are how to reach a server and what opens with it (doc 06 §63).
@@ -231,8 +271,11 @@ func Parse(data []byte) (*Store, error) {
 // Marshal is the content of ssh.json.
 func (s *Store) Marshal() ([]byte, error) {
 	for _, v := range s.Servers {
-		if !v.Options.None() {
-			s.Version = Version
+		switch {
+		case v.Next != "" || len(v.Still) > 0 || v.Key == "":
+			s.Version = max(s.Version, 3)
+		case !v.Options.None():
+			s.Version = max(s.Version, 2)
 		}
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
@@ -428,6 +471,38 @@ func (s *Store) ServerIDs(key string) []string {
 	return ids
 }
 
+// Uses are the servers of a key by name, also the ones changing to it.
+func (s *Store) Uses(key string) []string {
+	var ids []string
+	for _, id := range s.ServerIDs("") {
+		if v := s.Servers[id]; key != "" && (v.Key == key || v.Next == key) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// SameTarget is the server already recorded with the same address, port, user
+// and way as v, but the server except; "" without one (§69.7).
+func (s *Store) SameTarget(v *Server, except string) string {
+	for _, id := range s.ServerIDs("") {
+		if o := s.Servers[id]; id != except && strings.EqualFold(o.Addr, v.Addr) && o.Port == v.Port && o.User == v.User && o.Via == v.Via {
+			return id
+		}
+	}
+	return ""
+}
+
+// KeyOf is the id of the key with this public line, or "".
+func (s *Store) KeyOf(public string) string {
+	for _, id := range s.KeyIDs() {
+		if s.Keys[id].Public == public {
+			return id
+		}
+	}
+	return ""
+}
+
 // FindServer is the server of that name; two servers with the same name (made
 // on two computers at once) are an error, never a guess.
 func (s *Store) FindServer(name string) (string, error) {
@@ -445,13 +520,7 @@ func (s *Store) FindServer(name string) (string, error) {
 
 // KeyByPublic is the id of the key with this public part, or "".
 func (s *Store) KeyByPublic(pub ssh.PublicKey) string {
-	want := PublicLine(pub)
-	for _, id := range s.KeyIDs() {
-		if s.Keys[id].Public == want {
-			return id
-		}
-	}
-	return ""
+	return s.KeyOf(PublicLine(pub))
 }
 
 var (

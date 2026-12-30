@@ -30,7 +30,7 @@ const installBody = `mkdir -p .ssh || return 13
 [ -e "$f" ] || : >"$f" || return 13
 if has "$new" "$f"; then echo EG-JA; return 0; fi
 if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then echo >>"$f" || return 13; fi
-printf '%s %s envguard\n' "$type" "$new" >>"$f" || return 13
+printf '%s %s %s\n' "$type" "$new" "$mark" >>"$f" || return 13
 command -v restorecon >/dev/null 2>&1 && restorecon -F .ssh "$f" >/dev/null 2>&1
 has "$new" "$f" || return 13
 echo EG-OK
@@ -57,10 +57,19 @@ main </dev/null
 // blob is the base64 of a validated public key.
 func blob(k ssh.PublicKey) string { return strings.Fields(PublicLine(k))[1] }
 
-// InstallKey adds the public key to the account, without repeating it and
-// without touching the other lines. already: it was there.
-func InstallKey(ctx context.Context, c *ssh.Client, key ssh.PublicKey) (already bool, err error) {
-	return runScript(ctx, c, fmt.Sprintf("type='%s'\nnew='%s'\n", key.Type(), blob(key))+scriptHead+installBody)
+// Mark is the comment of the key id in the line of the server: it tells the
+// keys of EnvGuard apart without their names (R48).
+func Mark(id string) string {
+	if !ValidID(id) {
+		return "envguard"
+	}
+	return "envguard-" + id[:8]
+}
+
+// InstallKey adds the public key of the key id to the account, without
+// repeating it and without touching the other lines. already: it was there.
+func InstallKey(ctx context.Context, c *ssh.Client, id string, key ssh.PublicKey) (already bool, err error) {
+	return runScript(ctx, c, fmt.Sprintf("type='%s'\nnew='%s'\nmark='%s'\n", key.Type(), blob(key), Mark(id))+scriptHead+installBody)
 }
 
 // RemoveKey takes the old key off the account: only its lines. The login
