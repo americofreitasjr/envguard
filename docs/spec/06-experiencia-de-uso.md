@@ -3502,3 +3502,193 @@ Medido com um cofre fictício de 27 projetos e 79 arquivos, no Windows:
 **Implementado em 29/12/2026**, a pedido do autor (decisão 180). Revê o §53.
 
 O selo dizia que as variáveis estavam no cofre e que não sobrou `.env` na pasta. Um projeto só com chaves SSH não o mostrava e parecia desprotegido, quando tudo o que está no cofre está protegido. A linha mostra só o que informa: o último uso ou, se houver algo a resolver, o aviso e o botão. Um `.env` esquecido na pasta continua avisado.
+
+## 69. Levar a chave SSH aos servidores (issue #60)
+
+> Status: **aprovado pelo autor em 30/12/2026** (decisões 181–190 no §69.11). Ainda não implementado. A primeira versão foi escrita sobre o `main` (v0.6.1); esta foi refeita sobre a **v0.7.0-rc.8** e o commit seguinte (90bfc6b), que já trazem os §57 a §68. Revisa os §41.2, §41.2.1 e §41.3 e as decisões 95, 96, 100 e 178. O agente de uso único, os servidores intermediários e a aprovação por conexão (§41.4, §63) não mudam.
+
+**O problema.** O autor quis criar uma chave e instalá-la em servidores que já usa, uns no `~/.ssh/config` e outros no EnvGuard, e se perdeu. Criar, cadastrar, instalar, testar e tirar a antiga são passos soltos, um servidor por vez. Na v0.7.0, **Instalar no servidor** ficou dentro do **⋯**.
+
+Os problemas abaixo foram reproduzidos na v0.7.0-rc.8 com o servidor de teste, menos o 6 e o 15, vistos no código:
+
+| # | Hoje | Resolvido em |
+|---|---|---|
+| 1 | Com a chave nova instalada e não testada, `envguard ssh` entra com a antiga sem dizer | §69.3, §69.6 |
+| 2 | Chave pública incluída à mão: não há como dizer que o servidor passou a usá-la | §69.4 |
+| 3 | Excluir a chave antiga no meio da troca apaga o servidor | §69.5 |
+| 4 | Duas trocas seguidas: a primeira chave continua entrando, e o EnvGuard a esquece | §69.3 |
+| 5 | Teste que falha deixa a troca pendente, sem cancelar | §69.3 |
+| 6 | Tirar a antiga não avisa que `scp`, `git` e VS Code podem parar | §69.5 |
+| 7 | Depois da troca, o arquivo antigo fica em `~/.ssh` sem aviso, e apagar exige um teste que já não pode dar certo | §69.5 |
+| 8 | Servidor sem chave só pode ser removido | §69.4 |
+| 9 | `Include` e `Match` no `~/.ssh/config` escondem servidores sem dizer | §69.7 |
+| 10 | Só vê chaves que estão direto em `~/.ssh` | §69.7 |
+| 11 | Não há como tirar uma chave de um servidor sem trocá-la | §69.5 |
+| 12 | O mesmo servidor entra duas vezes com nomes diferentes | §69.7 |
+| 13 | O atalho "Instalar em…" some depois do primeiro servidor da chave | §69.2 |
+| 14 | A instalação pergunta a chave de hoje, que o EnvGuard já sabe | §69.2 |
+| 15 | Trocar a chave de um servidor o tira do projeto, se a nova não estiver anexada a ele | §69.1 |
+
+### 69.1 Cofre e projeto
+
+Continua a regra do §66: **a mesma aba é a mesma tela** em Segredos e no projeto. O caminho novo é um só e abre dos dois lugares.
+
+| | Em Segredos | No projeto |
+|---|---|---|
+| Servidores oferecidos | todos | os das chaves do projeto primeiro; depois, os outros |
+| Chave criada ou trazida | sem projeto, ou nos que a pessoa marcar | já nasce no projeto (177) |
+| No fim | volta para Segredos | volta para a aba do projeto |
+
+- **O servidor aparece no projeto pela chave dele**, como hoje. Não há outra ligação para cuidar.
+- **A troca não tira o servidor do projeto.** Se a chave antiga está em projetos e a nova não, o primeiro passo mostra "Anexar também a: Loja", já marcado.
+
+### 69.2 O caminho
+
+**Levar aos servidores** passa a ser o botão principal da chave, no lugar de **Adicionar servidor**, que vai para o **⋯**. Também abre sozinho depois de criar ou trazer uma chave, e pelo **⋯** do servidor, como **Trocar a chave**.
+
+**Passo 1 de 3 · Escolher.** Uma lista única, com busca e várias marcações:
+
+```
+Levar a chave Trabalho 2026 aos servidores                 1 de 3
+[ Buscar servidor                    ]
+
+NO ENVGUARD
+[x] prod         deploy@10.0.0.5      entra com  Trabalho       Loja
+[x] banco        ana@10.0.0.9         entra com  Trabalho       por bastion
+[ ] vps          root@vps.exemplo.com já tem esta chave
+NO SEU ~/.ssh/config
+[x] homologacao  ana@hml.exemplo.com  entra com  id_ed25519
+[ ] github.com   serviço de git: inclua a chave pública no site dele
+
++ Outro servidor…                     Entro com senha, ou é Windows…
+[x] Anexar também a: Loja             [Agora não]        [Continuar]
+```
+
+- **A chave de hoje já vem escolhida:** a do cofre, ou a do `IdentityFile`. Clicar nela permite trocar. Sem saber, a linha pede a escolha.
+- Uma chave de arquivo com senha pede a senha **uma vez**, mesmo servindo a vários servidores. Ela não é guardada.
+- Nenhum servidor vem marcado, menos ao entrar por **Trocar a chave**.
+- Do `~/.ssh/config` vêm também o intermediário e as portas (§63). Se o intermediário não está no EnvGuard, a linha oferece incluí-lo, e ele é feito primeiro.
+- **Agora não** guarda a chave e sai.
+
+**Passo 2 de 3 · Conferir** a identificação de cada um, sem entrar neles.
+- Conhecido por este computador: uma linha verde, sem perguntar.
+- Desconhecido: mostra a identificação e pede **Conferi**, um a um. Não há "conferir todos".
+- Atrás de um intermediário e desconhecido: ler a identificação pede uma aprovação própria, como no §63. É o único caso com uma aprovação a mais, uma para todos eles.
+- Diferente da conhecida, ou sem resposta: sai do pedido, com o motivo. Os outros seguem.
+
+**Aprovação, uma só:** "Instalar e testar a chave Trabalho 2026 em 3 servidores". Traz nome, usuário, endereço, caminho, identificação e a chave com que entra em cada um, e diz: "Nenhuma chave é removida." O celular mostra o número e os nomes; se não couberem, pede para olhar o computador.
+
+**Passo 3 de 3 · Resultado**, atualizado enquanto trabalha (§47):
+
+```
+prod          Pronto: já entra com Trabalho 2026
+banco         Não instalou: o servidor não aceitou a chave Trabalho    [Tentar de novo]
+homologacao   Pronto: já entra com Trabalho 2026
+
+2 servidores ainda aceitam a chave antiga.   [Tirar as antigas…]   [Concluir]
+```
+
+- Em cada servidor: entra com a de hoje, acrescenta a nova, sai, entra com a nova. **Só com o teste certo** o servidor passa a usar a nova.
+- Uma falha não para os outros nem desfaz os que deram certo. **Tentar de novo** vale só para os que falharam e pede outra aprovação.
+- Fechar a janela não perde nada: o estado fica em cada servidor.
+- Até 20 servidores por aprovação, para a lista caber na leitura.
+
+### 69.3 O estado de cada servidor
+
+A linha mostra um estado e **um** botão, com o resto no **⋯** (178):
+
+| Estado | Frase | Botão |
+|---|---|---|
+| Alterado fora do EnvGuard | Não conecta | nenhum; o **⋯** tem Remover |
+| Sem chave | Escolha a chave com que ele entra | **Escolher** |
+| Falta instalar | Trabalho 2026 ainda não está lá | **Instalar** |
+| Troca parada | Entra com Trabalho; a troca para Trabalho 2026 não terminou | **Continuar** |
+| Falta testar | Ainda não conectou com esta chave | **Testar** |
+| Pronto | Conectou | **Copiar** |
+
+- Vale o primeiro da lista. **Trabalho também entra** aparece como selo, e tirar fica no **⋯**.
+- Na troca parada, o servidor aparece nas duas chaves, e o **⋯** tem **Já incluí a chave no servidor** (testa a nova) e **Cancelar a troca**. Cancelar volta à chave de hoje e avisa se a nova já foi incluída lá.
+- **Chaves que ainda entram.** O servidor guarda as que o EnvGuard instalou ou usou e ainda não tirou. Uma segunda troca acrescenta à lista, não substitui. A tela diz "que o EnvGuard conhece".
+
+### 69.4 Quem entra com senha, servidor Windows e painel do provedor
+
+**Entro com senha, ou é Windows…** mostra a chave pública com **Copiar** e onde colar: no Linux, uma linha pronta para o terminal; no Windows, o arquivo certo para conta comum e para administrador; no provedor, o painel. Depois, **Já incluí: testar** termina igual ao caminho automático. O EnvGuard não pede nem recebe a senha do servidor.
+
+**Editar** ganha o campo **Chave**, também nos servidores sem chave. A chave do servidor nunca muda sem um teste certo.
+
+### 69.5 Tirar, apagar e excluir
+
+- **Tirar as antigas…** (uma aprovação, vários servidores). Entra com a nova e apaga só a linha da antiga. Avisa: "O `scp`, o `git`, o VS Code e os outros computadores que usam esta chave deixam de entrar. A nova só funciona pelo `envguard ssh`." Quem precisa desses programas deixa a antiga.
+- **Tirar uma chave de um servidor**, sem troca, só se outra chave do cofre já entrou nele. Sem isso, o EnvGuard recusa, para a pessoa não ficar de fora, e mostra a linha a apagar à mão.
+- **O arquivo antigo em `~/.ssh`.** Quando nenhum servidor conhecido depende mais dele, o resultado diz que ele continua lá e oferece **Guardar no cofre e apagar o arquivo…**. Com aprovação, o EnvGuard guarda a cópia, abre-a de novo e a compara antes de apagar. A recusa para a chave que o git do cofre usa continua (§41.7), e o aviso lembra do GitHub e de outros lugares que o EnvGuard não vê.
+- **Excluir a chave** não apaga servidores: eles ficam **Sem chave** ou voltam à outra que têm. A confirmação lista onde ela ainda entra e oferece tirá-la de lá antes. A recusa do §63 (chave de um servidor que é caminho para outro) e o **Só tirar deste projeto** (179) continuam.
+- **Renomear a chave** entra no **⋯** dela.
+- No servidor, a linha passa de `envguard` a `envguard-<8 letras do identificador>`, para diferenciar as chaves. O nome continua sem ir (R48).
+
+### 69.6 Terminal
+
+- `envguard ssh` sozinho, na pasta de um projeto, lista primeiro os servidores das chaves dele.
+- Na troca parada, avisa antes da aprovação: "entrando com Trabalho; a troca para Trabalho 2026 não terminou".
+- Sem chave ou falta instalar: para antes da aprovação e diz onde resolver.
+- `envguard ssh <nome>` continua sendo só o nome do servidor.
+
+### 69.7 O que é lido do computador
+
+- **`Include`** passa a ser seguido só dentro de `~/.ssh`, até 5 níveis e 50 arquivos, sem executar nada. **`Match`** continua ignorado. Se algo ficou de fora, a lista diz: "Parte do seu `~/.ssh/config` não foi lida."
+- **Chaves fora de `~/.ssh`** citadas em `IdentityFile` aparecem na lista. **Outro arquivo…** abre o seletor de sempre.
+- **Servidor repetido** (mesmo endereço, porta, usuário e caminho): a tela diz "Já está no cofre como prod" e segue com ele. Mesmo nome e endereço diferente: pede outro nome.
+- **No WSL,** cada lado lê o próprio `~/.ssh`; servidores e chaves vêm do cofre e são os mesmos.
+
+### 69.8 Dados
+
+O servidor ganha dois campos no `ssh.json`, dentro da assinatura: `nova` (chave da troca em andamento) e `ainda_entram` (chaves públicas conhecidas e não tiradas, com o nome). `chave` passa a aceitar vazio.
+
+- **Versão 3**, só a partir do primeiro campo novo gravado. Como na versão 2 (§63), os computadores não atualizados deixam de abrir as chaves SSH até atualizar.
+- **Muda uma escolha do §41.10:** a troca em andamento sai da auditoria deste computador e vai para o cofre. Assim, o outro computador também a vê, e nenhuma chave antiga é esquecida. "Conectou" continua vindo da auditoria.
+- **Quem já usa:** na primeira gravação, o que a auditoria sabe da troca passa para o servidor. Chaves esquecidas antes disso (problema 4) são procuradas na auditoria e voltam à lista.
+
+### 69.9 Segurança
+
+- **R48 (revisto):** instalar e testar cabem numa aprovação porque nenhum dos dois tira acesso. Tirar continua separado, com outra aprovação e só depois do teste.
+- **R67, novo · uma aprovação para vários servidores:** um programa poderia incluir um servidor a mais e contar com a pressa. Todos estão no pedido e no hash, com usuário, endereço, caminho, identificação e chave; até 20; servidor gravado por outro computador vem destacado; se algo muda depois do clique, aquele servidor não é tocado. **Residual:** quem aprova sem ler.
+- **Apagar o arquivo** passa a depender de a cópia do cofre abrir e ser igual, e não de um teste.
+- **Auditoria:** um evento por servidor, com o resultado, sob o mesmo pedido. Só nomes, endereços e chaves públicas.
+- Nenhuma garantia (G1–G4) muda.
+
+**Fora:** entrar com senha para instalar; instalar sozinho em servidor Windows; `git`, `scp` e VS Code com a chave do cofre (§41.7); troca automática por prazo.
+
+### 69.10 Etapas e testes
+
+| Etapa | O que entrega | Resolve |
+|---|---|---|
+| **A. Correções** | versão 3; estados; cancelar a troca; excluir sem apagar servidor; escolher a chave; avisos no terminal e ao tirar a antiga | 1 a 6, 8 |
+| **B. Caminho único** | Levar aos servidores, em Segredos e no projeto; leitura do config; senha e Windows; repetidos | 9, 10, 12 a 15 |
+| **C. Limpeza** | tirar sem troca; arquivo antigo; renomear; lista do terminal | 7, 11 |
+
+- **T442** O caso do autor: chave nova levada, num pedido só, a um servidor do EnvGuard e a um do `~/.ssh/config`, sem redigitar endereço nem escolher a chave de hoje.
+- **T443** O mesmo caminho em Segredos e no projeto, com a volta para o lugar de origem; o servidor trocado continua no projeto.
+- **T444** Um servidor falha e os outros terminam; tentar de novo só mexe no que falhou.
+- **T445** Dados, caminho, identificação ou arquivo de chave mudam depois da aprovação: aquele servidor não é tocado.
+- **T446** A chave do servidor só muda com o teste certo; troca parada avisa no terminal; cancelar volta à de hoje.
+- **T447** Duas trocas seguidas: as duas antigas continuam na lista até serem tiradas.
+- **T448** Excluir uma chave não apaga servidor; servidor sem chave aceita outra.
+- **T449** Chave incluída à mão: **Já incluí: testar** conclui a troca.
+- **T450** Tirar uma chave é recusado sem outra já testada naquele servidor.
+- **T451** O arquivo só é apagado se a cópia do cofre abre e é igual; a chave do git do cofre é recusada.
+- **T452** `Include` fora de `~/.ssh`, em círculo ou em excesso não é seguido; `ProxyCommand` e `Match exec` nunca executam; a tela avisa o que não leu.
+- **T453** Servidor atrás de intermediário: conhecido não pede a leitura; desconhecido pede uma para todos.
+- **T454** Versões 1 e 2 lidas e convertidas, com a troca em andamento e as antigas da auditoria; a versão anterior recusa a 3 sem estragar o arquivo.
+- **T455** Servidor repetido leva ao que já existe.
+
+### 69.11 Decisões do autor (30/12/2026)
+
+- **181.** Uma aprovação para instalar e testar, em vários servidores; tirar continua separado (revisa a 100).
+- **182.** A troca em andamento e as chaves que ainda entram vão para o `ssh.json`, na versão 3.
+- **183.** Excluir a chave deixa os servidores, sem chave.
+- **184.** Apagar o arquivo antigo depois de conferir a cópia do cofre, sem exigir teste de conexão (amplia a 95).
+- **185.** Seguir `Include` dentro de `~/.ssh` (amplia a 96).
+- **186.** O ambiente não vira atalho no `envguard ssh`.
+- **187.** O servidor aparece no projeto pela chave (§59), sem ligação própria com projeto e ambiente; a troca leva a chave nova para os mesmos projetos.
+- **188.** A aba Chaves SSH continua organizada por chave (§66), sem uma vista de servidores.
+- **189.** **Levar aos servidores** é o botão principal da chave; Adicionar servidor vai para o **⋯** (revisa a 178).
+- **190.** Excluir a chave e remover o servidor continuam também no projeto, com o aviso do §66.
