@@ -13,6 +13,7 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * **Site e API no mesmo projeto.** Cada arquivo de variáveis pode dizer a **aplicação** e ter a sua **pasta**. O projeto Loja pode ter `api · dev` e `site · dev`, e o comando é `envguard run dev -- npm start` na pasta de cada um, ou `envguard run loja/api:dev -- npm start` de qualquer lugar (doc 06 §61).
 * **Arquivos seguros.** Guarde certificados, chaves de serviço e qualquer outro arquivo de até 10 MB, cifrado no cofre. Enviar não pede aprovação; baixar, substituir e excluir pedem (doc 06 §62).
 * **SSH por outro servidor e com túneis.** Em **Mais opções** do servidor, escolha por qual outro ele passa (`ProxyJump`), quais portas trazer (`LocalForward`), um proxy (`DynamicForward`) e o intervalo para manter a conexão ativa. Uma aprovação libera o caminho inteiro. `envguard ssh --tunel banco` abre só as portas, e as sugestões do seu `~/.ssh/config` já vêm preenchidas (doc 06 §63).
+* **Levar uma chave SSH a vários servidores.** Crie a chave, marque os servidores que você já usa, no EnvGuard ou no seu `~/.ssh/config`, e aprove uma vez: o EnvGuard instala e testa em cada um. Uma troca que parou no meio pode ser continuada ou cancelada, e excluir uma chave não apaga mais os servidores dela (doc 06 §69).
 * **Excluir sem surpresa.** Antes de excluir um arquivo seguro ou uma chave SSH usada em outros projetos, a tela diz quais e oferece só tirar deste (doc 06 §66).
 * **Página do projeto em abas.** Variáveis, Arquivos seguros e Chaves SSH ficam a um clique, com a quantidade de cada uma. Num projeto com muitos arquivos, as aplicações abrem e fecham, e há uma busca por aplicação, ambiente ou variável (doc 06 §65).
 * **Botões mais curtos.** A aba já diz do que se trata: **Novo**, **Anexar** e **Enviar**. O nome inteiro aparece ao parar o mouse em cima.
@@ -40,7 +41,7 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 #### Atenção ao atualizar
 * Depois que você anexar uma chave SSH a um projeto, usar uma aplicação ou guardar um arquivo seguro, os computadores com versão anterior não leem mais os projetos do cofre. Atualize todos antes.
-* Depois que você usar **Mais opções** num servidor, os computadores com versão anterior não abrem mais as chaves SSH do cofre até atualizar.
+* Depois que você usar **Mais opções** num servidor ou **Levar aos servidores**, os computadores com versão anterior não abrem mais as chaves SSH do cofre até atualizar.
 * **Proteger um projeto** agora se chama **Proteger uma pasta** e fica em **Segredos → Mais ações**.
 * **Atualize todos os seus computadores.** Os que ficarem na versão anterior continuam com a falha.
 * Se você usa mais de um computador, cada um pede uma vez para **conferir quem tem acesso**. Até lá, editar e proteger ficam parados; usar os segredos continua normal.

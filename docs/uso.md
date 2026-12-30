@@ -64,7 +64,7 @@ O cofre é uma pasta sua que é um repositório git: `%LOCALAPPDATA%\envguard\co
 
 ## Chaves SSH
 
-Em **Segredos → Chaves SSH**, ou na página do projeto, **Nova** cria uma chave que já nasce no cofre e **Trazer** guarda uma que você já usa. Depois de **Adicionar servidor**, conecte com `envguard ssh <servidor>`: cada conexão pede a sua aprovação. Servidores atrás de outro, portas e túneis ficam em **Mais opções**. Detalhes no [manual](manual/README.md#20-chaves-ssh).
+Em **Segredos → Chaves SSH**, ou na página do projeto, **Nova** cria uma chave que já nasce no cofre e **Trazer** guarda uma que você já usa. **Levar aos servidores** instala e testa a chave em vários servidores de uma vez, os do EnvGuard e os do seu `~/.ssh/config`, com uma aprovação. Depois, conecte com `envguard ssh <servidor>`: cada conexão pede a sua aprovação. Servidores atrás de outro, portas e túneis ficam em **Mais opções**. Detalhes no [manual](manual/README.md#20-chaves-ssh).
 
 ## Outro computador
 
