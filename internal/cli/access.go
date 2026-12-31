@@ -68,12 +68,6 @@ func putRecoveryNote(dev *keystore.Device, names map[string]string) {
 	}
 }
 
-// isRecoveryDoor says whether key is a recovery key this computer knows: the
-// approved one, or a previous one that still opens.
-func isRecoveryDoor(dev *keystore.Device, key string) bool {
-	return key != "" && (key == dev.Config.RecoveryRecipient && approvedKey(dev, key) || slices.Contains(oldRecoveries(dev), key))
-}
-
 // learnRecovery takes the note of another computer about the recovery key, by
 // the rules of learnDoors. It approves nothing: a key nobody approved here
 // stays as it is, and so does the key of a computer. It says whether dev
