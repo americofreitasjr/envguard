@@ -87,7 +87,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 | UC-14 | Editar valores no editor visual | `envguard edit` ou Editar | sim |
 | UC-15 | Baixar uma cópia (cifrada com senha ou texto puro) | Mais ações da lista ou do projeto, ou ⋯ do ambiente | sim, completa |
 | UC-16 | Excluir um ou vários arquivos | Segredos → Mais ações → Excluir vários arquivos, ou o ⋯ de um arquivo | sim, completa |
-| UC-17 | Conectar, criar ou trocar o repositório privado | setup, Cofre ou Configuração → Repositório do cofre | sim (menos no setup) |
+| UC-17 | Conectar, criar ou trocar o repositório privado | setup ou Cofre | sim (menos no setup) |
 | UC-18 | Sincronizar | Cofre | não |
 | UC-19 | Configurar outro computador e dar acesso | setup + Cofre | sim (dar acesso) |
 | UC-20 | Escolher as pastas dos projetos neste computador | Mais ações da lista → Escolher as pastas de vários projetos, ou Escolher a pasta | não |
@@ -654,9 +654,13 @@ A página **Cofre** é só sobre sincronização e computadores: o estado princi
 
 Depois, cada mudança vira um commit e é enviada. O commit registra só a operação e o caminho, nunca nomes ou valores. Mesmo privado, o repositório mostra os nomes dos projetos e das variáveis; os valores vão cifrados.
 
-**Trocar o repositório.** Em **Configuração → Repositório do cofre** ficam o endereço atual e **Trocar repositório…** (ou **Conectar repositório…**, se ainda não há um). O modal é o mesmo de conectar, com as mesmas recusas e a aprovação na mesma janela. O endereço novo só vale depois de a primeira sincronização com ele dar certo; se ela falhar, o anterior continua. O resultado lembra: "O repositório antigo continua com as versões cifradas que já recebeu."
+**Trocar o repositório.** No **Cofre**, ao lado do endereço, fica **Trocar** (ou **Conectar**, se ainda não há um). O modal é o mesmo de conectar, com as mesmas recusas e a aprovação na mesma janela. O endereço novo só vale depois de a primeira sincronização com ele dar certo; se ela falhar, o anterior continua. O resultado lembra: "O repositório antigo continua com as versões cifradas que já recebeu."
 
 ![Cofre conectado](img/74-cofre-conectado.png)
+
+**Chave deste computador.** É a chave que você cola no outro computador para ele dar acesso a este. Ela é pública, não é segredo. No Cofre, aparece inteira na linha **este computador**, com **Copiar chave**. Se este computador ainda não tem acesso, ela aparece no aviso do alto; se ainda não há cofre, logo abaixo da escolha de como começar. Em versões anteriores, ela ficava na Configuração.
+
+![Cofre antes de começar](img/315-cofre-sem-cofre.png)
 
 **UC-18 · Sincronizar.** O EnvGuard sincroniza ao abrir. **Sincronizar** traz e envia na hora ("Alterações do repositório privado trazidas.", "Cofre em dia com o repositório privado."). Mudanças em variáveis diferentes se juntam sozinhas. Durante um envio, o Cofre mostra a etiqueta **enviando** e "Enviando ao repositório…", e se atualiza sozinho. Logo depois de uma alteração feita fora do EnvGuard (no terminal), a etiqueta diz **conferindo** por alguns segundos. Se um envio falha, o Cofre mostra "N alterações ainda não enviadas" e o botão **Tentar de novo**; depois de um erro, o repositório aparece como "sem resposta" até um Sincronizar dar certo, e o Início mostra o pendente. Se o repositório demorar mais de 10 s, a página volta com "A operação continua. O resultado aparece aqui quando ela terminar; recarregue a página em alguns segundos." e o resultado aparece na página seguinte (o mesmo vale para **Proteger** e **Criar o cofre**). As gravações pelo EnvGuard nunca esperam o repositório: elas respondem na hora e o envio vem a cada poucos segundos. O estado do cofre na tela (pendentes, alterado fora do EnvGuard) é conferido a cada poucos segundos, sem parar a página: uma mudança feita no terminal aparece ao abrir a página seguinte. Ao fechar, o EnvGuard espera o envio em andamento. Se outro computador tiver mudado o registro de projetos ao mesmo tempo, a mudança daqui é descartada e a tela seguinte avisa: "Não foi possível gravar as suas alterações por um conflito com outro computador. Elas foram descartadas; faça de novo." Os comandos no terminal (`run`, `edit`, `init`) continuam enviando no fim.
 ## 11. Outro computador
@@ -685,7 +689,7 @@ Se o acesso foi tirado por outro computador seu, o Cofre diz quando, em vez de "
 
 No terminal, `envguard run` e `envguard edit` param antes de pedir a aprovação. A mensagem diz se o acesso foi tirado ("este computador não abre mais Loja · dev: o acesso dele foi tirado em 30/12/2026") ou se ainda não foi dado ("este computador não tem acesso a Loja · dev"), e o que fazer. Se o arquivo foi alterado fora do EnvGuard, a mensagem diz isso.
 
-No computador que já lê o cofre: **Cofre → Dar acesso a outro computador**, cole a chave e dê um nome.
+No computador que já lê o cofre: **Cofre → Dar acesso a outro computador**, cole a chave copiada do **Cofre** do computador novo e dê um nome.
 
 ![Dar acesso](img/83-dar-acesso.png)
 
@@ -716,7 +720,7 @@ Depois de **Usar N pastas**, Projetos diz quantos projetos agora têm pasta nest
 
 ### Conferir quem tem acesso
 
-**UC-49 · Conferir uma vez.** Os seus segredos só são cifrados para as chaves que você aprovou neste computador. Se outros já tinham acesso, o Início pede uma conferência: **Conferir**. Marque só o que é seu, comparando o começo e o fim da chave com o que aparece no outro computador, em Configuração. O nome pode ser falso. Confirmar pede a aprovação e não muda nenhum arquivo. Até lá, editar, proteger e dar acesso ficam parados; usar os segredos continua normal.
+**UC-49 · Conferir uma vez.** Os seus segredos só são cifrados para as chaves que você aprovou neste computador. Se outros já tinham acesso, o Início pede uma conferência: **Conferir**. Marque só o que é seu, comparando o começo e o fim da chave com o que aparece no outro computador, em Cofre (em versões anteriores, em Configuração). O nome pode ser falso. Confirmar pede a aprovação e não muda nenhum arquivo. Até lá, editar, proteger e dar acesso ficam parados; usar os segredos continua normal.
 
 ![Quem tem acesso ao cofre](img/231-conferir-acesso.png)
 
@@ -873,7 +877,7 @@ O resultado diz "site-institucional saiu do cofre." Logo depois, o Cofre mostra 
 
 ## 15. Configuração
 
-A página **Configuração** reúne a aprovação (método, intervalo sem novo código e passkeys, UC-34), a recuperação, a chave deste computador, o **Repositório do cofre** (UC-17), a versão, a janela, os avisos e a desinstalação. O que muda quem pode liberar os segredos pede a aprovação do método configurado ("pede o código do app", com o app autenticador; "pede o login", com o Google; com passkey cadastrada, "… ou a passkey"); o resto muda na hora. Os textos do EnvGuard usam sempre o método deste computador: "Dar e tirar acesso pedem o código do app" no Cofre, "Pede o código do app." nos modais Conectar e Tirar acesso, "As duas opções pedem o código do app" em Desinstalar. As aprovações da Configuração abrem na própria janela do EnvGuard e voltam à Configuração com o resultado.
+A página **Configuração** reúne a aprovação (método, intervalo sem novo código e passkeys, UC-34), a recuperação, a versão, a janela, os avisos e a desinstalação. O que muda quem pode liberar os segredos pede a aprovação do método configurado ("pede o código do app", com o app autenticador; "pede o login", com o Google; com passkey cadastrada, "… ou a passkey"); o resto muda na hora. O repositório e a chave deste computador ficam no **Cofre** ([seção 10](#10-cofre-e-repositório-privado)); a linha **Repositório e computadores ficam no Cofre** leva até lá. Os textos do EnvGuard usam sempre o método deste computador: "Dar e tirar acesso pedem o código do app" no Cofre, "Pede o código do app." nos modais Conectar e Tirar acesso, "As duas opções pedem o código do app" em Desinstalar. As aprovações da Configuração abrem na própria janela do EnvGuard e voltam à Configuração com o resultado.
 
 ![Configuração](img/110-configuracao.png)
 

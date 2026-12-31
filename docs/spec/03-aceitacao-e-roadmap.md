@@ -547,6 +547,8 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T459 | Arquivo que a lista diz abrir e não abre: mensagem em português no terminal e na auditoria, sem valores (doc 06 §70; `TestT459ChangedOutside`) | implementado (31/12/2026), passa no Linux |
 | T460 | O computador que troca a própria chave assina de novo a nota (doc 06 §70; `TestT460NoteFollowsTheKey`) | implementado (31/12/2026), passa no Linux |
 | T461 | Cofre, Início e Perdi meu computador: aviso da chave anterior, Chave sem nome, e acesso tirado diferente de ainda não dado (doc 06 §70; `TestT461AccessPages`, `TestLostComputer` do setup) | implementado (31/12/2026), passa no Linux |
+| T462 | O Cofre mostra a chave inteira deste computador uma única vez, com Copiar chave, em todos os estados: sem cofre, cofre vazio, esperando, sem acesso, acesso parcial, com acesso e em conflito (doc 06 §71; `TestT462KeyInTheCofre`) | implementado (31/12/2026), passa no Linux |
+| T463 | A Configuração não mostra a chave nem o repositório, leva ao Cofre, e os endereços antigos dela não respondem (doc 06 §71; `TestT463ConfigPointsToTheCofre`) | implementado (31/12/2026), passa no Linux |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

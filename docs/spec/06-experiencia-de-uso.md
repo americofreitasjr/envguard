@@ -1783,7 +1783,7 @@ T176 a T182 (doc 03).
 
 ### 32.4 Trocar o repositório, sem aceitar o de um projeto
 
-- A Configuração ganha a seção **Repositório do cofre**, com o endereço atual e **Trocar repositório…** (ou **Conectar repositório…**, sem nenhum). O modal é o de conectar, com aprovação na mesma janela.
+- *(Revisto no §71: a troca passou para o Cofre.)* A Configuração ganha a seção **Repositório do cofre**, com o endereço atual e **Trocar repositório…** (ou **Conectar repositório…**, sem nenhum). O modal é o de conectar, com aprovação na mesma janela.
 - **Recusas, antes da aprovação (pela fila do git), com os endereços normalizados (host, dono e nome, sem `.git`; SSH e HTTPS do mesmo repositório são iguais):**
   - o endereço de um projeto conhecido (remote de uma pasta do índice ou entrada do registro): "Esse é o repositório do projeto loja-api. Use um repositório só para o cofre.";
   - um repositório com refs mas sem `main`: "Esse repositório já tem conteúdo e não é este cofre.";
@@ -3762,3 +3762,43 @@ A herança e o roteiro de troca já conferiam o acesso antes da aprovação; pas
 **Decisões (31/12/2026):** **191.** A chave de recuperação é contada aos outros computadores numa nota assinada, que não aprova chave. **192.** Sem prova, a tela diz que pode ser uma chave de recuperação, em vez de "Sem nome". **193.** O acesso é conferido antes da aprovação, e a mensagem só diz que ele foi tirado quando há prova.
 
 **Testes:** T456 a T461.
+
+## 71. A chave do computador e o repositório ficam no Cofre (issue #63)
+
+> Status: **aprovado pelo autor em 31/12/2026** (decisões 194–196) e implementado no mesmo dia. Resolve o problema 36 do `docs/atritos.md` e revê o §32.4. Falta o teste do autor. Telas no Figma, página #63.
+
+### 71.1 Por quê
+
+- A chave deste computador ficava em Configuração → Recuperação, mas serve para dar acesso, que se faz no Cofre.
+- O repositório aparecia nas duas telas: o Cofre mostrava o endereço, e só a Configuração trocava.
+
+### 71.2 O que muda
+
+**Cofre**
+
+- Ao lado do endereço do repositório, **Trocar**, ou **Conectar** quando não há um. O modal, as recusas e a aprovação são os do §32.4.
+- A chave deste computador aparece inteira, com **Copiar chave**, uma única vez na página:
+
+| Estado | Onde aparece |
+|---|---|
+| Falta acesso, no todo ou em parte, ou esperando o outro lado | no aviso do alto |
+| Este computador abre os arquivos | na linha **este computador**, em Computadores com acesso |
+| Sem cofre, cofre vazio, ou conflito sem acesso | num cartão **Este computador** |
+
+- Sem script, ou se o navegador recusa a cópia, a chave continua na página para selecionar.
+
+**Configuração**
+
+- Saem a chave deste computador e o Repositório do cofre. Fica uma linha, "Repositório e computadores ficam no Cofre", com **Abrir o Cofre**.
+- A chave de recuperação continua em Recuperação: ela serve para quando se perdem os computadores.
+- As rotas `/configuracao/repositorio` e `/configuracao/criar-repositorio` deixam de existir.
+
+**Textos.** Dar acesso, Conferir quem tem acesso e os erros de chave mandam a **EnvGuard → Cofre** e lembram que, em versões anteriores, a chave fica em Configuração: os dois computadores podem estar em versões diferentes.
+
+### 71.3 Segurança
+
+Nada muda nas garantias nem nos riscos. A chave mostrada é a pública, que já aparecia nas duas telas. Dar acesso e trocar o repositório pedem a mesma aprovação de antes.
+
+**Decisões (31/12/2026):** **194.** A chave deste computador e o repositório ficam só no Cofre. **195.** A chave de recuperação continua na Configuração. **196.** Os textos citam também o lugar das versões anteriores.
+
+**Testes:** T462 e T463; T186 e T187 passam a valer no Cofre.
