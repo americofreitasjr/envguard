@@ -1,6 +1,6 @@
 # Manual funcional do EnvGuard
 
-Versão 0.7.0, em teste · telas refeitas em 19/12/2026, depois das três rodadas de correção da revisão de QA · textos atualizados em 20/12/2026 (doc 06 §29–§35) · Projetos, herança e chave de recuperação em 28/12/2026 (doc 06 §53–§56) · aplicações e arquivos seguros em 28/12/2026 (doc 06 §61 e §62) · Projetos e Segredos no menu em 29/12/2026 (doc 06 §66)
+Versão 0.7.0, em teste · telas refeitas em 19/12/2026, depois das três rodadas de correção da revisão de QA · textos atualizados em 20/12/2026 (doc 06 §29–§35) · Projetos, herança e chave de recuperação em 28/12/2026 (doc 06 §53–§56) · aplicações e arquivos seguros em 28/12/2026 (doc 06 §61 e §62) · Projetos e Segredos no menu em 29/12/2026 (doc 06 §66) · chaves SSH em 30/12/2026 (doc 06 §69)
 
 Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a proteção de projetos, o uso dos segredos, o cofre, outros computadores, a recuperação, a configuração, a auditoria e a linha de comando. Cada caso de uso foi executado de verdade antes de ser descrito, e as imagens são dessas execuções.
 
@@ -42,7 +42,7 @@ Este manual descreve, tela a tela, tudo o que o EnvGuard faz: o primeiro uso, a 
 - **App autenticador.** As aprovações usaram o código de 6 dígitos ou, depois da passkey cadastrada (UC-34), a passkey simulada. O login Google aparece como no programa publicado, mas não foi usado.
 - **Caminhos de exemplo.** O repositório privado do cofre aparece como `git@github.com:ana-exemplo/cofre.git`; no teste, esse endereço apontava para um repositório local.
 - **Janela própria.** As telas mostram o conteúdo da janela própria do EnvGuard (doc 06 §18), sem a moldura da janela.
-- **Telas.** As telas do uso diário foram refeitas em 28/12/2026, na v0.7.0, usando o EnvGuard de verdade no ambiente isolado. Duas dependem de um ambiente que ele não tem e foram geradas pelo próprio programa com dados de teste: [Usar o mesmo cofre do Windows](#windows-com-wsl) (só no WSL com o Windows) e [Seus projetos no novo formato](#5-projetos-a-lista-e-a-página-de-cada-projeto) (só ao atualizar de uma versão muito antiga). Em algumas telas mais antigas, a aba **Variáveis** ainda aparece como **Arquivos**, e a aba **Arquivos seguros** não aparece. As do celular, do WSL, das chaves SSH e de Trocar todas as chaves também são geradas assim.
+- **Telas.** As telas do uso diário foram refeitas em 28/12/2026, na v0.7.0, usando o EnvGuard de verdade no ambiente isolado. Duas dependem de um ambiente que ele não tem e foram geradas pelo próprio programa com dados de teste: [Usar o mesmo cofre do Windows](#windows-com-wsl) (só no WSL com o Windows) e [Seus projetos no novo formato](#5-projetos-a-lista-e-a-página-de-cada-projeto) (só ao atualizar de uma versão muito antiga). As do celular, do WSL, das chaves SSH, da lista de projetos e de Trocar todas as chaves também são geradas assim. Em algumas telas mais antigas, a aba **Variáveis** ainda aparece como **Arquivos**, e a aba **Arquivos seguros** não aparece.
 - **"Pedido por".** Nas aprovações de `run`, "pedido por bash" representa o terminal: no ambiente isolado, o programa que pede tem um nome interno, trocado na imagem. No uso normal, aparece o programa que pediu (por exemplo, `npm` ou o terminal).
 
 ## Conceitos
@@ -322,8 +322,6 @@ Cancelar, concluir ou voltar de uma aprovação leva você para onde começou.
 | Nada a resolver: Último uso 28/12 14:02 · run | só **Abrir** |
 
 ![A lista de projetos](img/239-projetos.png)
-
-*A imagem é de uma versão anterior e ainda mostra "Protegido" antes do último uso. O selo saiu, porque tudo o que está no cofre está protegido.*
 
 **Buscar.** O campo filtra por projeto, pasta, arquivo, ambiente ou variável enquanto você digita; nos projetos que batem só por um ambiente, aparece só ele. **Com aviso** mostra os projetos com algo a resolver. Ao abrir um projeto e voltar por **← Projetos**, a busca continua.
 
@@ -1136,7 +1134,7 @@ aviso: envguard log sai do terminal numa próxima versão; use o EnvGuard (envgu
 - **Sem tela ainda:** o código já usado, **Mais 10 minutos** no editor, o envio de um `.age` baixado, a página de **Fechar o EnvGuard**, a espera do acesso no WSL e a caixa de juntar um `.env` antigo. **Criar repositório privado no GitHub** foi fotografado, mas o `gh` real não foi testado.
 - **Instalador e PATH:** a pergunta do `install.sh` não foi testada num terminal real neste ambiente.
 
-- **Telas de 28/12/2026 (v0.7.0):** 90 imagens refeitas de uma vez. As que ficaram são de 22 a 28/12/2026 e já têm o menu e as palavras de hoje; algumas do celular e do editor não mudaram desde então. As de **Novo ambiente** (UC-54) e as da aba **Variáveis** foram feitas depois, no mesmo dia, assim como as de aplicações e de arquivos seguros. As de Projetos, de Segredos e da página do projeto são de 29/12/2026 (doc 06 §66); as de SSH da seção 20 com o caminho e as portas mostram os botões de antes.
+- **Telas de 28/12/2026 (v0.7.0):** 90 imagens refeitas de uma vez. As que ficaram são de 22 a 28/12/2026 e já têm o menu e as palavras de hoje; algumas do celular e do editor não mudaram desde então. As de **Novo ambiente** (UC-54) e as da aba **Variáveis** foram feitas depois, no mesmo dia, assim como as de aplicações e de arquivos seguros. As de Projetos, de Segredos e da página do projeto são de 29/12/2026 (doc 06 §66). As das chaves SSH e a da lista de projetos são de 30/12/2026 (doc 06 §68 e §69).
 
 ## 19. Achados do teste
 
@@ -1278,7 +1276,6 @@ O primeiro abre o terminal e as portas. O segundo abre só as portas, até Ctrl+
 - Porta já em uso: a sessão abre sem ela e avisa; com `--tunel`, o comando para antes da aprovação.
 - Um servidor usado como caminho não pode ser removido. A mensagem diz quem depende dele.
 - Depois de usar **Mais opções** ou **Levar aos servidores**, atualize o EnvGuard nos seus outros computadores: a versão anterior deixa de abrir as chaves SSH.
-- As telas desta parte (UC-57) ainda mostram os botões da versão anterior.
 
 **Se a identificação do servidor mudar**, a conexão para antes da aprovação. Atrás de outro servidor, para ao conectar, sem entrar nele. Use **Conferir a identificação**, no ⋯ do servidor, e aceite só se você sabe por que mudou, por exemplo, porque o servidor foi reinstalado.
 

@@ -20,7 +20,6 @@ func TestT412SSHOptionsPages(t *testing.T) {
 	view := sshDemo()
 	view.Keys[0].Servers[0].Options = SSHOptions{Via: "s3", Ports: []SSHPort{{"5433", "10.0.0.8:5432"}}, Socks: 1080}
 	view.Keys[0].Servers[0].ViaName = "vps"
-	view.Keys[0].Servers[1].Broken = "O servidor por onde passa não está mais na lista."
 	view.Suggest = []SSHSuggestion{
 		{Name: "banco", Addr: "10.0.0.8", User: "ana", Port: 22, NeedsJump: "bastion", Options: SSHOptions{Ports: []SSHPort{{"5433", "10.0.0.8:5432"}}, Alive: 30}},
 		{Name: "bastion", Addr: "bastion.exemplo.com", User: "ana", Port: 22, Key: "id_rsa"},
@@ -62,6 +61,11 @@ func TestT412SSHOptionsPages(t *testing.T) {
 		}
 		return b
 	}
+	// For the manual, before one breaks.
+	shot69("uc57-lista", get(""))
+	shot69("uc57-opcoes", get("?editar=s1"))
+	shot69("uc57-caminho", get("?servidor=k1&sugestao=banco"))
+	view.Keys[0].Servers[1].Broken = "O servidor por onde passa não está mais na lista."
 	list := get("", "por vps", "porta 5433", "proxy 1080", "envguard ssh --tunel servidor-prod", "não está mais na lista")
 	if strings.Contains(list, "--tunel vps") {
 		t.Error("um servidor sem portas mostra --tunel")
@@ -102,14 +106,13 @@ func TestT412SSHOptionsPages(t *testing.T) {
 			"porta_local": {"5433", "", "6380"}, "porta_destino": {"10.0.0.8:5432", "", "cache:6379"}, "ativa": {"30"}}
 	}
 	post("/servidor/conferir", banco())
-	b := get("", "SHA256:PeloCaminho", `name="por" value="s3"`, `name="porta_local" value="6380"`, `name="porta_destino" value="cache:6379"`, `name="ativa" value="30"`)
+	get("", "SHA256:PeloCaminho", `name="por" value="s3"`, `name="porta_local" value="6380"`, `name="porta_destino" value="cache:6379"`, `name="ativa" value="30"`)
 	if len(asked) != 1 || len(asked[0].Options.Ports) != 2 {
 		t.Fatalf("pedido: %+v", asked)
 	}
 	if strings.Contains(get(""), "SHA256:PeloCaminho") {
 		t.Error("a conferência abriu de novo")
 	}
-	_ = b
 	// Denied or failed, the form comes back whole.
 	fail = errors.New("em bastion, no caminho: o servidor não respondeu")
 	post("/servidor/conferir", banco())

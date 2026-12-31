@@ -72,6 +72,7 @@ func TestScreens53(t *testing.T) {
 	s.RenameFile = func(string, string) (string, error) { return "", nil }
 	s.VaultRemove = func(*Window, string) (string, error) { return "", nil }
 	s.FoundFolders = func([]string) map[string]string { return map[string]string{in("src", "blog"): ""} }
+	s.NewProject = func(string, string) (string, error) { return "", nil }
 	s.LinkAll = func([]LinkPair) (string, error) { return "", nil }
 	s.Organize = func() []OrganizeFile {
 		return []OrganizeFile{{Rel: "a-organizar/fila.env.enc", File: filepath.Join(vaultDir, "a-organizar", "fila.env.enc"), Name: "fila.env.enc", Tag: "hml", Count: 2}}
