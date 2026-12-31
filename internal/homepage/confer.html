@@ -10,7 +10,7 @@
 <form method="post" action="{{.Base}}/cofre/conferir/gravar"><input type="hidden" name="csrf" value="{{.Csrf}}">
 <div class="check">{{range .Vault.Strangers}}<label class="item" style="cursor:pointer"><input type="checkbox" name="chave" value="{{.Key}}" style="width:18px;height:18px;margin-top:3px"><div class="tx"><b>{{if .Recovery}}Diz ser a chave de recuperação{{else if .Name}}{{.Name}}{{else}}Chave sem nome{{end}}</b><div class="mono" style="overflow-wrap:anywhere">{{.Key}}</div><div>abre {{len .Files}} {{if eq (len .Files) 1}}arquivo{{else}}arquivos{{end}}{{if not (or .Name .Recovery)}}. Pode ser uma chave de recuperação.{{end}}</div></div></label>{{end}}
 <label class="item" style="cursor:pointer"><input type="checkbox" name="nenhuma" value="1" style="width:18px;height:18px;margin-top:3px"><div class="tx"><b>Nenhuma destas é minha</b><div>Depois você tira as chaves do cofre.</div></div></label></div>
-<div class="state warn" style="margin-top:16px"><h2>O nome pode ser falso</h2><p>Compare o começo e o fim da chave com o que aparece no outro computador, em EnvGuard → Configuração. A da chave de recuperação está escrita no arquivo dela, em <span class="mono">public key</span>.</p></div>
+<div class="state warn" style="margin-top:16px"><h2>O nome pode ser falso</h2><p>Compare o começo e o fim da chave com o que aparece no outro computador, em EnvGuard → Cofre (em versões anteriores, Configuração). A da chave de recuperação está escrita no arquivo dela, em <span class="mono">public key</span>.</p></div>
 <div class="actions" style="margin-top:16px"><a class="btn ghost" href="{{.Base}}/cofre">Agora não</a><button class="btn primary" type="submit">Confirmar</button></div>
 <p class="note">Pede {{.AuthAsk}}. Nenhum arquivo muda. O que você não marcar aparece em seguida para tirar do cofre.</p></form>
 {{else}}<h1>Você reconhece {{if eq $n 1}}esta chave{{else}}estas chaves{{end}}?</h1>
@@ -19,7 +19,7 @@
 <div class="cards" style="margin-top:16px">
 <div class="card"><h2>Não reconheço</h2><p>{{if eq $n 1}}A chave sai{{else}}As {{$n}} chaves saem{{end}} do cofre. Depois mostramos quais senhas trocar.</p>
 <form method="post" action="{{.Base}}/cofre/tirar"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="hidden" name="chave" value="{{(index .Vault.Strangers 0).Key}}"><button class="btn danger" type="submit">Tirar do cofre</button></form></div>
-<div class="card"><h2>É meu, dar acesso</h2><p>No outro computador, abra EnvGuard → Configuração, copie a chave inteira e cole aqui.</p>
+<div class="card"><h2>É meu, dar acesso</h2><p>No outro computador, abra EnvGuard → Cofre, copie a chave inteira e cole aqui. Em versões anteriores, ela fica em Configuração.</p>
 <form method="post" action="{{.Base}}/cofre/conferir/meu" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{.Csrf}}"><input type="text" name="chave" placeholder="age1…" autocomplete="off" spellcheck="false" aria-label="Chave do outro computador" style="font-family:var(--mono);width:100%"><button class="btn" type="submit">Dar acesso</button></form></div>
 </div>
 <p class="note">As duas opções pedem {{.AuthAsk}}.</p>{{end}}

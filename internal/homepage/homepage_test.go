@@ -507,7 +507,7 @@ func TestHomeVaultNotCreated(t *testing.T) {
 // key check.
 func TestHomeVaultAccess(t *testing.T) {
 	s, _, _ := setup(t)
-	const self = "age1selfselfselfselfselfselfselfselfselfselfselfselfselfsel"
+	self := s.Status().DeviceRecipient
 	var mu sync.Mutex
 	view := VaultView{Dir: "/cofre", Exists: true, Remote: "git@github.com:voce/cofre.git", Device: self, NoAccess: 2}
 	s.Vault = func([]string, []projects.Project) VaultView { mu.Lock(); defer mu.Unlock(); return view }

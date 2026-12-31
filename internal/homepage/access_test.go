@@ -20,6 +20,8 @@ func TestT461AccessPages(t *testing.T) {
 	v := VaultView{Exists: true, Remote: "git@github.com:ana/envguard-cofre.git", Readable: 3, Device: self.Key, Checked: true,
 		Computers: []Computer{self, desk}, OldRecovery: true}
 	s.Vault = func([]string, []projects.Project) VaultView { return v }
+	s.VaultTest = func(string) error { return nil }
+	s.VaultConnect = func(*Window, string) (string, error) { return "ok", nil }
 	u, stop := serve(t, s)
 	defer stop()
 	check := func(name, path string, want, not []string) {

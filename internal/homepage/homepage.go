@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -897,10 +898,12 @@ type pageData struct {
 	Reopen    string
 	RemoteURL string
 	LinkName  string // project name of LinkEntry
-	// CanRepo shows "Repositório do cofre" in Configuração; ConnectPage is
-	// where the connect modal is ("cofre" or "configuracao") (doc 06 §32.4).
-	CanRepo     bool
-	ConnectPage string
+	// CanRepo offers Conectar or Trocar in the Cofre (doc 06 §71).
+	CanRepo bool
+	// KeyAt is where the Cofre shows the key of this computer, once: "estado"
+	// (the box that says there is no access), "linha" (its row in Computadores
+	// com acesso) or "solta" (no vault yet, or no row) (doc 06 §71).
+	KeyAt string
 	// Gh: gh is installed and logged in, the modal offers to create the
 	// repository; GhName is the name typed (doc 06 §32.5).
 	Gh     bool
@@ -1069,47 +1072,39 @@ func (s *Server) Run(ctx context.Context) error {
 		s.syncState(conflicts, err)
 		return msg, err
 	}))
-	// Conectar or Trocar repositório, from the Cofre or from Configuração
-	// (doc 06 §32.4): the refusals come before the approval.
-	connect := func(page string) http.HandlerFunc {
-		return s.actionW(host, base, page, func(w http.ResponseWriter, r *http.Request) (string, error) {
-			if s.VaultTest == nil || s.VaultConnect == nil {
-				return "", errNotFound
-			}
-			u := strings.TrimSpace(r.PostFormValue("url"))
-			if u == "" {
-				return "", fmt.Errorf("informe o endereço do repositório")
-			}
-			if err := s.VaultTest(u); err != nil {
-				return "", errors.New(sentenceOf(err.Error())) // a sentence: "Esse é o repositório…" (doc 06 §32.4)
-			}
-			return s.lend(r.Context(), w, base, page, connectNotice(s.status()), opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
-		})
-	}
-	mux.HandleFunc(base+"/cofre/remote", connect("/cofre"))
-	mux.HandleFunc(base+"/configuracao/repositorio", connect("/configuracao"))
+	// Conectar or Trocar repositório, only from the Cofre (doc 06 §32.4,
+	// §71): the refusals come before the approval.
+	mux.HandleFunc(base+"/cofre/remote", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.VaultTest == nil || s.VaultConnect == nil {
+			return "", errNotFound
+		}
+		u := strings.TrimSpace(r.PostFormValue("url"))
+		if u == "" {
+			return "", fmt.Errorf("informe o endereço do repositório")
+		}
+		if err := s.VaultTest(u); err != nil {
+			return "", errors.New(sentenceOf(err.Error())) // a sentence: "Esse é o repositório…" (doc 06 §32.4)
+		}
+		return s.lend(r.Context(), w, base, "/cofre", connectNotice(s.status()), opKind{what: "conectar o repositório do cofre"}, func(win *Window) (string, error) { return s.VaultConnect(win, u) })
+	}))
 	// Criar repositório privado no GitHub (doc 06 §32.5): gh creates it and
 	// the address fills the field of the modal; connecting is the next step,
 	// with the approval as always (R37).
-	create := func(page string) http.HandlerFunc {
-		return s.actionW(host, base, page, func(w http.ResponseWriter, r *http.Request) (string, error) {
-			if s.GhCreate == nil || s.GhReady == nil || !s.GhReady() {
-				return "", errNotFound
-			}
-			addr, err := s.GhCreate(strings.TrimSpace(r.PostFormValue("nome")))
-			if err != nil {
-				return "", err
-			}
-			d := s.build(r, base, page, time.Time{})
-			d.Reopen, d.RemoteURL = "conectar", addr
-			d.Notice = "Repositório privado criado no GitHub. Confira o endereço abaixo e clique em Testar e conectar."
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = pageTmpl.Execute(w, d)
-			return "", errAnswered
-		})
-	}
-	mux.HandleFunc(base+"/cofre/criar-repositorio", create("/cofre"))
-	mux.HandleFunc(base+"/configuracao/criar-repositorio", create("/configuracao"))
+	mux.HandleFunc(base+"/cofre/criar-repositorio", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
+		if s.GhCreate == nil || s.GhReady == nil || !s.GhReady() {
+			return "", errNotFound
+		}
+		addr, err := s.GhCreate(strings.TrimSpace(r.PostFormValue("nome")))
+		if err != nil {
+			return "", err
+		}
+		d := s.build(r, base, "/cofre", time.Time{})
+		d.Reopen, d.RemoteURL = "conectar", addr
+		d.Notice = "Repositório privado criado no GitHub. Confira o endereço abaixo e clique em Testar e conectar."
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = pageTmpl.Execute(w, d)
+		return "", errAnswered
+	}))
 	mux.HandleFunc(base+"/cofre/acesso", s.actionW(host, base, "/cofre", func(w http.ResponseWriter, r *http.Request) (string, error) {
 		if s.VaultCheckKey == nil || s.VaultGrant == nil {
 			return "", errNotFound
@@ -2623,7 +2618,6 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		// §32.1): the projects, the search and choosing a folder are on
 		// Projetos.
 		d.Page, d.Title = "cofre", "Cofre"
-		d.ConnectPage = "cofre"
 		d.Gh = st.Configured && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
 		q := r.URL.Query()
 		if s.Vault != nil {
@@ -2665,6 +2659,8 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 		if k := strings.TrimSpace(q.Get("chave")); grantKeyRE.MatchString(k) {
 			d.GrantKey, d.GrantName = k, GrantName(q.Get("nome"))
 		}
+		d.CanRepo = st.Configured && d.Vault.Exists && s.VaultTest != nil && s.VaultConnect != nil
+		d.KeyAt = d.keyAt()
 	case "/auditoria":
 		d.Page, d.Title = "auditoria", "Auditoria"
 		// The summary names a place in the vault by its project ("ligar
@@ -2714,9 +2710,6 @@ func (s *Server) build(r *http.Request, base, page string, expires time.Time) pa
 			d.PageURL = base + "/configuracao"
 			d.Picker = s.buildPicker(r.URL.Query())
 		}
-		d.CanRepo = st.Configured && st.VaultExists && s.VaultTest != nil && s.VaultConnect != nil
-		d.ConnectPage = "configuracao"
-		d.Gh = d.CanRepo && s.GhReady != nil && s.GhCreate != nil && s.GhReady()
 		d.CanPasskey = st.Configured && s.PasskeyAdd != nil
 		d.CanPhone = st.Configured && s.PhoneAdd != nil
 		d.CommonRelay, d.RelayGuide = phone.CommonRelay != "", phone.RelayGuideURL
@@ -3068,11 +3061,26 @@ func (s *Server) inWindow() bool {
 	return s.window
 }
 
+// keyAt picks the one place of the Cofre with the key of this computer (doc
+// 06 §71): the box about the missing access comes first, and a conflict
+// takes its place.
+func (d *pageData) keyAt() string {
+	switch {
+	case d.Status.DeviceRecipient == "":
+		return ""
+	case len(d.Conflicts) == 0 && d.Vault.Exists && (d.Wait != nil && d.Wait.Waiting || d.Vault.NoAccess > 0):
+		return "estado"
+	case d.Vault.Exists && slices.ContainsFunc(d.Vault.Computers, func(c Computer) bool { return c.This }):
+		return "linha"
+	}
+	return "solta"
+}
+
 // refill puts back what was typed in a form that failed, and reopens its
 // modal (achado 84), like Ligar and Trocar tag.
 func (s *Server) refill(d *pageData, r *http.Request) {
 	switch {
-	case strings.HasSuffix(r.URL.Path, "/cofre/remote"), strings.HasSuffix(r.URL.Path, "/configuracao/repositorio"):
+	case strings.HasSuffix(r.URL.Path, "/cofre/remote"):
 		d.RemoteURL, d.Reopen = strings.TrimSpace(r.PostFormValue("url")), "conectar"
 	case strings.HasSuffix(r.URL.Path, "/criar-repositorio"):
 		d.GhName, d.Reopen = strings.TrimSpace(r.PostFormValue("nome")), "conectar"

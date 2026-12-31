@@ -142,7 +142,7 @@ func TestCreatedRepoNoticeOnce(t *testing.T) {
 	s.VaultConnect = func(*Window, string) (string, error) { return "ok", nil }
 	u, stop := serve(t, s)
 	defer stop()
-	for _, page := range []string{"/cofre", "/configuracao"} {
+	for _, page := range []string{"/cofre"} {
 		body, _ := do(t, http.MethodGet, u+page, http.StatusOK)
 		csrf := csrfRe.FindStringSubmatch(body)[1]
 		code, b := postValues(t, u+page+"/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"meu-cofre"}})

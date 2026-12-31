@@ -535,7 +535,7 @@ func (h *homeVault) connect(w *homepage.Window, url string) (string, error) {
 // checkKey validates a public key pasted in the home.
 func (h *homeVault) checkKey(pub string) error {
 	if _, err := age.ParseX25519Recipient(pub); err != nil {
-		return errors.New("chave pública inválida: ela começa com age1 e aparece em Configuração no outro computador")
+		return errors.New("chave pública inválida: ela começa com age1 e aparece no Cofre do outro computador (em versões anteriores, em Configuração)")
 	}
 	dev := h.device()
 	if dev != nil && dev.Recipient() == pub {

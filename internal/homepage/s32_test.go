@@ -116,10 +116,9 @@ func listFiles(t *testing.T, dir string) string {
 	return b.String()
 }
 
-// Configuração has "Repositório do cofre" with the address and Trocar
-// repositório…; a refusal shows in the modal, before any approval (doc 06
+// The Cofre has the address and Trocar (doc 06 §71); a refusal shows in the modal, before any approval (doc 06
 // §32.4). T186.
-func TestConfigVaultRepository(t *testing.T) {
+func TestCofreChangeRepository(t *testing.T) {
 	s, _, _ := setup(t)
 	base := s.Status
 	s.Status = func() Status {
@@ -128,6 +127,8 @@ func TestConfigVaultRepository(t *testing.T) {
 		st.VaultRemote = "git@github.com:ana/envguard-cofre.git"
 		return st
 	}
+	vault := VaultView{Exists: true, Remote: "git@github.com:ana/envguard-cofre.git", Readable: 1}
+	s.Vault = func([]string, []projects.Project) VaultView { return vault }
 	connected := 0
 	s.VaultTest = func(u string) error {
 		if strings.Contains(u, "loja") {
@@ -138,24 +139,25 @@ func TestConfigVaultRepository(t *testing.T) {
 	s.VaultConnect = func(*Window, string) (string, error) { connected++; return "ok", nil }
 	u, stop := serve(t, s)
 	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
-	for _, want := range []string{"Repositório do cofre", "git@github.com:ana/envguard-cofre.git", "Trocar repositório…", `id="conectar"`, "O repositório antigo continua com as versões cifradas que já recebeu.", pathOf(u) + "/configuracao/repositorio"} {
+	page, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
+	for _, want := range []string{"git@github.com:ana/envguard-cofre.git", ">Trocar</a>", "Trocar o repositório do cofre", `id="conectar"`, "O repositório antigo continua com as versões cifradas que já recebeu.", pathOf(u) + "/cofre/remote"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("Configuração sem %q", want)
+			t.Errorf("Cofre sem %q", want)
 		}
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]
-	code, b := postValues(t, u+"/configuracao/repositorio", url.Values{"csrf": {csrf}, "url": {"git@github.com:ana/loja.git"}})
+	code, b := postValues(t, u+"/cofre/remote", url.Values{"csrf": {csrf}, "url": {"git@github.com:ana/loja.git"}})
 	if code != http.StatusBadRequest || !strings.Contains(b, "repositório do projeto loja") || !strings.Contains(b, `class="modal open" id="conectar"`) || !strings.Contains(b, `value="git@github.com:ana/loja.git"`) {
 		t.Fatalf("recusa: %d", code)
 	}
 	if connected != 0 {
 		t.Fatal("pediu aprovação para o endereço recusado")
 	}
-	// Without a remote: Conectar repositório….
+	// Without a remote: Conectar.
+	vault.Remote = ""
 	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
-	if page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK); !strings.Contains(page, "Conectar repositório…") || strings.Contains(page, "repositório antigo") {
-		t.Error("Configuração sem Conectar repositório…")
+	if page, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK); !strings.Contains(page, ">Conectar</a>") || strings.Contains(page, "repositório antigo") {
+		t.Error("Cofre sem Conectar")
 	}
 }
 
@@ -167,6 +169,7 @@ func TestConnectModalCreatesWithGh(t *testing.T) {
 	s, _, _ := setup(t)
 	base := s.Status
 	s.Status = func() Status { st := base(); st.VaultExists = true; return st }
+	s.Vault = func([]string, []projects.Project) VaultView { return VaultView{Exists: true, Readable: 1} }
 	ready := false
 	var names []string
 	s.GhReady = func() bool { return ready }
@@ -182,30 +185,30 @@ func TestConnectModalCreatesWithGh(t *testing.T) {
 	s.VaultConnect = func(*Window, string) (string, error) { connected++; return "ok", nil }
 	u, stop := serve(t, s)
 	defer stop()
-	page, _ := do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	page, _ := do(t, http.MethodGet, u+"/cofre", http.StatusOK)
 	if strings.Contains(page, "Criar repositório privado no GitHub") {
 		t.Fatal("sem gh, o botão aparece")
 	}
 	csrf := csrfRe.FindStringSubmatch(page)[1]
-	if code, _ := postValues(t, u+"/configuracao/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"x"}}); code != http.StatusNotFound || len(names) != 0 {
+	if code, _ := postValues(t, u+"/cofre/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"x"}}); code != http.StatusNotFound || len(names) != 0 {
 		t.Fatalf("sem gh, criar respondeu %d", code)
 	}
 	ready = true
-	page, _ = do(t, http.MethodGet, u+"/configuracao", http.StatusOK)
+	page, _ = do(t, http.MethodGet, u+"/cofre", http.StatusOK)
 	if !strings.Contains(page, "Criar repositório privado no GitHub") || !strings.Contains(page, `value="envguard-cofre"`) {
 		t.Fatal("com gh, o botão não aparece com o nome padrão")
 	}
-	if code, _ := postValues(t, u+"/configuracao/criar-repositorio", url.Values{"nome": {"x"}}); code != http.StatusForbidden {
+	if code, _ := postValues(t, u+"/cofre/criar-repositorio", url.Values{"nome": {"x"}}); code != http.StatusForbidden {
 		t.Fatalf("criar sem o token: %d", code)
 	}
-	code, b := postValues(t, u+"/configuracao/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"meu-cofre"}})
+	code, b := postValues(t, u+"/cofre/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"meu-cofre"}})
 	if code != http.StatusOK || !strings.Contains(b, `class="modal open" id="conectar"`) || !strings.Contains(b, `name="url" value="git@github.com:ana/meu-cofre.git"`) || !strings.Contains(b, "Testar e conectar") {
 		t.Fatalf("criar: %d", code)
 	}
 	if connected != 0 {
 		t.Fatal("criar conectou sem aprovação")
 	}
-	code, b = postValues(t, u+"/configuracao/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"ja-existe"}})
+	code, b = postValues(t, u+"/cofre/criar-repositorio", url.Values{"csrf": {csrf}, "nome": {"ja-existe"}})
 	if code != http.StatusBadRequest || !strings.Contains(b, "já existe um repositório com esse nome na sua conta") || !strings.Contains(b, `value="ja-existe"`) {
 		t.Fatalf("erro do gh: %d", code)
 	}

@@ -41,7 +41,7 @@ func (s *Server) conferRoutes(mux *http.ServeMux, host, base string) {
 		}
 		pub := strings.TrimSpace(r.PostFormValue("chave"))
 		if !slices.ContainsFunc(s.Vault(nil, nil).Strangers, func(x Stranger) bool { return x.Key == pub }) {
-			return "", errors.New("a chave colada não é nenhuma destas. Copie a chave inteira no outro computador: EnvGuard → Configuração. Se ela não bate, não é a sua: tire do cofre")
+			return "", errors.New("a chave colada não é nenhuma destas. Copie a chave inteira no outro computador: EnvGuard → Cofre (em versões anteriores, Configuração). Se ela não bate, não é a sua: tire do cofre")
 		}
 		return confer(w, r, []string{pub})
 	}))
