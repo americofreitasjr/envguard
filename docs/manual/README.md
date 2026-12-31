@@ -677,6 +677,12 @@ Enquanto o acesso não vem, o Cofre do computador novo explica o que fazer, com 
 
 ![Computador novo ainda sem acesso](img/86-b-cofre-antes.png)
 
+Se o acesso foi tirado por outro computador seu, o Cofre diz quando, em vez de "ainda não lê":
+
+![Acesso tirado por outro computador](img/311-cofre-acesso-tirado.png)
+
+No terminal, `envguard run` e `envguard edit` param antes de pedir a aprovação. A mensagem diz se o acesso foi tirado ("este computador não abre mais Loja · dev: o acesso dele foi tirado em 30/12/2026") ou se ainda não foi dado ("este computador não tem acesso a Loja · dev"), e o que fazer. Se o arquivo foi alterado fora do EnvGuard, a mensagem diz isso.
+
 No computador que já lê o cofre: **Cofre → Dar acesso a outro computador**, cole a chave e dê um nome.
 
 ![Dar acesso](img/83-dar-acesso.png)
@@ -845,6 +851,10 @@ A chave nova fica em Downloads, com o nome do computador, a data e a hora: leve 
 
 ![Tirar acesso](img/125-tirar-acesso-modal.png)
 
+**Chave sem nome.** Uma chave sem nome na lista pode ser de recuperação, se foi criada por uma versão anterior. O EnvGuard avisa antes de tirar. Compare com a que está escrita no arquivo da chave de recuperação, em `public key`.
+
+![Tirar o acesso de uma chave sem nome](img/310-tirar-chave-sem-nome.png)
+
 ![Aprovação de tirar acesso](img/126-tirar-acesso-aprovar.png)
 
 ![Acesso tirado](img/127-tirar-acesso-feito.png)
@@ -878,6 +888,10 @@ Com o intervalo ativo, a aprovação diz até quando vale e pede só o clique, c
 **UC-26 · Criar outra chave de recuperação.** **Criar outra** pergunta onde guardar, como no setup, e gera uma chave nova. A de antes continua abrindo o cofre. Guarde a nova, use **Conferir a chave** e só então clique em **Fechar a chave anterior**.
 
 ![A chave anterior, depois de conferir a nova](img/236-fechar-anterior.png)
+
+Os outros computadores ficam sabendo da troca ao sincronizar. Enquanto a anterior ainda abre, o Cofre deles avisa:
+
+![Aviso no outro computador](img/309-cofre-recuperacao-anterior.png)
 
 **Conferir a chave.** Escolha o arquivo da chave ou cole o texto dela. O EnvGuard diz se é a desta instalação; ele só compara, e não guarda a chave. Se ela for de outra instalação (por exemplo, a de teste) ou de outro cofre, ele avisa para não apagar: ela pode abrir outro cofre. Conferir não pede aprovação, porque não libera nada.
 

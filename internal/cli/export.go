@@ -83,6 +83,9 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 		if keys := enc.PlainKeys(); len(keys) > 0 {
 			return "", fmt.Errorf("%s tem valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Mais ações → Proteger uma pasta", p, strings.Join(keys, ", "))
 		}
+		if err := a.checkAccess(dev, p, enc); err != nil {
+			return "", err
+		}
 		abs = append(abs, p)
 		parsed[p] = enc
 	}
@@ -181,9 +184,9 @@ func (a *App) exportFiles(ctx context.Context, op string, files []string, origin
 			if err != nil || sha256Hex(cur) != hashes[p] {
 				return "", nil, &release.DenyError{Reason: "arquivo alterado após a aprovação"}
 			}
-			kvs, err := parsed[p].DecryptAll(id)
+			kvs, err := openValues(parsed[p], id, a.accessName(p, parsed[p]))
 			if err != nil {
-				return "", nil, fmt.Errorf("decifrar %s: %w", p, err)
+				return "", nil, err
 			}
 			if hasSafeFile(kvs) {
 				return "", nil, &release.DenyError{Reason: safeNotEnv}

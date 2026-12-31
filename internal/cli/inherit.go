@@ -305,9 +305,9 @@ func openInherited(envs []inheritedEnv, id age.Identity) ([]inheritedKV, error) 
 		if err != nil || sha256Hex(data) != e.SHA256 {
 			return nil, &release.DenyError{Reason: "arquivo alterado após a aprovação (" + e.Label() + ")"}
 		}
-		kvs, err := e.File.DecryptAll(id)
+		kvs, err := openValues(e.File, id, e.Label())
 		if err != nil {
-			return nil, fmt.Errorf("abrir %s: %w", e.Label(), err)
+			return nil, err
 		}
 		if why := notEnv(kvs); why != "" {
 			return nil, &release.DenyError{Reason: why}

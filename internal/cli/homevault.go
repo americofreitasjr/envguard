@@ -117,6 +117,7 @@ func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 		}
 	}
 
+	a.learnDoors(dev) // which key is the recovery key may come from another computer
 	recovery := ""
 	if dev != nil && approvedKey(dev, dev.Config.RecoveryRecipient) {
 		recovery = dev.Config.RecoveryRecipient
@@ -143,7 +144,17 @@ func (h *homeVault) view(_ []string, _ []projects.Project) homepage.VaultView {
 		}
 	}
 	v.Computers = computers(repo, st.Files, self, hide...)
+	claimed := vaultRecovery(repo.Dir)
+	for i := range v.Computers {
+		c := &v.Computers[i]
+		c.SaysRecovery = c.Key == claimed && !c.This
+	}
+	if at, ok := a.accessLost(dev); ok {
+		v.LostAt = at.Format("02/01/2006")
+	}
 	if dev != nil {
+		v.OldRecovery = dev.Annex == nil && slices.ContainsFunc(oldRecoveries(dev), func(k string) bool { return countWith(h.vaultFiles(), k) > 0 })
+		v.RecoveryHere = recoveryKnownHere(dev)
 		for _, x := range a.strangers(dev) {
 			v.Strangers = append(v.Strangers, homepage.Stranger{Key: x.Key, Short: shortKey(x.Key), Name: x.Name, Files: x.Files, Recovery: x.Recovery})
 		}
@@ -542,6 +553,10 @@ func (h *homeVault) checkKey(pub string) error {
 // errRecoveryKey refuses the recovery key in Dar acesso and Tirar acesso: it
 // is not a computer, and it changes only by Criar outra.
 var errRecoveryKey = errors.New("essa é a chave de recuperação, não a de um computador; para trocá-la, use Configuração → Recuperação → Criar outra chave de recuperação.")
+
+// errOldRecovery: a previous recovery key leaves only by its own way, after
+// the new one was checked (doc 06 §58.8, §70).
+var errOldRecovery = errors.New("essa é a chave de recuperação anterior, não a de um computador; confira a nova e use Configuração → Recuperação → Fechar a chave anterior")
 
 // vaultFiles are the vault's files, full paths.
 func (h *homeVault) vaultFiles() []string {

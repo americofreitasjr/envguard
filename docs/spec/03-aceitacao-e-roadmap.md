@@ -541,6 +541,12 @@ Esses resultados vão para a seção "O que o EnvGuard não protege" do README. 
 | T453 | Servidor atrás de intermediário: conhecido não pede a leitura; desconhecido pede uma para todos (doc 06 §69; `TestT453CarryVia`, `TestT453CarryRead`) | implementado (30/12/2026), passa no Linux |
 | T454 | Versões 1 e 2 lidas e convertidas, com a troca em andamento e as antigas da auditoria; a versão anterior recusa a 3 sem estragar o arquivo (doc 06 §69; `TestT454MigrateFromAudit`, `TestT454Version3`) | implementado (30/12/2026), passa no Linux |
 | T455 | Servidor repetido leva ao que já existe (doc 06 §69; `TestT455CarrySame`, `TestT455DupServer`) | implementado (30/12/2026), passa no Linux |
+| T456 | O outro computador aprende qual é a chave de recuperação e a anterior: nenhuma aparece como computador nem sai por Tirar acesso; a anterior só fecha com a nova conferida; a nova não conta como conferida aqui (doc 06 §70, R60; `TestT456RecoveryToldToTheOther`) | implementado (31/12/2026), passa no Linux |
+| T457 | A nota da chave de recuperação só vale de computador aprovado, inteira, sem data futura e mais nova que a decisão daqui; não aprova chave nem esconde um computador; sem ela, a chave fica na lista com o aviso (doc 06 §70, R60; `TestT457RecoveryNoteRules`) | implementado (31/12/2026), passa no Linux |
+| T458 | Sem acesso, `run`, `edit` e baixar uma cópia não pedem aprovação e dizem o motivo, só quando provado (doc 06 §70; `TestT458NoAccess`) | implementado (31/12/2026), passa no Linux |
+| T459 | Arquivo que a lista diz abrir e não abre: mensagem em português no terminal e na auditoria, sem valores (doc 06 §70; `TestT459ChangedOutside`) | implementado (31/12/2026), passa no Linux |
+| T460 | O computador que troca a própria chave assina de novo a nota (doc 06 §70; `TestT460NoteFollowsTheKey`) | implementado (31/12/2026), passa no Linux |
+| T461 | Cofre, Início e Perdi meu computador: aviso da chave anterior, Chave sem nome, e acesso tirado diferente de ainda não dado (doc 06 §70; `TestT461AccessPages`, `TestLostComputer` do setup) | implementado (31/12/2026), passa no Linux |
 | T234–T236 | Aprovar pelo celular (doc 06 §39.5) | Detalhados no doc 06 §39.7; viram linhas próprias ao implementar |
 
 ## 4. Spikes antes do código

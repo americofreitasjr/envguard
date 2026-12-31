@@ -360,7 +360,8 @@ func TestLostComputer(t *testing.T) {
 		TestVault:    func(string) error { return nil },
 		PrepareVault: func(string) (int, error) { return 3, nil },
 		OtherKeys: func() []Holder {
-			return []Holder{{"NOTE-ANA", "age1qv0lw5kx8yhn3c6tu4rm9sa7ejdz2pgf5xq8w0nlk3vyt6hcmu4sr9qzj"}, {"Notebook do trabalho", "age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx"}}
+			return []Holder{{Name: "NOTE-ANA", Key: "age1qv0lw5kx8yhn3c6tu4rm9sa7ejdz2pgf5xq8w0nlk3vyt6hcmu4sr9qzj"}, {Name: "Notebook do trabalho", Key: "age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx"},
+				{Key: "age1semnome", Name: ""}, {Key: "age1anterior", Recovery: true}}
 		},
 		CheckRecovery: func(p string) error {
 			if p != key {
@@ -395,8 +396,12 @@ func TestLostComputer(t *testing.T) {
 		if d := os.Getenv("EG_TELAS"); d != "" {
 			_ = os.WriteFile(filepath.Join(d, "recuperar.html"), []byte(page), 0o600)
 		}
-		if strings.Count(page, `name="ficam"`) != 2 || strings.Contains(page, `value="age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx" checked`) || !strings.Contains(page, "NOTE-ANA") {
+		if strings.Count(page, `name="ficam"`) != 4 || strings.Contains(page, `value="age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx" checked`) || !strings.Contains(page, "NOTE-ANA") {
 			t.Error("não pergunta quais computadores ainda são seus")
+		}
+		// T461 (doc 06 §70): a key that is not proved to be of a computer.
+		if !strings.Contains(page, "Chave sem nome") || strings.Count(page, "Pode ser uma chave de recuperação.") != 1 || !strings.Contains(page, "Diz ser uma chave de recuperação anterior") || strings.Count(page, "public key") != 2 {
+			t.Error("não avisa que pode ser uma chave de recuperação")
 		}
 		h.post("recovery", url.Values{"action": {"finish"}, "ficam": {"age1nmmp9aqefx36trzwsy4v9vyx53c0n5tdp0dkl86gjsfrd4v7lapsh7k3qx", "age1inventada"}})
 	})

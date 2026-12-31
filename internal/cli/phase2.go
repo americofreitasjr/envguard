@@ -262,6 +262,10 @@ func (a *App) editLocked(path, origin string, byDefault bool, key string) int {
 		fmt.Fprintf(stderr, "erro: %s contém valores sem cifra (%s); proteja de novo no EnvGuard: Segredos → Mais ações → Proteger uma pasta\n", *file, strings.Join(keys, ", "))
 		return 1
 	}
+	if err := a.checkAccess(dev, *file, enc); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
 	recips, err := a.recipientsOf(dev, enc.Recipients)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s: %v\n", a.fileLabel(target, ""), err)
@@ -315,7 +319,7 @@ func (a *App) editLocked(path, origin string, byDefault bool, key string) int {
 		if err != nil || sha256Hex(cur) != req.FileSHA256 {
 			return "", nil, &release.DenyError{Reason: "arquivo alterado após a aprovação"}
 		}
-		kvs, err := enc.DecryptAll(id)
+		kvs, err := openValues(enc, id, a.accessName(*file, enc))
 		if err != nil {
 			return "", nil, err
 		}
@@ -672,6 +676,10 @@ func (a *App) recipientsChange(action string, args []string) int {
 			fmt.Fprintf(stderr, "erro: %v\n", errRecoveryKey)
 			return 1
 		}
+		if slices.Contains(oldRecoveries(dev), pub) {
+			fmt.Fprintf(stderr, "erro: %v\n", errOldRecovery)
+			return 1
+		}
 		switch n := countWith(files, pub); {
 		case action == "add" && n == len(files) && approvedKey(dev, pub):
 			fmt.Fprintln(stdout, "Essa chave já tem acesso ao cofre; nada foi feito.")
@@ -856,7 +864,11 @@ func (a *App) reencrypt(dev *keystore.Device, id age.Identity, op string, argv, 
 		}
 		if err := a.reencryptTo(dev, enc, id, pl.newList, granted...); err != nil {
 			_ = log.Append("error", req.ID, map[string]any{"error": "não foi possível decifrar", "file": pl.path})
-			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta chave (%v); nada foi gravado\n", pl.path, err)
+			why := ""
+			if s := (*strangeKeys)(nil); errors.As(err, &s) {
+				why = " (" + s.Error() + ")"
+			}
+			fmt.Fprintf(stderr, "erro: não foi possível decifrar %s com esta chave%s; nada foi gravado\n", pl.path, why)
 			return 1
 		}
 		if err := opensNow(dev, enc); err != nil {

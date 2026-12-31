@@ -31,6 +31,7 @@ EnvGuard protege arquivos `.env`: a versão cifrada (`.env.enc`, valores cifrado
 - Doc 06 §67 (excluir um projeto vazio, sem aprovação; cliques lentos no Windows: uma leitura por tela em `internal/homepage/pagereads.go`; T433–T440) corrigido em 29/12/2026; falta conferir na instalação do autor.
 - Doc 06 §68 (a lista de projetos sem o selo "Protegido"; T441) implementado em 29/12/2026, decisão 180.
 - Doc 06 §69 (levar uma chave SSH a vários servidores com uma aprovação, o mesmo caminho em Segredos e no projeto; estado da troca e chaves que ainda entram no `ssh.json`, versão 3; tirar chaves, cancelar a troca, excluir sem apagar servidores; `internal/cli/sshcarry.go`, `internal/homepage/sshcarry.go`; R48 revisto, R67, T442–T455; issue #60) aprovado e implementado em 30/12/2026, na v0.7.0-rc.9, decisões 181–190; notas no §69.12; testes do autor com servidores reais, no Windows e no iPhone pendentes.
+- Doc 06 §70 (o computador que cria a chave de recuperação conta aos outros, assinado, qual é ela; o acesso é conferido antes da aprovação, com o motivo e o que fazer; `internal/cli/access.go`; R60 revisto, T456–T461; issue #62) aprovado e implementado em 31/12/2026, decisões 191–193; teste do autor com dois computadores pendente.
 - Atualização assinada (R26): o release precisa do secret `ENVGUARD_RELEASE_SIGNING_KEY` e da variável `ENVGUARD_RELEASE_PUBLIC_KEY` (gerados pelo autor com `go run ./cmd/releasesign genkey`); sem eles, a home só mostra o comando do instalador.
 - Build e testes: `go build ./cmd/envguard`, `go test ./...` (veja CONTRIBUTING.md).
 

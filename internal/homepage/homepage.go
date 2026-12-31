@@ -241,7 +241,11 @@ type VaultView struct {
 	Device               string // this device's public key
 	NoAccess             int    // vault files this device cannot read
 	Readable             int    // vault files this device can read
-	Computers            []Computer
+	LostAt               string // the day another computer took the access of this one, when proved
+	// OldRecovery: the previous recovery key still opens files; RecoveryHere,
+	// the new one was made or checked in this computer (doc 06 §70).
+	OldRecovery, RecoveryHere bool
+	Computers                 []Computer
 	// Strangers get nothing encrypted until the person decides; Checked, the
 	// person already said once who has access; OnWindows, it is decided there.
 	Strangers          []Stranger
@@ -260,6 +264,21 @@ type Computer struct {
 	Files, Total     int // vault files it opens, of all
 	This             bool
 	Unknown          bool // nobody approved it here (doc 06 §58)
+	SaysRecovery     bool // the vault says, unsigned, that it is the recovery key
+}
+
+// MaybeRecovery says whether the person must look twice before taking the
+// access of c: a key without a name may be a recovery key
+// from a version that did not say so (doc 06 §70).
+func (c Computer) MaybeRecovery() bool {
+	return !c.This && c.Name == ""
+}
+
+func noAccessText(v VaultView) string {
+	if v.LostAt != "" {
+		return "O acesso dele foi tirado em " + v.LostAt + ". Se foi engano, dê acesso de novo em outro computador."
+	}
+	return "Dê acesso a ele a partir do computador que já lê o cofre."
 }
 
 // Stranger is a key in the vault that the person did not approve here.
@@ -2847,8 +2866,12 @@ func checklist(base string, st Status, v *VaultView, d *pageData) []checkItem {
 			add(checkItem{Done: true, Title: "Cofre com cópia no repositório privado"})
 		}
 		if v.NoAccess > 0 {
-			add(checkItem{Bad: true, Title: fmt.Sprintf("Este computador ainda não lê %s do cofre", plural(v.NoAccess, "arquivo", "arquivos")),
-				Text: "Dê acesso a ele a partir do computador que já lê o cofre.", Link: base + "/cofre", Label: "Como resolver"})
+			title := "Este computador ainda não lê %s do cofre"
+			if v.LostAt != "" {
+				title = "Este computador não abre mais %s do cofre"
+			}
+			add(checkItem{Bad: true, Title: fmt.Sprintf(title, plural(v.NoAccess, "arquivo", "arquivos")),
+				Text: noAccessText(*v), Link: base + "/cofre", Label: "Como resolver"})
 		}
 	}
 	for _, f := range d.Forgotten {

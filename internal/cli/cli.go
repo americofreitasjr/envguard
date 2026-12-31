@@ -884,6 +884,10 @@ func (a *App) cmdEncrypt(args []string) int {
 		fmt.Fprintf(stderr, "erro ao interpretar %s: %v\n", arquivo, err)
 		return 1
 	}
+	if err := a.checkAccess(dev, target, enc); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
 	ageRecips, err := a.recipientsOf(dev, enc.Recipients)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro: %s: %v\n", a.labelOf(target), err)
@@ -1014,6 +1018,11 @@ func (a *App) cmdRun(args []string) int {
 		return 1
 	}
 
+	if err := a.checkAccess(dev, target.Path, encFile); err != nil {
+		fmt.Fprintf(stderr, "erro: %v\n", err)
+		return 1
+	}
+
 	req, err := a.newRequest("run", target, argv)
 	if err != nil {
 		fmt.Fprintf(stderr, "erro ao preparar pedido: %v\n", err)
@@ -1117,10 +1126,10 @@ func (a *App) cmdRun(args []string) int {
 		fmt.Fprintf(stderr, "erro ao carregar identidade: %v\n", err)
 		return 1
 	}
-	kvs, err := encFile.DecryptAll(id)
+	kvs, err := openValues(encFile, id, a.accessName(target.Path, encFile))
 	if err != nil {
 		_ = auditLog.Append("error", req.ID, map[string]any{"error": err.Error()})
-		fmt.Fprintf(stderr, "erro ao decifrar valores: %v\n", err)
+		fmt.Fprintf(stderr, "erro: %v\n", err)
 		return 1
 	}
 

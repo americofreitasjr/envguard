@@ -3709,3 +3709,56 @@ O que ficou diferente do texto aprovado:
 - Na chave criada dentro de um projeto, "Anexar também a" não repete esse projeto: ela já nasce nele.
 
 Limites que continuam: as chaves esquecidas antes da versão 3 só voltam se estiverem na auditoria deste computador, e a lista de chaves que ainda entram traz apenas as que o EnvGuard conhece.
+
+## 70. A chave de recuperação e o acesso tirado, vistos do outro computador (issue #62)
+
+> Status: **aprovado pelo autor em 31/12/2026** (decisões 191–193) e implementado no mesmo dia. Resolve os problemas 46 e 47 do `docs/atritos.md`. Falta testar com dois computadores de verdade.
+
+### 70.1 Por quê
+
+- **Chave de recuperação como "Sem nome".** Criar outra num computador fazia o outro mostrar a chave nova como um computador sem nome, com **Tirar acesso**, até a anterior ser fechada. A nota assinada do §58.4 diz que a chave entrou, mas não que é de recuperação.
+- **Sem acesso, a mensagem não ajudava.** `run` pedia a aprovação e depois falhava com o texto em inglês da biblioteca; `edit` mandava conferir quem tem acesso, o que não resolve.
+
+### 70.2 Qual é a chave de recuperação
+
+O computador em que a chave de recuperação foi criada, ou em que a cópia dela foi conferida, grava no `computadores.json`, em `recuperacao-assinada`, uma nota assinada: a chave atual, as anteriores que ainda abrem, a data e quem assina. Quem só soube da chave pelo cofre não assina, porque pode estar atrasado.
+
+O outro computador acredita nela pelas regras do §58.4: só de um computador aprovado nele, com a assinatura conhecida, sem data futura e mais nova que a chave que ele já tem. Então:
+
+- a nova passa a ser a atual dele, e nenhuma das duas aparece em **Computadores com acesso**;
+- **Tirar acesso** recusa as duas; a anterior só sai por **Fechar a chave anterior**;
+- enquanto a anterior abre algum arquivo, o Cofre avisa: "A chave de recuperação anterior ainda abre o cofre. Confira a nova e feche a anterior no computador em que você a criou." No computador que a criou, ou em que a nova foi conferida, o aviso leva à Configuração.
+
+Uma nota também não traz de volta, como atual, uma chave que este computador já conhece como anterior.
+
+A nota **não aprova chave nenhuma**: a chave precisa já estar aprovada. Ela também não marca como recuperação a chave de um computador conhecido, nem a do WSL ligado. E a chave nova não conta como conferida: parear outro celular com ela (§45) continua esperando a conferência neste computador.
+
+**Sem prova** (nota de uma versão anterior, ou computador que ainda não conhece ninguém), a chave aparece como **Chave sem nome**, com "Pode ser uma chave de recuperação. Confira antes de tirar o acesso.", e o modal de **Tirar acesso** repete o aviso. Se o cofre só declara, a tela diz "Diz ser". Vale também em **Conferir quem tem acesso** e em **Perdi meu computador**.
+
+### 70.3 Sem acesso a um arquivo
+
+`run`, `edit`, `encrypt` e **Baixar uma cópia** conferem se este computador abre o arquivo **antes** de pedir a aprovação. As mensagens:
+
+| Caso | Mensagem |
+|---|---|
+| Há nota assinada, de um computador aprovado aqui, de que o acesso foi tirado | este computador não abre mais Loja · dev: o acesso dele foi tirado em 30/12/2026. Se foi engano, use Cofre → Dar acesso a outro computador, em um que ainda abra |
+| Sem prova do motivo | este computador não tem acesso a Loja · dev. Em um que tenha, use Cofre → Dar acesso a outro computador; depois, sincronize aqui |
+| No WSL ligado | este WSL não tem acesso a Loja · dev. No EnvGuard do Windows, em Configuração → WSL, clique em Dar acesso; depois, sincronize aqui |
+| A lista diz que abre, mas o valor não abre | Loja · dev não abre com a chave deste computador. O arquivo pode ter sido alterado fora do EnvGuard |
+
+O último caso só aparece depois da aprovação, porque nada é decifrado antes dela. O texto da biblioteca não vai para a tela nem para a auditoria. O Cofre e o Início fazem a mesma distinção entre o acesso tirado e o que ainda não foi dado.
+
+A herança e o roteiro de troca já conferiam o acesso antes da aprovação; passam a usar a mensagem do último caso.
+
+### 70.4 Segurança e limites
+
+- Nenhuma chave passa a receber segredos por causa da nota (R60), e nenhuma garantia (G1–G4) muda.
+- **Residual (R60):** um computador aprovado e comprometido pode dizer que uma chave que ele mesmo aprovou é a de recuperação, e ela sai da lista de computadores. Ela já receberia os segredos antes disso. O sinal é a chave de recuperação deste computador voltar a "não conferida", e o arquivo guardado não ser o dela.
+- Versões anteriores ignoram a nota nova e a mantêm no arquivo; continuam mostrando "Sem nome" até atualizar.
+- Chaves criadas antes desta versão não ganham a nota sozinhas: ficam como **Chave sem nome** até a anterior ser fechada ou outra ser criada.
+
+**Código:** `internal/cli/access.go`; a nota é gravada por `saveDoors` e lida por `learnDoors`.
+
+**Decisões (31/12/2026):** **191.** A chave de recuperação é contada aos outros computadores numa nota assinada, que não aprova chave. **192.** Sem prova, a tela diz que pode ser uma chave de recuperação, em vez de "Sem nome". **193.** O acesso é conferido antes da aprovação, e a mensagem só diz que ele foi tirado quando há prova.
+
+**Testes:** T456 a T461.

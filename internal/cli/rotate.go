@@ -292,9 +292,9 @@ func (a *App) rotateFiles(ctx context.Context, files []string) (string, error) {
 			if cur, err := os.ReadFile(p); err != nil || sha256Hex(cur) != sums[p] {
 				return "", nil, &release.DenyError{Reason: "arquivo alterado após a aprovação"}
 			}
-			kvs, err := parsed[p].DecryptAll(id)
+			kvs, err := openValues(parsed[p], id, a.accessName(p, parsed[p]))
 			if err != nil {
-				return "", nil, fmt.Errorf("abrir %s: %w", a.pathLabel(p), err)
+				return "", nil, err
 			}
 			if why := notEnv(kvs); why != "" {
 				return "", nil, &release.DenyError{Reason: why}

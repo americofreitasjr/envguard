@@ -494,6 +494,12 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <label class="k" for="minha-chave-e">Chave deste computador (pública, não é segredo)</label>
 <input id="minha-chave-e" class="keybox" type="text" readonly value="{{.Vault.Device}}">
 </div>
+{{else if and .Vault.NoAccess .Vault.LostAt}}<div class="state warn">
+<h2>Este computador não abre mais {{if .Vault.Readable}}{{.Vault.NoAccess}} {{if eq .Vault.NoAccess 1}}arquivo{{else}}arquivos{{end}} do{{else}}o{{end}} cofre</h2>
+<p>O acesso dele foi tirado em {{.Vault.LostAt}}, por outro computador seu. Se foi engano, dê acesso de novo em um que ainda abra: EnvGuard → Cofre → <b>Dar acesso a outro computador</b>, com a chave abaixo. Depois, aqui, clique em <b>Sincronizar</b>.</p>
+<label class="k" for="minha-chave-t">Chave deste computador (pública, não é segredo)</label>
+<input id="minha-chave-t" class="keybox" type="text" readonly value="{{.Vault.Device}}">
+</div>
 {{else if .Vault.NoAccess}}<div class="state warn">
 <h2>Este computador ainda não lê {{if .Vault.Readable}}{{.Vault.NoAccess}} {{if eq .Vault.NoAccess 1}}arquivo{{else}}arquivos{{end}} do{{else}}o{{end}} cofre</h2>
 <p>Cada computador tem a própria chave. Para este abrir o cofre, o computador que já lê precisa dar acesso a ele.</p>
@@ -536,13 +542,14 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 <table class="stack" style="margin-top:12px">
 <tbody>
 {{range $i, $c := .Vault.Computers}}<tr>
-<td><div class="name">{{if $c.Name}}{{$c.Name}}{{else}}Sem nome{{end}}{{if $c.This}} <span class="tag ok">este computador</span>{{else if $c.Unknown}} <span class="tag bad">não conferido</span>{{end}}</div><div class="path">{{$c.Short}}</div></td>
+<td><div class="name">{{if $c.Name}}{{$c.Name}}{{else if $c.SaysRecovery}}Diz ser a chave de recuperação{{else}}Chave sem nome{{end}}{{if $c.This}} <span class="tag ok">este computador</span>{{else if $c.Unknown}} <span class="tag bad">não conferido</span>{{end}}</div><div class="path">{{$c.Short}}</div>{{if and $c.MaybeRecovery (not $c.SaysRecovery)}}<div class="note" style="margin:4px 0 0">Pode ser uma chave de recuperação. Confira antes de tirar o acesso.</div>{{end}}</td>
 <td class="path">abre {{$c.Files}} de {{$c.Total}} {{if eq $c.Total 1}}arquivo{{else}}arquivos{{end}}</td>
 <td style="text-align:right">{{if $c.Unknown}}<a class="btn" href="{{$.Base}}/cofre/conferir">Ver</a>{{else if not $c.This}}<a class="btn" href="#tirar-{{$i}}">Tirar acesso</a>{{end}}</td>
 </tr>{{else}}<tr><td class="empty">Nenhum arquivo no cofre ainda.</td></tr>{{end}}
 </tbody>
 </table>
 {{if and .Vault.Half $.CanComplete}}<div class="crow"><div class="grow alert" style="margin:0">{{halfText .Vault.Half}}</div>{{template "completar" $}}</div>{{end}}
+{{if .Vault.OldRecovery}}<div class="crow"><div class="grow alert" style="margin:0">A chave de recuperação anterior ainda abre o cofre. {{if .Vault.RecoveryHere}}Confira a nova e feche a anterior em Configuração → Recuperação.{{else}}Confira a nova e feche a anterior no computador em que você a criou.{{end}}</div>{{if .Vault.RecoveryHere}}<a class="btn" href="{{$.Base}}/configuracao">Abrir a Configuração</a>{{end}}</div>{{end}}
 <p class="note">A chave de recuperação também abre todos os arquivos e não aparece nesta lista. Dar e tirar acesso pedem {{$.AuthAsk}}.</p>
 {{end}}
 
@@ -561,6 +568,7 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 24px; margin:
 
 {{range $i, $c := .Vault.Computers}}{{if not (or $c.This $c.Unknown)}}<div class="modal" id="tirar-{{$i}}" role="dialog" aria-labelledby="tirar-t-{{$i}}"><div class="box">
 <div class="top"><div><h2 id="tirar-t-{{$i}}">Tirar o acesso de {{if $c.Name}}{{$c.Name}}{{else}}{{$c.Short}}{{end}}</h2><p>Os arquivos do cofre são cifrados de novo sem essa chave. Pede {{$.AuthAsk}}.</p></div><a class="x" href="#" aria-label="Fechar">✕</a></div>
+{{if $c.MaybeRecovery}}<div class="state warn" style="margin:0"><h2>Esta pode ser uma chave de recuperação</h2><p>Sem ela, você pode perder o cofre se perder os computadores. Compare com a que está escrita no arquivo dela, em <span class="mono">public key</span>.</p></div>{{end}}
 <div class="alert" style="margin:0">Se o computador foi perdido ou vendido, troque também as senhas e chaves dos projetos na origem: ele ainda tem as versões antigas dos arquivos.</div>
 <form method="post" action="{{$.Base}}/cofre/tirar" class="actions"><input type="hidden" name="csrf" value="{{$.Csrf}}"><input type="hidden" name="chave" value="{{$c.Key}}"><a class="btn ghost" href="#">Cancelar</a><button class="btn danger" type="submit">Tirar acesso</button></form>
 </div></div>{{end}}{{end}}

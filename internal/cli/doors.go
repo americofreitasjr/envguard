@@ -3,7 +3,6 @@ package cli
 import (
 	"cmp"
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -239,6 +238,12 @@ func (a *App) saveDoors(dev *keystore.Device, keys ...string) error {
 			for _, k := range keys {
 				putNote(dev, names, k)
 			}
+			if slices.ContainsFunc(keys, func(k string) bool {
+				d := findDoor(dev, k)
+				return k != "" && k == dev.Config.RecoveryRecipient || d != nil && d.Recovery
+			}) {
+				putRecoveryNote(dev, names) // doc 06 §70
+			}
 		})
 	}
 	return nil
@@ -254,7 +259,8 @@ func (a *App) learnDoors(dev *keystore.Device) {
 	var notes []doorNote
 	// A date far ahead would win over every later decision.
 	limit := time.Now().Add(24 * time.Hour).UnixMilli()
-	for entry, text := range loadComputerNames(a.vaultDir()) {
+	names := loadComputerNames(a.vaultDir())
+	for entry, text := range names {
 		key, ok := strings.CutPrefix(entry, doorEntry)
 		var n doorNote
 		if !ok || json.Unmarshal([]byte(text), &n) != nil || n.Key != key || key == dev.Recipient() || n.At > limit {
@@ -289,14 +295,13 @@ func (a *App) learnDoors(dev *keystore.Device) {
 		}
 		changed = true
 	}
-	if changed {
+	if learnRecovery(dev, names, limit) || changed {
 		_ = keystore.Update(a.devicePath(), dev)
 	}
 }
 
 func noteOK(signer string, n *doorNote) bool {
-	key, err := base64.StdEncoding.DecodeString(signer)
-	return err == nil && len(key) == ed25519.PublicKeySize && ed25519.Verify(key, n.message(), n.Sig)
+	return signedBy(signer, n.message(), n.Sig)
 }
 
 // noteKeyChange tells the others that this computer's key changed (Perdi o

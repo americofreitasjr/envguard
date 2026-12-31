@@ -2,11 +2,13 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"sync"
 	"time"
 
@@ -146,10 +148,14 @@ func (a *App) setupWebHere(path string, detached bool) int {
 			}
 			dir := a.vaultDir()
 			names, rec := loadComputerNames(dir), vaultRecovery(dir)
+			// Not proved: this computer knows nobody yet. It only names the
+			// key, and the person decides (doc 06 §70).
+			var note recoveryNote
+			_ = json.Unmarshal([]byte(names[recoveryNoteEntry]), &note)
 			var out []setup.Holder
 			for _, k := range a.strangersOf(dev, a.homeVault().vaultFiles()) {
 				if k != rec {
-					out = append(out, setup.Holder{Name: cleanComputerName(names[k]), Key: k})
+					out = append(out, setup.Holder{Name: cleanComputerName(names[k]), Key: k, Recovery: k == note.Key || slices.Contains(note.Old, k)})
 				}
 			}
 			return out

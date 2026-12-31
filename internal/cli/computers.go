@@ -160,6 +160,9 @@ func (h *homeVault) revoke(w *homepage.Window, pub string) (string, error) {
 	if approvedKey(dev, pub) && dev.Config.RecoveryRecipient == pub || !reads && vaultRecovery(h.a.vaultDir()) == pub {
 		return "", errRecoveryKey
 	}
+	if slices.Contains(oldRecoveries(dev), pub) {
+		return "", errOldRecovery
+	}
 	var exposed []string // what the keys that leave could open
 	out := []string{pub}
 	if !approvedKey(dev, pub) {

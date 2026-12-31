@@ -51,7 +51,10 @@ const GoogleIssuer = "https://accounts.google.com"
 // Result is what was configured. It carries no secret but RecoverKey, the
 // recovery key pasted in "Perdi meu computador" (doc 06 §33.6), which the
 // caller wipes when the opening of the vault ends.
-type Holder struct{ Name, Key string }
+type Holder struct {
+	Name, Key string
+	Recovery  bool // it says it is a recovery key
+}
 
 type Result struct {
 	Method       string

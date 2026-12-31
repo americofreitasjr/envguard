@@ -481,6 +481,10 @@ func (a *App) finishPhoneSwap(dev *keystore.Device) {
 		}
 		names[recoveryEntry] = dev.Config.RecoveryRecipient
 		noteKeyChange(names, dev, dev.Replaced)
+		var rec recoveryNote
+		if json.Unmarshal([]byte(names[recoveryNoteEntry]), &rec) == nil && rec.By == dev.Replaced {
+			putRecoveryNote(dev, names) // the old key, which signed it, is closing
+		}
 		data, _ := json.MarshalIndent(names, "", "  ")
 		_ = writeFileAtomic(filepath.Join(a.vaultDir(), computersFile), append(data, '\n'), 0o644)
 	}

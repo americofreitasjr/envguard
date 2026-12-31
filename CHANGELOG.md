@@ -30,6 +30,8 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * No Windows, os projetos e as chaves SSH podiam sumir da janela até fechar e abrir o EnvGuard, sem nada ter sido perdido no cofre. Se não for possível ler, a tela agora diz isso (doc 06 §64).
 * O que era criado no Windows não aparecia no terminal do Ubuntu (WSL) nem nos outros computadores até abrir o EnvGuard neles. Agora `envguard ssh`, `run` e `edit` buscam as novidades quando não acham o nome.
 * Um projeto novo não abria nos seus outros computadores, mesmo com acesso ao cofre.
+* Depois de criar outra chave de recuperação, o outro computador mostrava a nova como um computador "Sem nome", com **Tirar acesso**. Agora ele sabe que ela é a de recuperação, e avisa enquanto a anterior ainda abrir o cofre (doc 06 §70).
+* Num computador sem acesso, `envguard run` pedia a aprovação e só depois falhava, com um texto em inglês. Agora ele para antes e diz o motivo e o que fazer (doc 06 §70).
 * **Segurança:** quem pudesse escrever no repositório do cofre, ou um programa do seu computador, podia acrescentar a própria chave à lista de um arquivo e receber o que fosse salvo depois. Agora essa chave não recebe nada (doc 06 §58).
 * Criar uma chave de recuperação pelo terminal, ou com o cofre vazio, não pedia aprovação. Agora pede.
 * Os cliques estavam lentos no Windows. As telas abrem até dez vezes mais rápido num cofre com muitos projetos (doc 06 §67).
