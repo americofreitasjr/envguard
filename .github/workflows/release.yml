@@ -24,6 +24,25 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: sh scripts/release-notes.sh "$TAG"
 
+  # Versão final: avisa se a última versão não passou no macOS. Não trava nada.
+  macos:
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Teste do macOS da última versão
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/macos-ci.sh avisar
+
   test:
     needs: notas
     strategy:
@@ -31,8 +50,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # O teste do macOS roda no CI do main: aqui ele só esperava na fila por uma
-    # máquina (até 15 minutos) e já não segurava o release.
+    # O teste do macOS tem workflow próprio, agendado (macos.yml, issue #38).
     steps:
       - uses: actions/checkout@v4
         with:

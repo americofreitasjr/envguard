@@ -9,11 +9,13 @@ permissions:
   contents: read
 
 jobs:
+  # O macOS tem workflow próprio (macos.yml, issue #38): as máquinas dele demoram
+  # na fila.
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -46,13 +48,17 @@ jobs:
       - name: testes do script de cobertura
         if: runner.os == 'Linux'
         run: sh scripts/coverage_test.sh
+      - name: testes do script do macOS
+        if: runner.os == 'Linux'
+        run: sh scripts/macos-ci_test.sh
       - name: piso de cobertura
         if: runner.os == 'Linux'
         run: sh scripts/coverage.sh
       - name: build
         run: go build -o bin/ ./cmd/envguard
       # A janela do EnvGuard (doc 06 §39.2): o Windows compila sem CGO daqui;
-      # Linux e macOS só no workflow de Release, com as bibliotecas de cada um.
+      # Linux só no workflow de Release e macOS também no macos.yml, com as
+      # bibliotecas de cada um.
       - name: janela do EnvGuard (Windows)
         if: runner.os == 'Linux'
         run: |
@@ -63,8 +69,3 @@ jobs:
         run: cd janela && go test -count=1 -tags desktop,production .
         env:
           CGO_ENABLED: "0"
-      - name: janela do EnvGuard (macOS, as duas arquiteturas)
-        if: runner.os == 'macOS'
-        run: |
-          sh scripts/build-janela.sh darwin arm64 "$RUNNER_TEMP/envguard-janela-arm64"
-          sh scripts/build-janela.sh darwin amd64 "$RUNNER_TEMP/envguard-janela-amd64"

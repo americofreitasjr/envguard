@@ -52,6 +52,17 @@ A CI também roda `sh scripts/coverage_test.sh`, que testa o próprio `coverage.
 - Não baixe um piso sem motivo escrito na mensagem do commit (por exemplo, código de plataforma que a CI não executa). Código novo ou corrigido vem com teste; uma correção vem com o teste de regressão que falharia sem ela.
 - Pacote novo com lógica de segurança (cifra, auditoria, aprovação) entra na lista com piso.
 
+## Teste do macOS
+
+O macOS não roda na CI de cada PR nem segura uma publicação: as máquinas dele no GitHub às vezes demoram na fila ou não são entregues. Ele tem um workflow próprio, [`macos.yml`](.github/workflows/macos.yml), com `go vet`, `go test ./...` e a compilação da janela:
+
+- **Uma vez por dia**, testa a versão (tag) mais nova, só se ela ainda não foi testada.
+- **À mão**, em Actions → macOS → Run workflow. Em `versao`, informe uma tag ou um ramo; em branco, vale a versão mais nova, mesmo que já testada.
+
+O resultado aparece no commit da versão, com o nome `macOS`. Uma falha de teste abre uma issue, e as rodadas seguintes comentam na mesma. Falta de máquina não conta como falha. Feche a issue quando a correção passar. O agendamento e o botão usam o arquivo que está no `main`.
+
+O apoio fica em `scripts/macos-ci.sh`; se mexer nele, rode `sh scripts/macos-ci_test.sh`. Se o seu PR muda algo próprio do macOS, diga isso nele: a CI não vai conferir.
+
 ## Versões
 
 Toda versão tem notas no [`CHANGELOG.md`](CHANGELOG.md), no formato das notas de release do GitHub (`O que mudou`, com Novidades, Correções e o link do histórico completo). Escreva a seção `## vX.Y.Z` antes de criar a tag: o workflow de Release a copia para a página do release e não publica sem ela. Confira com `sh scripts/release-notes.sh vX.Y.Z`.

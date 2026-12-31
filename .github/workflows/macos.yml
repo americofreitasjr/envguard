@@ -1,0 +1,93 @@
+name: macOS
+
+# O teste do macOS fica fora do CI e do Release, porque as máquinas do macOS às
+# vezes demoram na fila ou não são entregues (issue #38).
+#
+# - Todo dia, testa a versão (tag) mais nova, só se ela ainda não foi testada.
+# - À mão: Actions → macOS → Run workflow. Em "versao", uma tag ou um ramo; em
+#   branco, a versão mais nova, mesmo que já testada.
+#
+# O resultado fica no commit testado, no status "macOS". Uma falha de teste abre
+# ou atualiza uma issue. Sem máquina, nada é marcado: tenta de novo no outro dia.
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 3h17 em Brasília
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Tag ou ramo a testar (em branco: a versão mais nova)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos
+
+jobs:
+  escolher:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      testar: ${{ steps.alvo.outputs.testar }}
+      nome: ${{ steps.alvo.outputs.nome }}
+      sha: ${{ steps.alvo.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Escolher o que testar
+        id: alvo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao }}
+        run: sh scripts/macos-ci.sh escolher >> "$GITHUB_OUTPUT"
+
+  testar:
+    needs: escolher
+    if: ${{ needs.escolher.outputs.testar == 'sim' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.escolher.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Os nomes que começam com "Teste:" são os que contam como falha.
+      - name: "Teste: go vet"
+        run: go vet ./...
+      - name: "Teste: go test"
+        run: go test -count=1 -timeout 30m ./...
+      - name: "Teste: janela do EnvGuard, as duas arquiteturas"
+        run: |
+          sh scripts/build-janela.sh darwin arm64 "$RUNNER_TEMP/envguard-janela-arm64"
+          sh scripts/build-janela.sh darwin amd64 "$RUNNER_TEMP/envguard-janela-amd64"
+
+  registrar:
+    needs: [escolher, testar]
+    if: ${{ always() && needs.escolher.outputs.testar == 'sim' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read    # ler em que passo o teste parou
+      statuses: write  # marcar o commit testado
+      issues: write    # abrir ou atualizar a issue da falha
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Registrar o resultado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOME: ${{ needs.escolher.outputs.nome }}
+          SHA: ${{ needs.escolher.outputs.sha }}
+          RESULTADO: ${{ needs.testar.result }}
+        run: sh scripts/macos-ci.sh registrar

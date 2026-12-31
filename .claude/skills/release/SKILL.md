@@ -15,6 +15,7 @@ Toda versão publicada traz notas de versão. Elas ficam no `CHANGELOG.md`, na r
 4. Confira: `sh scripts/release-notes.sh vX.Y.Z` imprime as notas, sem erro.
 5. Versão final em que mudou o que o computador manda ao celular: crie antes `internal/phone/testdata/contrato/vX.Y.Z.json`. Os arquivos das finais já publicadas nunca mudam (doc 06 §52).
 6. A página do celular (`internal/phone/web`) só é publicada pelo `main` (`pages.yml`; tag não publica). Se ela mudou, inclusive numa versão de teste, leve-a ao `main`, com o ok do autor, antes da tag: sem isso, o computador não pareia celulares com a página antiga (doc 06 §52).
+7. Versão final: confira se a última rc passou no macOS (o status `macOS` no commit dela, ou a issue "macOS: o teste da versão falhou"). O job `macos` do Release repete essa conferência e só avisa, não trava. Sem teste ou com falha, diga ao autor antes da tag; para testar na hora, Actions → macOS → Run workflow (CONTRIBUTING.md, "Teste do macOS").
 
 ## Formato (padrão das notas de release do GitHub, em português)
 
@@ -48,4 +49,4 @@ git tag -a vX.Y.Z -m "vX.Y.Z: resumo em uma linha"
 git push origin vX.Y.Z
 ```
 
-Acompanhe o workflow Release até `release success` e confira que o release tem os 20 arquivos (6 `envguard`, 2 `envguardw` do Windows, 6 `envguard-janela` da janela do EnvGuard, `SHA256SUMS`, a assinatura `SHA256SUMS.sig` e os instaladores `install` e `install-rc`, em `.sh` e `.ps1`) e as notas. Sem alguma `envguard-janela` (máquina do job `janela` faltou), o release sai assim mesmo e aquele sistema abre no navegador; rode de novo o job que falhou se der. Se o job do macOS for cancelado por falta de máquina ("not acquired by Runner"), não é erro do código: rode de novo os jobs que falharam ou, com o OK do autor, recrie a tag no mesmo commit.
+Acompanhe o workflow Release até `release success` e confira que o release tem os 20 arquivos (6 `envguard`, 2 `envguardw` do Windows, 6 `envguard-janela` da janela do EnvGuard, `SHA256SUMS`, a assinatura `SHA256SUMS.sig` e os instaladores `install` e `install-rc`, em `.sh` e `.ps1`) e as notas. Sem alguma `envguard-janela` (máquina do job `janela` faltou), o release sai assim mesmo e aquele sistema abre no navegador; rode de novo o job que falhou se der. Se o job `janela` do macOS for cancelado por falta de máquina ("not acquired by Runner"), não é erro do código: rode de novo os jobs que falharam ou, com o OK do autor, recrie a tag no mesmo commit.
