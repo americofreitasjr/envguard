@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // T418: the file in use for a moment, by another EnvGuard, is tried again;
@@ -39,6 +40,11 @@ func TestT418BusyFileTriedAgain(t *testing.T) {
 	if err := Update(path, d); err != nil || swaps != 3 {
 		t.Fatalf("Update: %v, %d trocas", err, swaps)
 	}
+	// A busy computer: 7 tries were not enough on the Windows of the CI.
+	swaps = -17
+	if err := Update(path, d); err != nil || swaps != 3 {
+		t.Fatalf("Update com 20 trocas em uso: %v, %d trocas", err, swaps)
+	}
 	other := errors.New("outra falha")
 	reads = 0
 	readFile = func(string) ([]byte, error) { reads++; return nil, other }
@@ -71,6 +77,7 @@ func TestT418ReadDuringSwap(t *testing.T) {
 					t.Errorf("ler durante a troca: %v", err)
 					return
 				}
+				time.Sleep(time.Millisecond) // no real reader opens it nonstop
 			}
 		}()
 	}

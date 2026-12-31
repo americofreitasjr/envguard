@@ -3360,7 +3360,7 @@ Riscos R65 e R66 (doc 01); testes T403 a T416 (doc 03).
 Depois de atualizar para a v0.7.0-rc.4, a janela do Windows não mostrava os projetos nem as chaves SSH, e a aba **Chaves SSH** dizia que o computador não estava configurado. O cofre estava completo. Achado do autor.
 
 - **Causa na janela.** O EnvGuard guardava, até fechar, uma falha ao abrir a configuração deste computador. No Windows, ler e trocar esse arquivo ao mesmo tempo falha por um instante, e isso é mais provável ao abrir depois de atualizar, quando o Windows também atualiza o WSL ligado a ele.
-- **Correção.** A falha não é mais guardada: a página seguinte lê de novo. A leitura e a troca do arquivo tentam outra vez por até meio segundo quando ele está em uso.
+- **Correção.** A falha não é mais guardada: a página seguinte lê de novo. A leitura e a troca do arquivo tentam outra vez por até 2 segundos, em intervalos curtos, quando ele está em uso (eram meio segundo e 7 tentativas; no Windows da publicação da v0.7.0-rc.10, não bastaram).
 - **Sem ler, a tela diz que não leu.** Em Projetos aparece "Os projetos não aparecem porque não foi possível lê-los agora", com o aviso de não criar de novo. Antes, a lista parecia vazia.
 - **WSL e outros computadores atrasados.** O que era criado no Windows só chegava ao WSL quando o EnvGuard era aberto nele. Agora `envguard ssh`, sem nome, busca as novidades antes de listar. `envguard ssh <servidor>`, `run` e `edit` buscam quando não acham o nome ou o ambiente aqui, e procuram de novo. Sem rede, avisam e seguem com o que há.
 - **O que não muda.** O `run` que acha o arquivo continua sem consultar o repositório (doc 05, C9): um valor editado em outro computador chega ao abrir o EnvGuard, em **Sincronizar** ou no `edit` do terminal.

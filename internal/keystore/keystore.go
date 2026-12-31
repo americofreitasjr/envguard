@@ -364,11 +364,14 @@ func write(path string, d *Device) error {
 
 // patient runs f again for a moment while another EnvGuard has the file: on
 // Windows, reading it during the swap, or swapping it during a read, fails
-// (doc 06 §64).
+// (doc 06 §64). It tries for up to 2 seconds at short intervals: with waits
+// that keep doubling there were only 7 tries, and all could fall in a read.
 func patient(f func() error) error {
 	err := f()
-	for wait := 5 * time.Millisecond; err != nil && busy(err) && wait < 500*time.Millisecond; wait *= 2 {
+	wait := 5 * time.Millisecond
+	for end := time.Now().Add(2 * time.Second); err != nil && busy(err) && time.Now().Before(end); {
 		time.Sleep(wait)
+		wait = min(2*wait, 25*time.Millisecond)
 		err = f()
 	}
 	return err
