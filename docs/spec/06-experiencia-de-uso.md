@@ -3712,7 +3712,7 @@ Limites que continuam: as chaves esquecidas antes da versão 3 só voltam se est
 
 ## 70. A chave de recuperação e o acesso tirado, vistos do outro computador (issue #62)
 
-> Status: **aprovado pelo autor em 31/12/2026** (decisões 191–193) e implementado no mesmo dia. Resolve os problemas 46 e 47 do `docs/atritos.md`. Falta testar com dois computadores de verdade.
+> Status: **aprovado pelo autor em 31/12/2026** (decisões 191–193) e implementado no mesmo dia. Resolve os problemas 46 e 47 do `docs/atritos.md`. Falta testar com dois computadores de verdade. Telas no Figma, página #62.
 
 ### 70.1 Por quê
 
