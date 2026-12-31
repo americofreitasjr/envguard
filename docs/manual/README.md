@@ -139,11 +139,13 @@ Com o **Celular**, o setup pede o endereço do seu retransmissor ([como criar](.
 
 ![Passo 1: método de aprovação](img/01-setup-inicio.png)
 
+![Celular: aponte para o QR](img/312-setup-celular-qr.png)
+
 Com o app autenticador (Google Authenticator, Microsoft Authenticator ou o app Senhas do iPhone; não é o app do EnvGuard no celular), escaneie o QR, ou clique em **Digitar a chave manualmente**, e informe o código de 6 dígitos que o app mostrar. No app, a conta tem o nome da instalação: "No app, procure a conta **NOTE-ANA · Linux**, do emissor EnvGuard." (na instalação de teste, o emissor é "EnvGuard RC"). A chave do app fica só neste computador, no arquivo protegido de configuração. Se você voltar do passo 2 para o 1 e escolher o app de novo, o setup vai direto ao passo 2, com "Código do app já verificado".
 
 ![Cadastrar o app autenticador](img/02-setup-totp.png)
 
-*No iPhone, apontar a câmera para o QR abre "Adicionar Código de Verificação" do app Senhas: toque em **+** para criar um item novo. As telas do passo 1 acima ainda são as antigas, sem o Celular; as novas estão no Figma (página #32).*
+*No iPhone, apontar a câmera para o QR abre "Adicionar Código de Verificação" do app Senhas: toque em **+** para criar um item novo.*
 
 ![Chave para digitar manualmente](img/03-setup-totp-chave.png)
 
@@ -994,6 +996,14 @@ Em **Configuração → Avisos**:
 
 ![O QR para parear](img/193-parear-qr.png)
 
+No celular: a página que ensina a instalar, o app antes de ler o QR e o pareamento.
+
+![No celular: instalar, ler o QR e parear](img/313-celular-parear.png)
+
+Depois de **Parear**, o app espera o computador e avisa quando está pronto. As duas últimas são a resposta a um pedido aprovado e o app sem pedidos.
+
+![No celular: esperando, pareado, aprovado e sem pedidos](img/314-celular-pronto.png)
+
 - **Confirmar um celular novo:** depois de ler o QR, o computador pergunta se foi você e mostra o nome do celular. Aprove com o método já configurado: o celular antigo, a passkey deste computador, o código do app ou o login. Sem isso, nada é salvo e o app diz que o computador não confirmou.
 - **Perdeu o celular, ou a chave dele?** Se ele é o único jeito de aprovar, use **Perdi o celular**, em **Configuração → Como aprovar → Celular** ou na página que espera o celular. Tenha à mão o celular que vai aprovar (pode ser o mesmo) e a chave de recuperação.
 
@@ -1026,13 +1036,11 @@ Em **Configuração → Avisos**:
 
 ![O retransmissor não respondeu](img/207-retransmissor-parado.png)
 
-*A tela 193 (QR) ainda mostra o código curto, de 8 letras; hoje ele tem 20.*
-
 - **Remover:** **Remover**, na linha do celular, pede aprovação; ele deixa de receber os pedidos deste computador. Se o celular é o único jeito de aprovar (escolhido no setup), o EnvGuard não remove: "pareie outro celular antes de remover este".
 - **Celular como único método:** escolhido no setup, ele aprova também as mudanças de configuração, e a página de aprovação não tem "Usar outro método". O Início sugere **Cadastre uma reserva**: "Se perder o celular, só a chave de recuperação abre os segredos." Cadastrar a passkey deste computador pede o celular.
 - **Auditoria:** a aprovação aparece como passkey do celular, com o nome dele; o pareamento e a remoção, como mudança de configuração.
 
-*Telas ainda não refeitas: a Configuração com o Celular, o setup com o Celular e o resto do app no celular estão só no Figma (páginas #27 e #32). Os testes com iPhone, Android e a Cloudflare de verdade são feitos com o autor.*
+*As telas do app foram feitas no navegador do computador, com dados fictícios; no celular, a letra é a do sistema.*
 
 **UC-37 · Desinstalar.** **Configuração → Desinstalar…** abre a página de desinstalação, com duas opções:
 
