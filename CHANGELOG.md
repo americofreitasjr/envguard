@@ -52,7 +52,7 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
 
-## v0.7.0-rc.10 — 31/12/2026
+## v0.7.0-rc.11 — 31/12/2026
 
 ### O que mudou
 
@@ -63,12 +63,13 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 #### Correções
 * Depois de criar outra chave de recuperação, o outro computador mostrava a nova como um computador "Sem nome", com **Tirar acesso**. Agora ele sabe que ela é a de recuperação, e avisa enquanto a anterior ainda abrir o cofre (doc 06 §70).
 * Num computador sem acesso, `envguard run` pedia a aprovação e só depois falhava, com um texto em inglês; `envguard edit` mandava conferir quem tem acesso, o que não resolvia. Agora os dois param antes e dizem o motivo e o que fazer (doc 06 §70).
+* No Windows, com dois comandos ou janelas do EnvGuard ao mesmo tempo, ler ou gravar a configuração podia falhar com "acesso negado". Agora ele espera um pouco mais e tenta de novo (doc 06 §64).
 * Quando outro computador tira o acesso deste, o Cofre e o Início dizem isso e quando foi, em vez de "ainda não lê".
 
 #### Atenção ao atualizar
 * Atualize todos os seus computadores. Num que ficar na versão anterior, a chave dele continua em **Configuração**, e uma chave de recuperação nova ainda pode aparecer como "Sem nome".
 
-**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.10
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.11
 
 ## v0.7.0-rc.9 — 30/12/2026
 
