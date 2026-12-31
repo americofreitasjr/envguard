@@ -17,6 +17,7 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * **Excluir sem surpresa.** Antes de excluir um arquivo seguro ou uma chave SSH usada em outros projetos, a tela diz quais e oferece só tirar deste (doc 06 §66).
 * **Página do projeto em abas.** Variáveis, Arquivos seguros e Chaves SSH ficam a um clique, com a quantidade de cada uma. Num projeto com muitos arquivos, as aplicações abrem e fecham, e há uma busca por aplicação, ambiente ou variável (doc 06 §65).
 * **Botões mais curtos.** A aba já diz do que se trata: **Novo**, **Anexar** e **Enviar**. O nome inteiro aparece ao parar o mouse em cima.
+* **A chave deste computador e o repositório ficam no Cofre.** Lá você copia a chave com **Copiar chave** e troca o endereço do repositório com **Trocar**. Os dois saíram da Configuração (doc 06 §71).
 * **Editar um arquivo sem projeto**, direto na aba **Variáveis**.
 * **Usar um projeto de qualquer pasta, pelo nome.** `envguard run loja -- npm start` usa o ambiente padrão da Loja, e `envguard run loja:prd -- npm start`, o prd. Também em `envguard edit`.
 * **Trocar todas as chaves.** Um roteiro para depois de uma invasão, em **Segredos → Mais ações**. Ele lista todas as variáveis dos projetos, e você decide uma a uma: gerar, colar ou não trocar. A nova só vale quando você marca a caixa, e uma conferência geral fecha o roteiro. Dá para parar e continuar depois (doc 06 §57).
@@ -50,6 +51,24 @@ Cada versão publicada tem aqui a sua seção, no formato das notas de release d
 * Se aparecer uma chave que você não reconhece, tire do cofre e troque na origem as senhas que a tela listar.
 
 **Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0
+
+## v0.7.0-rc.10 — 31/12/2026
+
+### O que mudou
+
+#### Novidades
+* **A chave deste computador fica no Cofre**, inteira, com **Copiar chave**, também quando este computador ainda não tem acesso ou ainda não há cofre (doc 06 §71).
+* **O repositório é trocado no Cofre**, com **Trocar** (ou **Conectar**) ao lado do endereço. A Configuração só leva até lá.
+
+#### Correções
+* Depois de criar outra chave de recuperação, o outro computador mostrava a nova como um computador "Sem nome", com **Tirar acesso**. Agora ele sabe que ela é a de recuperação, e avisa enquanto a anterior ainda abrir o cofre (doc 06 §70).
+* Num computador sem acesso, `envguard run` pedia a aprovação e só depois falhava, com um texto em inglês; `envguard edit` mandava conferir quem tem acesso, o que não resolvia. Agora os dois param antes e dizem o motivo e o que fazer (doc 06 §70).
+* Quando outro computador tira o acesso deste, o Cofre e o Início dizem isso e quando foi, em vez de "ainda não lê".
+
+#### Atenção ao atualizar
+* Atualize todos os seus computadores. Num que ficar na versão anterior, a chave dele continua em **Configuração**, e uma chave de recuperação nova ainda pode aparecer como "Sem nome".
+
+**Histórico completo**: https://github.com/americofreitasjr/envguard/compare/v0.6.1...v0.7.0-rc.10
 
 ## v0.7.0-rc.9 — 30/12/2026
 
